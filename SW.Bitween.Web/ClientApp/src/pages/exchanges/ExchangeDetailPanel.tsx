@@ -49,7 +49,11 @@ export function ExchangeDetailPanel({
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               <StatusBadge status={x.status} />
               <WarningBadge warning={x.warning} />
-              {x.retryFor && <Badge tone="neutral">Retry</Badge>}
+              {x.retryFor && (
+                <Badge tone="neutral" title="This exchange is a retry of an earlier one. Its retry chain shows them all.">
+                  Retry
+                </Badge>
+              )}
               {x.scheduledRetryOn && <Badge tone="warn">Auto-retry {timeUntil(x.scheduledRetryOn)}</Badge>}
               {x.aggregationXchangeId && <Badge tone="neutral">Aggregated</Badge>}
               <span className="min-w-0 text-[13px] text-ink-500">
