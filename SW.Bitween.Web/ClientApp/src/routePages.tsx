@@ -13,9 +13,10 @@ import { homePath } from "./nav";
 // shows a loading line meanwhile.
 export const AdapterEditorPage = lazy(() => import("./pages/adapters/AdapterEditorPage"));
 export const AdaptersPage = lazy(() => import("./pages/adapters/AdaptersPage").then((m) => ({ default: m.AdaptersPage })));
-export const PortalMappingPage = lazy(() => import("./pages/portal/PortalMappingPage").then((m) => ({ default: m.PortalMappingPage })));
 export const PortalExchangesPage = lazy(() => import("./pages/portal/PortalExchangesPage").then((m) => ({ default: m.PortalExchangesPage })));
-export const PortalMappingsPage = lazy(() => import("./pages/portal/PortalMappingsPage").then((m) => ({ default: m.PortalMappingsPage })));
+export const PortalSubscriptionPage = lazy(() =>
+  import("./pages/portal/PortalSubscriptionPage").then((m) => ({ default: m.PortalSubscriptionPage })),
+);
 export const PortalSubscriptionsPage = lazy(() =>
   import("./pages/portal/PortalSubscriptionsPage").then((m) => ({ default: m.PortalSubscriptionsPage })),
 );

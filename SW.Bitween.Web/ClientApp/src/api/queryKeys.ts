@@ -170,6 +170,7 @@ export const keys = {
     all: ["portal"] as const,
     summary: ["portal", "summary"] as const,
     subscriptions: ["portal", "subscriptions"] as const,
+    subscription: (id: number) => ["portal", "subscriptions", id] as const,
     exchanges: (query: Record<string, unknown>) => ["portal", "exchanges", query] as const,
     mappings: ["portal", "mappings"] as const,
     /** Our team's view: who maps a subscription their own way. */

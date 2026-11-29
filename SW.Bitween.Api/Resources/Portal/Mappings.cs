@@ -174,7 +174,8 @@ public class PreviewMapping(BitweenDbContext dbContext, RequestContext requestCo
 {
     public async Task<object> Handle(PortalPreviewMapping request)
     {
-        var caller = await PortalCaller.EnsureAsync(dbContext, requestContext, Model.Permissions.Portal.MappingsEdit);
+        // Seeing is enough: a role that only reads the mapping tries a document against it too.
+        var caller = await PortalCaller.EnsureAsync(dbContext, requestContext, Model.Permissions.Portal.MappingsView);
         await PortalPlaces.FindAsync(dbContext, caller.PartnerId, request.SubscriptionId);
         var subscription = await dbContext.Set<Subscription>().AsNoTracking().SingleAsync(s => s.Id == request.SubscriptionId);
         try
@@ -245,7 +246,7 @@ public class PropertyKeys(BitweenDbContext dbContext, RequestContext requestCont
 {
     public async Task<object> Handle()
     {
-        var caller = await PortalCaller.EnsureAsync(dbContext, requestContext, Model.Permissions.Portal.MappingsEdit);
+        var caller = await PortalCaller.EnsureAsync(dbContext, requestContext, Model.Permissions.Portal.MappingsView);
         // Only those they may see: a hidden one is ours to know about.
         return (await PartnerPortalAccess.VisibleKeysAsync(dbContext, caller.PartnerId)).OrderBy(k => k).ToList();
     }

@@ -15,6 +15,7 @@ import type {
   PartnerChangeVersion,
   PartnerPropertyChangeDetail,
   PortalSubscription,
+  PortalSubscriptionSteps,
   MirrorBring,
   MirrorBringSection,
   MirrorListed,
@@ -943,6 +944,8 @@ export interface ApiClient {
 
   /** The subscriptions that run for them, read-only. */
   listPortalSubscriptions(): Promise<PortalSubscription[]>;
+  /** One of them, step by step, with none of its settings. */
+  getPortalSubscription(id: number): Promise<PortalSubscriptionSteps>;
   /** Every place they're connected, and whether they use their own mapping there. */
   /** The information types of what runs for them, shaped for the Exchanges page's filters. */
   listPortalInformationTypes(): Promise<InformationType[]>;

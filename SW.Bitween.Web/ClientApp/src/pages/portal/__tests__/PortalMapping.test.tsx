@@ -5,7 +5,8 @@ import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
 import { addFixedRule } from "../../../components/nativeMapper/__tests__/editorHarness";
 
 const ACME = { id: 7, name: "Acme Freight" };
-const EDITOR = ["portal-mappings.view", "portal-mappings.edit", "portal-exchange-files.view"];
+const EDITOR = ["portal-subscriptions.view", "portal-mappings.view", "portal-mappings.edit", "portal-exchange-files.view"];
+const VIEWER = ["portal-subscriptions.view", "portal-mappings.view"];
 const OURS = JSON.stringify({ version: 1, sourceFormat: "json", targetFormat: "json", fields: [], lists: [] });
 
 /** The portal's mapping endpoints, recording what was saved and previewed. */
@@ -25,6 +26,17 @@ function portal(
   let theirs = initially;
   let waiting = approval.waiting ?? null;
   const handlers = [
+    http.get(apiPath("/portal/subscription"), () =>
+      HttpResponse.json({
+        id: 3, name: "Acme webhook", type: "Internal", documentName: "Shipment", state: "Running", via: "Your subscription",
+        respondsTo: [], aggregationOf: null, schedules: [], source: null, validation: null, transformation: "Visual mapper",
+        delivery: "HttpHandler", responseTo: null, responsePublished: false, mappingHere: true,
+      }),
+    ),
+    http.get(apiPath("/portal/mappings"), () =>
+      HttpResponse.json([{ subscriptionId: 3, subscriptionName: "Acme webhook", via: "Your subscription", documentName: "Shipment",
+        customized: theirs !== null, setAside: false, customizable: true, waiting: waiting !== null, modifiedOn: null }]),
+    ),
     http.get(apiPath("/portal/mapping"), () =>
       HttpResponse.json({
         subscriptionId: 3,
@@ -73,7 +85,7 @@ function portal(
 describe("a partner's own mapping", () => {
   it("is made from ours in the editor, with no global values, partner picker or AI", async () => {
     const { handlers, saved } = portal();
-    const { user } = renderApp("/portal/mappings/3", { as: { partner: ACME, permissions: EDITOR }, handlers });
+    const { user } = renderApp("/portal/subscriptions/3?stage=transformation", { as: { partner: ACME, permissions: EDITOR }, handlers });
 
     expect(await screen.findByText("Our mapping")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Make your own version" }));
@@ -95,17 +107,16 @@ describe("a partner's own mapping", () => {
 
   it("goes back to ours", async () => {
     const { handlers, resets } = portal({ MappingRules: OURS });
-    const { user } = renderApp("/portal/mappings/3", { as: { partner: ACME, permissions: EDITOR }, handlers });
+    const { user } = renderApp("/portal/subscriptions/3?stage=transformation", { as: { partner: ACME, permissions: EDITOR }, handlers });
 
-    expect(await screen.findByText("Your own mapping")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Go back to ours" }));
+    await user.click(await screen.findByRole("button", { name: "Go back to ours" }));
     expect(await screen.findByText("Our mapping")).toBeVisible();
     expect(resets).toEqual([{ subscriptionId: 3 }]);
   });
 
   it("says so in the editor when a save is refused, and keeps the changes unsaved", async () => {
     const { handlers } = portal(null, true);
-    const { user } = renderApp("/portal/mappings/3", { as: { partner: ACME, permissions: EDITOR }, handlers });
+    const { user } = renderApp("/portal/subscriptions/3?stage=transformation", { as: { partner: ACME, permissions: EDITOR }, handlers });
 
     await user.click(await screen.findByRole("button", { name: "Make your own version" }));
     await screen.findByRole("button", { name: "Save" }, { timeout: 5000 });
@@ -118,7 +129,7 @@ describe("a partner's own mapping", () => {
 
   it("suggests their own partner property names", async () => {
     const { handlers } = portal();
-    const { user } = renderApp("/portal/mappings/3", { as: { partner: ACME, permissions: EDITOR }, handlers });
+    const { user } = renderApp("/portal/subscriptions/3?stage=transformation", { as: { partner: ACME, permissions: EDITOR }, handlers });
 
     await user.click(await screen.findByRole("button", { name: "Make your own version" }));
     await screen.findByRole("button", { name: "Save" }, { timeout: 5000 });
@@ -130,15 +141,22 @@ describe("a partner's own mapping", () => {
     await waitFor(() => expect(document.querySelector(`[id="${key.getAttribute("list")}"] option[value="accountNo"]`)).not.toBeNull());
   });
 
-  it("is only seen by a role that can't change it", async () => {
-    renderApp("/portal/mappings/3", { as: { partner: ACME, permissions: ["portal-mappings.view"] }, handlers: portal().handlers });
-    expect(await screen.findByText("Your role can see this but not change it.")).toBeVisible();
+  it("opens read only in the editor for a role that can't change it", async () => {
+    const { user } = renderApp("/portal/subscriptions/3?stage=transformation", {
+      as: { partner: ACME, permissions: VIEWER },
+      handlers: portal().handlers,
+    });
+    expect(await screen.findByText("Your role can see it but not change it.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Make your own version" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "See the mapping" }));
+    expect(await screen.findByText("Read only", {}, { timeout: 5000 })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   });
 
   it("waits for approval when their changes need it, and says so", async () => {
     const { handlers, saved } = portal(null, false, { needsApproval: true });
-    const { user } = renderApp("/portal/mappings/3", { as: { partner: ACME, permissions: EDITOR }, handlers });
+    const { user } = renderApp("/portal/subscriptions/3?stage=transformation", { as: { partner: ACME, permissions: EDITOR }, handlers });
 
     expect(await screen.findByText(/Your changes wait for our approval/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Make your own version" }));
@@ -159,7 +177,7 @@ describe("a partner's own mapping", () => {
       needsApproval: true,
       waiting: { theirs: { MappingRules: OURS }, requestedOn: "2026-11-25T09:00:00Z" },
     });
-    const { user } = renderApp("/portal/mappings/3", { as: { partner: ACME, permissions: EDITOR }, handlers });
+    const { user } = renderApp("/portal/subscriptions/3?stage=transformation", { as: { partner: ACME, permissions: EDITOR }, handlers });
 
     expect(await screen.findByText("Waiting for approval")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Take it back" }));
@@ -172,7 +190,7 @@ describe("a partner's own mapping", () => {
       needsApproval: true,
       rejected: { note: "Keep the id field, please.", decidedOn: "2026-11-25T09:00:00Z" },
     });
-    renderApp("/portal/mappings/3", { as: { partner: ACME, permissions: EDITOR }, handlers });
+    renderApp("/portal/subscriptions/3?stage=transformation", { as: { partner: ACME, permissions: EDITOR }, handlers });
 
     expect(await screen.findByText(/We didn't approve your last change/)).toHaveTextContent("Keep the id field, please.");
   });

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight, CornerDownRight, Trash2 } from "lucide-react";
 import type { OutputEntryNode } from "../../lib/nativeMapper/outputTree";
-import { useRules, useRulesDispatch } from "../../lib/nativeMapper/rulesEditorHooks";
+import { useMapperReadOnly, useRules, useRulesDispatch } from "../../lib/nativeMapper/rulesEditorHooks";
 import {
   TYPE_BADGES,
   freshSource,
@@ -39,6 +39,7 @@ export function EntryRow({
   // Both ends number from one, so the words have to say which end this is.
   const named = node.placement === "after" ? `closing entry ${position}` : `entry ${position}`;
   const dispatch = useRulesDispatch();
+  const readOnly = useMapperReadOnly();
   const { ruleErrors } = useRules();
   const original = useSourceValues() !== null;
   const { globals } = useMapperEditorServices();
@@ -77,6 +78,7 @@ export function EntryRow({
             <SegmentedControl
               size="sm"
               label={`Where ${named} comes from`}
+              disabled={readOnly}
               options={sourceKindsFor(true, original).filter((k) => globals || k.value !== "global" || item.from.kind === "global")}
               value={item.from.kind === "rootPath" ? "path" : item.from.kind}
               onChange={(kind) => updateItem({ from: freshSource(kind) })}
@@ -110,6 +112,7 @@ export function EntryRow({
           </>
         )}
 
+        {!readOnly && (
         <button
           type="button"
           onClick={() => dispatch({ type: "REMOVE_FIXED_ENTRY", id: entry.id })}
@@ -119,6 +122,7 @@ export function EntryRow({
         >
           <Trash2 size={12} />
         </button>
+        )}
       </div>
 
       {open && item && (

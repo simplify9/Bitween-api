@@ -10,6 +10,7 @@ import { useTooNarrowForEditor } from "../../lib/useMediaQuery";
 import { DeskOnlyCard } from "../ui/WiderScreenNote";
 import { SubscriptionStatusBadges } from "../config/shared";
 import { subscriptionPath } from "../../lib/subscriptionPaths";
+import { useSessionCan } from "../../auth/useSessionCan";
 
 /** The two mappers with a visual editor, so `?mapper=` cannot name anything else. */
 const MAPPERS_WITH_AN_EDITOR: readonly string[] = [NATIVE_MAPPER_ID, "NativeJSONMapper"];
@@ -26,6 +27,7 @@ const MAPPERS_WITH_AN_EDITOR: readonly string[] = [NATIVE_MAPPER_ID, "NativeJSON
 export default function MapperEditorRoute() {
   const { id } = useParams<{ id: string }>();
   const [search] = useSearchParams();
+  const canEdit = useSessionCan("subscriptions.edit");
   const subscriptionId = Number(id);
 
   // The mapper the config page had selected when it sent us here, which is not
@@ -95,7 +97,7 @@ export default function MapperEditorRoute() {
 
   const useNew = !intended || intended === NATIVE_MAPPER_ID;
 
-  return useNew ? <NativeMapperEditor /> : <MappingEditor />;
+  return useNew ? <NativeMapperEditor readOnly={!canEdit} /> : <MappingEditor />;
 }
 
 /** Says why the editor will not open, rather than opening it on a guess. */

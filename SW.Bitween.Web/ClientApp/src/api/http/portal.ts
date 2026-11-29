@@ -7,6 +7,8 @@ import type {
   PartnerPropertyChangeDetail,
   PortalMapping,
   PortalMappingPlace,
+  PortalSubscription,
+  PortalSubscriptionSteps,
   PortalMappingSample,
   PortalMappingSaved,
   PortalInvite,
@@ -23,6 +25,7 @@ import { toRole, type RawRole } from "./team";
 export const portalMethods: Pick<
   ApiClient,
   | "listPortalSubscriptions"
+  | "getPortalSubscription"
   | "retryPortalExchange"
   | "listPortalInformationTypes"
   | "listPortalMappings"
@@ -64,9 +67,13 @@ export const portalMethods: Pick<
   | "listPartnerOwnMappings"
 > = {
   listPortalSubscriptions: () =>
-    get<{ id: number; name: string; type: string; documentName: string; paused: boolean }[]>("/portal/subscriptions").then(
+    get<{ id: number; name: string; type: string; documentName: string; paused: boolean; state: PortalSubscription["state"] }[]>(
+      "/portal/subscriptions",
+    ).then(
       (rows) => rows.map((r) => ({ ...r, id: String(r.id) })),
     ),
+
+  getPortalSubscription: (id) => get<PortalSubscriptionSteps>(`/portal/subscription?id=${id}`),
 
   listPortalInformationTypes: async () =>
     (await get<{ id: number; name: string; code: string | null; promotedPropertyKeys: string[] }[]>("/portal/informationtypes")).map(
