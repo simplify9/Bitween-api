@@ -14,7 +14,7 @@ const steps = {
 
 const handlers = [
   http.get(apiPath("/portal/subscriptions"), () =>
-    HttpResponse.json([{ id: 3, name: "Acme webhook", type: "GatewayApiCall", documentName: "Shipment", paused: false, state: "Running" }]),
+    HttpResponse.json([{ id: 3, name: "Acme webhook", type: "GatewayApiCall", documentName: "Shipment", paused: false, state: "Running", via: "API gateway Orders" }]),
   ),
   http.get(apiPath("/portal/subscription"), () => HttpResponse.json(steps)),
   http.get(apiPath("/portal/mappings"), () =>
@@ -48,6 +48,23 @@ describe("a partner's subscriptions, on our own subscription page's steps", () =
     // Their own mapping runs here, though ours doesn't map at all.
     expect(await screen.findByText("Your own mapping shapes what you receive.")).toBeVisible();
     expect(await screen.findByRole("button", { name: "See the mapping" })).toBeVisible();
+  });
+
+  it("says it couldn't load whose mapping, rather than that the document passes through", async () => {
+    renderApp("/portal/subscriptions/3?stage=transformation", {
+      as: { partner: ACME, permissions: ["portal-subscriptions.view", "portal-mappings.view"] },
+      handlers: [handlers[1], http.get(apiPath("/portal/mappings"), () => new HttpResponse(null, { status: 500 })), handlers[3]],
+    });
+    expect(await screen.findByText("We couldn't load whose mapping you get.")).toBeVisible();
+    expect(screen.queryByText(/passes through/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+  });
+
+  it("lists how they're connected to a role that can't see mappings", async () => {
+    renderApp("/portal/subscriptions", { as: { partner: ACME, permissions: ["portal-subscriptions.view"] }, handlers: handlers.slice(0, 1) });
+    const row = (await screen.findByText("Acme webhook")).closest("tr")!;
+    expect(within(row).getByText("API gateway Orders")).toBeVisible();
+    expect(screen.queryByRole("columnheader", { name: /Mapping/ })).not.toBeInTheDocument();
   });
 
   it("shows the steps but no mapping to a role that can't see mappings", async () => {

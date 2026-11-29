@@ -5,7 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using SW.Bitween.Domain;
 using SW.Bitween.Domain.Gateway;
 using SW.Bitween.Model;
-using SW.Bitween.Resources.Adapters;
+using SW.Bitween.Services;
+using SW.Bitween.Services.Adapters;
 using SW.PrimitiveTypes;
 
 namespace SW.Bitween.Resources.Portal;
@@ -36,6 +37,9 @@ public class Subscriptions(BitweenDbContext dbContext, RequestContext requestCon
                 })
             .ToListAsync();
 
+        // How they're connected, for every role that sees the list, not only one that sees mappings.
+        var via = (await PortalPlaces.ListAsync(dbContext, caller.PartnerId)).ToDictionary(p => p.SubscriptionId, p => p.Via);
+        foreach (var row in rows) row.Via = via.GetValueOrDefault(row.Id);
         return rows;
     }
 
@@ -64,7 +68,11 @@ public class Subscriptions(BitweenDbContext dbContext, RequestContext requestCon
 /// them: what kind of thing each step is, and none of how it is set up.
 /// </summary>
 [HandlerName("subscription")]
-public class SubscriptionSteps(BitweenDbContext dbContext, RequestContext requestContext, AdapterListing adapters)
+public class SubscriptionSteps(
+    BitweenDbContext dbContext,
+    RequestContext requestContext,
+    AdapterCatalog catalog,
+    NativeAdapterManifests nativeManifests)
     : IQueryHandler<PortalSubscriptionRequest, object>
 {
     public async Task<object> Handle(PortalSubscriptionRequest request)
@@ -98,10 +106,10 @@ public class SubscriptionSteps(BitweenDbContext dbContext, RequestContext reques
                 Hours = x.On.Hours,
                 Minutes = x.On.Minutes
             }).ToList(),
-            Source = await NameAsync("receivers", s.ReceiverId),
-            Validation = await NameAsync("validators", s.ValidatorId),
-            Transformation = await NameAsync("mappers", s.MapperId),
-            Delivery = await NameAsync("handlers", s.HandlerId),
+            Source = await NameAsync(s.ReceiverId),
+            Validation = await NameAsync(s.ValidatorId),
+            Transformation = await NameAsync(s.MapperId),
+            Delivery = await NameAsync(s.HandlerId),
             ResponseTo = names.FirstOrDefault(x => x.Id == s.ResponseSubscriptionId)?.Name,
             ResponsePublished = s.ResponseSubscriptionId is null && !string.IsNullOrEmpty(s.ResponseMessageTypeName),
             MappingHere = place is not null
@@ -109,11 +117,17 @@ public class SubscriptionSteps(BitweenDbContext dbContext, RequestContext reques
     }
 
     /// <summary>What an adapter calls itself, or a name worked out from its id, as our own page shows it.</summary>
-    private async Task<string> NameAsync(string kind, string adapterId)
+    /// <remarks>
+    /// Looked up by id, as the manifest endpoint does, rather than by listing the adapter's whole kind
+    /// from storage on every request.
+    /// </remarks>
+    private async Task<string> NameAsync(string adapterId)
     {
         if (string.IsNullOrEmpty(adapterId)) return null;
-        var entry = (await adapters.List(kind)).FirstOrDefault(a => a.Key == adapterId);
-        if (!string.IsNullOrWhiteSpace(entry?.Manifest?.DisplayName)) return entry.Manifest.DisplayName.Trim();
+        var manifest = NativeAdapterDiscoveryService.IsNative(adapterId)
+            ? nativeManifests.Get(adapterId)
+            : (await catalog.GetAsync(adapterId.ToLowerInvariant()))?.Manifest;
+        if (!string.IsNullOrWhiteSpace(manifest?.DisplayName)) return manifest.DisplayName.Trim();
         if (adapterId == "NativeMapper") return "Visual mapper";
         var stripped = adapterId.StartsWith("Native") ? adapterId["Native".Length..] : adapterId;
         return stripped == "" ? adapterId : stripped;

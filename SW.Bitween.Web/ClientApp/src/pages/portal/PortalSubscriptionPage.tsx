@@ -4,7 +4,7 @@ import { X } from "lucide-react";
 import { api, type PortalMappingPlace, type PortalSubscriptionSteps } from "../../api";
 import { keys } from "../../api/queryKeys";
 import { useSessionCan } from "../../auth/useSessionCan";
-import { EmptyState, LoadError, LoadingBlock } from "../../components/ui/basics";
+import { Button, EmptyState, LoadError, LoadingBlock } from "../../components/ui/basics";
 import { BackLink } from "../../components/ui/BackLink";
 import { Panel } from "../../components/ui/Panel";
 import { isNotFound } from "../../components/ui/isNotFound";
@@ -19,8 +19,14 @@ import { stateBadge } from "./stateBadge";
 const mappingNote = (place: PortalMappingPlace | undefined) =>
   !place ? undefined : place.waiting ? "your change waits for approval" : place.setAside ? "yours is set aside" : place.customized ? "your own mapping" : "our mapping";
 
+/**
+ * Whose mapping they get here: their place, none (they can't have their own here, or can't see
+ * mappings), or not known yet because the list is loading or failed to load.
+ */
+type Place = PortalMappingPlace | undefined | "loading" | "failed";
+
 /** What each node says about itself: the kind of thing each step is, from the server, never its settings. */
-function faceOf(id: StageId, s: PortalSubscriptionSteps, place: PortalMappingPlace | undefined): StageFace {
+function faceOf(id: StageId, s: PortalSubscriptionSteps, place: Place): StageFace {
   const face = (title: string, state: StageFace["state"], detail?: string): StageFace => ({ id, title, state, detail, dirty: false });
   switch (id) {
     case "trigger":
@@ -38,6 +44,9 @@ function faceOf(id: StageId, s: PortalSubscriptionSteps, place: PortalMappingPla
     case "validation":
       return s.validation ? face(s.validation, "set") : face("Accepts everything", "none");
     case "transformation":
+      // Not saying "passes through" before knowing whether their own mapping runs here.
+      if (place === "loading") return face(s.transformation ?? "Mapping", "set", "loading…");
+      if (place === "failed") return face(s.transformation ?? "Mapping", "set", "couldn't load whose");
       // Their own mapping runs even where ours doesn't map at all.
       if (ownInUse(place)) return face("Your own mapping", "set", place!.waiting ? "your change waits for approval" : undefined);
       return s.transformation ? face(s.transformation, "set", mappingNote(place)) : face("Passes through", "none", mappingNote(place));
@@ -52,10 +61,10 @@ function faceOf(id: StageId, s: PortalSubscriptionSteps, place: PortalMappingPla
 }
 
 /** Their own mapping is what their exchanges are mapped with. */
-const ownInUse = (place: PortalMappingPlace | undefined) => !!place?.customized && !place.setAside;
+const ownInUse = (place: PortalMappingPlace | undefined): place is PortalMappingPlace => !!place?.customized && !place.setAside;
 
 /** What a step does, in a sentence, for a partner's person who sees none of its settings. */
-function says(id: StageId, s: PortalSubscriptionSteps, place: PortalMappingPlace | undefined): string {
+function says(id: StageId, s: PortalSubscriptionSteps, place: Place): string {
   switch (id) {
     case "trigger":
       if (s.type === "Response")
@@ -72,6 +81,8 @@ function says(id: StageId, s: PortalSubscriptionSteps, place: PortalMappingPlace
     case "validation":
       return s.validation ? `${s.validation} checks each document.` : "Every document is accepted.";
     case "transformation":
+      if (place === "loading") return "Loading whose mapping you get…";
+      if (place === "failed") return "We couldn't load whose mapping you get.";
       if (ownInUse(place)) return "Your own mapping shapes what you receive.";
       return s.transformation ? `${s.transformation} shapes the document.` : "The document passes through unchanged.";
     case "delivery":
@@ -112,7 +123,14 @@ export function PortalSubscriptionPage() {
     );
 
   const s = subscription.data;
-  const place = places.data?.find((p) => p.subscriptionId === s.id);
+  const place: Place =
+    !s.mappingHere || !canMappings
+      ? undefined
+      : places.isError
+        ? "failed"
+        : places.isPending
+          ? "loading"
+          : places.data.find((p) => p.subscriptionId === s.id);
   const stages = stagesFor(s.type);
   const asked = params.get("stage") as StageId | null;
   const stage = asked && stages.includes(asked) ? asked : null;
@@ -154,6 +172,11 @@ export function PortalSubscriptionPage() {
         <div className="relative">
           <Panel title={STAGES[stage].label} description={STAGES[stage].description}>
             <p className="text-sm text-ink-700">{says(stage, s, place)}</p>
+            {stage === "transformation" && place === "failed" && (
+              <Button size="sm" className="mt-2" onClick={() => void places.refetch()}>
+                Try again
+              </Button>
+            )}
             {stage === "transformation" && s.mappingHere && canMappings ? (
               <div className="mt-4">
                 <PortalTransformation subscriptionId={s.id} />

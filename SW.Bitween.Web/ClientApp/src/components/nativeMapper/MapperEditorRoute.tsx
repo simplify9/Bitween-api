@@ -28,6 +28,9 @@ export default function MapperEditorRoute() {
   const { id } = useParams<{ id: string }>();
   const [search] = useSearchParams();
   const canEdit = useSessionCan("subscriptions.edit");
+  // The server previews for a role that creates or edits subscriptions: a preview can fill in global
+  // values, secret ones included.
+  const canPreview = useSessionCan("subscriptions.create") || canEdit;
   const subscriptionId = Number(id);
 
   // The mapper the config page had selected when it sent us here, which is not
@@ -97,7 +100,10 @@ export default function MapperEditorRoute() {
 
   const useNew = !intended || intended === NATIVE_MAPPER_ID;
 
-  return useNew ? <NativeMapperEditor readOnly={!canEdit} /> : <MappingEditor />;
+  if (useNew) return <NativeMapperEditor readOnly={!canEdit} preview={canPreview} />;
+  // The older editor has no read-only mode, and it is being retired rather than given one.
+  if (!canEdit) return <Problem message="This subscription uses the older mapping editor, which opens only for a role that can change subscriptions." />;
+  return <MappingEditor />;
 }
 
 /** Says why the editor will not open, rather than opening it on a guess. */

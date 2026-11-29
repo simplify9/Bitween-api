@@ -100,7 +100,8 @@ const PREVIEW_DEBOUNCE_MS = 500;
  * read/map/write the exchange pipeline runs. Nothing is generated here and nothing
  * is evaluated in the browser, so what the editor shows is what a partner receives.
  */
-export function useMappingPreview(partnerId: number | null) {
+/** @param enabled False for a role the server won't preview for: nothing is sent. */
+export function useMappingPreview(partnerId: number | null, enabled = true) {
   const { previewMappingRules } = useMapperEditorServices();
   const { rules, sourceSample } = useRules();
   const dispatch = useRulesDispatch();
@@ -110,6 +111,7 @@ export function useMappingPreview(partnerId: number | null) {
 
   useEffect(() => {
     if (timer.current) clearTimeout(timer.current);
+    if (!enabled) return;
 
     if (!sourceSample.trim()) {
       // Bumped so a request already on its way is retired: without this, clearing the
@@ -154,7 +156,7 @@ export function useMappingPreview(partnerId: number | null) {
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [rules, sourceSample, partnerId, dispatch, previewMappingRules]);
+  }, [rules, sourceSample, partnerId, dispatch, previewMappingRules, enabled]);
 
   return { isPreviewing };
 }

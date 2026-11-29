@@ -55,24 +55,37 @@ import { useMapperEditorServices } from "./editorServices";
  * draft has no page to return to, so its host closes the overlay instead.
  * @param readOnly For a role that can see the mapping but not change it: the same editor, with
  * nothing that changes or saves it.
+ * @param preview False where the server won't preview for this role: no preview pane, nothing sent.
  */
 export default function NativeMapperEditor({
   target,
   onClose,
   readOnly = false,
+  preview = true,
 }: {
   target?: MappingTarget;
   onClose?: () => void;
   readOnly?: boolean;
+  preview?: boolean;
 } = {}) {
   return (
     <RulesEditorProvider readOnly={readOnly}>
-      <Editor target={target} onClose={onClose} readOnly={readOnly} />
+      <Editor target={target} onClose={onClose} readOnly={readOnly} preview={preview} />
     </RulesEditorProvider>
   );
 }
 
-function Editor({ target, onClose, readOnly }: { target?: MappingTarget; onClose?: () => void; readOnly: boolean }) {
+function Editor({
+  target,
+  onClose,
+  readOnly,
+  preview,
+}: {
+  target?: MappingTarget;
+  onClose?: () => void;
+  readOnly: boolean;
+  preview: boolean;
+}) {
   const { id } = useParams<{ id: string }>();
   const subscriptionId = Number(id);
   const navigate = useNavigate();
@@ -91,7 +104,7 @@ function Editor({ target, onClose, readOnly }: { target?: MappingTarget; onClose
   const sourceValues =
     resolved.kind === "draft" ? (resolved.sourceValues ?? null) : savedSourceValues;
 
-  const { isPreviewing } = useMappingPreview(testPartnerId ?? partnerId);
+  const { isPreviewing } = useMappingPreview(testPartnerId ?? partnerId, preview);
   const services = useMapperEditorServices();
 
   // Hiding the preview gives the rules the whole width, which is what a big mapping
@@ -196,7 +209,11 @@ function Editor({ target, onClose, readOnly }: { target?: MappingTarget; onClose
           {readOnly && (
             <span
               className="rounded bg-ink-100 px-1.5 py-0.5 text-[11px] font-medium text-ink-600"
-              title="Your role can see this mapping but not change it. You can still paste a document to see what it makes."
+              title={
+                preview
+                  ? "Your role can see this mapping but not change it. You can still paste a document to see what it makes."
+                  : "Your role can see this mapping but not change or preview it."
+              }
             >
               Read only
             </span>
@@ -233,13 +250,14 @@ function Editor({ target, onClose, readOnly }: { target?: MappingTarget; onClose
           )}
 
           <div className="ml-auto flex items-center gap-1.5">
-            {services.choosePartner && (
+            {services.choosePartner && preview && (
               <TestPartnerSelect
                 value={testPartnerId}
                 onChange={(partner) => dispatch({ type: "SET_TEST_PARTNER", partnerId: partner })}
               />
             )}
 
+            {preview && (
             <button
               type="button"
               onClick={() => setShowPreview((shown) => !shown)}
@@ -250,6 +268,7 @@ function Editor({ target, onClose, readOnly }: { target?: MappingTarget; onClose
             >
               {showPreview ? <Eye size={14} /> : <EyeOff size={14} />}
             </button>
+            )}
 
             {!readOnly && (
               <>
@@ -315,7 +334,7 @@ function Editor({ target, onClose, readOnly }: { target?: MappingTarget; onClose
 
           <div className="flex flex-1 divide-x divide-ink-200 overflow-hidden">
             <OutputPanel sourceRoot={sample.root} />
-            {showPreview && (
+            {preview && showPreview && (
               <div className="w-[38%] min-w-[280px] overflow-hidden">
                 <PreviewPanel isPreviewing={isPreviewing} />
               </div>
@@ -328,7 +347,9 @@ function Editor({ target, onClose, readOnly }: { target?: MappingTarget; onClose
         <div className="flex-shrink-0 border-t border-ink-200 bg-ink-50 px-3 py-1.5">
           <p className="text-[11px] text-ink-500">
             {readOnly
-              ? "Paste a document on the left to see what this mapping makes of it."
+              ? preview
+                ? "Paste a document on the left to see what this mapping makes of it."
+                : "Read only. Paste a document on the left to see which of its fields the rules read."
               : sourcePaths.length === 0
               ? "Paste a sample document to see the fields you can map."
               : selectedId

@@ -67,7 +67,7 @@ export const portalMethods: Pick<
   | "listPartnerOwnMappings"
 > = {
   listPortalSubscriptions: () =>
-    get<{ id: number; name: string; type: string; documentName: string; paused: boolean; state: PortalSubscription["state"] }[]>(
+    get<(Omit<PortalSubscription, "id"> & { id: number })[]>(
       "/portal/subscriptions",
     ).then(
       (rows) => rows.map((r) => ({ ...r, id: String(r.id) })),

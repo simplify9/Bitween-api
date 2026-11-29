@@ -111,7 +111,7 @@ public class PartnerPortalTests(BitweenFixture fixture)
 
         var mine = (PortalSubscription)await handler.Handle(new PortalSubscriptionRequest { Id = world.MySubscription.Id });
         Assert.Equal(world.MySubscription.Name, mine.Name);
-        Assert.Equal("HttpHandler", mine.Delivery);
+        Assert.Equal("HTTP request", mine.Delivery);
         Assert.Null(mine.Transformation);
         Assert.Equal("Running", mine.State);
         Assert.True(mine.MappingHere);

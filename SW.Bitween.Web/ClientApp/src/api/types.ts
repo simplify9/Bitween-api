@@ -2742,6 +2742,8 @@ export interface PortalSubscription {
   documentName: string;
   paused: boolean;
   state: "Running" | "Paused" | "Off";
+  /** How they're connected; null for a response subscription. */
+  via: string | null;
 }
 
 /** One of their subscriptions, step by step: what kind of thing each step is, never how it is set up. */

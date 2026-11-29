@@ -66,7 +66,7 @@ export function PortalSubscriptionsPage() {
             {
               header: "How you're connected",
               headerTitle: "Your own subscription, an API gateway, a bus gateway route, or a response of one of them",
-              cell: (s) => placeOf(s)?.via ?? "-",
+              cell: (s) => s.via ?? "-",
             },
             { header: "Information type", headerTitle: "The kind of information it carries", cell: (s) => s.documentName },
             ...(canMappings
@@ -83,7 +83,7 @@ export function PortalSubscriptionsPage() {
               : []),
             { header: "State", headerTitle: "Running, paused, or off", align: "right", cell: (s) => stateBadge(s.state) },
           ]}
-          card={(s) => ({ title: s.name, status: stateBadge(s.state), subtitle: placeOf(s)?.via ?? s.documentName })}
+          card={(s) => ({ title: s.name, status: stateBadge(s.state), subtitle: s.via ?? s.documentName })}
         />
       )}
     </div>

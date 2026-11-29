@@ -14,6 +14,9 @@ public class PortalSubscriptionRow
 
     /// <summary>Running, Paused or Off.</summary>
     public string State { get; set; } = null!;
+
+    /// <summary>How they are connected; null for a response subscription.</summary>
+    public string? Via { get; set; }
 }
 
 public class PortalSubscriptionRequest
