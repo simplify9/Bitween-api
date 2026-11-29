@@ -80,7 +80,11 @@ export function ExchangeList({
   const markers = (x: ExchangeRow) => (
     <>
       <WarningBadge warning={x.warning} />
-      {x.retryFor && <Badge tone="neutral">Retry</Badge>}
+      {x.retryFor && (
+        <Badge tone="neutral" title="This exchange is a retry of an earlier one. Open it to see the whole retry chain.">
+          Retry
+        </Badge>
+      )}
       {x.scheduledRetryOn && <Badge tone="warn">Auto-retry {timeUntil(x.scheduledRetryOn)}</Badge>}
       {x.aggregationXchangeId && <Badge tone="neutral">Aggregated</Badge>}
     </>
