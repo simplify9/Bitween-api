@@ -53,6 +53,12 @@ dotnet test
 dotnet run --project SW.Bitween.Web
 ```
 
+### NuGet Packages
+
+Every package version is set once, in `Directory.Packages.props` at the repo root. A project lists
+a package without a version (`<PackageReference Include="X" />`), and upgrading a package is one
+line in that file. `nuget.config` restores every package from nuget.org.
+
 ## 📋 Development Guidelines
 
 ### Code Style

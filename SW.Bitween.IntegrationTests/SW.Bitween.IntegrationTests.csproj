@@ -20,46 +20,46 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="BouncyCastle.Cryptography" Version="2.7.0" Aliases="BouncyCastle2" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
-    <PackageReference Include="SimplyWorks.CloudFiles.LocalTests.Extensions" Version="10.0.4" />
-    <PackageReference Include="xunit" Version="2.9.2" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2">
+    <PackageReference Include="BouncyCastle.Cryptography" Aliases="BouncyCastle2" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="SimplyWorks.CloudFiles.LocalTests.Extensions" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
 
     <!-- Testcontainers - Docker-based infrastructure -->
-    <PackageReference Include="Testcontainers.PostgreSql" Version="3.10.0" />
-    <PackageReference Include="Testcontainers.RabbitMq" Version="3.10.0" />
-    <PackageReference Include="Testcontainers.Oracle" Version="3.10.0" />
-    <PackageReference Include="Testcontainers.MySql" Version="3.10.0" />
-    <PackageReference Include="Testcontainers.MsSql" Version="3.10.0" />
+    <PackageReference Include="Testcontainers.PostgreSql" />
+    <PackageReference Include="Testcontainers.RabbitMq" />
+    <PackageReference Include="Testcontainers.Oracle" />
+    <PackageReference Include="Testcontainers.MySql" />
+    <PackageReference Include="Testcontainers.MsSql" />
     <!-- The test seeds its schema directly, before the adapter is anywhere near it. -->
-    <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="23.9.1" />
+    <PackageReference Include="Oracle.ManagedDataAccess.Core" />
     <!-- Seeding only: the adapters carry their own copies, and these are how a test sets a schema
          up and reads results back without going through the adapter it is testing. -->
-    <PackageReference Include="MySqlConnector" Version="2.3.7" />
-    <PackageReference Include="Microsoft.Data.SqlClient" Version="5.2.2" />
+    <PackageReference Include="MySqlConnector" />
+    <PackageReference Include="Microsoft.Data.SqlClient" />
     <!-- So an Oracle that is not available here SKIPS rather than fails: the image is nearly five
          gigabytes, and a developer without it should still get every other result in this suite. -->
-    <PackageReference Include="Xunit.SkippableFact" Version="1.5.23" />
+    <PackageReference Include="Xunit.SkippableFact" />
     <!-- Talks the SQS API without LocalStack's weight; the fixture already starts a plain
          container for MailHog, so this follows the same pattern. -->
-    <PackageReference Include="AWSSDK.SQS" Version="3.7.400.87" />
-    <PackageReference Include="RabbitMQ.Client" Version="7.2.2" />
+    <PackageReference Include="AWSSDK.SQS" />
+    <PackageReference Include="RabbitMQ.Client" />
 
     <!-- Serverless runtime -->
-    <PackageReference Include="SimplyWorks.Serverless" Version="10.2.4" />
+    <PackageReference Include="SimplyWorks.Serverless" />
     <!-- serverless build and publish as a library: the Python adapters here are built and published
          the way the CLI does it. -->
-    <PackageReference Include="SimplyWorks.Serverless.Tooling" Version="10.2.4" />
+    <PackageReference Include="SimplyWorks.Serverless.Tooling" />
 
     <!-- Bus (for IPublish + AddBus registration) -->
-    <PackageReference Include="SimplyWorks.Bus" Version="10.1.0" />
+    <PackageReference Include="SimplyWorks.Bus" />
 
     <!-- EF Core naming conventions (used by PgSql context) -->
-    <PackageReference Include="EFCore.NamingConventions" Version="9.0.0" />
+    <PackageReference Include="EFCore.NamingConventions" />
   </ItemGroup>
 
   <ItemGroup>
