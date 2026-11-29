@@ -8,12 +8,12 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="SimplyWorks.Serverless.Sdk" Version="10.1.0" />
+    <PackageReference Include="SimplyWorks.Serverless.Sdk" />
     <!--
       The managed driver, deliberately: the unmanaged one needs Oracle Instant Client installed on
       every node, which a self-contained adapter published to cloud storage cannot assume.
     -->
-    <PackageReference Include="Oracle.ManagedDataAccess.Core" Version="23.9.1" />
+    <PackageReference Include="Oracle.ManagedDataAccess.Core" />
   </ItemGroup>
 
   <ItemGroup>

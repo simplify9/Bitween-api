@@ -8,7 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="SimplyWorks.Serverless.Sdk" Version="10.1.0" />
+    <PackageReference Include="SimplyWorks.Serverless.Sdk" />
     <!--
       Microsoft.Data.SqlClient, not the System.Data.SqlClient that ships in the framework: the
       latter is frozen, and the difference that matters here is that it never learned to trust a
@@ -18,7 +18,7 @@
       of Encrypt again, and this adapter is deployed to a fleet where a silent change to how a
       connection is secured is not something to inherit from a package bump.
     -->
-    <PackageReference Include="Microsoft.Data.SqlClient" Version="5.2.2" />
+    <PackageReference Include="Microsoft.Data.SqlClient" />
   </ItemGroup>
 
   <ItemGroup>

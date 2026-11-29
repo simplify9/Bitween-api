@@ -39,6 +39,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG BITWEEN_VERSION=
 ARG BITWEEN_COMMIT=
 WORKDIR /src
+COPY ["Directory.Packages.props", "nuget.config", "./"]
 COPY ["SW.Bitween.Web/SW.Bitween.Web.csproj", "SW.Bitween.Web/"]
 COPY ["SW.Bitween.Api/SW.Bitween.Api.csproj", "SW.Bitween.Api/"]
 COPY ["SW.Bitween.Sdk/SW.Bitween.Sdk.csproj", "SW.Bitween.Sdk/"]

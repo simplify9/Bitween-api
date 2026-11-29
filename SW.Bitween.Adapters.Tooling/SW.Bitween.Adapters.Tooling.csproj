@@ -11,7 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="SimplyWorks.Serverless.Tooling" Version="10.2.4" />
+    <PackageReference Include="SimplyWorks.Serverless.Tooling" />
   </ItemGroup>
 
   <ItemGroup>

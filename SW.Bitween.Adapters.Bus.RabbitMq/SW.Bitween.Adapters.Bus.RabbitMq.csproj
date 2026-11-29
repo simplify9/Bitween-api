@@ -8,9 +8,9 @@
     <RootNamespace>SW.Bitween.Adapters.Bus.RabbitMq</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="RabbitMQ.Client" Version="7.2.2" />
-    <PackageReference Include="SimplyWorks.Serverless.Sdk" Version="10.1.0" />
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageReference Include="RabbitMQ.Client" />
+    <PackageReference Include="SimplyWorks.Serverless.Sdk" />
+    <PackageReference Include="Newtonsoft.Json" />
   </ItemGroup>
   <ItemGroup>
     <!-- The settings contract is source, not a package: Bitween reads these attributes by name
