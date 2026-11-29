@@ -73,8 +73,16 @@ public class Preview(RequestContext requestContext, BitweenDbContext dbContext,
         return await Run(request, contextFactory);
     }
 
+    /// <summary>What a partner property they may not see reads as in their preview.</summary>
+    internal const string HiddenValue = "(hidden)";
+
     /// <summary>The preview itself, once the caller may have it: the partner portal's runs this too.</summary>
-    internal static async Task<MappingPreviewResponse> Run(MappingPreviewRequest request, MappingContextFactory contextFactory)
+    /// <param name="visiblePartnerKeys">
+    /// The partner's properties the caller may see, for the partner portal: every other one reads as
+    /// <see cref="HiddenValue"/>, so a preview never shows a value marked Hidden. Null for our team.
+    /// </param>
+    internal static async Task<MappingPreviewResponse> Run(MappingPreviewRequest request, MappingContextFactory contextFactory,
+        IReadOnlySet<string> visiblePartnerKeys = null)
     {
         MappingRules rules;
         try
@@ -111,6 +119,17 @@ public class Preview(RequestContext requestContext, BitweenDbContext dbContext,
         }
 
         var context = await contextFactory.Build(request.PartnerId, maskSecrets: true);
+        if (visiblePartnerKeys != null)
+            context = new MappingContext
+            {
+                Partner = context.Partner.ToDictionary(
+                    p => p.Key,
+                    p => visiblePartnerKeys.Contains(p.Key) ? p.Value : HiddenValue,
+                    StringComparer.OrdinalIgnoreCase),
+                Globals = context.Globals,
+                Source = context.Source,
+                XchangeId = context.XchangeId,
+            };
 
         try
         {

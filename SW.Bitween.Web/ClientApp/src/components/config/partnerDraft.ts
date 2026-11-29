@@ -11,13 +11,25 @@ export const partnerDraftOf = (
   properties: toRows(p.adapterProperties),
   secretProperties: [...p.secretProperties],
   loginIdentity: p.loginIdentity ?? "",
-  ...(p.portalAccess ? { portalAccess: { ...p.portalAccess } } : {}),
+  ...(p.portalAccess
+    ? { portalAccess: { ...p.portalAccess }, savedKeys: Object.keys(p.adapterProperties ?? {}) }
+    : {}),
 });
+
+/**
+ * What their people see of one property. One added since the page loaded starts Visible; one the
+ * partner already had keeps what was saved, Hidden unless set, so nothing hidden shows by itself.
+ */
+export const accessLevel = (draft: PartnerDraft, key: string): PortalAccessLevel | "hidden" =>
+  draft.portalAccess?.[key] ?? (draft.savedKeys && !draft.savedKeys.includes(key) ? "visible" : "hidden");
 
 /** What they see of the properties still there, sorted, so a renamed or removed one doesn't count. */
 const accessOf = (draft: PartnerDraft) =>
-  Object.entries(draft.portalAccess ?? {})
-    .filter(([k]) => draft.properties.some((r) => r.key.trim() === k))
+  draft.properties
+    .map((r) => r.key.trim())
+    .filter((k, i, all) => k && all.indexOf(k) === i)
+    .map((k) => [k, accessLevel(draft, k)] as const)
+    .filter((e): e is readonly [string, PortalAccessLevel] => e[1] !== "hidden")
     .sort(([a], [b]) => a.localeCompare(b));
 
 export const partnerDirty = (draft: PartnerDraft, saved: PartnerDraft): boolean =>

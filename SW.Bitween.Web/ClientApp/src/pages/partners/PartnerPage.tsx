@@ -21,7 +21,7 @@ import { BackLink } from "../../components/ui/BackLink";
 import { keys } from "../../api/queryKeys";
 import { useLeaveGuard } from "../../lib/useLeaveGuard";
 import { PartnerFields, type PartnerDraft } from "../../components/config/PartnerFields";
-import { partnerChanges, partnerDirty, partnerDraftOf } from "../../components/config/partnerDraft";
+import { accessLevel, partnerChanges, partnerDirty, partnerDraftOf } from "../../components/config/partnerDraft";
 import { usePageTitle } from "../../lib/pageTitle";
 import { formatDateTime, timeAgo } from "../../lib/dates";
 
@@ -237,7 +237,7 @@ function OurPartnerPage() {
                       .filter((r) => r.key.trim())
                       .map((r) => {
                         const key = r.key.trim();
-                        const level = draft.portalAccess?.[key] ?? "hidden";
+                        const level = accessLevel(draft, key);
                         return (
                           <li key={key} className="flex items-center justify-between gap-2">
                             <code className="min-w-0 truncate font-mono text-xs text-ink-700" title={key}>
@@ -252,7 +252,8 @@ function OurPartnerPage() {
                                 setDraft((d) => {
                                   if (!d) return d;
                                   const access = { ...(d.portalAccess ?? {}) };
-                                  if (next === "hidden") delete access[key];
+                                  // Hidden is the absence of a setting, except on a new property, which starts visible.
+                                  if (next === "hidden" && d.savedKeys?.includes(key)) delete access[key];
                                   else access[key] = next;
                                   return { ...d, portalAccess: access };
                                 })
