@@ -10,7 +10,7 @@ A mapper turns what arrived into what the destination expects. Bitween has two b
 | Partner and global values | Passed as separate context | Injected into the payload as `__partner__` and `__globals__` |
 | Status | Current | Retiring |
 
-Open either editor from a subscription's Transformation stage with **Open the visual mapping editor**. Its address is `/subscriptions/{id}/mapper`.
+Open either editor from a subscription's Transformation stage with **Open the visual mapping editor**. Its address is `/subscriptions/{id}/mapper`. Without `subscriptions.edit`, the rules-based editor opens read only: you can read the rules but not change or save them. The preview needs `subscriptions.create` or `subscriptions.edit`, because it can fill in global values, secret ones included; without either, the editor has no preview. The older editor doesn't open without `subscriptions.edit`.
 
 ## Rules-based mapper
 

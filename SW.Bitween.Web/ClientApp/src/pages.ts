@@ -1,7 +1,6 @@
 import {
   Activity,
   Building2,
-  FileCog,
   ArrowLeftRight,
   Cable,
   CalendarClock,
@@ -258,7 +257,8 @@ export const PAGES = definePages({
   subscriptionMapper: {
     path: "subscriptions/:id/mapper",
     title: "Mapping editor",
-    permission: "subscriptions.edit",
+    // Read only without subscriptions.edit, which saving needs.
+    permission: "subscriptions.view",
     parent: "subscription",
   },
   partners: {
@@ -483,25 +483,19 @@ export const PAGES = definePages({
     nav: { group: "portal", icon: ArrowLeftRight },
     audience: "partner",
   },
-  portalMappings: {
-    path: "portal/mappings",
-    title: "Mappings",
-    permission: "portal-mappings.view",
-    nav: { group: "portal", icon: FileCog },
-    audience: "partner",
-  },
-  portalMapping: {
-    path: "portal/mappings/:subscriptionId",
-    title: "Mapping",
-    permission: "portal-mappings.view",
-    parent: "portalMappings",
-    audience: "partner",
-  },
+  // Our subscription page's steps, read only; Transformation holds their mapping.
   portalSubscriptions: {
     path: "portal/subscriptions",
     title: "Subscriptions",
     permission: "portal-subscriptions.view",
     nav: { group: "portal", icon: Layers },
+    audience: "partner",
+  },
+  portalSubscription: {
+    path: "portal/subscriptions/:id",
+    title: "Subscription",
+    permission: "portal-subscriptions.view",
+    parent: "portalSubscriptions",
     audience: "partner",
   },
   portalDetails: {

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ChevronDown, ChevronRight, Repeat, Trash2 } from "lucide-react";
 import { listPaths, type DocumentNode } from "../../lib/nativeMapper/documentTree";
 import type { OutputListNode } from "../../lib/nativeMapper/outputTree";
-import { useRules, useRulesDispatch } from "../../lib/nativeMapper/rulesEditorHooks";
+import { useMapperReadOnly, useRules, useRulesDispatch } from "../../lib/nativeMapper/rulesEditorHooks";
 import {
   FILTER_OPERATORS,
   type FilterOperatorName,
@@ -49,6 +49,7 @@ export function ListRow({
 }) {
   const { list, errorKey } = node;
   const dispatch = useRulesDispatch();
+  const readOnly = useMapperReadOnly();
   const { ruleErrors, ai } = useRules();
 
   const error = ruleErrors[errorKey];
@@ -182,6 +183,7 @@ export function ListRow({
           {settings > 0 && <span aria-hidden className="size-1 rounded-full bg-crimson-500" />}
         </button>
 
+        {!readOnly && (
         <button
           type="button"
           onClick={() => dispatch({ type: "REMOVE_LIST", id: list.id })}
@@ -191,6 +193,7 @@ export function ListRow({
         >
           <Trash2 size={12} />
         </button>
+        )}
       </div>
 
       {detail && (

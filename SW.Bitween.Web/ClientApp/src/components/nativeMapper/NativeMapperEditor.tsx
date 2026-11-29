@@ -5,7 +5,7 @@ import { ArrowLeft, Check, ChevronDown, Eraser, Eye, EyeOff, Link2, Redo2, Undo2
 import { api } from "../../api";
 import { keys } from "../../api/queryKeys";
 import { RulesEditorProvider } from "../../lib/nativeMapper/RulesEditorContext";
-import { useRules, useRulesDispatch } from "../../lib/nativeMapper/rulesEditorHooks";
+import { useMapperReadOnly, useRules, useRulesDispatch } from "../../lib/nativeMapper/rulesEditorHooks";
 import {
   coverageByPath,
   parseSample,
@@ -53,22 +53,39 @@ import { useMapperEditorServices } from "./editorServices";
  * subscription it belongs to exists.
  * @param onClose Where "Back" goes. Omitted, it returns to the subscription's page; a
  * draft has no page to return to, so its host closes the overlay instead.
+ * @param readOnly For a role that can see the mapping but not change it: the same editor, with
+ * nothing that changes or saves it.
+ * @param preview False where the server won't preview for this role: no preview pane, nothing sent.
  */
 export default function NativeMapperEditor({
   target,
   onClose,
+  readOnly = false,
+  preview = true,
 }: {
   target?: MappingTarget;
   onClose?: () => void;
+  readOnly?: boolean;
+  preview?: boolean;
 } = {}) {
   return (
-    <RulesEditorProvider>
-      <Editor target={target} onClose={onClose} />
+    <RulesEditorProvider readOnly={readOnly}>
+      <Editor target={target} onClose={onClose} readOnly={readOnly} preview={preview} />
     </RulesEditorProvider>
   );
 }
 
-function Editor({ target, onClose }: { target?: MappingTarget; onClose?: () => void }) {
+function Editor({
+  target,
+  onClose,
+  readOnly,
+  preview,
+}: {
+  target?: MappingTarget;
+  onClose?: () => void;
+  readOnly: boolean;
+  preview: boolean;
+}) {
   const { id } = useParams<{ id: string }>();
   const subscriptionId = Number(id);
   const navigate = useNavigate();
@@ -87,7 +104,7 @@ function Editor({ target, onClose }: { target?: MappingTarget; onClose?: () => v
   const sourceValues =
     resolved.kind === "draft" ? (resolved.sourceValues ?? null) : savedSourceValues;
 
-  const { isPreviewing } = useMappingPreview(testPartnerId ?? partnerId);
+  const { isPreviewing } = useMappingPreview(testPartnerId ?? partnerId, preview);
   const services = useMapperEditorServices();
 
   // Hiding the preview gives the rules the whole width, which is what a big mapping
@@ -102,7 +119,7 @@ function Editor({ target, onClose }: { target?: MappingTarget; onClose?: () => v
     () => (replacing ? setConfirming(true) : void save()),
     [replacing, save],
   );
-  useMappingShortcuts(requestSave);
+  useMappingShortcuts(readOnly ? noop : requestSave);
 
   const sample = useMemo(
     () => parseSample(sourceSample, rules.sourceFormat, "source", rules.sourceCsv, sideOptions(rules, "source")),
@@ -168,7 +185,7 @@ function Editor({ target, onClose }: { target?: MappingTarget; onClose?: () => v
 
   /** Leaving with rules that were never saved throws them away, so it is asked first. */
   const leave = () => {
-    if (dirty && !window.confirm("This mapping has changes that have not been saved. Leave anyway?"))
+    if (!readOnly && dirty && !window.confirm("This mapping has changes that have not been saved. Leave anyway?"))
       return;
     if (onClose) return onClose();
     navigate(`/subscriptions/${subscriptionId}`);
@@ -189,40 +206,58 @@ function Editor({ target, onClose }: { target?: MappingTarget; onClose?: () => v
 
           <span className="text-sm font-semibold text-ink-900">Mapping</span>
 
+          {readOnly && (
+            <span
+              className="rounded bg-ink-100 px-1.5 py-0.5 text-[11px] font-medium text-ink-600"
+              title={
+                preview
+                  ? "Your role can see this mapping but not change it. You can still paste a document to see what it makes."
+                  : "Your role can see this mapping but not change or preview it."
+              }
+            >
+              Read only
+            </span>
+          )}
+
           <ToolbarDivider />
 
           <FormatSettings />
 
-          <ToolbarDivider />
+          {!readOnly && (
+            <>
+              <ToolbarDivider />
 
-          <BuildFromSample />
+              <BuildFromSample />
 
-          {services.ai && <GenerateWithAi partnerId={testPartnerId ?? partnerId} />}
+              {services.ai && <GenerateWithAi partnerId={testPartnerId ?? partnerId} />}
 
-          <ToolbarButton
-            label="Match the source fields"
-            title="Point every rule that reads nothing at the source field of the same name"
-            icon={<Link2 size={12} aria-hidden />}
-            onClick={() => dispatch({ type: "MATCH_SOURCES" })}
-          />
+              <ToolbarButton
+                label="Match the source fields"
+                title="Point every rule that reads nothing at the source field of the same name"
+                icon={<Link2 size={12} aria-hidden />}
+                onClick={() => dispatch({ type: "MATCH_SOURCES" })}
+              />
 
-          <ToolbarButton
-            label="Clear all the rules"
-            title="Remove every rule. Undo puts them back."
-            icon={<Eraser size={12} aria-hidden />}
-            onClick={() => dispatch({ type: "CLEAR_RULES" })}
-          />
+              <ToolbarButton
+                label="Clear all the rules"
+                title="Remove every rule. Undo puts them back."
+                icon={<Eraser size={12} aria-hidden />}
+                onClick={() => dispatch({ type: "CLEAR_RULES" })}
+              />
 
-          {match && <MatchNote tally={match} />}
+              {match && <MatchNote tally={match} />}
+            </>
+          )}
 
           <div className="ml-auto flex items-center gap-1.5">
-            {services.choosePartner && (
+            {services.choosePartner && preview && (
               <TestPartnerSelect
                 value={testPartnerId}
                 onChange={(partner) => dispatch({ type: "SET_TEST_PARTNER", partnerId: partner })}
               />
             )}
 
+            {preview && (
             <button
               type="button"
               onClick={() => setShowPreview((shown) => !shown)}
@@ -233,34 +268,39 @@ function Editor({ target, onClose }: { target?: MappingTarget; onClose?: () => v
             >
               {showPreview ? <Eye size={14} /> : <EyeOff size={14} />}
             </button>
+            )}
 
-            <button
-              type="button"
-              onClick={() => dispatch({ type: "UNDO" })}
-              title="Undo"
-              aria-label="Undo"
-              className="rounded p-1.5 text-ink-500 hover:bg-ink-50"
-            >
-              <Undo2 size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={() => dispatch({ type: "REDO" })}
-              title="Redo"
-              aria-label="Redo"
-              className="rounded p-1.5 text-ink-500 hover:bg-ink-50"
-            >
-              <Redo2 size={14} />
-            </button>
+            {!readOnly && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => dispatch({ type: "UNDO" })}
+                  title="Undo"
+                  aria-label="Undo"
+                  className="rounded p-1.5 text-ink-500 hover:bg-ink-50"
+                >
+                  <Undo2 size={14} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => dispatch({ type: "REDO" })}
+                  title="Redo"
+                  aria-label="Redo"
+                  className="rounded p-1.5 text-ink-500 hover:bg-ink-50"
+                >
+                  <Redo2 size={14} />
+                </button>
 
-            {justSaved ? (
-              <span className="flex items-center gap-1 text-sm font-medium text-ok-600">
-                <Check size={14} /> Saved
-              </span>
-            ) : (
-              <Button variant="primary" busy={isSaving} disabled={!dirty} onClick={requestSave}>
-                Save
-              </Button>
+                {justSaved ? (
+                  <span className="flex items-center gap-1 text-sm font-medium text-ok-600">
+                    <Check size={14} /> Saved
+                  </span>
+                ) : (
+                  <Button variant="primary" busy={isSaving} disabled={!dirty} onClick={requestSave}>
+                    Save
+                  </Button>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -294,7 +334,7 @@ function Editor({ target, onClose }: { target?: MappingTarget; onClose?: () => v
 
           <div className="flex flex-1 divide-x divide-ink-200 overflow-hidden">
             <OutputPanel sourceRoot={sample.root} />
-            {showPreview && (
+            {preview && showPreview && (
               <div className="w-[38%] min-w-[280px] overflow-hidden">
                 <PreviewPanel isPreviewing={isPreviewing} />
               </div>
@@ -306,7 +346,11 @@ function Editor({ target, onClose }: { target?: MappingTarget; onClose?: () => v
             rather than letting the click appear to do nothing. */}
         <div className="flex-shrink-0 border-t border-ink-200 bg-ink-50 px-3 py-1.5">
           <p className="text-[11px] text-ink-500">
-            {sourcePaths.length === 0
+            {readOnly
+              ? preview
+                ? "Paste a document on the left to see what this mapping makes of it."
+                : "Read only. Paste a document on the left to see which of its fields the rules read."
+              : sourcePaths.length === 0
               ? "Paste a sample document to see the fields you can map."
               : selectedId
                 ? "Drag a source field onto a rule, or click one to fill the selected rule."
@@ -337,6 +381,8 @@ function Editor({ target, onClose }: { target?: MappingTarget; onClose?: () => v
   );
 }
 
+const noop = () => {};
+
 /** Separates one kind of toolbar control from the next. */
 function ToolbarDivider() {
   return <span aria-hidden className="h-5 w-px shrink-0 bg-ink-200" />;
@@ -353,6 +399,7 @@ function ToolbarDivider() {
 function FormatSettings() {
   const { rules } = useRules();
   const dispatch = useRulesDispatch();
+  const readOnly = useMapperReadOnly();
 
   const name = (format: DocumentFormatId) =>
     DOCUMENT_FORMATS.find((f) => f.id === format)?.label ?? format;
@@ -380,7 +427,7 @@ function FormatSettings() {
         </span>
       }
     >
-      <div className="space-y-2">
+      <fieldset disabled={readOnly} className="space-y-2">
         <FormatSelect
           label="From"
           value={rules.sourceFormat}
@@ -436,7 +483,7 @@ function FormatSettings() {
             onChange={(options) => dispatch({ type: "SET_EXCEL_OPTIONS", side: "target", options })}
           />
         )}
-      </div>
+      </fieldset>
     </Popover>
   );
 }

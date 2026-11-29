@@ -52,9 +52,8 @@ import {
   PartnerPage,
   PartnersPage,
   PartnerChangesPage,
-  PortalMappingPage,
   PortalExchangesPage,
-  PortalMappingsPage,
+  PortalSubscriptionPage,
   PortalSubscriptionsPage,
   ProfilePage,
   QueueHealthPage,
@@ -118,9 +117,8 @@ const PAGE_ELEMENTS: Record<PageId, ReactNode> = {
   partner: <PartnerPage />,
   partnerChanges: <PartnerChangesPage />,
   portalExchanges: <PortalExchangesPage />,
-  portalMappings: <PortalMappingsPage />,
-  portalMapping: <PortalMappingPage />,
   portalSubscriptions: <PortalSubscriptionsPage />,
+  portalSubscription: <PortalSubscriptionPage />,
   portalDetails: <PartnerPage portal />,
   portalPeople: (
     <PartnerTeamSource>

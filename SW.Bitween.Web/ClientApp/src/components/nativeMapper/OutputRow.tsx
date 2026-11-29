@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight, Trash2 } from "lucide-react";
-import { useRules, useRulesDispatch } from "../../lib/nativeMapper/rulesEditorHooks";
+import { useMapperReadOnly, useRules, useRulesDispatch } from "../../lib/nativeMapper/rulesEditorHooks";
 import { isAssigned, isItemAssigned } from "../../lib/nativeMapper/rulesReducer";
 import type { OutputRowNode } from "../../lib/nativeMapper/outputTree";
 import { TYPE_BADGES, freshSource, sourceKindsFor } from "../../lib/nativeMapper/types";
@@ -43,6 +43,7 @@ export function OutputRow({
 }) {
   const { rule, errorKey } = node;
   const dispatch = useRulesDispatch();
+  const readOnly = useMapperReadOnly();
   const { selectedId, ruleErrors, hoveredPath, ai } = useRules();
   const original = useSourceValues() !== null;
   const { globals } = useMapperEditorServices();
@@ -166,6 +167,7 @@ export function OutputRow({
         <SegmentedControl
           size="sm"
           label="Where the value comes from"
+          disabled={readOnly}
           options={sourceKindsFor(inList, original).filter((k) => globals || k.value !== "global" || rule.from.kind === "global")}
           value={rule.from.kind === "rootPath" ? "path" : rule.from.kind}
           // A row showing "Source" may be reading the entry or the document; both are
@@ -202,6 +204,7 @@ export function OutputRow({
           {extras > 0 && <span aria-hidden className="size-1 rounded-full bg-crimson-500" />}
         </button>
 
+        {!readOnly && (
         <button
           type="button"
           onClick={remove}
@@ -213,6 +216,7 @@ export function OutputRow({
         >
           <Trash2 size={12} />
         </button>
+        )}
       </div>
 
       {open && (

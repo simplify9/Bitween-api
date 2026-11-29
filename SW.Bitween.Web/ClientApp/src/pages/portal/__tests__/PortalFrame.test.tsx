@@ -85,10 +85,10 @@ describe("the partner portal, in the app's own frame", () => {
 
   it("sends a partner's person whose role has no Exchanges to the first page it does open", async () => {
     const { router } = renderApp("/", {
-      as: { partner: ACME, permissions: ["portal-mappings.view"] },
-      handlers: [http.get(apiPath("/portal/mappings"), () => HttpResponse.json([]))],
+      as: { partner: ACME, permissions: ["portal-subscriptions.view"] },
+      handlers: [http.get(apiPath("/portal/subscriptions"), () => HttpResponse.json([]))],
     });
-    await waitFor(() => expect(router.state.location.pathname).toBe("/portal/mappings"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/portal/subscriptions"));
     expect(screen.queryByText(/don't have access/i)).not.toBeInTheDocument();
   });
 

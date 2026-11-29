@@ -1,11 +1,8 @@
 import { useMemo, useState } from "react";
-import { useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api";
 import { keys } from "../../api/queryKeys";
 import { useSession } from "../../auth/useSession";
-import { PageHeader } from "../../components/layout/PageHeader";
-import { usePageTitle } from "../../lib/pageTitle";
 import { useSessionCan } from "../../auth/useSessionCan";
 import { Badge, Button, FormError, LoadError, LoadingBlock } from "../../components/ui/basics";
 import { Select } from "../../components/ui/forms";
@@ -15,12 +12,11 @@ import { NATIVE_MAPPER_ID } from "../../lib/nativeMapper/types";
 import { formatDateTime } from "../../lib/dates";
 
 /**
- * One place's mapping, for a partner's person: ours until they save their own, which is then used
- * for their exchanges only. The mapping editor runs against the portal's endpoints, with their own
- * partner fixed and no global values.
+ * The Transformation step of one of their subscriptions: ours until they save their own, which is
+ * then used for their exchanges only. Opens our mapping editor against the portal's endpoints, with
+ * their own partner fixed and no global values; read only for a role that can't change it.
  */
-export function PortalMappingPage() {
-  const id = Number(useParams().subscriptionId);
+export function PortalTransformation({ subscriptionId: id }: { subscriptionId: number }) {
   const queryClient = useQueryClient();
   const { session } = useSession();
   const canEdit = useSessionCan("portal-mappings.edit");
@@ -29,7 +25,6 @@ export function PortalMappingPage() {
   const [sample, setSample] = useState<string | null>(null);
 
   const mapping = useQuery({ queryKey: keys.portal.mapping(id), queryFn: () => api.getPortalMapping(id) });
-  usePageTitle(mapping.data?.subscriptionName);
   const samples = useQuery({
     queryKey: keys.portal.samples(id),
     queryFn: () => api.listPortalMappingSamples(id),
@@ -76,17 +71,20 @@ export function PortalMappingPage() {
     ...(sample !== null ? { SourceSample: sample } : {}),
   };
   const current = theirs && !m.setAside ? "yours" : "ours";
+  // What their exchanges are mapped with now, for a role that only reads it.
+  const inUse = current === "yours" ? m.theirs : m.default;
+  // Read only, the editor shows what is used; to change it, their waiting change or theirs comes first.
+  const opened = canEdit ? properties : { ...(inUse ?? {}), ...(sample !== null ? { SourceSample: sample } : {}) };
   // The latest of a save or a reset, whichever happened last.
   const outcome = [save, reset]
     .filter((x) => x.isSuccess && !x.isPending)
     .sort((a, b) => b.submittedAt - a.submittedAt)[0]?.data;
 
   return (
-    <div className="max-w-3xl">
-      <PageHeader title={m.subscriptionName} description="What you receive here, and your own version of it." />
-        <section className="space-y-3 rounded-xl border border-ink-200 bg-white p-5">
+    <div>
+        <section className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-[15px] font-semibold text-ink-900">What you receive</h2>
+            <h3 className="text-[13px] font-medium text-ink-700">What you receive</h3>
             {m.setAside ? (
               <Badge tone="warn" title="Yours reads an internal value our mapping no longer sends, so ours is used until you change yours.">
                 Yours is set aside
@@ -110,7 +108,14 @@ export function PortalMappingPage() {
               This mapping can't be changed here. Ask us if you need what you receive shaped differently.
             </p>
           ) : !canEdit ? (
-            <p className="text-sm text-ink-600">Your role can see this but not change it.</p>
+            inUse ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <Button onClick={() => setEditing(true)}>See the mapping</Button>
+                <span className="text-[13px] text-ink-500">Your role can see it but not change it.</span>
+              </div>
+            ) : (
+              <p className="text-sm text-ink-600">There is no mapping: you receive the document as it arrives.</p>
+            )
           ) : (
             <>
               {m.setAside && (
@@ -209,13 +214,14 @@ export function PortalMappingPage() {
             target={{
               kind: "draft",
               mapperId: NATIVE_MAPPER_ID,
-              mapperProperties: properties,
+              mapperProperties: opened,
               partnerId: session?.partner ? Number(session.partner.id) : null,
               onSave: async (mapperProperties) => {
                 await save.mutateAsync(mapperProperties);
               },
             }}
             onClose={() => setEditing(false)}
+            readOnly={!canEdit}
           />
         </MapperEditorServicesContext.Provider>
       )}

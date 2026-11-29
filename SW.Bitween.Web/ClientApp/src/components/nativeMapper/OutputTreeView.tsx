@@ -6,7 +6,7 @@ import {
   type DocumentNode,
 } from "../../lib/nativeMapper/documentTree";
 import type { OutputNode } from "../../lib/nativeMapper/outputTree";
-import { useRulesDispatch } from "../../lib/nativeMapper/rulesEditorHooks";
+import { useMapperReadOnly, useRulesDispatch } from "../../lib/nativeMapper/rulesEditorHooks";
 import type { EditorListRule, RuleId } from "../../lib/nativeMapper/types";
 import { EntryRow } from "./EntryRow";
 import { ListRow } from "./ListRow";
@@ -276,6 +276,7 @@ function BranchHeader({
   onToggle: () => void;
   onAddField: () => void;
 }) {
+  const readOnly = useMapperReadOnly();
   return (
     <div className="group/branch flex items-center gap-1 py-0.5 pl-0.5">
       <button
@@ -296,6 +297,7 @@ function BranchHeader({
           {count} {count === 1 ? "rule" : "rules"}
         </span>
       )}
+      {!readOnly && (
       <button
         type="button"
         onClick={onAddField}
@@ -305,6 +307,7 @@ function BranchHeader({
       >
         <Plus size={11} />
       </button>
+      )}
     </div>
   );
 }
@@ -343,7 +346,9 @@ export function AddRuleButtons({
   showPerEntryRules?: boolean;
 }) {
   const dispatch = useRulesDispatch();
+  const readOnly = useMapperReadOnly();
   const where = inside ? ` to ${inside}` : "";
+  if (readOnly) return null;
 
   return (
     <div className="flex flex-wrap gap-1.5 py-1">

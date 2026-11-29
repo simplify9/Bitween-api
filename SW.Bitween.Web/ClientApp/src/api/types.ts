@@ -2741,6 +2741,32 @@ export interface PortalSubscription {
   type: string;
   documentName: string;
   paused: boolean;
+  state: "Running" | "Paused" | "Off";
+  /** How they're connected; null for a response subscription. */
+  via: string | null;
+}
+
+/** One of their subscriptions, step by step: what kind of thing each step is, never how it is set up. */
+export interface PortalSubscriptionSteps {
+  id: number;
+  name: string;
+  type: SubscriptionType;
+  documentName: string;
+  state: "Running" | "Paused" | "Off";
+  /** How they're connected; null for a response subscription, which `respondsTo` names. */
+  via: string | null;
+  respondsTo: string[];
+  aggregationOf: string | null;
+  schedules: Schedule[];
+  /** The kind of adapter at each step; null where the step is empty. */
+  source: string | null;
+  validation: string | null;
+  transformation: string | null;
+  delivery: string | null;
+  responseTo: string | null;
+  responsePublished: boolean;
+  /** They can have their own mapping here. */
+  mappingHere: boolean;
 }
 
 /** A place a partner is connected, and whether they map it their own way there. */
