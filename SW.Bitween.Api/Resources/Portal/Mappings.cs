@@ -178,12 +178,13 @@ public class PreviewMapping(BitweenDbContext dbContext, RequestContext requestCo
         var caller = await PortalCaller.EnsureAsync(dbContext, requestContext, Model.Permissions.Portal.MappingsView);
         await PortalPlaces.FindAsync(dbContext, caller.PartnerId, request.SubscriptionId);
         var subscription = await dbContext.Set<Subscription>().AsNoTracking().SingleAsync(s => s.Id == request.SubscriptionId);
+        var visible = await PartnerPortalAccess.VisibleKeysAsync(dbContext, caller.PartnerId);
         try
         {
             PartnerMappingRules.Validate(
                 new Dictionary<string, string> { [PartnerMappingRules.RulesKey] = request.MappingRules ?? "" },
                 subscription.MapperProperties,
-                await PartnerPortalAccess.VisibleKeysAsync(dbContext, caller.PartnerId));
+                visible);
         }
         catch (SWValidationException ex)
         {
@@ -195,7 +196,7 @@ public class PreviewMapping(BitweenDbContext dbContext, RequestContext requestCo
             MappingRules = request.MappingRules,
             SourceDocument = request.SourceDocument,
             PartnerId = caller.PartnerId
-        }, contextFactory);
+        }, contextFactory, visible);
     }
 }
 
