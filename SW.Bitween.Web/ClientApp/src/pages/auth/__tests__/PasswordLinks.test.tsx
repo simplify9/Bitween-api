@@ -71,6 +71,31 @@ describe("a password link", () => {
     expect(screen.getByRole("textbox", { name: "Email" })).toHaveValue("jane@acme.test");
   });
 
+  it("signs out whoever is signed in on this browser first, so the new member can sign in", async () => {
+    let signedOut = false;
+    const { user, router } = renderApp("/set-password?token=t0k3n", {
+      handlers: [
+        http.post(apiPath("/accounts/passwordLink"), () =>
+          HttpResponse.json({ purpose: "Invite", name: "Jane Cooper", email: "jane@acme.test", expiresOn: "2026-10-17T10:00:00Z" }),
+        ),
+        http.post(apiPath("/accounts/usePasswordLink"), () => HttpResponse.json({ email: "jane@acme.test" })),
+        http.post(apiPath("/accounts/logout"), () => {
+          signedOut = true;
+          return new HttpResponse(null, { status: 204 });
+        }),
+      ],
+    });
+
+    expect(await screen.findByRole("heading", { name: "Welcome, Jane Cooper" })).toBeVisible();
+    await user.type(screen.getByLabelText("New password"), "Chosen-by-me-1");
+    await user.type(screen.getByLabelText("Confirm password"), "Chosen-by-me-1");
+    await user.click(screen.getByRole("button", { name: "Set password" }));
+
+    await expect.poll(() => router.state.location.pathname).toBe("/login");
+    expect(signedOut).toBe(true);
+    expect(await screen.findByRole("textbox", { name: "Email" })).toHaveValue("jane@acme.test");
+  });
+
   it("checks the two passwords match before asking the server", async () => {
     let calls = 0;
     const { user } = renderApp("/set-password?token=t0k3n", {
