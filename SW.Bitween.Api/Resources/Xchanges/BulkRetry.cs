@@ -54,15 +54,29 @@ namespace SW.Bitween.Resources.Xchanges
         public async Task<object> Handle(XchangeBulkRetry request)
         {
             await _requestContext.EnsurePermission(_dbContext, Model.Permissions.Exchanges.Operate);
+            return await RunAsync(request);
+        }
 
+        /// <summary>
+        /// The retry itself, once the caller may have it: the partner portal's runs this too, for one
+        /// partner's exchanges only, a smaller selection at most, and never one that hasn't finished.
+        /// </summary>
+        /// <param name="partnerId">A partner's own exchanges only; null for our team.</param>
+        /// <param name="maxSelection">The largest selection a background retry takes.</param>
+        /// <param name="from">Added to what the audit trail says, such as where it was started from.</param>
+        internal async Task<XchangeBulkRetryPlan> RunAsync(XchangeBulkRetry request, int? partnerId = null,
+            int maxSelection = BulkRetryPlanner.MaxSelection, string from = null)
+        {
             var background = BackgroundRequestScope.Current;
-            var upTo = background != null ? BulkRetryPlanner.MaxSelection : BulkRetryPlanner.Limit;
-            var prepared = await new BulkRetryPlanner(_dbContext).Prepare(request, upTo, listTargets: background == null);
+            var upTo = background != null ? maxSelection : BulkRetryPlanner.Limit;
+            var prepared = await new BulkRetryPlanner(_dbContext).Prepare(request, upTo, listTargets: background == null,
+                partnerId: partnerId, maxSelection: maxSelection, onlyFinished: partnerId != null);
             var plan = prepared.Plan;
+            var said = from == null ? "" : $", {from}";
 
             if (plan.OverLimit)
                 throw new SWValidationException("TOO_MANY", background != null
-                    ? $"{plan.Selected:n0} exchanges is more than the {BulkRetryPlanner.MaxSelection:n0} one retry " +
+                    ? $"{plan.Selected:n0} exchanges is more than the {maxSelection:n0} one retry " +
                       "takes. Narrow the selection."
                     : $"{plan.Selected:n0} exchanges is more than the {BulkRetryPlanner.Limit} this can retry " +
                       $"in one go. Send the preview's targets back in rounds of {BulkRetryPlanner.Limit}.");
@@ -79,7 +93,7 @@ namespace SW.Bitween.Resources.Xchanges
             // recorded first, so retries it saves before then are never without an owner on record.
             if (background != null && total > 0)
                 await _dbContext.RecordNowAsync(_requestContext, OperatorAction.BulkRetry, $"{total} exchanges",
-                    $"Started in the background: {total} to retry, {plan.SkippedCount} skipped. " +
+                    $"Started in the background{said}: {total} to retry, {plan.SkippedCount} skipped. " +
                     "Each save of a hundred keeps its retries; another entry says how many when it ends.");
 
             background?.Progress(0, total, Said(0, plan));
@@ -123,7 +137,7 @@ namespace SW.Bitween.Resources.Xchanges
                 try
                 {
                     await _dbContext.RecordNowAsync(_requestContext, OperatorAction.BulkRetry, $"{saved} exchanges",
-                        $"{saved} retried, {plan.SkippedCount} skipped, then it stopped with an error after {handled} of {total}");
+                        $"{saved} retried, {plan.SkippedCount} skipped{said}, then it stopped with an error after {handled} of {total}");
                 }
                 catch (System.Exception)
                 {
@@ -134,7 +148,7 @@ namespace SW.Bitween.Resources.Xchanges
 
             if (retried > 0)
                 _dbContext.Record(_requestContext, OperatorAction.BulkRetry, $"{retried} exchanges",
-                    $"{retried} retried, {plan.SkippedCount} skipped" +
+                    $"{retried} retried, {plan.SkippedCount} skipped{said}" +
                     (plan.StoppedAfter is { } stopped ? $", cancelled after {stopped} of {total}" : ""));
             await _dbContext.SaveChangesAsync();
 

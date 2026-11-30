@@ -30,6 +30,7 @@ namespace SW.Bitween.Services;
 public class PartnerPortalGate(RequestDelegate next)
 {
     public const string PortalPath = "/api/portal";
+    private const string BackgroundPath = "/api/background";
 
     /// <summary>Who an account is, for the gate. Never changes once known: a partner stays one, and a removed account stays removed.</summary>
     private enum Side { Ours, Partner, Gone }
@@ -76,6 +77,8 @@ public class PartnerPortalGate(RequestDelegate next)
     // hands out links only to the files of the partner's own exchanges.
     private static bool Allowed(PathString path) =>
         path.StartsWithSegments(PortalPath) || path.StartsWithSegments("/" + FileLinks.RoutePrefix) ||
+        // Their own work carried on in the background, such as a bulk retry: each answers only its owner.
+        path.StartsWithSegments(BackgroundPath) ||
         SelfService.Contains(path.Value!.TrimEnd('/'));
 
     private static async Task<Side> SideOfAsync(HttpContext context, int accountId)

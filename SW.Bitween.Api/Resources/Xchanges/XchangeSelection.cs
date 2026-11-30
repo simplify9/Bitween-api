@@ -16,7 +16,8 @@ namespace SW.Bitween.Resources.Xchanges;
 /// Built by hand rather than injected, like <see cref="BulkRetryPlanner"/>: a piece of one request's
 /// work, not a service.
 /// </remarks>
-internal sealed class XchangeSelection(BitweenDbContext dbContext)
+/// <param name="partnerId">A partner's own exchanges only, for the partner portal: anything else picked or matched is left out.</param>
+internal sealed class XchangeSelection(BitweenDbContext dbContext, int? partnerId = null)
 {
     /// <summary>
     /// The selected ids. For a filter, at most <paramref name="limit"/> + 1 of them: one past the limit
@@ -26,7 +27,14 @@ internal sealed class XchangeSelection(BitweenDbContext dbContext)
     internal async Task<List<string>> Resolve(IXchangeSelection request, int limit)
     {
         if (string.IsNullOrWhiteSpace(request.Filter))
-            return (request.Ids ?? new List<string>()).Where(id => id != null).Distinct().ToList();
+        {
+            var ids = (request.Ids ?? new List<string>()).Where(id => id != null).Distinct().ToList();
+            if (partnerId is not { } partner) return ids;
+            // Someone else's exchange is simply not in a partner's selection.
+            var theirs = (await dbContext.Set<SW.Bitween.Domain.Xchange>().AsNoTracking()
+                .Where(x => ids.Contains(x.Id) && x.PartnerId == partner).Select(x => x.Id).ToListAsync()).ToHashSet();
+            return ids.Where(theirs.Contains).ToList();
+        }
 
         var exclude = request.ExcludeIds ?? new List<string>();
 
@@ -63,5 +71,5 @@ internal sealed class XchangeSelection(BitweenDbContext dbContext)
     /// read its remarks before filtering on a new column.
     /// </remarks>
     private Task<IQueryable<XchangeRow>> Query(IXchangeSelection request) =>
-        XchangeFilters.FilteredRowsAsync(dbContext, new SearchyRequest(request.Filter));
+        XchangeFilters.FilteredRowsAsync(dbContext, new SearchyRequest(request.Filter), partnerId: partnerId);
 }

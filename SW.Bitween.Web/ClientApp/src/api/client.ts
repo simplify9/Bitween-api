@@ -815,8 +815,9 @@ export interface ApiClient {
     signal?: AbortSignal,
   ): Promise<{ summary: string; cause: string; fix: string; model: string | null; sent: string }>;
   /** Retries many; exchanges with a pending auto-retry are skipped, not failed. */
-  bulkRetryExchanges(selection: BulkRetrySelection, opts: { reset: boolean }): Promise<BulkRetryPlan>;
-  previewBulkRetry(selection: BulkRetrySelection, opts: { reset: boolean }): Promise<BulkRetryPlan>;
+  /** `portal`: a partner's own, through the portal, always with the current settings. */
+  bulkRetryExchanges(selection: BulkRetrySelection, opts: { reset: boolean; portal?: boolean }): Promise<BulkRetryPlan>;
+  previewBulkRetry(selection: BulkRetrySelection, opts: { reset: boolean; portal?: boolean }): Promise<BulkRetryPlan>;
   /**
    * The selection's input, mapped and handled files as one zip, a folder per exchange, built in the
    * background; answers the link that downloads it.
