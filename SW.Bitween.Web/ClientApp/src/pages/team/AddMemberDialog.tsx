@@ -1,51 +1,27 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
+import { Plus, Trash2 } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiRequestError, getAppConfig, type InviteResult } from "../../api";
 import { Button, FormError } from "../../components/ui/basics";
 import { CopyField } from "../../components/ui/CopyField";
 import { Checkbox, Field, PasswordInput, TextInput } from "../../components/ui/forms";
+import { SearchSelect } from "../../components/ui/SearchSelect";
 import { Dialog } from "../../components/ui/overlays";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { PartnerPicker } from "../../components/config/pickers";
-import { RolePicker } from "./RolePicker";
 import { formatDateTime } from "../../lib/dates";
 import { PASSWORD_HINT, validatePassword } from "../../lib/passwordPolicy";
 import { keys } from "../../api/queryKeys";
-import { useGrantableRoles, useTeamSource } from "./teamSource";
+import { rolesForSide as partnerRoles, useGrantableRoles, useTeamSource } from "./teamSource";
 
 /** The built-in Viewer, seeded with this id on every installation (BitweenDbContext.SystemRoleSeed). */
 const VIEWER_ROLE_ID = "3";
 
 type Mode = "invite" | "password";
 
-function Option({
-  checked,
-  onChange,
-  title,
-  children,
-}: {
-  checked: boolean;
-  onChange: () => void;
-  title: string;
-  children: string;
-}) {
-  return (
-    <label className="flex cursor-pointer items-start gap-2.5">
-      <input
-        type="radio"
-        name="member-access"
-        className="mt-1 size-4 shrink-0 accent-crimson-600"
-        checked={checked}
-        onChange={onChange}
-      />
-      <span>
-        <span className="text-sm font-medium text-ink-900">{title}</span>
-        <span className="block text-[13px] text-ink-500">{children}</span>
-      </span>
-    </label>
-  );
-}
+/** Another partner a partner's person also works for, with the role they hold there. */
+type OtherPartner = { key: number; partnerId: number | null; roleId: string };
 
 export function AddMemberDialog({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
@@ -67,6 +43,18 @@ export function AddMemberDialog({ onClose }: { onClose: () => void }) {
   const [side, setSide] = useState<"team" | "partner">(source.partner ? "partner" : "team");
   const [partnerId, setPartnerId] = useState<number | null>(null);
   const forPartner = side === "partner";
+  // Only our team adds the other partners someone works for.
+  const [others, setOthers] = useState<OtherPartner[]>([]);
+  const withOthers = forPartner && !source.partner;
+  const allRoles = useQuery({ queryKey: keys.roles.list, queryFn: () => api.listRoles(), enabled: withOthers });
+  // The pickers' own list, to name a partner that couldn't be added.
+  const partners = useQuery({ queryKey: keys.partners.list, queryFn: () => api.listPartners(), enabled: withOthers });
+  /** The roles someone at that partner may hold, the built-in partner role first, as the least. */
+  const rolesAt = (id: number | null) =>
+    id === null ? [] : [...partnerRoles(allRoles.data ?? [], String(id))].sort((a, b) => Number(b.isSystem) - Number(a.isSystem));
+  const roleAt = (o: OtherPartner) => o.roleId || rolesAt(o.partnerId)[0]?.id || "";
+  const setOther = (key: number, change: Partial<OtherPartner>) =>
+    setOthers((list) => list.map((o) => (o.key === key ? { ...o, ...change } : o)));
   // Before a partner is chosen, only the partner roles every partner shares; then that partner's own too.
   const roles = useGrantableRoles(forPartner ? String(partnerId ?? "") : null);
   const rolesForSide = roles.data ?? [];
@@ -78,16 +66,18 @@ export function AddMemberDialog({ onClose }: { onClose: () => void }) {
       ? rolesForSide.find((r) => r.isSystem)
       : rolesForSide.find((r) => r.id === VIEWER_ROLE_ID);
   const chosenRole = roleId ?? defaultRole?.id ?? null;
+  const chosenRoleDescription = rolesForSide.find((r) => r.id === chosenRole)?.description;
   const [passwordError, setPasswordError] = useState("");
   // An invite that wasn't emailed, for whoever added the member to pass on.
-  const [handOver, setHandOver] = useState<{ name: string; result: InviteResult } | null>(null);
+  // Or the other partners that couldn't be added.
+  const [handOver, setHandOver] = useState<{ name: string; result: InviteResult | null; othersError: string } | null>(null);
 
   const create = useMutation({
     mutationFn: async () => {
       if (source.partner) {
         // Always an invite: their admin never sets a password for someone.
         const { id, ...result } = await api.addPortalPerson({ name: displayName.trim(), email: email.trim(), roleId: Number(chosenRole) });
-        return { user: { id: String(id), displayName: displayName.trim() }, result };
+        return { user: { id: String(id), displayName: displayName.trim() }, result, othersError: "" };
       }
       const inviting = !passwordsOff && mode === "invite";
       const user = await api.createUser({
@@ -97,18 +87,29 @@ export function AddMemberDialog({ onClose }: { onClose: () => void }) {
         ...(inviting ? { invite: true } : passwordsOff ? {} : { password }),
         partnerId: forPartner && partnerId != null ? String(partnerId) : null,
       });
-      if (!(inviting || (passwordsOff && mailOn && emailThem))) return { user, result: null };
+      // They're added either way; a partner that fails can be added again from their page.
+      const failed: string[] = [];
+      for (const o of withOthers ? others : []) {
+        try {
+          await api.setUserPartnerAccess(user.id, String(o.partnerId), roleAt(o));
+        } catch (e) {
+          const name = partners.data?.find((p) => p.id === o.partnerId)?.name ?? `Partner ${o.partnerId}`;
+          failed.push(`${name}: ${e instanceof Error ? e.message : "it couldn't be added"}`);
+        }
+      }
+      const othersError = failed.length ? `${failed.length} of the other partners couldn't be added: ${failed.join("; ")}` : "";
+      if (!(inviting || (passwordsOff && mailOn && emailThem))) return { user, result: null, othersError };
       try {
-        return { user, result: await api.inviteUser(user.id) };
+        return { user, result: await api.inviteUser(user.id), othersError };
       } catch (e) {
         // They're added either way; the invite can be sent again from their page.
         const message = e instanceof Error ? e.message : "The invite couldn't be made.";
-        return { user, result: { emailed: false, emailError: message, expiresOn: null, link: null } };
+        return { user, result: { emailed: false, emailError: message, expiresOn: null, link: null }, othersError };
       }
     },
-    onSuccess: ({ user, result }) => {
+    onSuccess: ({ user, result, othersError }) => {
       for (const key of source.keys.all) void queryClient.invalidateQueries({ queryKey: key });
-      if (result && !result.emailed) setHandOver({ name: user.displayName, result });
+      if ((result && !result.emailed) || othersError) setHandOver({ name: user.displayName, result, othersError });
       else onClose();
     },
   });
@@ -124,6 +125,10 @@ export function AddMemberDialog({ onClose }: { onClose: () => void }) {
       setPasswordError("Choose the partner they belong to.");
       return;
     }
+    if (withOthers && others.some((o) => o.partnerId === null || !roleAt(o))) {
+      setPasswordError("Choose each other partner and their role there, or remove it.");
+      return;
+    }
     if (!source.partner && !passwordsOff && mode === "password") {
       // The server rejects a weak password too; checking here saves the round trip.
       const problems = validatePassword(password);
@@ -137,11 +142,12 @@ export function AddMemberDialog({ onClose }: { onClose: () => void }) {
   };
 
   if (handOver) {
-    const { name, result } = handOver;
+    const { name, result, othersError } = handOver;
     return (
       <Dialog title={`${name} is added`} onClose={onClose}>
         <div className="space-y-3">
-          {result.link ? (
+          {othersError && <FormError>{othersError}. Open them in the list to add them again.</FormError>}
+          {!result || result.emailed ? null : result.link ? (
             <>
               {result.emailError && (
                 <FormError>The invite email couldn&apos;t be sent: {result.emailError}</FormError>
@@ -172,8 +178,9 @@ export function AddMemberDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Dialog title={source.partner ? "Invite someone" : "Add a member"} onClose={onClose}>
+    <Dialog title={source.partner ? "Invite someone" : "Add a member"} onClose={onClose} wide>
       <form onSubmit={submit} className="space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Name" htmlFor="member-name">
           <TextInput
             id="member-name"
@@ -195,6 +202,7 @@ export function AddMemberDialog({ onClose }: { onClose: () => void }) {
             placeholder="colleague@company.com"
           />
         </Field>
+        </div>
 
         {!source.partner && (
         <div className="space-y-2">
@@ -227,6 +235,7 @@ export function AddMemberDialog({ onClose }: { onClose: () => void }) {
                   // Another partner's own roles aren't theirs to hold.
                   setRoleId(null);
                 }}
+                excludeIds={others.flatMap((o) => (o.partnerId === null ? [] : [o.partnerId]))}
               />
             </Field>
           )}
@@ -249,17 +258,25 @@ export function AddMemberDialog({ onClose }: { onClose: () => void }) {
             />
           )
         ) : (
-          <fieldset className="space-y-2.5">
-            <legend className="mb-2 block text-[13px] font-medium text-ink-700">How they get in</legend>
-            <Option checked={mode === "invite"} onChange={() => setMode("invite")} title="Send an invite">
-              {mailOn
-                ? "We email them a link to choose their own password. It works once, for 48 hours."
-                : "You get a link to send them, to choose their own password. It works once, for 48 hours. Set up a mail server in Settings to have Bitween email it."}
-            </Option>
-            <Option checked={mode === "password"} onChange={() => setMode("password")} title="Set a password now">
-              You choose it and pass it on to them yourself. They can change it from their profile.
-            </Option>
-          </fieldset>
+          <div className="space-y-2">
+            <div className="text-[13px] font-medium text-ink-700">How they get in</div>
+            <SegmentedControl
+              label="How they get in"
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: "invite", label: "Send an invite", title: "They choose their own password from a link that works once, for 48 hours." },
+                { value: "password", label: "Set a password now", title: "You choose it and pass it on to them yourself." },
+              ]}
+            />
+            <p className="text-[13px] text-ink-500">
+              {mode === "password"
+                ? "You pass it on to them yourself. They can change it from their profile."
+                : mailOn
+                  ? "We email them a link to choose their password. It works once, for 48 hours."
+                  : "You get a link to send them, to choose their password. It works once, for 48 hours."}
+            </p>
+          </div>
         )}
 
         {!source.partner && !passwordsOff && mode === "password" && (
@@ -275,7 +292,25 @@ export function AddMemberDialog({ onClose }: { onClose: () => void }) {
           </Field>
         )}
 
-        <RolePicker roles={rolesForSide} value={chosenRole ? [chosenRole] : []} onChange={setRoleId} />
+        <Field label="Role" htmlFor="member-role">
+          <div title="What they may see and do. Change it any time from their page.">
+            <SearchSelect
+              id="member-role"
+              aria-label="Role"
+              value={chosenRole ?? ""}
+              disabled={rolesForSide.length === 0}
+              onChange={setRoleId}
+              placeholder="Pick a role…"
+              // Built-in roles first, then custom ones, each with what it allows.
+              options={[...rolesForSide.filter((r) => r.isSystem), ...rolesForSide.filter((r) => !r.isSystem)].map((r) => ({
+                value: r.id,
+                label: r.name,
+                sublabel: r.description || undefined,
+              }))}
+            />
+          </div>
+          {chosenRoleDescription && <p className="mt-1.5 text-[13px] text-ink-500">{chosenRoleDescription}</p>}
+        </Field>
         <FormError>{roles.error?.message}</FormError>
         {forPartner && !source.partner && roles.data && rolesForSide.length === 0 && (
           <p className="text-[13px] text-ink-500">
@@ -287,12 +322,71 @@ export function AddMemberDialog({ onClose }: { onClose: () => void }) {
           </p>
         )}
 
+        {withOthers && (
+          <div className="space-y-2">
+            {others.length > 0 && (
+              <>
+                <div className="text-[13px] font-medium text-ink-700">Also works for</div>
+                <p className="text-[13px] text-ink-500">
+                  In the portal they choose which partner they work as, with the role they hold there.
+                </p>
+                <ul className="space-y-2">
+                  {others.map((o, i) => (
+                    <li key={o.key} className="grid grid-cols-[minmax(0,1fr)_minmax(0,9rem)_auto] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_11rem_auto]">
+                      <div className="min-w-0">
+                        <PartnerPicker
+                          id={`member-other-partner-${o.key}`}
+                          label={`Other partner ${i + 1}`}
+                          links={false}
+                          value={o.partnerId}
+                          onChange={(v) => setOther(o.key, { partnerId: v === "none" ? null : v, roleId: "" })}
+                          excludeIds={[
+                            ...(partnerId === null ? [] : [partnerId]),
+                            ...others.flatMap((x) => (x.key === o.key || x.partnerId === null ? [] : [x.partnerId])),
+                          ]}
+                        />
+                      </div>
+                      <div className="min-w-0" title="The role they hold at this partner">
+                        <SearchSelect
+                          aria-label={`Their role at other partner ${i + 1}`}
+                          value={roleAt(o)}
+                          disabled={o.partnerId === null}
+                          onChange={(v) => setOther(o.key, { roleId: v })}
+                          placeholder="Role…"
+                          options={rolesAt(o.partnerId).map((r) => ({ value: r.id, label: r.name, sublabel: r.description || undefined }))}
+                        />
+                      </div>
+                      <Button
+                        onClick={() => setOthers((list) => list.filter((x) => x.key !== o.key))}
+                        aria-label={`Remove other partner ${i + 1}`}
+                        title="They won't work for this partner"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 text-[13px] font-medium text-ink-700 underline"
+              title="Let them work for another partner too, with a role there. You can change this later from their page."
+              onClick={() => setOthers((list) => [...list, { key: Date.now() + list.length, partnerId: null, roleId: "" }])}
+            >
+              <Plus className="size-3.5" />
+              Also works for another partner
+            </button>
+          </div>
+        )}
+
         <FormError>
           {passwordError ||
             (create.error instanceof ApiRequestError ? create.error.message : create.error?.message)}
         </FormError>
 
-        <div className="flex justify-end gap-2">
+        {/* Stays in view while a long form scrolls. */}
+        <div className="sticky -bottom-4 -mx-5 -mb-4 flex justify-end gap-2 rounded-b-2xl border-t border-ink-100 bg-white px-5 py-3">
           <Button onClick={onClose}>Cancel</Button>
           {/* Waits for the instance's settings: whether passwords and mail are on decides what is sent. */}
           <Button type="submit" variant="primary" busy={create.isPending} disabled={!appConfig.data}>

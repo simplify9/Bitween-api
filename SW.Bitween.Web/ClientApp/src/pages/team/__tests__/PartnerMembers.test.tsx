@@ -56,8 +56,9 @@ function team() {
         result: [
           { id: 7, name: "Acme Freight", subscriptionsCount: 0, keys: 0, propertyKeys: [] },
           { id: 9, name: "Acme UAE", subscriptionsCount: 0, keys: 0, propertyKeys: [] },
+          { id: 11, name: "Acme Egypt", subscriptionsCount: 0, keys: 0, propertyKeys: [] },
         ],
-        totalCount: 2,
+        totalCount: 3,
       }),
     ),
     http.post(apiPath("/accounts"), async ({ request }) => {
@@ -88,19 +89,93 @@ describe("a partner's people on the Team page", () => {
 
     await user.type(dialog.getByLabelText("Name"), "Sam at Acme");
     await user.type(dialog.getByLabelText("Email"), "sam@acme.test");
-    expect(dialog.getByRole("radio", { name: /^Viewer/ })).toBeChecked();
+    const role = dialog.getByRole("combobox", { name: "Role" });
+    await waitFor(() => expect(role).toHaveValue("Viewer"));
 
     await user.click(dialog.getByRole("radio", { name: "A partner's person" }));
-    expect(dialog.queryByRole("radio", { name: /^Viewer/ })).not.toBeInTheDocument();
     // The built-in partner role is ready to use, picked for them.
-    expect(dialog.getByRole("radio", { name: /^Partner viewer/ })).toBeChecked();
+    expect(role).toHaveValue("Partner viewer");
     await user.click(dialog.getByRole("combobox", { name: "Partner" }));
     await user.click(await screen.findByRole("option", { name: /Acme Freight/ }));
-    await user.click(dialog.getByRole("radio", { name: /Acme viewers/ }));
+    await user.click(dialog.getByRole("button", { name: "Role: show the choices" }));
+    expect(screen.queryByRole("option", { name: /^Viewer/ })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("option", { name: /Acme viewers/ }));
     await user.click(dialog.getByRole("button", { name: /Add and/ }));
 
     await waitFor(() => expect(created).toHaveLength(1));
     expect(created[0]).toMatchObject({ name: "Sam at Acme", partnerId: 7, roleIds: [40], invite: true });
+  });
+
+  it("adds one who also works for other partners, each with a role there, in one go", async () => {
+    const { handlers, created, accessWrites } = team();
+    const { user } = renderApp("/team/members?add=1", { handlers });
+    const dialog = within(await screen.findByRole("dialog", { name: "Add a member" }));
+    await user.type(dialog.getByLabelText("Name"), "Sam at Acme");
+    await user.type(dialog.getByLabelText("Email"), "sam@acme.test");
+    // Only for a partner's person.
+    expect(dialog.queryByRole("button", { name: /Also works for another partner/ })).not.toBeInTheDocument();
+    await user.click(dialog.getByRole("radio", { name: "A partner's person" }));
+    await user.click(dialog.getByRole("combobox", { name: "Partner" }));
+    await user.click(await screen.findByRole("option", { name: /Acme Freight/ }));
+
+    await user.click(dialog.getByRole("button", { name: /Also works for another partner/ }));
+    await user.click(dialog.getByRole("combobox", { name: "Other partner 1" }));
+    // Not the partner they belong to.
+    expect(screen.queryByRole("option", { name: /Acme Freight/ })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("option", { name: /Acme UAE/ }));
+    // The built-in partner role first, and only partner roles.
+    expect(dialog.getByRole("combobox", { name: "Their role at other partner 1" })).toHaveValue("Partner viewer");
+    await user.click(dialog.getByRole("button", { name: "Their role at other partner 1: show the choices" }));
+    expect(screen.queryByRole("option", { name: /^Viewer/ })).not.toBeInTheDocument();
+    await user.keyboard("{Escape}");
+
+    await user.click(dialog.getByRole("button", { name: /Also works for another partner/ }));
+    await user.click(dialog.getByRole("combobox", { name: "Other partner 2" }));
+    // Nor one already chosen.
+    expect(screen.queryByRole("option", { name: /Acme UAE/ })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("option", { name: /Acme Egypt/ }));
+    await user.click(dialog.getByRole("button", { name: "Their role at other partner 2: show the choices" }));
+    await user.click(await screen.findByRole("option", { name: /Acme viewers/ }));
+
+    await user.click(dialog.getByRole("button", { name: /Add and/ }));
+    await waitFor(() => expect(accessWrites).toHaveLength(2));
+    expect(created[0]).toMatchObject({ partnerId: 7 });
+    expect(accessWrites).toEqual([
+      { path: "set", body: { partnerId: 9, roleId: 41 } },
+      { path: "set", body: { partnerId: 11, roleId: 40 } },
+    ]);
+  });
+
+  it("asks for the other partner before adding, and says when one couldn't be added", async () => {
+    const { handlers, created } = team();
+    const { user } = renderApp("/team/members?add=1", {
+      handlers: [
+        http.post(apiPath("/accounts/:id/setpartneraccess"), () =>
+          HttpResponse.json({ errors: { roleId: ["That role isn't for partners."] } }, { status: 400 }),
+        ),
+        ...handlers,
+      ],
+    });
+    const dialog = within(await screen.findByRole("dialog", { name: "Add a member" }));
+    await user.type(dialog.getByLabelText("Name"), "Sam at Acme");
+    await user.type(dialog.getByLabelText("Email"), "sam@acme.test");
+    await user.click(dialog.getByRole("radio", { name: "A partner's person" }));
+    await user.click(dialog.getByRole("combobox", { name: "Partner" }));
+    await user.click(await screen.findByRole("option", { name: /Acme Freight/ }));
+    await user.click(dialog.getByRole("button", { name: /Also works for another partner/ }));
+
+    await user.click(dialog.getByRole("button", { name: /Add and/ }));
+    expect(await dialog.findByText(/Choose each other partner/)).toBeVisible();
+    expect(created).toHaveLength(0);
+
+    await user.click(dialog.getByRole("combobox", { name: "Other partner 1" }));
+    await user.click(await screen.findByRole("option", { name: /Acme UAE/ }));
+    await user.click(dialog.getByRole("button", { name: /Add and/ }));
+    const added = within(await screen.findByRole("dialog", { name: "Sam at Acme is added" }));
+    // Names the partner that failed, so it can be added again.
+    expect(added.getByText(/1 of the other partners couldn't be added: Acme UAE: /)).toBeVisible();
+    // The invite link still comes.
+    expect(added.getByText("https://bitween.test/set-password?token=t")).toBeVisible();
   });
 
   it("offers a partner's person only partner roles in their drawer", async () => {
@@ -123,9 +198,9 @@ describe("a partner's people on the Team page", () => {
     expect(screen.queryByRole("option", { name: /Acme Freight/ })).not.toBeInTheDocument();
     await user.click(await screen.findByRole("option", { name: /Acme UAE/ }));
     // A partner role only, and that partner's own if it had any.
-    const roleChoice = drawer.getByRole("combobox", { name: "Their role there" });
-    expect(within(roleChoice).queryByRole("option", { name: "Viewer" })).not.toBeInTheDocument();
-    await user.selectOptions(roleChoice, "41");
+    await user.click(drawer.getByRole("button", { name: "Their role there: show the choices" }));
+    expect(screen.queryByRole("option", { name: /^Viewer/ })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("option", { name: /^Partner viewer/ }));
     await user.click(drawer.getByRole("button", { name: "Add partner" }));
     await waitFor(() => expect(accessWrites).toEqual([{ path: "set", body: { partnerId: 9, roleId: 41 } }]));
 

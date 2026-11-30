@@ -4,7 +4,7 @@ import { Trash2 } from "lucide-react";
 import { api } from "../../api";
 import { keys } from "../../api/queryKeys";
 import { Button, FormError } from "../../components/ui/basics";
-import { Select } from "../../components/ui/forms";
+import { SearchSelect } from "../../components/ui/SearchSelect";
 import { PartnerPicker } from "../../components/config/pickers";
 import { rolesForSide } from "./teamSource";
 
@@ -41,7 +41,7 @@ export function OtherPartners({
 
   /** The roles someone at that partner may hold: ours for partners, and that partner's own. */
   const rolesAt = (partnerId: string) =>
-    rolesForSide(roles.data ?? [], partnerId).map((r) => ({ value: r.id, label: r.name }));
+    rolesForSide(roles.data ?? [], partnerId).map((r) => ({ value: r.id, label: r.name, sublabel: r.description || undefined }));
   const addingRoles = adding !== null ? rolesAt(String(adding)) : [];
   const chosenRole = role || addingRoles[0]?.value || "";
 
@@ -55,13 +55,13 @@ export function OtherPartners({
           {access.data.map((a) => (
             <li key={a.partnerId} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
               <span className="min-w-0 flex-1 truncate font-medium text-ink-900">{a.partnerName ?? "Deleted partner"}</span>
-              <div className="w-44">
+              <div className="w-44" title="The role they hold at this partner">
                 {roles.data ? (
-                  <Select
+                  <SearchSelect
                     aria-label={`Their role at ${a.partnerName ?? "this partner"}`}
                     value={a.roleId}
                     disabled={!editable || set.isPending}
-                    onChange={(e) => set.mutate({ partnerId: a.partnerId, roleId: e.target.value })}
+                    onChange={(v) => v !== a.roleId && set.mutate({ partnerId: a.partnerId, roleId: v })}
                     options={rolesAt(a.partnerId)}
                   />
                 ) : (
@@ -87,10 +87,12 @@ export function OtherPartners({
       {access.data?.length === 0 && !editable && <p className="text-sm text-ink-500">Only their own partner.</p>}
 
       {editable && (
-        <div className="flex flex-wrap items-end gap-2">
-          <div className="min-w-52 flex-1" title="Another partner they also work for">
+        // A narrow drawer: the partner gets the whole line, its role and Add the next.
+        <div className="space-y-2">
+          <div title="Another partner they also work for">
             <PartnerPicker
               id={`other-partner-${userId}`}
+              links={false}
               value={adding}
               onChange={(v) => {
                 setAdding(v === "none" ? null : v);
@@ -99,16 +101,17 @@ export function OtherPartners({
               excludeIds={[Number(ownPartnerId), ...(access.data ?? []).map((a) => Number(a.partnerId))]}
             />
           </div>
-          {adding !== null && (
-            <div className="w-44">
-              <Select
-                aria-label="Their role there"
-                value={chosenRole}
-                onChange={(e) => setRole(e.target.value)}
-                options={addingRoles}
-              />
-            </div>
-          )}
+          <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1" title="The role they hold there">
+            <SearchSelect
+              aria-label="Their role there"
+              value={chosenRole}
+              disabled={adding === null}
+              onChange={setRole}
+              placeholder="Role…"
+              options={addingRoles}
+            />
+          </div>
           <Button
             disabled={adding === null || !chosenRole}
             busy={set.isPending && set.variables?.partnerId === String(adding)}
@@ -117,6 +120,7 @@ export function OtherPartners({
           >
             Add partner
           </Button>
+          </div>
         </div>
       )}
       {roles.isError && (
