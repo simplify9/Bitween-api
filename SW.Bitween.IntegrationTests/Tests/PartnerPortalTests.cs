@@ -260,6 +260,8 @@ public class PartnerPortalTests(BitweenFixture fixture)
     [InlineData("/mcp", false)]
     [InlineData("/api/portal/xchanges", true)]
     [InlineData("/api/accounts/profile", true)]
+    [InlineData("/api/accounts/usePasswordLink", true)]
+    [InlineData("/api/accounts/passwordLink", true)]
     [InlineData("/api/accounts/login/", true)]
     public async Task The_gate_keeps_a_partner_inside_the_portal(string path, bool passes)
     {

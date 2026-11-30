@@ -36,13 +36,20 @@ public class PartnerPortalGate(RequestDelegate next)
 
     private static readonly ConcurrentDictionary<int, Side> SideByAccount = new();
 
-    /// <summary>What a partner's person may call outside the portal: signing in and out, and themselves.</summary>
+    /// <summary>
+    /// What a partner's person may call outside the portal: signing in and out, themselves, and the
+    /// password links, which act by their token alone, so an invite opened while another account is
+    /// signed in on the browser still works.
+    /// </summary>
     private static readonly HashSet<string> SelfService = new(StringComparer.OrdinalIgnoreCase)
     {
         "/api/accounts/login",
         "/api/accounts/logout",
         "/api/accounts/profile",
         "/api/accounts/changepassword",
+        "/api/accounts/passwordlink",
+        "/api/accounts/usepasswordlink",
+        "/api/accounts/forgotpassword",
         "/api/settings/config",
         "/api/settings/myversion",
     };
