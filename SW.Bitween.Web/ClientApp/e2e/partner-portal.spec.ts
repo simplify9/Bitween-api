@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { AdminApi, stamp } from "./api";
-import { FIRST_PASSWORD, openMember, pickOption, signIn, signInAsAdmin } from "./helpers";
+import { FIRST_PASSWORD, openMember, pickOption, signIn, signInAsAdmin, startsWith } from "./helpers";
 import { SEED } from "./seed-data";
 
 /**
@@ -198,6 +198,54 @@ test("our team lets one person work for a second partner, and they work for each
   await expect(person.getByRole("button", { name: "Partner you work as" })).toContainText(KSA);
   await expect(person.getByRole("checkbox", { name: /^Select/ }).first()).toBeVisible();
   await person.context().close();
+});
+
+test("our team adds someone who works for two partners in one go, and they can work as either", async ({
+  browser,
+  page,
+  request,
+}) => {
+  const email = `pw-added-both-${s}@example.test`;
+  await signInAsAdmin(page);
+  await page.goto("team/members?add=1");
+  const dialog = page.getByRole("dialog", { name: "Add a member" });
+  await dialog.getByRole("textbox", { name: "Name" }).fill(`PW Added both ${s}`);
+  await dialog.getByRole("textbox", { name: "Email" }).fill(email);
+  await dialog.getByRole("radio", { name: "A partner's person" }).click();
+  await pickOption(page, "Partner", KSA);
+  await pickOption(page, /^Role$/, startsWith("Partner editor"));
+  await dialog.getByRole("button", { name: /Also works for another partner/ }).click();
+  await pickOption(page, /^Other partner 1$/, UAE);
+  await expect(dialog.getByRole("combobox", { name: "Their role at other partner 1" })).toHaveValue("Partner viewer");
+  await dialog.getByRole("button", { name: /Add and/ }).click();
+
+  const handOver = page.getByRole("dialog", { name: `PW Added both ${s} is added` });
+  const link = (await handOver.getByText(/set-password|token=/).first().textContent())!.trim();
+  await handOver.getByRole("button", { name: "Done" }).click();
+  const api = await AdminApi.signIn(request);
+  w.accounts.push((await api.account(email)).id);
+
+  // Their page shows the second partner with the role there.
+  await openMember(page, email);
+  await expect(page.getByRole("dialog", { name: "Member details" }).getByRole("combobox", { name: `Their role at ${UAE}` }))
+    .toHaveValue(String(w.roles["Partner viewer"]));
+
+  // They set their password and work as either partner.
+  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  const person = await context.newPage();
+  await person.goto(link);
+  await person.getByLabel("New password").fill(FIRST_PASSWORD);
+  await person.getByLabel("Confirm password").fill(FIRST_PASSWORD);
+  await person.getByRole("button", { name: "Set password" }).click();
+  await expect(person).toHaveURL(/\/login$/, { timeout: 15_000 });
+  await signIn(person, email, FIRST_PASSWORD);
+  await person.goto("portal");
+  await expect(person.getByRole("button", { name: "Partner you work as" })).toContainText(KSA);
+  await person.getByRole("button", { name: "Partner you work as" }).click();
+  await person.getByRole("button", { name: new RegExp(UAE) }).click();
+  await expect(person.getByRole("button", { name: "Partner you work as" })).toContainText(UAE);
+  await expect(rowsOf(person, `Playwright UAE orders ${s}`)).toHaveCount(2);
+  await context.close();
 });
 
 test("each tab works for its own partner", async ({ browser }) => {
