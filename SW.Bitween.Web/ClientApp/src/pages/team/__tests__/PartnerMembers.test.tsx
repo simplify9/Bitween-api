@@ -198,9 +198,9 @@ describe("a partner's people on the Team page", () => {
     expect(screen.queryByRole("option", { name: /Acme Freight/ })).not.toBeInTheDocument();
     await user.click(await screen.findByRole("option", { name: /Acme UAE/ }));
     // A partner role only, and that partner's own if it had any.
-    const roleChoice = drawer.getByRole("combobox", { name: "Their role there" });
-    expect(within(roleChoice).queryByRole("option", { name: "Viewer" })).not.toBeInTheDocument();
-    await user.selectOptions(roleChoice, "41");
+    await user.click(drawer.getByRole("button", { name: "Their role there: show the choices" }));
+    expect(screen.queryByRole("option", { name: /^Viewer/ })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("option", { name: /^Partner viewer/ }));
     await user.click(drawer.getByRole("button", { name: "Add partner" }));
     await waitFor(() => expect(accessWrites).toEqual([{ path: "set", body: { partnerId: 9, roleId: 41 } }]));
 

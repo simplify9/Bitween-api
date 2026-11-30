@@ -172,7 +172,7 @@ test("our team lets one person work for a second partner, and they work for each
   const drawer = page.getByRole("dialog", { name: "Member details" });
   await expect(drawer.getByText("Also works for")).toBeVisible();
   await pickOption(page, "Partner", UAE);
-  await drawer.getByRole("combobox", { name: "Their role there" }).selectOption(String(w.roles["Partner viewer"]));
+  await pickOption(page, "Their role there", startsWith("Partner viewer"));
   await drawer.getByRole("button", { name: "Add partner" }).click();
   await expect(drawer.getByRole("combobox", { name: `Their role at ${UAE}` })).toBeVisible();
 
@@ -228,7 +228,7 @@ test("our team adds someone who works for two partners in one go, and they can w
   // Their page shows the second partner with the role there.
   await openMember(page, email);
   await expect(page.getByRole("dialog", { name: "Member details" }).getByRole("combobox", { name: `Their role at ${UAE}` }))
-    .toHaveValue(String(w.roles["Partner viewer"]));
+    .toHaveValue("Partner viewer");
 
   // They set their password and work as either partner.
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
