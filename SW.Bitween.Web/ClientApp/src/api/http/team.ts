@@ -6,6 +6,7 @@ import {
   type PermissionKey,
   type Role,
   type User,
+  type UserPartnerAccess,
 } from "../types";
 import { get, post, request } from "./request";
 
@@ -148,6 +149,21 @@ export const teamMethods = {
 
   async setUserPassword(id: string, password: string): Promise<void> {
     await post(`/accounts/${id}/setPassword`, { password });
+  },
+
+  async listUserPartnerAccess(id: string): Promise<UserPartnerAccess[]> {
+    const rows = await get<{ partnerId: number; partnerName: string | null; roleId: number; roleName: string | null }[]>(
+      `/accounts/${id}/partneraccess`,
+    );
+    return rows.map((r) => ({ ...r, partnerId: String(r.partnerId), roleId: String(r.roleId) }));
+  },
+
+  async setUserPartnerAccess(id: string, partnerId: string, roleId: string): Promise<void> {
+    await post(`/accounts/${id}/setpartneraccess`, { partnerId: Number(partnerId), roleId: Number(roleId) });
+  },
+
+  async removeUserPartnerAccess(id: string, partnerId: string): Promise<void> {
+    await post(`/accounts/${id}/removepartneraccess`, { partnerId: Number(partnerId) });
   },
 
   async updateUserRoles(id: string, roleIds: string[]): Promise<User> {

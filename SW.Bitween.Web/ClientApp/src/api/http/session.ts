@@ -1,6 +1,17 @@
 import { ApiRequestError, type PasswordLinkInfo, type Session, type User } from "../types";
 import { getAppConfig } from "./appConfig";
-import { clearToken, get, getToken, mayHaveSession, post, request, setToken, silentRefresh } from "./request";
+import {
+  clearToken,
+  get,
+  getActingPartner,
+  getToken,
+  mayHaveSession,
+  post,
+  request,
+  setActingPartner,
+  setToken,
+  silentRefresh,
+} from "./request";
 
 /** GET /accounts/profile - camelCase ProfileModel. */
 interface Profile {
@@ -16,6 +27,8 @@ interface Profile {
   mustChangePassword?: boolean;
   partnerId?: number | null;
   partnerName?: string | null;
+  /** Every partner a partner's person works for, their own first. */
+  partners?: { id: number; name: string; roleName: string | null }[] | null;
 }
 
 /** POST /accounts/login → { jwt }. */
@@ -45,10 +58,21 @@ const buildSession = (profile: Profile): Session => {
     permissions: profile.permissions ?? [],
     mustChangePassword: profile.mustChangePassword ?? false,
     partner: profile.partnerId != null ? { id: String(profile.partnerId), name: profile.partnerName ?? "" } : null,
+    partners: (profile.partners ?? []).map((p) => ({ id: String(p.id), name: p.name, roleName: p.roleName })),
   };
 };
 
-const loadSession = async (): Promise<Session> => buildSession(await get<Profile>("/accounts/profile"));
+const loadSession = async (): Promise<Session> => {
+  try {
+    return buildSession(await get<Profile>("/accounts/profile"));
+  } catch (e) {
+    // A partner chosen in this tab that they no longer work for, or a tab now signed in as someone
+    // else: refused by the server, so back to their own partner rather than locked out.
+    if (!getActingPartner() || !(e instanceof ApiRequestError) || e.status !== 403) throw e;
+    setActingPartner(null);
+    return buildSession(await get<Profile>("/accounts/profile"));
+  }
+};
 
 /**
  * The sign-out request that may still be in flight, so a sign-in can cancel it.
@@ -102,6 +126,8 @@ export const sessionMethods = {
 
   async login(email: string, password: string): Promise<Session> {
     abortPendingLogout();
+    // Whoever signs in starts at their own partner.
+    setActingPartner(null);
     const { jwt } = await post<LoginResult>("/accounts/login", {
       Username: email,
       Password: password,

@@ -28,6 +28,32 @@ export const SIGNED_IN_KEY = "bitween_signed_in";
  */
 let accessToken: string | null = null;
 
+const ACTING_KEY = "bitween-acting-partner";
+
+/**
+ * The other partner a partner's person works as in this tab, sent with every request; null for
+ * their own. Per tab, so two tabs can work for two partners. The server checks it each time.
+ */
+let actingPartner: string | null = (() => {
+  try {
+    return sessionStorage.getItem(ACTING_KEY);
+  } catch {
+    return null;
+  }
+})();
+
+export const getActingPartner = (): string | null => actingPartner;
+
+export function setActingPartner(id: string | null): void {
+  actingPartner = id;
+  try {
+    if (id) sessionStorage.setItem(ACTING_KEY, id);
+    else sessionStorage.removeItem(ACTING_KEY);
+  } catch {
+    // Storage refused (a private window): it still holds until the tab reloads.
+  }
+}
+
 type SessionMessage = { type: "token"; jwt: string } | { type: "signed-out" };
 
 /**
@@ -269,6 +295,7 @@ async function send(path: string, opts: RequestOptions): Promise<Response> {
       ...(sendJson ? { "Content-Type": "application/json" } : {}),
       ...(opts.file ? { "Content-Type": opts.file.type || "application/zip" } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(actingPartner ? { "X-Bitween-Partner": actingPartner } : {}),
       ...(carryOn
         ? {
             Prefer: `respond-async, wait=${opts.wait ?? WAIT_SECONDS}`,

@@ -3,6 +3,8 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
+  Check,
+  ChevronsUpDown,
   ChevronDown,
   ChevronRight,
   LogOut,
@@ -31,6 +33,7 @@ import { EnvironmentBadge, TopBar } from "./TopBar";
 import { CommandPalette } from "./CommandPalette";
 import { recordVisit } from "../../lib/recentPages";
 import { refreshBackground, setCurrentPage } from "../../api/http/background";
+import { setActingPartner } from "../../api/http/request";
 import { BackgroundReadyNotice, BackgroundTray } from "./BackgroundWork";
 
 /** What a bring carried on in the background brought; loaded only when the header's Open asks for it. */
@@ -267,6 +270,9 @@ function SidebarContent({
         )}
       </div>
 
+      {/* Someone who works for more than one partner works as one at a time, chosen here. */}
+      {session.partner && session.partners.length > 1 && !railed && <PartnerSwitcher />}
+
       {/* Rows of 26px and 8px between groups: all four groups, Administration included, fit a
           900px laptop screen with the browser's own bars taken off. Shorter windows scroll, and
           the fades at either end say there is more. */}
@@ -395,7 +401,12 @@ function SidebarContent({
                   </span>
                   <span className="block truncate text-[11px] text-ink-400">
                     {/* A partner's people see whose portal this is: their company's. */}
-                    {[session.partner?.name, session.roles.map((r) => r.name).join(", ") || "No roles"]
+                    {[
+                      session.partner?.name,
+                      // Their role at the partner they work as now, which may not be their own partner.
+                      session.partners.find((p) => p.id === session.partner?.id)?.roleName ??
+                        (session.roles.map((r) => r.name).join(", ") || "No roles"),
+                    ]
                       .filter(Boolean)
                       .join(" · ")}
                   </span>
@@ -419,6 +430,52 @@ function SidebarContent({
           </MenuItem>
         </Menu>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Which partner they work as, for someone who works for several (DHL Saudi Arabia and DHL UAE, say).
+ * Switching starts the app again as that partner: every page, permission and cached list is theirs.
+ */
+function PartnerSwitcher() {
+  const { session } = useSession();
+  if (!session?.partner) return null;
+  const own = session.partners[0]?.id;
+  const switchTo = (id: string) => {
+    if (id === session.partner?.id) return;
+    setActingPartner(id === own ? null : id);
+    window.location.assign(`${import.meta.env.BASE_URL}portal`);
+  };
+  return (
+    <div className="px-3 pb-2">
+      <Menu
+        align="left"
+        trigger={
+          <button
+            type="button"
+            aria-label="Partner you work as"
+            title="You work for more than one partner. Choose which one you work as."
+            className="flex w-full items-center gap-2 rounded-lg border border-ink-800 px-2.5 py-1.5 text-left hover:bg-ink-900"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block text-[10px] tracking-wide text-ink-500 uppercase">Working for</span>
+              <span className="block truncate text-sm font-medium text-ink-100">{session.partner.name}</span>
+            </span>
+            <ChevronsUpDown className="size-3.5 shrink-0 text-ink-400" aria-hidden />
+          </button>
+        }
+      >
+        {session.partners.map((p) => (
+          <MenuItem key={p.id} onSelect={() => switchTo(p.id)}>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate">{p.name}</span>
+              {p.roleName && <span className="text-[11px] text-ink-500">{p.roleName}</span>}
+            </span>
+            {p.id === session.partner?.id && <Check className="size-4" aria-label="Working as this one" />}
+          </MenuItem>
+        ))}
+      </Menu>
     </div>
   );
 }
