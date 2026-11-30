@@ -93,6 +93,38 @@ public class PartnerPortalTests(BitweenFixture fixture)
     }
 
     [Fact]
+    public async Task A_partner_sees_its_subscription_step_by_step_and_none_of_its_settings()
+    {
+        await using var scope = fixture.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+        var world = await SetUpAsync(db);
+        world.MySubscription.HandlerId = "NativeHttpHandler";
+        world.MySubscription.Inactive = false;
+        world.MySubscription.SetDictionaries(
+            new Dictionary<string, string> { ["Url"] = "https://archive.internal/receipts", ["Password"] = "s3cret" },
+            new Dictionary<string, string>(), new Dictionary<string, string>(), new Dictionary<string, string>(),
+            new Dictionary<string, string>());
+        await db.SaveChangesAsync();
+
+        scope.As(await AccountAsync(db, world.Mine.Id, await PartnerRoleAsync(db, Permissions.Portal.SubscriptionsView)));
+        var handler = ActivatorUtilities.CreateInstance<Resources.Portal.SubscriptionSteps>(scope.ServiceProvider);
+
+        var mine = (PortalSubscription)await handler.Handle(new PortalSubscriptionRequest { Id = world.MySubscription.Id });
+        Assert.Equal(world.MySubscription.Name, mine.Name);
+        Assert.Equal("HTTP request", mine.Delivery);
+        Assert.Null(mine.Transformation);
+        Assert.Equal("Running", mine.State);
+        Assert.True(mine.MappingHere);
+        var json = System.Text.Json.JsonSerializer.Serialize(mine);
+        Assert.DoesNotContain("archive.internal", json);
+        Assert.DoesNotContain("s3cret", json);
+
+        // Another partner's is not there at all.
+        await Assert.ThrowsAsync<SWNotFoundException>(() =>
+            handler.Handle(new PortalSubscriptionRequest { Id = world.TheirSubscription.Id }));
+    }
+
+    [Fact]
     public async Task Errors_and_files_need_their_own_permissions()
     {
         await using var scope = fixture.CreateScope();
@@ -228,6 +260,9 @@ public class PartnerPortalTests(BitweenFixture fixture)
     [InlineData("/mcp", false)]
     [InlineData("/api/portal/xchanges", true)]
     [InlineData("/api/accounts/profile", true)]
+    [InlineData("/api/accounts/usePasswordLink", true)]
+    [InlineData("/api/background/abc", true)]
+    [InlineData("/api/accounts/passwordLink", true)]
     [InlineData("/api/accounts/login/", true)]
     public async Task The_gate_keeps_a_partner_inside_the_portal(string path, bool passes)
     {

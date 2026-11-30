@@ -70,4 +70,67 @@ describe("whether a partner's portal changes need approval", () => {
     await waitFor(() => expect(writes).toHaveLength(1));
     expect((writes[0] as { portalAccess: unknown }).portalAccess).toEqual({ internalCode: "editable", webhookUrl: "visible" });
   });
+
+  it("starts a new property as Visible, and leaves the ones they had as they were", async () => {
+    const writes: unknown[] = [];
+    const { user } = openPartner(writes);
+
+    await screen.findByRole("radiogroup", { name: "What they see of internalCode" });
+    await user.click(screen.getByRole("button", { name: "Add property" }));
+    await user.type(screen.getByRole("textbox", { name: "Property 3" }), "region");
+    const region = await screen.findByRole("radiogroup", { name: "What they see of region" });
+    expect(within(region).getByRole("radio", { name: "Visible" })).toBeChecked();
+    expect(
+      within(screen.getByRole("radiogroup", { name: "What they see of internalCode" })).getByRole("radio", { name: "Hidden" }),
+    ).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect((writes[0] as { portalAccess: unknown }).portalAccess).toEqual({ region: "visible", webhookUrl: "visible" });
+  });
+
+  it("keeps a hidden property hidden when it is renamed", async () => {
+    const writes: unknown[] = [];
+    const { user } = openPartner(writes);
+
+    await screen.findByRole("radiogroup", { name: "What they see of internalCode" });
+    const name = screen.getByRole("textbox", { name: "Property 2" });
+    await user.clear(name);
+    await user.type(name, "internalRef");
+    const renamed = await screen.findByRole("radiogroup", { name: "What they see of internalRef" });
+    expect(within(renamed).getByRole("radio", { name: "Hidden" })).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect((writes[0] as { portalAccess: unknown }).portalAccess).toEqual({ webhookUrl: "visible" });
+  });
+
+  it("starts a new property named like a built-in object member as Visible too", async () => {
+    const writes: unknown[] = [];
+    const { user } = openPartner(writes);
+
+    await screen.findByRole("radiogroup", { name: "What they see of internalCode" });
+    await user.click(screen.getByRole("button", { name: "Add property" }));
+    await user.type(screen.getByRole("textbox", { name: "Property 3" }), "constructor");
+    const added = await screen.findByRole("radiogroup", { name: "What they see of constructor" });
+    expect(within(added).getByRole("radio", { name: "Visible" })).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect((writes[0] as { portalAccess: unknown }).portalAccess).toEqual({ constructor: "visible", webhookUrl: "visible" });
+  });
+
+  it("keeps a new property hidden when you say so", async () => {
+    const writes: unknown[] = [];
+    const { user } = openPartner(writes);
+
+    await screen.findByRole("radiogroup", { name: "What they see of internalCode" });
+    await user.click(screen.getByRole("button", { name: "Add property" }));
+    await user.type(screen.getByRole("textbox", { name: "Property 3" }), "region");
+    await user.click(within(await screen.findByRole("radiogroup", { name: "What they see of region" })).getByRole("radio", { name: "Hidden" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect((writes[0] as { portalAccess: unknown }).portalAccess).toEqual({ webhookUrl: "visible" });
+  });
 });

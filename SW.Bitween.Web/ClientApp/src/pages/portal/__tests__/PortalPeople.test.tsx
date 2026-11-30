@@ -97,10 +97,12 @@ describe("a partner's admin's people, on our own Members page", () => {
     await user.click(await screen.findByRole("button", { name: /Invite someone/ }));
     const dialog = screen.getByRole("dialog", { name: "Invite someone" });
     expect(within(dialog).queryByText("Who they are")).not.toBeInTheDocument();
-    expect(within(dialog).queryByRole("radio", { name: /Partner admin/ })).not.toBeInTheDocument();
     await user.type(within(dialog).getByLabelText("Name"), "Kim");
     await user.type(within(dialog).getByLabelText("Email"), "kim@acme.test");
-    await user.click(await within(dialog).findByRole("radio", { name: /Warehouse/ }));
+    await waitFor(() => expect(within(dialog).getByRole("combobox", { name: "Role" })).toBeEnabled());
+    await user.click(within(dialog).getByRole("button", { name: "Role: show the choices" }));
+    expect(screen.queryByRole("option", { name: /Partner admin/ })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("option", { name: /Warehouse/ }));
     await user.click(within(dialog).getByRole("button", { name: "Invite" }));
 
     await waitFor(() => expect(added).toEqual([{ name: "Kim", email: "kim@acme.test", roleId: 11 }]));
@@ -120,12 +122,12 @@ describe("a partner's admin's people, on our own Members page", () => {
   });
 
   it("is in the sidebar, with Roles, only for someone who may see their people", async () => {
-    renderApp("/portal/mappings", {
-      as: { partner: ACME, permissions: ["portal-mappings.view"] },
-      handlers: [http.get(apiPath("/portal/mappings"), () => HttpResponse.json([]))],
+    renderApp("/portal/subscriptions", {
+      as: { partner: ACME, permissions: ["portal-subscriptions.view"] },
+      handlers: [http.get(apiPath("/portal/subscriptions"), () => HttpResponse.json([]))],
     });
     const nav = await screen.findByRole("navigation", { name: "Main" });
-    expect(within(nav).getByRole("link", { name: "Mappings" })).toBeVisible();
+    expect(within(nav).getByRole("link", { name: "Subscriptions" })).toBeVisible();
     expect(within(nav).queryByRole("link", { name: "People" })).not.toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: "Roles" })).not.toBeInTheDocument();
   });

@@ -363,13 +363,13 @@ export function ExchangesPage() {
    */
   const { data: plan, isFetching: planLoading } = useQuery({
     queryKey: keys.exchanges.bulkRetryPreview(JSON.stringify({ selection, reset: bulkReset })),
-    queryFn: () => api.previewBulkRetry(selection, { reset: bulkReset }),
+    queryFn: () => source.previewBulkRetry(selection, bulkReset),
     enabled: bulkConfirm && selectedCount > 0,
     staleTime: 30_000,
   });
 
   /** How far a retry under way in the background has got, as the header has it. */
-  const bulkProgress = useBackgroundProgress("POST /xchanges/bulkretry");
+  const bulkProgress = useBackgroundProgress(source.bulkRetryRequest);
   /**
    * The run the open confirm belongs to. Closing it moves this on, so a run that ends afterwards
    * reports what it did but can't close a confirm opened since, or clear a selection made since.
@@ -378,7 +378,7 @@ export function ExchangesPage() {
 
   const bulkRetry = useMutation({
     // One request for the whole selection, carried on in the background when it takes long.
-    mutationFn: (reset: boolean) => api.bulkRetryExchanges(selection, { reset }),
+    mutationFn: (reset: boolean) => source.bulkRetry(selection, reset),
     onMutate: () => ({ run: ++bulkRun.current }),
     onSuccess: (done, _reset, started) => {
       if (started?.run === bulkRun.current) {
@@ -578,6 +578,7 @@ export function ExchangesPage() {
                     onOpen={toggleOpen}
                     compact={!!openRow}
                     selection={{
+                      enabled: source.canSelect,
                       isSelected,
                       toggle: toggleSelected,
                       allOnPage: allOnPageSelected,
@@ -676,6 +677,7 @@ export function ExchangesPage() {
                     >
                       Clear
                     </button>
+                    {source.canExport && (
                     <Button
                       size="sm"
                       className="!border-ink-700 !bg-ink-900 !text-ink-50 hover:!bg-ink-800 disabled:!text-ink-500"
@@ -693,7 +695,8 @@ export function ExchangesPage() {
                       <Download className="size-3.5" aria-hidden />
                       Export files
                     </Button>
-                    <Can permission="exchanges.operate">
+                    )}
+                    {source.canRetry && (
                       <Button
                         size="sm"
                         variant="primary"
@@ -704,7 +707,7 @@ export function ExchangesPage() {
                         <RotateCcw className="size-3.5" aria-hidden />
                         Retry selected…
                       </Button>
-                    </Can>
+                    )}
                   </span>
                 </div>
 
@@ -766,6 +769,7 @@ export function ExchangesPage() {
         <RetryDialog
           // The plan's count once it's in: the page's own stops at 10,000.
           count={plan?.selected ?? selectedCount}
+          chooseReset={source.canChooseReset}
           plan={plan ?? null}
           planLoading={planLoading}
           busy={bulkRetry.isPending}

@@ -159,7 +159,9 @@ public class PortalRoleDelete(BitweenDbContext dbContext, RequestContext request
     {
         var caller = await PortalCaller.EnsureAsync(dbContext, requestContext, Model.Permissions.Portal.PeopleEdit);
         var role = await PortalRoles.OwnAsync(dbContext, caller, request.Id);
-        var holders = await dbContext.Set<AccountRoleLink>().CountAsync(l => l.RoleId == role.Id);
+        // Someone who holds it for this partner while working for another counts too.
+        var holders = await dbContext.Set<AccountRoleLink>().CountAsync(l => l.RoleId == role.Id) +
+                      await dbContext.Set<AccountPartnerAccess>().CountAsync(a => a.RoleId == role.Id);
         if (holders > 0)
             throw new SWValidationException("ROLE_IN_USE",
                 $"'{role.Name}' is still given to {holders} {(holders == 1 ? "person" : "people")}. Give them another role first.");

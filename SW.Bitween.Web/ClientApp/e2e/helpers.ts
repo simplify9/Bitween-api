@@ -92,7 +92,7 @@ export async function addMember(
   // The dialog opens on sending an invite; the password box shows once this is chosen.
   await page.getByRole("radio", { name: /Set a password now/ }).check();
   await page.fill("#member-password", password);
-  await page.getByRole("radio", { name: startsWith(role) }).check();
+  await pickOption(page, /^Role$/, startsWith(role));
   await page.getByRole("button", { name: "Add member" }).last().click();
 
   await page.waitForSelector(`text=${email}`, { timeout: 15000 });

@@ -31,8 +31,9 @@ internal record PortalCaller(int PartnerId, HashSet<string> Granted)
             .Select(a => a.PartnerId)
             .SingleOrDefaultAsync();
 
-        return partnerId is { } id
-            ? new PortalCaller(id, granted)
+        // Another partner they also work for, when they chose one: the gate has checked they may.
+        return partnerId is { } own
+            ? new PortalCaller(requestContext.ActingPartnerId() ?? own, granted)
             : throw new SWUnauthorizedException("NOT_A_PARTNER_ACCOUNT");
     }
 }

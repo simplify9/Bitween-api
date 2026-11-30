@@ -66,6 +66,26 @@ describe("partner changes waiting for approval", () => {
     await waitFor(() => expect(within(nav).queryByTitle(/waiting for approval/)).not.toBeInTheDocument());
   });
 
+  it("open either side in the mapping editor, read only, and come back to decide", async () => {
+    const { handlers } = backend();
+    const { user } = renderApp("/partner-changes", {
+      handlers: [
+        ...handlers,
+        // What the editor asks for: recent exchanges to sample, and partners to preview as.
+        ...["/xchanges", "/partners"].map((p) => http.get(apiPath(p), () => HttpResponse.json({ result: [], totalCount: 0 }))),
+      ],
+    });
+
+    await user.click(await screen.findByText("Acme Freight"));
+    const dialog = await screen.findByRole("dialog", { name: "Acme Freight: Orders webhook" });
+    await user.click(await within(dialog).findByRole("button", { name: "Open their change in the editor" }));
+
+    expect(await screen.findByText("Read only", {}, { timeout: 5000 })).toBeVisible();
+    expect(await screen.findByRole("textbox", { name: "Output field name" })).toHaveValue("reference");
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByRole("button", { name: "Approve" })).toBeVisible();
+  });
+
   it("are rejected with a reason the partner sees", async () => {
     const { handlers, rejected } = backend();
     const { user } = renderApp("/partner-changes", { handlers });

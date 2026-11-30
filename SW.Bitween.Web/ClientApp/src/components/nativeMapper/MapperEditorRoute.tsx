@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { api } from "../../api";
@@ -6,10 +7,17 @@ import { NATIVE_MAPPER_ID } from "../../lib/nativeMapper/types";
 import { Button, FormError, LoadingBlock } from "../ui/basics";
 import MappingEditor from "../mapper/MappingEditor";
 import NativeMapperEditor from "./NativeMapperEditor";
+import {
+  ADMIN_MAPPER_SERVICES,
+  MapperEditorServicesContext,
+  staffSamples,
+  type MapperEditorServices,
+} from "./editorServices";
 import { useTooNarrowForEditor } from "../../lib/useMediaQuery";
 import { DeskOnlyCard } from "../ui/WiderScreenNote";
 import { SubscriptionStatusBadges } from "../config/shared";
 import { subscriptionPath } from "../../lib/subscriptionPaths";
+import { useSessionCan } from "../../auth/useSessionCan";
 
 /** The two mappers with a visual editor, so `?mapper=` cannot name anything else. */
 const MAPPERS_WITH_AN_EDITOR: readonly string[] = [NATIVE_MAPPER_ID, "NativeJSONMapper"];
@@ -26,6 +34,11 @@ const MAPPERS_WITH_AN_EDITOR: readonly string[] = [NATIVE_MAPPER_ID, "NativeJSON
 export default function MapperEditorRoute() {
   const { id } = useParams<{ id: string }>();
   const [search] = useSearchParams();
+  const canEdit = useSessionCan("subscriptions.edit");
+  // The server previews for a role that creates or edits subscriptions: a preview can fill in global
+  // values, secret ones included.
+  const canPreview = useSessionCan("subscriptions.create") || canEdit;
+  const canSeeExchanges = useSessionCan("exchanges.view");
   const subscriptionId = Number(id);
 
   // The mapper the config page had selected when it sent us here, which is not
@@ -36,6 +49,11 @@ export default function MapperEditorRoute() {
   const narrow = useTooNarrowForEditor();
 
   const valid = Number.isInteger(subscriptionId) && subscriptionId > 0;
+  // Its recent exchanges as samples, for a role that sees exchanges.
+  const services = useMemo<MapperEditorServices>(
+    () => ({ ...ADMIN_MAPPER_SERVICES, ...(valid && canSeeExchanges ? { samples: staffSamples(subscriptionId) } : {}) }),
+    [valid, canSeeExchanges, subscriptionId],
+  );
 
   const { data, isPending, error } = useQuery({
     queryKey: keys.subscriptions.detail(subscriptionId),
@@ -95,7 +113,15 @@ export default function MapperEditorRoute() {
 
   const useNew = !intended || intended === NATIVE_MAPPER_ID;
 
-  return useNew ? <NativeMapperEditor /> : <MappingEditor />;
+  if (useNew)
+    return (
+      <MapperEditorServicesContext.Provider value={services}>
+        <NativeMapperEditor readOnly={!canEdit} preview={canPreview} />
+      </MapperEditorServicesContext.Provider>
+    );
+  // The older editor has no read-only mode, and it is being retired rather than given one.
+  if (!canEdit) return <Problem message="This subscription uses the older mapping editor, which opens only for a role that can change subscriptions." />;
+  return <MappingEditor />;
 }
 
 /** Says why the editor will not open, rather than opening it on a guess. */

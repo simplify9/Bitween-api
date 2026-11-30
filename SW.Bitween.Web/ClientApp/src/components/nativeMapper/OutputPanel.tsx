@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { Search } from "lucide-react";
 import type { DocumentNode } from "../../lib/nativeMapper/documentTree";
 import { filterTree, outputTreeOf } from "../../lib/nativeMapper/outputTree";
-import { useRules, useRulesDispatch } from "../../lib/nativeMapper/rulesEditorHooks";
+import { useMapperReadOnly, useRules, useRulesDispatch } from "../../lib/nativeMapper/rulesEditorHooks";
 import { everyFieldRule, isAssigned, isItemAssigned } from "../../lib/nativeMapper/rulesReducer";
 import { TextInput } from "../ui/forms";
 import { AddRuleButtons, OutputTreeView } from "./OutputTreeView";
@@ -17,6 +17,7 @@ import { AddRuleButtons, OutputTreeView } from "./OutputTreeView";
 export function OutputPanel({ sourceRoot }: { sourceRoot: DocumentNode | null }) {
   const { rules, searchTarget } = useRules();
   const dispatch = useRulesDispatch();
+  const readOnly = useMapperReadOnly();
 
   const tree = useMemo(() => outputTreeOf(rules), [rules]);
   const shown = useMemo(() => filterTree(tree, searchTarget), [tree, searchTarget]);
@@ -50,6 +51,7 @@ export function OutputPanel({ sourceRoot }: { sourceRoot: DocumentNode | null })
               type="checkbox"
               className="size-3.5 cursor-pointer rounded accent-crimson-600"
               checked={rules.root !== undefined}
+              disabled={readOnly}
               onChange={(e) => dispatch({ type: "SET_ROOT_LIST", enabled: e.target.checked })}
             />
             The whole output is a list

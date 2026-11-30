@@ -66,6 +66,8 @@ public static class AuditPolicy
         typeof(Account),
         typeof(Role),
         typeof(AccountRoleLink),
+        // Another partner a partner's person also works for, and their role there.
+        typeof(AccountPartnerAccess),
         // Issued and revoked: who made a credential, and who ended it.
         typeof(ServiceToken),
         // Not configuration, but reading an adapter's source is what the trail is for.

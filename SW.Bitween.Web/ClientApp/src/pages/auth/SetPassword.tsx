@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api, ApiRequestError, getAppConfig } from "../../api";
 import { keys } from "../../api/queryKeys";
+import { useSession } from "../../auth/useSession";
 import { Button, FormError, LoadingBlock } from "../../components/ui/basics";
 import { Field, PasswordInput } from "../../components/ui/forms";
 import { PASSWORD_HINT, validatePassword } from "../../lib/passwordPolicy";
@@ -18,6 +19,7 @@ export function SetPasswordPage() {
   const [searchParams] = useSearchParams();
   const token = searchParams.get("token") ?? "";
   const navigate = useNavigate();
+  const { session, signOut } = useSession();
 
   const link = useQuery({
     queryKey: ["password-link", token],
@@ -33,8 +35,12 @@ export function SetPasswordPage() {
 
   const save = useMutation({
     mutationFn: () => api.usePasswordLink(token, password),
-    onSuccess: ({ email }) =>
-      navigate("/login", { replace: true, state: { email, notice: "Your password is set. Sign in with it." } }),
+    onSuccess: async ({ email }) => {
+      // Someone else signed in on this browser, such as the admin who sent the invite, is signed
+      // out first; the sign-in page would otherwise send them straight back in as themselves.
+      if (session) await signOut();
+      navigate("/login", { replace: true, state: { email, notice: "Your password is set. Sign in with it." } });
+    },
   });
 
   const submit = (e: FormEvent) => {

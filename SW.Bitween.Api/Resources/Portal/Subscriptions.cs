@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 using SW.Bitween.Domain;
 using SW.Bitween.Domain.Gateway;
 using SW.Bitween.Model;
+using SW.Bitween.Services;
+using SW.Bitween.Services.Adapters;
 using SW.PrimitiveTypes;
 
 namespace SW.Bitween.Resources.Portal;
@@ -30,10 +32,14 @@ public class Subscriptions(BitweenDbContext dbContext, RequestContext requestCon
                     Name = s.Name,
                     Type = s.Type.ToString(),
                     DocumentName = d.Name,
-                    Paused = s.Inactive
+                    Paused = s.Inactive,
+                    State = s.Inactive ? "Off" : s.PausedOn != null ? "Paused" : "Running"
                 })
             .ToListAsync();
 
+        // How they're connected, for every role that sees the list, not only one that sees mappings.
+        var via = (await PortalPlaces.ListAsync(dbContext, caller.PartnerId)).ToDictionary(p => p.SubscriptionId, p => p.Via);
+        foreach (var row in rows) row.Via = via.GetValueOrDefault(row.Id);
         return rows;
     }
 
@@ -54,6 +60,77 @@ public class Subscriptions(BitweenDbContext dbContext, RequestContext requestCon
             .Select(s => s.ResponseSubscriptionId!.Value).ToListAsync();
 
         return reached.Concat(responses).Distinct().ToList();
+    }
+}
+
+/// <summary>
+/// One of the subscriptions that run for them, step by step, as our subscription page draws it for
+/// them: what kind of thing each step is, and none of how it is set up.
+/// </summary>
+[HandlerName("subscription")]
+public class SubscriptionSteps(
+    BitweenDbContext dbContext,
+    RequestContext requestContext,
+    AdapterCatalog catalog,
+    NativeAdapterManifests nativeManifests)
+    : IQueryHandler<PortalSubscriptionRequest, object>
+{
+    public async Task<object> Handle(PortalSubscriptionRequest request)
+    {
+        var caller = await PortalCaller.EnsureAsync(dbContext, requestContext, Model.Permissions.Portal.SubscriptionsView);
+        var ids = await Subscriptions.IdsAsync(dbContext, caller.PartnerId);
+        if (!ids.Contains(request.Id)) throw new SWNotFoundException(request.Id.ToString());
+
+        var s = await dbContext.Set<Subscription>().AsNoTracking().SingleAsync(x => x.Id == request.Id);
+        var documentName = await dbContext.Set<Document>().Where(d => d.Id == s.DocumentId).Select(d => d.Name).SingleAsync();
+        // Only names of theirs: a subscription of ours or another partner's stays unnamed.
+        var names = await dbContext.Set<Subscription>().AsNoTracking()
+            .Where(x => ids.Contains(x.Id)).Select(x => new { x.Id, x.Name, x.ResponseSubscriptionId }).ToListAsync();
+        var place = (await PortalPlaces.ListAsync(dbContext, caller.PartnerId)).FirstOrDefault(p => p.SubscriptionId == s.Id);
+
+        return new PortalSubscription
+        {
+            Id = s.Id,
+            Name = s.Name,
+            Type = s.Type.ToString(),
+            DocumentName = documentName,
+            State = s.Inactive ? "Off" : s.PausedOn is not null ? "Paused" : "Running",
+            Via = place?.Via,
+            RespondsTo = names.Where(x => x.ResponseSubscriptionId == s.Id).Select(x => x.Name).OrderBy(n => n).ToList(),
+            AggregationOf = names.FirstOrDefault(x => x.Id == s.AggregationForId)?.Name,
+            Schedules = s.Schedules.Select(x => new ScheduleView
+            {
+                Backwards = x.Backwards,
+                Recurrence = x.Recurrence,
+                Days = x.On.Days,
+                Hours = x.On.Hours,
+                Minutes = x.On.Minutes
+            }).ToList(),
+            Source = await NameAsync(s.ReceiverId),
+            Validation = await NameAsync(s.ValidatorId),
+            Transformation = await NameAsync(s.MapperId),
+            Delivery = await NameAsync(s.HandlerId),
+            ResponseTo = names.FirstOrDefault(x => x.Id == s.ResponseSubscriptionId)?.Name,
+            ResponsePublished = s.ResponseSubscriptionId is null && !string.IsNullOrEmpty(s.ResponseMessageTypeName),
+            MappingHere = place is not null
+        };
+    }
+
+    /// <summary>What an adapter calls itself, or a name worked out from its id, as our own page shows it.</summary>
+    /// <remarks>
+    /// Looked up by id, as the manifest endpoint does, rather than by listing the adapter's whole kind
+    /// from storage on every request.
+    /// </remarks>
+    private async Task<string> NameAsync(string adapterId)
+    {
+        if (string.IsNullOrEmpty(adapterId)) return null;
+        var manifest = NativeAdapterDiscoveryService.IsNative(adapterId)
+            ? nativeManifests.Get(adapterId)
+            : (await catalog.GetAsync(adapterId.ToLowerInvariant()))?.Manifest;
+        if (!string.IsNullOrWhiteSpace(manifest?.DisplayName)) return manifest.DisplayName.Trim();
+        if (adapterId == "NativeMapper") return "Visual mapper";
+        var stripped = adapterId.StartsWith("Native") ? adapterId["Native".Length..] : adapterId;
+        return stripped == "" ? adapterId : stripped;
     }
 }
 

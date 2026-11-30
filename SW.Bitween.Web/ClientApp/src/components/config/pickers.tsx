@@ -221,6 +221,8 @@ export function PartnerPicker({
   noneSubtitle,
   excludeIds = [],
   id,
+  label = "Partner",
+  links = true,
 }: {
   value: number | "none" | null;
   onChange: (value: number | "none") => void;
@@ -229,6 +231,10 @@ export function PartnerPicker({
   noneSubtitle?: string;
   excludeIds?: number[];
   id?: string;
+  /** Its accessible name, where a page has more than one. */
+  label?: string;
+  /** "Edit it" and "New partner" under it; off in a dense row. */
+  links?: boolean;
 }) {
   const partners = useQuery({ queryKey: keys.partners.list, queryFn: () => api.listPartners() });
   const canCreate = useSessionCan("partners.create");
@@ -254,14 +260,14 @@ export function PartnerPicker({
     <div>
       <SearchSelect
         id={id}
-        aria-label="Partner"
+        aria-label={label}
         value={value === null ? "" : String(value)}
         disabled={partners.isPending}
         onChange={(v) => v !== "" && onChange(v === "none" ? "none" : Number(v))}
         placeholder="Pick a partner…"
         options={options}
       />
-      <PickerLinks
+      {links && <PickerLinks
         createLabel="New partner"
         actions={[
           ...(canEdit && typeof value === "number"
@@ -269,7 +275,7 @@ export function PartnerPicker({
             : []),
           ...(canCreate ? [{ label: "New partner", icon: true, onAct: () => setDialog(null) }] : []),
         ]}
-      />
+      />}
       {dialog !== undefined && (
         <PartnerDialog
           partnerId={dialog}

@@ -6,6 +6,8 @@ import { Button } from "./basics";
 export interface KvRow {
   key: string;
   value: string;
+  /** The key the row was loaded with, kept through edits and moves; absent on a row added here. */
+  savedKey?: string;
 }
 
 const cellInput =

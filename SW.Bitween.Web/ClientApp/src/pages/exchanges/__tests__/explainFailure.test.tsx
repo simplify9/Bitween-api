@@ -78,4 +78,15 @@ describe("Explain this failure", { timeout: 20000 }, () => {
     const dialog = await screen.findByRole("dialog", { name: "Explain this failure" });
     expect(within(dialog).getByRole("link", { name: "Open Settings, AI in a new tab" })).toHaveAttribute("target", "_blank");
   });
+
+  it("offers Retry right under what went wrong, before the details below it", async () => {
+    openFailed(false);
+    const drawer = await screen.findByRole("complementary", { name: `Exchange ${EXCHANGE_ID}` });
+    const retry = await within(drawer).findByRole("button", { name: /Retry/ });
+    const error = within(drawer).getAllByText(/can't read <text> as a boolean/)[0];
+    const details = within(drawer).getByText("Exchange id");
+    // In document order: the error, then Retry, then the details.
+    expect(error.compareDocumentPosition(retry) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(retry.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });

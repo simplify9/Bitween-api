@@ -170,6 +170,7 @@ export const keys = {
     all: ["portal"] as const,
     summary: ["portal", "summary"] as const,
     subscriptions: ["portal", "subscriptions"] as const,
+    subscription: (id: number) => ["portal", "subscriptions", id] as const,
     exchanges: (query: Record<string, unknown>) => ["portal", "exchanges", query] as const,
     mappings: ["portal", "mappings"] as const,
     /** Our team's view: who maps a subscription their own way. */
@@ -197,6 +198,8 @@ export const keys = {
     all: ["users"] as const,
     list: ["users", "list"] as const,
     detail: (id: number | string) => ["users", "detail", id] as const,
+    /** The other partners a partner's person also works for. */
+    partnerAccess: (id: string) => ["users", "partnerAccess", id] as const,
   },
 
   exchanges: {

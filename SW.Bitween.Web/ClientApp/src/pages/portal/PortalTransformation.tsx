@@ -1,40 +1,28 @@
 import { useMemo, useState } from "react";
-import { useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api";
 import { keys } from "../../api/queryKeys";
 import { useSession } from "../../auth/useSession";
-import { PageHeader } from "../../components/layout/PageHeader";
-import { usePageTitle } from "../../lib/pageTitle";
 import { useSessionCan } from "../../auth/useSessionCan";
 import { Badge, Button, FormError, LoadError, LoadingBlock } from "../../components/ui/basics";
-import { Select } from "../../components/ui/forms";
 import NativeMapperEditor from "../../components/nativeMapper/NativeMapperEditor";
 import { MapperEditorServicesContext, type MapperEditorServices } from "../../components/nativeMapper/editorServices";
 import { NATIVE_MAPPER_ID } from "../../lib/nativeMapper/types";
 import { formatDateTime } from "../../lib/dates";
 
 /**
- * One place's mapping, for a partner's person: ours until they save their own, which is then used
- * for their exchanges only. The mapping editor runs against the portal's endpoints, with their own
- * partner fixed and no global values.
+ * The Transformation step of one of their subscriptions: ours until they save their own, which is
+ * then used for their exchanges only. Opens our mapping editor against the portal's endpoints, with
+ * their own partner fixed and no global values; read only for a role that can't change it.
  */
-export function PortalMappingPage() {
-  const id = Number(useParams().subscriptionId);
+export function PortalTransformation({ subscriptionId: id }: { subscriptionId: number }) {
   const queryClient = useQueryClient();
   const { session } = useSession();
   const canEdit = useSessionCan("portal-mappings.edit");
   const canSamples = useSessionCan("portal-exchange-files.view");
   const [editing, setEditing] = useState(false);
-  const [sample, setSample] = useState<string | null>(null);
 
   const mapping = useQuery({ queryKey: keys.portal.mapping(id), queryFn: () => api.getPortalMapping(id) });
-  usePageTitle(mapping.data?.subscriptionName);
-  const samples = useQuery({
-    queryKey: keys.portal.samples(id),
-    queryFn: () => api.listPortalMappingSamples(id),
-    enabled: canEdit && canSamples,
-  });
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: keys.portal.mapping(id) });
@@ -46,10 +34,6 @@ export function PortalMappingPage() {
   });
   const reset = useMutation({ mutationFn: () => api.resetPortalMapping(id), onSuccess: refresh });
   const withdraw = useMutation({ mutationFn: () => api.withdrawPortalMapping(id), onSuccess: refresh });
-  const loadSample = useMutation({
-    mutationFn: (xchangeId: string) => api.getPortalMappingSample(xchangeId),
-    onSuccess: setSample,
-  });
 
   const services = useMemo<MapperEditorServices>(
     () => ({
@@ -60,8 +44,19 @@ export function PortalMappingPage() {
       choosePartner: false,
       ai: false,
       globals: false,
+      // Their own recent exchanges here, for a role that may read their documents.
+      ...(canSamples
+        ? {
+            samples: {
+              key: ["mapper-samples", "portal", id],
+              list: async () =>
+                (await api.listPortalMappingSamples(id)).map((x) => ({ id: x.xchangeId, startedOn: x.startedOn, name: x.inputName })),
+              load: (sample: { id: string }) => api.getPortalMappingSample(sample.id),
+            },
+          }
+        : {}),
     }),
-    [id],
+    [id, canSamples],
   );
 
   if (mapping.isPending) return <LoadingBlock />;
@@ -70,23 +65,23 @@ export function PortalMappingPage() {
   const m = mapping.data;
   const theirs = m.theirs !== null;
   const waiting = m.waiting;
-  // Their waiting change when there is one, then theirs, then ours, with any sample they just picked.
-  const properties = {
-    ...(waiting?.theirs ?? m.theirs ?? m.default ?? {}),
-    ...(sample !== null ? { SourceSample: sample } : {}),
-  };
+  // Their waiting change when there is one, then theirs, then ours.
+  const properties = waiting?.theirs ?? m.theirs ?? m.default ?? {};
   const current = theirs && !m.setAside ? "yours" : "ours";
+  // What their exchanges are mapped with now, for a role that only reads it.
+  const inUse = current === "yours" ? m.theirs : m.default;
+  // Read only, the editor shows what is used; to change it, their waiting change or theirs comes first.
+  const opened = canEdit ? properties : (inUse ?? {});
   // The latest of a save or a reset, whichever happened last.
   const outcome = [save, reset]
     .filter((x) => x.isSuccess && !x.isPending)
     .sort((a, b) => b.submittedAt - a.submittedAt)[0]?.data;
 
   return (
-    <div className="max-w-3xl">
-      <PageHeader title={m.subscriptionName} description="What you receive here, and your own version of it." />
-        <section className="space-y-3 rounded-xl border border-ink-200 bg-white p-5">
+    <div>
+        <section className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-[15px] font-semibold text-ink-900">What you receive</h2>
+            <h3 className="text-[13px] font-medium text-ink-700">What you receive</h3>
             {m.setAside ? (
               <Badge tone="warn" title="Yours reads an internal value our mapping no longer sends, so ours is used until you change yours.">
                 Yours is set aside
@@ -110,7 +105,14 @@ export function PortalMappingPage() {
               This mapping can't be changed here. Ask us if you need what you receive shaped differently.
             </p>
           ) : !canEdit ? (
-            <p className="text-sm text-ink-600">Your role can see this but not change it.</p>
+            inUse ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <Button onClick={() => setEditing(true)}>See the mapping</Button>
+                <span className="text-[13px] text-ink-500">Your role can see it but not change it.</span>
+              </div>
+            ) : (
+              <p className="text-sm text-ink-600">There is no mapping: you receive the document as it arrives.</p>
+            )
           ) : (
             <>
               {m.setAside && (
@@ -153,27 +155,6 @@ export function PortalMappingPage() {
                   : "Changes are used from your next exchange."}
               </p>
 
-              {canSamples && (samples.data?.length ?? 0) > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="w-72">
-                    <Select
-                      aria-label="Sample"
-                      title="Preview against what one of your recent exchanges received. Replaces the sample in the editor."
-                      defaultValue=""
-                      onChange={(e) => e.target.value && loadSample.mutate(e.target.value)}
-                      options={[
-                        { value: "", label: "Use a recent exchange as the sample…" },
-                        ...(samples.data ?? []).map((s) => ({
-                          value: s.xchangeId,
-                          label: `${formatDateTime(s.startedOn)}${s.inputName ? ` · ${s.inputName}` : ""}`,
-                        })),
-                      ]}
-                    />
-                  </div>
-                  {sample !== null && <span className="text-[13px] text-ink-500">Sample loaded.</span>}
-                </div>
-              )}
-
               <div className="flex flex-wrap gap-2">
                 <Button variant="primary" onClick={() => setEditing(true)}>
                   {waiting?.theirs ? "Edit your waiting change" : theirs ? "Edit your mapping" : "Make your own version"}
@@ -193,7 +174,7 @@ export function PortalMappingPage() {
                 )}
               </div>
               {/* A save's failure shows in the editor, where the save was made. */}
-              <FormError>{(reset.error ?? withdraw.error ?? loadSample.error)?.message}</FormError>
+              <FormError>{(reset.error ?? withdraw.error)?.message}</FormError>
               {/* A change sent for approval says so in the notice above. */}
               {outcome && !outcome.waiting && (
                 <p className="text-[13px] text-ok-700">Saved. Used from your next exchange.</p>
@@ -205,17 +186,17 @@ export function PortalMappingPage() {
       {editing && (
         <MapperEditorServicesContext.Provider value={services}>
           <NativeMapperEditor
-            key={sample ?? "saved"}
             target={{
               kind: "draft",
               mapperId: NATIVE_MAPPER_ID,
-              mapperProperties: properties,
+              mapperProperties: opened,
               partnerId: session?.partner ? Number(session.partner.id) : null,
               onSave: async (mapperProperties) => {
                 await save.mutateAsync(mapperProperties);
               },
             }}
             onClose={() => setEditing(false)}
+            readOnly={!canEdit}
           />
         </MapperEditorServicesContext.Provider>
       )}

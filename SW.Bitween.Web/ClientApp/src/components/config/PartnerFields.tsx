@@ -35,8 +35,11 @@ export interface PartnerDraft {
   /** Property names whose values the API hides; their values ride along as the sentinel. */
   secretProperties: string[];
   loginIdentity: string;
-  /** What their people see of each property in the portal; only the partner's own page edits it. */
-  portalAccess?: Record<string, PortalAccessLevel>;
+  /**
+   * What their people see of each property in the portal; only the partner's own page edits it.
+   * "hidden" is held only for a property added since loading, which would otherwise be visible.
+   */
+  portalAccess?: Record<string, PortalAccessLevel | "hidden">;
 }
 
 interface PartnerFieldsProps {

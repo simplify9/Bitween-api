@@ -1,4 +1,5 @@
 import { useId, useState, type InputHTMLAttributes, type SelectHTMLAttributes } from "react";
+import { useMapperReadOnly } from "../../lib/nativeMapper/rulesEditorHooks";
 
 /**
  * The inputs a dense row is made of.
@@ -12,7 +13,8 @@ const base =
   "h-7 rounded border border-ink-200 bg-white px-1.5 text-[11px] text-ink-900 placeholder:text-ink-400 focus:border-focus-400 focus:ring-1 focus:ring-focus-100 focus:outline-none disabled:bg-ink-50 disabled:text-ink-400";
 
 export function RowInput({ className = "", ...props }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...props} className={`${base} ${className}`} />;
+  const readOnly = useMapperReadOnly();
+  return <input {...props} disabled={readOnly || props.disabled} className={`${base} ${className}`} />;
 }
 
 /**
@@ -40,11 +42,13 @@ export function RowSuggestInput({
   // rather than a plain text box, and a control that changes what it is depending on
   // whether it has focus is announced differently every time focus moves.
   const [active, setActive] = useState(false);
+  const readOnly = useMapperReadOnly();
 
   return (
     <>
       <input
         {...props}
+        disabled={readOnly || props.disabled}
         list={listId}
         onFocus={(e) => {
           setActive(true);
@@ -85,8 +89,9 @@ export function RowSelect({
   /** Rendered as optgroups after `options`, and skipped when empty. */
   groups?: RowOptionGroup[];
 }) {
+  const readOnly = useMapperReadOnly();
   return (
-    <select {...props} className={`${base} cursor-pointer ${className}`}>
+    <select {...props} disabled={readOnly || props.disabled} className={`${base} cursor-pointer ${className}`}>
       {options?.map((o) => (
         <option key={o.value} value={o.value}>
           {o.label}

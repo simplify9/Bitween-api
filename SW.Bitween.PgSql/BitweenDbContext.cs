@@ -724,6 +724,16 @@ public class BitweenDbContext(DbContextOptions options, RequestContext requestCo
                 b.HasOne<Role>().WithMany().HasForeignKey(p => p.RoleId).OnDelete(DeleteBehavior.Cascade);
             });
 
+            modelBuilder.Entity<AccountPartnerAccess>(b =>
+            {
+                b.ToTable("AccountPartnerAccess");
+                b.HasKey(p => new { p.AccountId, p.PartnerId });
+                b.HasIndex(p => p.PartnerId);
+                b.HasOne<Account>().WithMany().HasForeignKey(p => p.AccountId).OnDelete(DeleteBehavior.Cascade);
+                b.HasOne<Partner>().WithMany().HasForeignKey(p => p.PartnerId).OnDelete(DeleteBehavior.Cascade);
+                b.HasOne<Role>().WithMany().HasForeignKey(p => p.RoleId).OnDelete(DeleteBehavior.Cascade);
+            });
+
             modelBuilder.Entity<Setting>(b =>
             {
                 b.ToTable("Settings");

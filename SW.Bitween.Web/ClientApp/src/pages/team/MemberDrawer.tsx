@@ -19,6 +19,7 @@ import { inviteActive, statusBadge } from "./memberStatus";
 import { ConnectedAppsList } from "./ConnectedApps";
 import { keys } from "../../api/queryKeys";
 import { rolesForSide, useGrantableRoles, useTeamSource } from "./teamSource";
+import { OtherPartners } from "./OtherPartners";
 
 /** Where a member's invite stands, in a sentence. */
 function inviteLine(u: User, partner: boolean) {
@@ -230,6 +231,13 @@ export function MemberDrawer({ userId, onClose }: { userId: string; onClose: () 
             </div>
           )}
         </Section>
+
+        {/* A partner's person may also work for other partners; ours to add, on our side only. */}
+        {!partner && u.partner && (
+          <Section title="Also works for">
+            <OtherPartners userId={userId} ownPartnerId={u.partner.id} editable={can("users.edit")} />
+          </Section>
+        )}
 
         <Section title="Details">
           <dl className="space-y-2 text-sm">

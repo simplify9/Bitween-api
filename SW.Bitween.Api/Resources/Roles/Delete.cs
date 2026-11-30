@@ -22,7 +22,9 @@ public class Delete(BitweenDbContext dbContext, RequestContext requestContext) :
 
         await GrantLimits.EnsureCallerHoldsPermissions(dbContext, requestContext, role.Permissions);
 
-        var memberCount = await dbContext.Set<AccountRoleLink>().CountAsync(l => l.RoleId == key);
+        // Including the people who hold it for another partner they also work for.
+        var memberCount = await dbContext.Set<AccountRoleLink>().CountAsync(l => l.RoleId == key) +
+                          await dbContext.Set<AccountPartnerAccess>().CountAsync(a => a.RoleId == key);
         if (memberCount > 0)
             throw new SWValidationException("ROLE_IN_USE",
                 $"'{role.Name}' is still assigned to {memberCount} member{(memberCount == 1 ? "" : "s")}. " +

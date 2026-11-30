@@ -19,7 +19,10 @@ namespace SW.Bitween.IntegrationTests.Tests;
 [Collection("Bitween")]
 public class PortalRetryTests(BitweenFixture fixture)
 {
-    private record World(int Mine, int Other, int Retrier, int Viewer, string MyFailed, string MyDelivered, string TheirFailed);
+    private record World(int Mine, int Other, int Retrier, int Viewer, string MyFailed, string MyDelivered, string TheirFailed)
+    {
+        public int Subscription { get; init; }
+    }
 
     private async Task<World> SetUpAsync()
     {
@@ -60,7 +63,7 @@ public class PortalRetryTests(BitweenFixture fixture)
         return new World(mine.Id, other.Id,
             await Person(Permissions.Portal.ExchangesView, Permissions.Portal.ExchangesOperate),
             await Person(Permissions.Portal.ExchangesView),
-            await Exchange(mine, "boom"), await Exchange(mine, null), await Exchange(other, "boom"));
+            await Exchange(mine, "boom"), await Exchange(mine, null), await Exchange(other, "boom")) { Subscription = sub.Id };
     }
 
     private async Task<object> RetryAs(int person, string xchangeId)
@@ -69,6 +72,51 @@ public class PortalRetryTests(BitweenFixture fixture)
         scope.As(person);
         return await ActivatorUtilities.CreateInstance<Resources.Portal.Retry>(scope.ServiceProvider)
             .Handle(new PortalRetry { XchangeId = xchangeId });
+    }
+
+    private async Task<XchangeBulkRetryPlan> BulkRetryAs(int person, XchangeBulkRetry request)
+    {
+        await using var scope = fixture.CreateScope();
+        scope.As(person);
+        return (XchangeBulkRetryPlan)await ActivatorUtilities.CreateInstance<Resources.Portal.PortalBulkRetry>(scope.ServiceProvider)
+            .Handle(request);
+    }
+
+    private async Task<bool> HasRetry(string xchangeId)
+    {
+        await using var scope = fixture.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<BitweenDbContext>().Set<Xchange>().AnyAsync(x => x.RetryFor == xchangeId);
+    }
+
+    [Fact]
+    public async Task Bulk_retries_their_failed_exchanges_only_whether_picked_or_matched()
+    {
+        var picked = await SetUpAsync();
+        var plan = await BulkRetryAs(picked.Retrier,
+            new XchangeBulkRetry { Ids = [picked.MyFailed, picked.MyDelivered, picked.TheirFailed] });
+        Assert.Equal(2, plan.Selected);
+        Assert.Equal(1, plan.WillRetry);
+        Assert.True(await HasRetry(picked.MyFailed));
+        Assert.False(await HasRetry(picked.TheirFailed));
+
+        // Everything a filter matches is theirs only, even naming the other partner.
+        var matched = await SetUpAsync();
+        plan = await BulkRetryAs(matched.Retrier, new XchangeBulkRetry
+        {
+            Filter = $"filter=SubscriptionId:1:{matched.Subscription}&filter=PartnerId:1:{matched.Other}"
+        });
+        Assert.Equal(0, plan.WillRetry);
+        plan = await BulkRetryAs(matched.Retrier, new XchangeBulkRetry { Filter = $"filter=SubscriptionId:1:{matched.Subscription}" });
+        Assert.Equal(1, plan.WillRetry);
+        Assert.True(await HasRetry(matched.MyFailed));
+        Assert.False(await HasRetry(matched.TheirFailed));
+    }
+
+    [Fact]
+    public async Task Bulk_retry_needs_the_right_to_retry()
+    {
+        var w = await SetUpAsync();
+        await Assert.ThrowsAsync<SWUnauthorizedException>(() => BulkRetryAs(w.Viewer, new XchangeBulkRetry { Ids = [w.MyFailed] }));
     }
 
     [Fact]

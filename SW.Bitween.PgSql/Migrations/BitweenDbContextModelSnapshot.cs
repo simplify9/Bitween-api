@@ -206,6 +206,32 @@ namespace SW.Bitween.PgSql.Migrations
                     b.ToTable("AccountLinks", "infolink");
                 });
 
+            modelBuilder.Entity("SW.Bitween.Domain.Accounts.AccountPartnerAccess", b =>
+                {
+                    b.Property<int>("AccountId")
+                        .HasColumnType("integer")
+                        .HasColumnName("account_id");
+
+                    b.Property<int>("PartnerId")
+                        .HasColumnType("integer")
+                        .HasColumnName("partner_id");
+
+                    b.Property<int>("RoleId")
+                        .HasColumnType("integer")
+                        .HasColumnName("role_id");
+
+                    b.HasKey("AccountId", "PartnerId")
+                        .HasName("pk_account_partner_access");
+
+                    b.HasIndex("PartnerId")
+                        .HasDatabaseName("ix_account_partner_access_partner_id");
+
+                    b.HasIndex("RoleId")
+                        .HasDatabaseName("ix_account_partner_access_role_id");
+
+                    b.ToTable("AccountPartnerAccess", "infolink");
+                });
+
             modelBuilder.Entity("SW.Bitween.Domain.Accounts.AccountRoleLink", b =>
                 {
                     b.Property<int>("AccountId")
@@ -4062,6 +4088,30 @@ namespace SW.Bitween.PgSql.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_account_links_accounts_account_id");
+                });
+
+            modelBuilder.Entity("SW.Bitween.Domain.Accounts.AccountPartnerAccess", b =>
+                {
+                    b.HasOne("SW.Bitween.Domain.Accounts.Account", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_account_partner_access_accounts_account_id");
+
+                    b.HasOne("SW.Bitween.Domain.Partner", null)
+                        .WithMany()
+                        .HasForeignKey("PartnerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_account_partner_access_partner_partner_id");
+
+                    b.HasOne("SW.Bitween.Domain.Accounts.Role", null)
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_account_partner_access_roles_role_id");
                 });
 
             modelBuilder.Entity("SW.Bitween.Domain.Accounts.AccountRoleLink", b =>

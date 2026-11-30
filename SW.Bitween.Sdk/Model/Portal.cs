@@ -11,6 +11,58 @@ public class PortalSubscriptionRow
     public string Type { get; set; } = null!;
     public string DocumentName { get; set; } = null!;
     public bool Paused { get; set; }
+
+    /// <summary>Running, Paused or Off.</summary>
+    public string State { get; set; } = null!;
+
+    /// <summary>How they are connected; null for a response subscription.</summary>
+    public string? Via { get; set; }
+}
+
+public class PortalSubscriptionRequest
+{
+    public int Id { get; set; }
+}
+
+/// <summary>
+/// One subscription as the partner portal draws it: each step by the kind of thing it is, never its
+/// settings. Addresses, credentials and adapter properties stay ours.
+/// </summary>
+public class PortalSubscription
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = null!;
+    public string Type { get; set; } = null!;
+    public string DocumentName { get; set; } = null!;
+
+    /// <summary>Running, Paused or Off.</summary>
+    public string State { get; set; } = null!;
+
+    /// <summary>How they are connected; null for a response subscription, which <see cref="RespondsTo"/> names.</summary>
+    public string? Via { get; set; }
+
+    /// <summary>Their subscriptions that hand this one their response.</summary>
+    public List<string> RespondsTo { get; set; } = [];
+
+    /// <summary>An aggregation's source, when it is one of theirs.</summary>
+    public string? AggregationOf { get; set; }
+
+    public List<ScheduleView> Schedules { get; set; } = [];
+
+    /// <summary>The kind of adapter at each step, by name; null where the step is empty.</summary>
+    public string? Source { get; set; }
+    public string? Validation { get; set; }
+    public string? Transformation { get; set; }
+    public string? Delivery { get; set; }
+
+    /// <summary>The subscription its response goes on to, when it is one of theirs.</summary>
+    public string? ResponseTo { get; set; }
+
+    /// <summary>Its response is published on the bus.</summary>
+    public bool ResponsePublished { get; set; }
+
+    /// <summary>A place they can have their own mapping, so the mapping endpoints answer for it.</summary>
+    public bool MappingHere { get; set; }
 }
 
 

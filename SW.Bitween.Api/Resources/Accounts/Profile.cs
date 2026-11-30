@@ -45,6 +45,30 @@ public class Profile(BitweenDbContext dbContext, RequestContext requestContext) 
 
         profile.Roles = await AccountRoles.Of(dbContext, accountId);
         profile.Permissions = (await requestContext.GetPermissions(dbContext)).OrderBy(p => p).ToList();
+
+        if (profile.PartnerId is { } own)
+        {
+            // Their own partner first, then the others they also work for, by name.
+            var others = await (from access in dbContext.Set<AccountPartnerAccess>().AsNoTracking()
+                    join partner in dbContext.Set<Partner>() on access.PartnerId equals partner.Id
+                    join role in dbContext.Set<Role>() on access.RoleId equals role.Id
+                    where access.AccountId == accountId
+                    orderby partner.Name
+                    select new ProfilePartner { Id = partner.Id, Name = partner.Name, RoleName = role.Name })
+                .ToListAsync();
+            profile.Partners =
+            [
+                new ProfilePartner { Id = own, Name = profile.PartnerName, RoleName = profile.Roles.FirstOrDefault()?.Name },
+                ..others
+            ];
+
+            // The one this request works as, when it is another.
+            if (requestContext.ActingPartnerId() is { } acting && others.FirstOrDefault(p => p.Id == acting) is { } chosen)
+            {
+                profile.PartnerId = chosen.Id;
+                profile.PartnerName = chosen.Name;
+            }
+        }
         return profile;
     }
 }

@@ -69,7 +69,7 @@ describe("the command palette", () => {
   describe("recent visits, from whoever used this browser before", () => {
     const visits = [
       { path: "/subscriptions/9", title: "Acme orders", kind: "Subscription" },
-      { path: "/portal/mappings/4", title: "Their webhook mapping", kind: "Mapping" },
+      { path: "/portal/subscriptions/4", title: "Their webhook", kind: "Subscription" },
     ];
     afterEach(() => localStorage.removeItem("bitween-recent"));
 
@@ -81,20 +81,20 @@ describe("the command palette", () => {
       await user.keyboard("{Control>}k{/Control}");
       const palette = within(screen.getByRole("dialog", { name: "Search Bitween" }));
       expect(palette.getByRole("option", { name: /Acme orders/ })).toBeVisible();
-      expect(palette.queryByRole("option", { name: /Their webhook mapping/ })).not.toBeInTheDocument();
+      expect(palette.queryByRole("option", { name: /Their webhook/ })).not.toBeInTheDocument();
     });
 
     it("offers a partner's person only their portal's pages", async () => {
       localStorage.setItem("bitween-recent", JSON.stringify(visits));
-      const { user } = renderApp("/portal/mappings", {
-        handlers: [http.get(apiPath("/portal/mappings"), () => HttpResponse.json([]))],
-        as: { partner: { id: 7, name: "Acme Freight" }, permissions: ["portal-mappings.view"] },
+      const { user } = renderApp("/portal/subscriptions", {
+        handlers: [http.get(apiPath("/portal/subscriptions"), () => HttpResponse.json([]))],
+        as: { partner: { id: 7, name: "Acme Freight" }, permissions: ["portal-subscriptions.view"] },
       });
-      await screen.findByRole("heading", { name: /Mappings/ });
+      await screen.findByRole("heading", { name: /Subscriptions/ });
 
       await user.keyboard("{Control>}k{/Control}");
       const palette = within(screen.getByRole("dialog", { name: "Search Bitween" }));
-      expect(palette.getByRole("option", { name: /Their webhook mapping/ })).toBeVisible();
+      expect(palette.getByRole("option", { name: /Their webhook/ })).toBeVisible();
       expect(palette.queryByRole("option", { name: /Acme orders/ })).not.toBeInTheDocument();
     });
   });

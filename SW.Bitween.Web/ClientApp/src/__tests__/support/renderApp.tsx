@@ -35,6 +35,8 @@ export interface Signed {
   roles?: { id: number; name: string }[];
   /** Makes them a partner's person, who sees only the partner portal. */
   partner?: { id: number; name: string };
+  /** Every partner they work for, their own first; defaults to just `partner`. */
+  partners?: { id: number; name: string; roleName: string | null }[];
 }
 
 /** The profile the app loads its session from. */
@@ -51,6 +53,7 @@ export const profile = (who: Signed = {}) =>
       permissions: who.permissions ?? ALL_PERMISSIONS,
       partnerId: who.partner?.id ?? null,
       partnerName: who.partner?.name ?? null,
+      partners: who.partners ?? (who.partner ? [{ ...who.partner, roleName: null }] : []),
     }),
   );
 
