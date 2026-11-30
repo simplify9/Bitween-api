@@ -133,6 +133,25 @@ describe("a partner's people on the Team page", () => {
     await waitFor(() => expect(accessWrites.at(-1)).toEqual({ path: "remove", body: { partnerId: 9 } }));
   });
 
+  it("says when the roles couldn't be read in Also works for, and still shows the role held there", async () => {
+    const { handlers } = team();
+    const { user } = renderApp("/team/members", {
+      handlers: [
+        http.get(apiPath("/roles"), () => new HttpResponse(null, { status: 500 })),
+        http.get(apiPath("/accounts/:id/partneraccess"), () =>
+          HttpResponse.json([{ partnerId: 9, partnerName: "Acme UAE", roleId: 41, roleName: "Partner viewer" }]),
+        ),
+        ...handlers,
+      ],
+    });
+    await user.click(await screen.findByRole("row", { name: /Dana at Acme/ }));
+    const drawer = within(screen.getByRole("dialog", { name: "Member details" }));
+    expect(await drawer.findByText(/roles couldn't be loaded, so roles can't be chosen/)).toBeVisible();
+    expect(drawer.getByText("Partner viewer")).toBeVisible();
+    expect(drawer.getByRole("button", { name: "Try again" })).toBeVisible();
+    expect(drawer.queryByRole("combobox", { name: "Their role at Acme UAE" })).not.toBeInTheDocument();
+  });
+
   it("asks someone holding several roles from before to choose one", async () => {
     const { handlers } = team();
     const both = account(52, "Two Roles", null, [1, 3]);

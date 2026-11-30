@@ -38,22 +38,30 @@ public class PartnerPortalGate(RequestDelegate next)
     private static readonly ConcurrentDictionary<int, (Side Side, int? Partner)> SideByAccount = new();
 
     /// <summary>
+    /// The password links, which act by their token alone: whoever is signed in on the browser, and
+    /// whichever partner it last worked as, has nothing to do with them.
+    /// </summary>
+    private static readonly HashSet<string> PasswordLinks = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "/api/accounts/passwordlink",
+        "/api/accounts/usepasswordlink",
+        "/api/accounts/forgotpassword",
+    };
+
+    /// <summary>
     /// What a partner's person may call outside the portal: signing in and out, themselves, and the
     /// password links, which act by their token alone, so an invite opened while another account is
     /// signed in on the browser still works.
     /// </summary>
-    private static readonly HashSet<string> SelfService = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> SelfService = new(new[]
     {
         "/api/accounts/login",
         "/api/accounts/logout",
         "/api/accounts/profile",
         "/api/accounts/changepassword",
-        "/api/accounts/passwordlink",
-        "/api/accounts/usepasswordlink",
-        "/api/accounts/forgotpassword",
         "/api/settings/config",
         "/api/settings/myversion",
-    };
+    }.Concat(PasswordLinks), StringComparer.OrdinalIgnoreCase);
 
     public async Task InvokeAsync(HttpContext context)
     {
@@ -66,7 +74,9 @@ public class PartnerPortalGate(RequestDelegate next)
             // no account behind it, it is refused here too, rather than reaching reads that ask for no
             // permission.
             if (side is Side.Gone or Side.Partner && !Allowed(context.Request.Path) ||
-                side is Side.Partner && !await ActAsAsync(context, accountId, partner!.Value))
+                // A partner chosen in this tab that they no longer work for doesn't stop a password link.
+                side is Side.Partner && !PasswordLinks.Contains(context.Request.Path.Value!.TrimEnd('/')) &&
+                !await ActAsAsync(context, accountId, partner!.Value))
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 return;

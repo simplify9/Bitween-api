@@ -51,7 +51,7 @@ export function PortalTransformation({ subscriptionId: id }: { subscriptionId: n
               key: ["mapper-samples", "portal", id],
               list: async () =>
                 (await api.listPortalMappingSamples(id)).map((x) => ({ id: x.xchangeId, startedOn: x.startedOn, name: x.inputName })),
-              load: (xchangeId: string) => api.getPortalMappingSample(xchangeId),
+              load: (sample: { id: string }) => api.getPortalMappingSample(sample.id),
             },
           }
         : {}),

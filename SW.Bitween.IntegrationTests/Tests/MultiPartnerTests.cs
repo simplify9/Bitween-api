@@ -128,7 +128,7 @@ public class MultiPartnerTests(BitweenFixture fixture)
         await SetAccessAsync(w.Person, w.Uae, w.UaeViewer);
         await using var scope = fixture.CreateScope();
 
-        async Task<(bool Passed, string Acting)> Ask(int? partner)
+        async Task<(bool Passed, string Acting)> Ask(int? partner, string path = "/api/portal/xchangesearch")
         {
             var reached = false;
             var gate = new PartnerPortalGate(_ => { reached = true; return Task.CompletedTask; });
@@ -137,7 +137,7 @@ public class MultiPartnerTests(BitweenFixture fixture)
                 RequestServices = scope.ServiceProvider,
                 User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, w.Person.ToString())], "test"))
             };
-            context.Request.Path = "/api/portal/xchangesearch";
+            context.Request.Path = path;
             if (partner is { } p) context.Request.Headers[RequestContextExtensions.ActingPartnerHeader] = p.ToString();
             await gate.InvokeAsync(context);
             return (reached, context.User.FindFirstValue(RequestContextExtensions.ActingPartnerClaim));
@@ -147,6 +147,8 @@ public class MultiPartnerTests(BitweenFixture fixture)
         Assert.Equal((true, null), await Ask(w.Ksa));
         Assert.Equal((true, null), await Ask(null));
         Assert.Equal((false, null), await Ask(w.Other));
+        // A partner chosen earlier that they no longer work for doesn't stop a password link.
+        Assert.Equal((true, null), await Ask(w.Other, "/api/accounts/usePasswordLink"));
     }
 
     [Fact]

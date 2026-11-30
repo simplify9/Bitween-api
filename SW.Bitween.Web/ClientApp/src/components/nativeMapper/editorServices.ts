@@ -30,6 +30,8 @@ export interface RecentSample {
   id: string;
   startedOn: string;
   name: string | null;
+  /** Where its received document is read from, when that isn't the id; carried so a cached list loads too. */
+  documentKey?: string;
 }
 
 export interface RecentSamples {
@@ -37,16 +39,14 @@ export interface RecentSamples {
   key: readonly unknown[];
   list: () => Promise<RecentSample[]>;
   /** The received document of one of them. */
-  load: (id: string) => Promise<string>;
+  load: (sample: RecentSample) => Promise<string>;
 }
 
 /**
  * A subscription's recent exchanges, through our own API, a partner's only when one is named: the
  * received document of each is what the mapping runs on.
  */
-export const staffSamples = (subscriptionId: number, partnerId: number | null = null): RecentSamples => {
-  const keys = new Map<string, string>();
-  return {
+export const staffSamples = (subscriptionId: number, partnerId: number | null = null): RecentSamples => ({
     key: ["mapper-samples", "staff", subscriptionId, partnerId],
     list: async () => {
       const page = await api.searchExchanges({
@@ -57,14 +57,10 @@ export const staffSamples = (subscriptionId: number, partnerId: number | null = 
       });
       return page.result
         .filter((x) => x.files.input?.key)
-        .map((x) => {
-          keys.set(x.id, x.files.input!.key!);
-          return { id: x.id, startedOn: x.startedOn, name: x.files.input!.name || null };
-        });
+        .map((x) => ({ id: x.id, startedOn: x.startedOn, name: x.files.input!.name || null, documentKey: x.files.input!.key! }));
     },
-    load: (id) => api.getExchangeDocument(keys.get(id) ?? ""),
-  };
-};
+    load: (sample) => api.getExchangeDocument(sample.documentKey ?? ""),
+});
 
 export const ADMIN_MAPPER_SERVICES: MapperEditorServices = {
   previewMappingRules: (input) => api.previewMappingRules(input),

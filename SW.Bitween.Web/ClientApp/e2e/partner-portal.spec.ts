@@ -43,6 +43,8 @@ type World = {
   ksaSub: number;
   uaeSub: number;
   person: { id: number; email: string };
+  /** Works for both partners from the start, set up through the API, for the journeys not about adding one. */
+  both: { id: number; email: string };
   roles: Record<string, number>;
   accounts: number[];
 };
@@ -111,10 +113,12 @@ test.beforeAll(async ({ request }) => {
     loginIdentity: null,
     portalAccess: { Region: "visible" },
   });
-  w = { ksa, uae, ksaSub: 0, uaeSub: 0, person: { id: 0, email: "" }, roles, accounts: [] };
+  w = { ksa, uae, ksaSub: 0, uaeSub: 0, person: { id: 0, email: "" }, both: { id: 0, email: "" }, roles, accounts: [] };
   w.ksaSub = await failingSubscriptionOf(api, ksa, `Playwright KSA orders ${s}`, documentId, false, UNREACHABLE.ksa);
   w.uaeSub = await failingSubscriptionOf(api, uae, `Playwright UAE orders ${s}`, documentId, true, UNREACHABLE.uae);
   w.person = await personAt(api, ksa, roles["Partner editor"], "ksa-mapper");
+  w.both = await personAt(api, ksa, roles["Partner editor"], "both-partners");
+  await api.post(`/accounts/${w.both.id}/setpartneraccess`, { partnerId: uae, roleId: roles["Partner viewer"] });
 });
 
 test.afterAll(async ({ request }) => {
@@ -197,7 +201,7 @@ test("our team lets one person work for a second partner, and they work for each
 });
 
 test("each tab works for its own partner", async ({ browser }) => {
-  const first = await signedIn(browser, w.person.email);
+  const first = await signedIn(browser, w.both.email);
   const second = await first.context().newPage();
   await first.goto("portal");
   await second.goto("portal");

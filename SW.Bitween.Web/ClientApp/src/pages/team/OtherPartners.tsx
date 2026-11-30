@@ -56,13 +56,18 @@ export function OtherPartners({
             <li key={a.partnerId} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
               <span className="min-w-0 flex-1 truncate font-medium text-ink-900">{a.partnerName ?? "Deleted partner"}</span>
               <div className="w-44">
-                <Select
-                  aria-label={`Their role at ${a.partnerName ?? "this partner"}`}
-                  value={a.roleId}
-                  disabled={!editable || set.isPending}
-                  onChange={(e) => set.mutate({ partnerId: a.partnerId, roleId: e.target.value })}
-                  options={rolesAt(a.partnerId)}
-                />
+                {roles.data ? (
+                  <Select
+                    aria-label={`Their role at ${a.partnerName ?? "this partner"}`}
+                    value={a.roleId}
+                    disabled={!editable || set.isPending}
+                    onChange={(e) => set.mutate({ partnerId: a.partnerId, roleId: e.target.value })}
+                    options={rolesAt(a.partnerId)}
+                  />
+                ) : (
+                  // The role they hold, while the choices can't be read.
+                  <span className="text-sm text-ink-700">{a.roleName ?? "Deleted role"}</span>
+                )}
               </div>
               {editable && (
                 <Button
@@ -113,6 +118,14 @@ export function OtherPartners({
             Add partner
           </Button>
         </div>
+      )}
+      {roles.isError && (
+        <p className="flex flex-wrap items-center gap-2 text-[13px] text-danger-700">
+          The roles couldn&apos;t be loaded, so roles can&apos;t be chosen.
+          <button type="button" className="font-medium underline" onClick={() => void roles.refetch()}>
+            Try again
+          </button>
+        </p>
       )}
       <FormError>{(set.error ?? remove.error ?? access.error)?.message}</FormError>
     </div>
