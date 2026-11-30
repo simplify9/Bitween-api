@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import type { ExchangeRow } from "../../api";
-import { Can } from "../../auth/guards";
 import { Badge } from "../../components/ui/basics";
 import { ExceptionLine } from "../../components/ui/Exception";
 import { PromotedProps } from "../../components/config/shared";
@@ -45,6 +44,8 @@ function useNarrow(): boolean {
 }
 
 export interface ListSelection {
+  /** Rows can be ticked: for someone who may act on a selection. */
+  enabled: boolean;
   isSelected: (id: string) => boolean;
   toggle: (id: string) => void;
   allOnPage: boolean;
@@ -105,7 +106,7 @@ export function ExchangeList({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="flex flex-wrap items-center gap-1.5">
-                  <Can permission="exchanges.view">
+                  {selection.enabled && (
                     <input
                       type="checkbox"
                       aria-label={`Select ${x.id}`}
@@ -114,7 +115,7 @@ export function ExchangeList({
                       onClick={(e) => e.stopPropagation()}
                       onChange={() => selection.toggle(x.id)}
                     />
-                  </Can>
+                  )}
                   <StatusBadge status={x.status} />
                   {markers(x)}
                 </span>
@@ -142,7 +143,7 @@ export function ExchangeList({
         <thead>
           <tr className="border-b border-ink-100 text-[11px] font-medium tracking-wide text-ink-500 uppercase">
             <th className="w-10 py-2.5 pl-4">
-              <Can permission="exchanges.view">
+              {selection.enabled && (
                 <input
                   type="checkbox"
                   aria-label="Select all on this page"
@@ -150,7 +151,7 @@ export function ExchangeList({
                   checked={selection.allOnPage}
                   onChange={selection.toggleAllOnPage}
                 />
-              </Can>
+              )}
             </th>
             <th className="px-3 py-2 font-medium">Exchange</th>
             <th className="px-3 py-2 font-medium">{compact ? "Status and pipeline" : "Status"}</th>
@@ -174,7 +175,7 @@ export function ExchangeList({
                 } ${clickableRowClass}`}
               >
                 <td className="py-2.5 pl-4 align-top" onClick={(e) => e.stopPropagation()}>
-                  <Can permission="exchanges.view">
+                  {selection.enabled && (
                     <input
                       type="checkbox"
                       aria-label={`Select ${x.id}`}
@@ -182,7 +183,7 @@ export function ExchangeList({
                       checked={selection.isSelected(x.id)}
                       onChange={() => selection.toggle(x.id)}
                     />
-                  </Can>
+                  )}
                 </td>
                 <td className={`${cell} max-w-[28rem]`}>
                   <div className="flex min-w-0 flex-col gap-1">

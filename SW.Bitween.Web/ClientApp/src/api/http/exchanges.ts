@@ -405,13 +405,13 @@ export const exchangeMethods = {
   },
 
   /** What a bulk retry would do, so it can be shown before anyone commits to it. */
-  previewBulkRetry(selection: BulkRetrySelection, { reset }: { reset: boolean }): Promise<BulkRetryPlan> {
-    return postBulkRetry("/xchanges/bulkretrypreview", selection, reset, "Bulk retry: working out what runs");
+  previewBulkRetry(selection: BulkRetrySelection, { reset, portal = false }: { reset: boolean; portal?: boolean }): Promise<BulkRetryPlan> {
+    return postBulkRetry(`${portal ? "/portal" : "/xchanges"}/bulkretrypreview`, selection, reset, "Bulk retry: working out what runs");
   },
 
   /** Runs the retry and reports what it actually did, in the same shape as the preview. */
-  bulkRetryExchanges(selection: BulkRetrySelection, { reset }: { reset: boolean }): Promise<BulkRetryPlan> {
-    return postBulkRetry("/xchanges/bulkretry", selection, reset, "Bulk retry");
+  bulkRetryExchanges(selection: BulkRetrySelection, { reset, portal = false }: { reset: boolean; portal?: boolean }): Promise<BulkRetryPlan> {
+    return postBulkRetry(`${portal ? "/portal" : "/xchanges"}/bulkretry`, selection, reset, "Bulk retry");
   },
 
   /**

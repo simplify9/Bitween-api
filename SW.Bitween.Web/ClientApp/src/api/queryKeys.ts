@@ -198,6 +198,8 @@ export const keys = {
     all: ["users"] as const,
     list: ["users", "list"] as const,
     detail: (id: number | string) => ["users", "detail", id] as const,
+    /** The other partners a partner's person also works for. */
+    partnerAccess: (id: string) => ["users", "partnerAccess", id] as const,
   },
 
   exchanges: {

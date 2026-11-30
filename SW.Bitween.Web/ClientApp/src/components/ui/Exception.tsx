@@ -45,18 +45,26 @@ export function ExceptionBlock({
  * One line of a failure for a list or a card; the whole text is on hover. Pass `icon` wherever the
  * line is colored as a problem, so it never reads as bare red text (red is also the brand).
  */
+/**
+ * One line, cut off with an ellipsis, that never widens what holds it. `truncate` keeps the text on
+ * one unbreakable line, which a table measures at its full length: one long error then set the
+ * Exchange column to its widest and pushed the list past its edge beside an open exchange. Allowed
+ * to break anywhere and clamped to one line, it looks the same and asks for no width of its own.
+ */
+const ONE_LINE = "line-clamp-1 break-all";
+
 export function ExceptionLine({ text, className = "", icon = false }: { text: string; className?: string; icon?: boolean }) {
   const { summary } = summarizeException(text);
   if (!icon)
     return (
-      <span className={`block min-w-0 truncate ${className}`} title={text}>
+      <span className={`block min-w-0 ${ONE_LINE} ${className}`} title={text}>
         {summary}
       </span>
     );
   return (
     <span className={`flex min-w-0 items-center gap-1 ${className}`} title={text}>
       <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
-      <span className="min-w-0 truncate">{summary}</span>
+      <span className={`min-w-0 ${ONE_LINE}`}>{summary}</span>
     </span>
   );
 }

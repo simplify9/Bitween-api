@@ -5,7 +5,6 @@ import { keys } from "../../api/queryKeys";
 import { useSession } from "../../auth/useSession";
 import { useSessionCan } from "../../auth/useSessionCan";
 import { Badge, Button, FormError, LoadError, LoadingBlock } from "../../components/ui/basics";
-import { Select } from "../../components/ui/forms";
 import NativeMapperEditor from "../../components/nativeMapper/NativeMapperEditor";
 import { MapperEditorServicesContext, type MapperEditorServices } from "../../components/nativeMapper/editorServices";
 import { NATIVE_MAPPER_ID } from "../../lib/nativeMapper/types";
@@ -22,14 +21,8 @@ export function PortalTransformation({ subscriptionId: id }: { subscriptionId: n
   const canEdit = useSessionCan("portal-mappings.edit");
   const canSamples = useSessionCan("portal-exchange-files.view");
   const [editing, setEditing] = useState(false);
-  const [sample, setSample] = useState<string | null>(null);
 
   const mapping = useQuery({ queryKey: keys.portal.mapping(id), queryFn: () => api.getPortalMapping(id) });
-  const samples = useQuery({
-    queryKey: keys.portal.samples(id),
-    queryFn: () => api.listPortalMappingSamples(id),
-    enabled: canEdit && canSamples,
-  });
 
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: keys.portal.mapping(id) });
@@ -41,10 +34,6 @@ export function PortalTransformation({ subscriptionId: id }: { subscriptionId: n
   });
   const reset = useMutation({ mutationFn: () => api.resetPortalMapping(id), onSuccess: refresh });
   const withdraw = useMutation({ mutationFn: () => api.withdrawPortalMapping(id), onSuccess: refresh });
-  const loadSample = useMutation({
-    mutationFn: (xchangeId: string) => api.getPortalMappingSample(xchangeId),
-    onSuccess: setSample,
-  });
 
   const services = useMemo<MapperEditorServices>(
     () => ({
@@ -55,8 +44,19 @@ export function PortalTransformation({ subscriptionId: id }: { subscriptionId: n
       choosePartner: false,
       ai: false,
       globals: false,
+      // Their own recent exchanges here, for a role that may read their documents.
+      ...(canSamples
+        ? {
+            samples: {
+              key: ["mapper-samples", "portal", id],
+              list: async () =>
+                (await api.listPortalMappingSamples(id)).map((x) => ({ id: x.xchangeId, startedOn: x.startedOn, name: x.inputName })),
+              load: (sample: { id: string }) => api.getPortalMappingSample(sample.id),
+            },
+          }
+        : {}),
     }),
-    [id],
+    [id, canSamples],
   );
 
   if (mapping.isPending) return <LoadingBlock />;
@@ -65,16 +65,13 @@ export function PortalTransformation({ subscriptionId: id }: { subscriptionId: n
   const m = mapping.data;
   const theirs = m.theirs !== null;
   const waiting = m.waiting;
-  // Their waiting change when there is one, then theirs, then ours, with any sample they just picked.
-  const properties = {
-    ...(waiting?.theirs ?? m.theirs ?? m.default ?? {}),
-    ...(sample !== null ? { SourceSample: sample } : {}),
-  };
+  // Their waiting change when there is one, then theirs, then ours.
+  const properties = waiting?.theirs ?? m.theirs ?? m.default ?? {};
   const current = theirs && !m.setAside ? "yours" : "ours";
   // What their exchanges are mapped with now, for a role that only reads it.
   const inUse = current === "yours" ? m.theirs : m.default;
   // Read only, the editor shows what is used; to change it, their waiting change or theirs comes first.
-  const opened = canEdit ? properties : { ...(inUse ?? {}), ...(sample !== null ? { SourceSample: sample } : {}) };
+  const opened = canEdit ? properties : (inUse ?? {});
   // The latest of a save or a reset, whichever happened last.
   const outcome = [save, reset]
     .filter((x) => x.isSuccess && !x.isPending)
@@ -158,27 +155,6 @@ export function PortalTransformation({ subscriptionId: id }: { subscriptionId: n
                   : "Changes are used from your next exchange."}
               </p>
 
-              {canSamples && (samples.data?.length ?? 0) > 0 && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="w-72">
-                    <Select
-                      aria-label="Sample"
-                      title="Preview against what one of your recent exchanges received. Replaces the sample in the editor."
-                      defaultValue=""
-                      onChange={(e) => e.target.value && loadSample.mutate(e.target.value)}
-                      options={[
-                        { value: "", label: "Use a recent exchange as the sample…" },
-                        ...(samples.data ?? []).map((s) => ({
-                          value: s.xchangeId,
-                          label: `${formatDateTime(s.startedOn)}${s.inputName ? ` · ${s.inputName}` : ""}`,
-                        })),
-                      ]}
-                    />
-                  </div>
-                  {sample !== null && <span className="text-[13px] text-ink-500">Sample loaded.</span>}
-                </div>
-              )}
-
               <div className="flex flex-wrap gap-2">
                 <Button variant="primary" onClick={() => setEditing(true)}>
                   {waiting?.theirs ? "Edit your waiting change" : theirs ? "Edit your mapping" : "Make your own version"}
@@ -198,7 +174,7 @@ export function PortalTransformation({ subscriptionId: id }: { subscriptionId: n
                 )}
               </div>
               {/* A save's failure shows in the editor, where the save was made. */}
-              <FormError>{(reset.error ?? withdraw.error ?? loadSample.error)?.message}</FormError>
+              <FormError>{(reset.error ?? withdraw.error)?.message}</FormError>
               {/* A change sent for approval says so in the notice above. */}
               {outcome && !outcome.waiting && (
                 <p className="text-[13px] text-ok-700">Saved. Used from your next exchange.</p>
@@ -210,7 +186,6 @@ export function PortalTransformation({ subscriptionId: id }: { subscriptionId: n
       {editing && (
         <MapperEditorServicesContext.Provider value={services}>
           <NativeMapperEditor
-            key={sample ?? "saved"}
             target={{
               kind: "draft",
               mapperId: NATIVE_MAPPER_ID,

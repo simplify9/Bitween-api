@@ -148,6 +148,11 @@ export interface Session {
    * the partner portal and nothing else: the backend refuses them everywhere outside it.
    */
   partner: { id: string; name: string } | null;
+  /**
+   * Every partner a partner's person works for, their own first, with their role at each; `partner`
+   * is the one they work as now. Empty for our own people.
+   */
+  partners: { id: string; name: string; roleName: string | null }[];
 }
 
 export interface ApiError {
@@ -2941,4 +2946,12 @@ export interface PartnerChangeVersion extends PartnerChange {
   mappingRules: string;
   /** It was used for them once and has rules to put back. */
   canPutBack: boolean;
+}
+
+/** Another partner a partner's person also works for, and their role there. */
+export interface UserPartnerAccess {
+  partnerId: string;
+  partnerName: string | null;
+  roleId: string;
+  roleName: string | null;
 }

@@ -172,6 +172,13 @@ public class ProfileModel : AccountModel
     public List<string> Permissions { get; set; } = [];
 
     /// <summary>
+    /// Every partner a partner's person works for, their own first, with the role they hold at each,
+    /// for choosing which one they work as; empty for anyone else. <see cref="AccountModel.PartnerId"/>
+    /// is the one this request works as.
+    /// </summary>
+    public List<ProfilePartner> Partners { get; set; } = [];
+
+    /// <summary>
     /// The account still has the password it was created with, so its token grants nothing until
     /// that is changed. Here as well as on the sign-in response because a reload has no sign-in
     /// response to read - without it, refreshing the page lands on an app with every screen denied
@@ -182,6 +189,14 @@ public class ProfileModel : AccountModel
 
 public class UnlockAccountModel
 {
+}
+
+/// <summary>A partner a partner's person works for, and their role there.</summary>
+public class ProfilePartner
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = null!;
+    public string? RoleName { get; set; }
 }
 
 public class ChangePasswordModel
@@ -206,4 +221,25 @@ public class SetAccountDisabledModel
 public class SetAccountPasswordModel
 {
     public string Password { get; set; } = null!;
+}
+
+/// <summary>Another partner a partner's person also works for, and their role there.</summary>
+public class AccountPartnerAccessModel
+{
+    public int PartnerId { get; set; }
+    public string? PartnerName { get; set; }
+    public int RoleId { get; set; }
+    public string? RoleName { get; set; }
+}
+
+/// <summary>Adds another partner a partner's person works for, or changes their role there.</summary>
+public class SetAccountPartnerAccess
+{
+    public int PartnerId { get; set; }
+    public int RoleId { get; set; }
+}
+
+public class RemoveAccountPartnerAccess
+{
+    public int PartnerId { get; set; }
 }

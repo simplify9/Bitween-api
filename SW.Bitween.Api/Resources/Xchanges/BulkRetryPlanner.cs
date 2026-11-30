@@ -68,9 +68,16 @@ internal sealed class BulkRetryPlanner
     /// Whether the plan lists <see cref="XchangeBulkRetryPlan.Targets"/>, for a caller retrying in rounds;
     /// one retrying in the background doesn't need them.
     /// </param>
-    internal async Task<Prepared> Prepare(XchangeBulkRetry request, int upTo, bool listTargets = true)
+    /// <param name="partnerId">A partner's own exchanges only, for the partner portal.</param>
+    /// <param name="maxSelection">The largest selection the caller may retry, as the plan reports it.</param>
+    /// <param name="onlyFinished">
+    /// Leaves out an exchange that hasn't finished, as a partner's single retry does: only our team
+    /// recovers the ones a broker outage left unprocessed.
+    /// </param>
+    internal async Task<Prepared> Prepare(XchangeBulkRetry request, int upTo, bool listTargets = true,
+        int? partnerId = null, int maxSelection = MaxSelection, bool onlyFinished = false)
     {
-        var selection = new XchangeSelection(_dbContext);
+        var selection = new XchangeSelection(_dbContext, partnerId);
         var selected = await selection.Resolve(request, upTo);
 
         if (selected.Count > upTo)
@@ -86,7 +93,7 @@ internal sealed class BulkRetryPlanner
                         ? selected.Count
                         : await selection.Count(request, upTo),
                     Limit = Limit,
-                    MaxSelection = MaxSelection,
+                    MaxSelection = maxSelection,
                     OverLimit = true
                 }
             };
@@ -97,7 +104,7 @@ internal sealed class BulkRetryPlanner
 
         var plan = new XchangeBulkRetryPlan
         {
-            Selected = selected.Count, Limit = Limit, MaxSelection = MaxSelection, Listed = Listed
+            Selected = selected.Count, Limit = Limit, MaxSelection = maxSelection, Listed = Listed
         };
         var targets = new List<string>();
         // The list keeps the order; the set answers "already in it" without walking up to MaxSelection entries.
@@ -114,7 +121,7 @@ internal sealed class BulkRetryPlanner
                     RetryId = targetId
                 });
 
-            var reason = WhyNot(state.GetValueOrDefault(targetId), targetId != selectedId, reset);
+            var reason = WhyNot(state.GetValueOrDefault(targetId), targetId != selectedId, reset, onlyFinished);
             if (reason != null)
             {
                 Skip(plan, new XchangeRetrySkip { Id = targetId, Reason = reason });
@@ -152,7 +159,7 @@ internal sealed class BulkRetryPlanner
     /// says whose fault it is: the exchange the caller picked, or the later attempt standing in
     /// for it.
     /// </summary>
-    private static string WhyNot(SelectionState state, bool substituted, bool reset)
+    private static string WhyNot(SelectionState state, bool substituted, bool reset, bool onlyFinished)
     {
         var subject = substituted ? "Its newest attempt" : "It";
 
@@ -177,6 +184,9 @@ internal sealed class BulkRetryPlanner
 
         if (state.Status == true && state.ResponseBad != true)
             return $"{subject} succeeded, so there is nothing to retry.";
+
+        if (onlyFinished && state.Status == null)
+            return $"{subject} hasn't finished yet.";
 
         return null;
     }

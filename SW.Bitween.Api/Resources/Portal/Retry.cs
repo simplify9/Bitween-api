@@ -67,3 +67,57 @@ public class Retry(BitweenDbContext dbContext, RequestContext requestContext, Xc
         public Validate() => RuleFor(i => i.XchangeId).NotEmpty().MaximumLength(50);
     }
 }
+
+/// <summary>
+/// What a bulk retry of their exchanges would do: the same plan our team's preview works out, for
+/// their own exchanges only, picked by hand or everything a filter of theirs matches.
+/// </summary>
+[HandlerName("bulkretrypreview")]
+public class BulkRetryPreview(BitweenDbContext dbContext, RequestContext requestContext)
+    : ICommandHandler<XchangeBulkRetry, object>
+{
+    public async Task<object> Handle(XchangeBulkRetry request)
+    {
+        var caller = await PortalBulkRetry.EnsureAsync(dbContext, requestContext, request);
+        var prepared = await new SW.Bitween.Resources.Xchanges.BulkRetryPlanner(dbContext).Prepare(request,
+            PortalBulkRetry.MaxSelection, listTargets: Services.Background.BackgroundRequestScope.Current == null,
+            partnerId: caller.PartnerId, maxSelection: PortalBulkRetry.MaxSelection, onlyFinished: true);
+        return prepared.Plan;
+    }
+}
+
+/// <summary>
+/// Retries a selection of their failed exchanges with the current settings, as their single retry
+/// does, at the pipeline's pace in the background: our team's bulk retry, for their own exchanges
+/// only and a smaller selection at most.
+/// </summary>
+[HandlerName("bulkretry")]
+public class PortalBulkRetry(BitweenDbContext dbContext, RequestContext requestContext, XchangeService xchangeService)
+    : ICommandHandler<XchangeBulkRetry, object>
+{
+    /// <summary>The most exchanges one of their bulk retries takes.</summary>
+    internal const int MaxSelection = 10_000;
+
+    public async Task<object> Handle(XchangeBulkRetry request)
+    {
+        var caller = await EnsureAsync(dbContext, requestContext, request);
+        return await new SW.Bitween.Resources.Xchanges.BulkRetry(dbContext, requestContext, xchangeService)
+            .RunAsync(request, caller.PartnerId, MaxSelection, "from the partner portal");
+    }
+
+    /// <summary>
+    /// Refuses a caller who may not retry, or a filter on what isn't theirs to filter by, and makes it
+    /// a retry with the current settings, as theirs always is.
+    /// </summary>
+    internal static async Task<PortalCaller> EnsureAsync(BitweenDbContext dbContext, RequestContext requestContext,
+        XchangeBulkRetry request)
+    {
+        var caller = await PortalCaller.EnsureAsync(dbContext, requestContext, Model.Permissions.Portal.ExchangesOperate);
+        if (!string.IsNullOrWhiteSpace(request.Filter))
+            PortalExchangeViews.EnsureAllowed(new SearchyRequest(request.Filter), caller);
+        request.Reset = true;
+        request.Reason = "Bulk retry from the partner portal";
+        return caller;
+    }
+}
+

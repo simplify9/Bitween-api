@@ -40,6 +40,21 @@ namespace SW.Bitween
         public const string MustChangePasswordClaim = "bitween_must_change_password";
 
         /// <summary>
+        /// The partner a partner's person works as for this request, when it is one of the others
+        /// they also work for (<see cref="AccountPartnerAccess"/>) rather than their own. Never in a
+        /// token: <see cref="Services.PartnerPortalGate"/> adds it per request, from the
+        /// <see cref="ActingPartnerHeader"/> it has checked they may use.
+        /// </summary>
+        public const string ActingPartnerClaim = "bitween_acting_partner";
+
+        /// <summary>The header a partner's person names the partner they work as with.</summary>
+        public const string ActingPartnerHeader = "X-Bitween-Partner";
+
+        /// <summary>The other partner this request works as; null for their own, or for anyone else.</summary>
+        public static int? ActingPartnerId(this RequestContext requestContext) =>
+            int.TryParse(requestContext.User?.FindFirst(ActingPartnerClaim)?.Value, out var id) ? id : null;
+
+        /// <summary>
         /// Throws unless the caller holds at least one of <paramref name="anyOf"/>. CqApi renders
         /// the exception as a 401; for a signed-in caller the web host rewrites that to 403 on the
         /// way out (see Startup), so a client can tell "not allowed" from "not signed in" and does
@@ -89,6 +104,14 @@ namespace SW.Bitween
             if (account is null)
                 return [];
 
+            // Working as another partner they also work for: the role they hold there, and only it.
+            if (account.PartnerId is not null && requestContext.ActingPartnerId() is { } acting)
+                return await PermissionsOf(dbContext, accountId, true, await dbContext.Set<AccountPartnerAccess>()
+                    .AsNoTracking()
+                    .Where(a => a.AccountId == accountId && a.PartnerId == acting)
+                    .Select(a => (int?)a.RoleId)
+                    .SingleOrDefaultAsync() ?? -1);
+
             return await PermissionsOf(dbContext, accountId, account.PartnerId is not null);
         }
 
@@ -99,16 +122,23 @@ namespace SW.Bitween
             return await PermissionsOf(dbContext, accountId, isPartner);
         }
 
-        private static async Task<HashSet<string>> PermissionsOf(BitweenDbContext dbContext, int accountId, bool isPartner)
+        /// <param name="onlyRole">The one role to read, for another partner they work as; otherwise the account's own.</param>
+        private static async Task<HashSet<string>> PermissionsOf(BitweenDbContext dbContext, int accountId, bool isPartner,
+            int? onlyRole = null)
         {
             // Only the roles that suit the account's side count. Assigning checks the same, so this
             // only matters if a row got past it - and then it fails closed rather than open.
-            var roles = await (from link in dbContext.Set<AccountRoleLink>()
-                    join role in dbContext.Set<Role>() on link.RoleId equals role.Id
-                    where link.AccountId == accountId && role.ForPartners == isPartner
-                    select new { role.Id, role.IsSystem, role.PresetKey, role.Permissions })
-                .AsNoTracking()
-                .ToListAsync();
+            var roles = onlyRole is { } roleId
+                ? await dbContext.Set<Role>().AsNoTracking()
+                    .Where(role => role.Id == roleId && role.ForPartners)
+                    .Select(role => new { role.Id, role.IsSystem, role.PresetKey, role.Permissions })
+                    .ToListAsync()
+                : await (from link in dbContext.Set<AccountRoleLink>()
+                        join role in dbContext.Set<Role>() on link.RoleId equals role.Id
+                        where link.AccountId == accountId && role.ForPartners == isPartner
+                        select new { role.Id, role.IsSystem, role.PresetKey, role.Permissions })
+                    .AsNoTracking()
+                    .ToListAsync();
 
             var granted = new HashSet<string>();
             foreach (var role in roles)

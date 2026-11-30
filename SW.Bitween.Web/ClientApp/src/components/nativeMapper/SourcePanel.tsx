@@ -9,6 +9,8 @@ import { useRules, useRulesDispatch } from "../../lib/nativeMapper/rulesEditorHo
 import { FormatButton } from "../ui/FormatButton";
 import { TextInput } from "../ui/forms";
 import { RowSelect } from "./rowControls";
+import { RecentSamplePicker } from "./RecentSamplePicker";
+import { useMapperEditorServices } from "./editorServices";
 import { DATE_ORDERS, type DateOrderName } from "../../lib/nativeMapper/types";
 
 /**
@@ -37,6 +39,7 @@ export function SourcePanel({
 }) {
   const { searchSource, sourceSample, rules } = useRules();
   const dispatch = useRulesDispatch();
+  const { samples } = useMapperEditorServices();
 
   return (
     <div className="flex w-[30%] min-w-[260px] max-w-[400px] flex-col overflow-hidden border-r border-ink-200">
@@ -62,6 +65,7 @@ export function SourcePanel({
       </div>
 
       <div className="flex-shrink-0 border-b border-ink-100 px-3 py-2">
+        {samples && <RecentSamplePicker samples={samples} />}
         <textarea
           className="min-h-[72px] w-full resize-y rounded-lg border border-ink-200 bg-ink-50 px-2 py-1.5 font-mono text-[11px] focus:border-focus-400 focus:outline-none"
           placeholder='Paste a sample document, e.g. { "order": { "customer": "Ali" } }'

@@ -106,9 +106,8 @@ describe("the partner portal, in the app's own frame", () => {
     await user.click((await screen.findAllByText("Acme webhook"))[0]);
     expect((await screen.findAllByText(/The remote server returned 500/)).length).toBeGreaterThan(1);
     expect(await screen.findByText(/"orderNo"/)).toBeVisible();
-    // No links into our pages, no bulk selection, no AI.
+    // No links into our pages, no AI.
     expect(screen.queryByRole("link", { name: "Acme webhook" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Explain/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Ask/i })).not.toBeInTheDocument();
 
@@ -128,11 +127,41 @@ describe("the partner portal, in the app's own frame", () => {
     await user.click((await screen.findAllByText("Acme webhook"))[0]);
     await screen.findByText("Exchange id");
     expect(screen.queryByRole("button", { name: /Retry/ })).not.toBeInTheDocument();
+    // Nothing to tick: retrying is the only thing a selection is for.
+    expect(screen.queryByRole("checkbox", { name: /Select/ })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Filter" }));
     const menu = screen.getByRole("menu", { name: "Add a filter" });
     expect(within(menu).getByRole("menuitem", { name: "Subscription" })).toBeVisible();
     expect(within(menu).queryByRole("menuitem", { name: "Partner" })).not.toBeInTheDocument();
     expect(within(menu).queryByRole("menuitem", { name: /Error message/ })).not.toBeInTheDocument();
+  });
+
+  it("retries what they tick in bulk through the portal, always with the current settings, and exports nothing", async () => {
+    const { handlers } = portal();
+    const sent: { path: string; body: unknown }[] = [];
+    const plan = { selected: 1, willRetry: 1, limit: 500, maxSelection: 10000, overLimit: false, substituted: [], skipped: [] };
+    const { user } = renderApp("/portal", {
+      as: { partner: ACME, permissions: RETRY },
+      handlers: [
+        ...["/portal/bulkretrypreview", "/portal/bulkretry"].map((path) =>
+          http.post(apiPath(path), async ({ request }) => {
+            sent.push({ path, body: await request.json() });
+            return HttpResponse.json(plan);
+          }),
+        ),
+        ...handlers,
+      ],
+    });
+
+    await user.click(await screen.findByRole("checkbox", { name: `Select ${failed.id}` }));
+    expect(screen.queryByRole("button", { name: /Export files/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Retry selected/ }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByRole("checkbox")).not.toBeInTheDocument();
+    await user.click(await within(dialog).findByRole("button", { name: /^Retry/ }));
+
+    await waitFor(() => expect(sent.map((x) => x.path)).toContain("/portal/bulkretry"));
+    expect(sent.find((x) => x.path === "/portal/bulkretry")!.body).toMatchObject({ ids: [failed.id], reset: true });
   });
 });

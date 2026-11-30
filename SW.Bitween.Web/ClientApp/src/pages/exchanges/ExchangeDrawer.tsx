@@ -327,6 +327,63 @@ export function ExchangeDrawer({ x }: { x: ExchangeRow }) {
         </InlineNotice>
       )}
 
+      {/* - actions: right under what went wrong, where someone deciding what to do is already looking - */}
+      {canOperate && (
+        <div className="flex flex-wrap items-center gap-2">
+          {startedId ? (
+            <p className="text-[13px] text-ok-600">
+              ✓ Retry started{startedId !== "scheduled" && <> - new exchange is at the top of the list</>}
+            </p>
+          ) : x.scheduledRetryOn ? (
+            <>
+              <Badge tone="warn">Auto-retry {timeUntil(x.scheduledRetryOn)}</Badge>
+              <span className="text-[13px] text-ink-500">
+                scheduled for {formatDateTime(x.scheduledRetryOn)}
+              </span>
+              {/* Ours to hurry along, not a partner's. */}
+              {!partner && (
+                <Button size="sm" onClick={() => setConfirmingRunNow(true)}>
+                  <Play className="size-3.5" aria-hidden />
+                  Run now
+                </Button>
+              )}
+            </>
+          ) : (
+            (x.status === "failed" || x.status === "badResponse") &&
+            /* An exchange is retried at most once, so a spent one offers the way on to the
+               attempt that can be retried instead of a button that would be refused. */
+            (x.hasRetry ? (
+              <>
+                <Badge tone="neutral" title="An exchange is only retried once, so that its attempts stay a single chain">
+                  Already retried
+                </Badge>
+                {newest && newest.id !== x.id && (
+                  <Link
+                    to={`${listPath}?ids=${encodeURIComponent(newest.id)}`}
+                    className="text-[13px] font-medium text-ink-700 hover:link"
+                  >
+                    Open the newest attempt to retry from there
+                  </Link>
+                )}
+              </>
+            ) : (
+              <Button size="sm" onClick={() => setConfirming(true)}>
+                <RotateCcw className="size-3.5" aria-hidden />
+                Retry…
+              </Button>
+            ))
+          )}
+          {actionError && <ProblemText>{actionError}</ProblemText>}
+        </div>
+      )}
+
+      {/* A bad response can come without error text: then Explain has no error box to sit on. */}
+      {!partner && !x.exception && (x.status === "failed" || x.status === "badResponse") && (
+        <div className="flex items-center gap-2">
+          <ExplainFailure xchangeId={x.id} />
+        </div>
+      )}
+
       {/* - the attempts this exchange belongs to, when it belongs to any - */}
       {hasRetryChain(x) && <RetryChain id={x.id} />}
 
@@ -442,62 +499,6 @@ export function ExchangeDrawer({ x }: { x: ExchangeRow }) {
         )}
       </dl>
 
-      {/* - actions - */}
-      {canOperate && (
-        <div className="flex flex-wrap items-center gap-2 border-t border-ink-100 pt-3">
-          {startedId ? (
-            <p className="text-[13px] text-ok-600">
-              ✓ Retry started{startedId !== "scheduled" && <> - new exchange is at the top of the list</>}
-            </p>
-          ) : x.scheduledRetryOn ? (
-            <>
-              <Badge tone="warn">Auto-retry {timeUntil(x.scheduledRetryOn)}</Badge>
-              <span className="text-[13px] text-ink-500">
-                scheduled for {formatDateTime(x.scheduledRetryOn)}
-              </span>
-              {/* Ours to hurry along, not a partner's. */}
-              {!partner && (
-                <Button size="sm" onClick={() => setConfirmingRunNow(true)}>
-                  <Play className="size-3.5" aria-hidden />
-                  Run now
-                </Button>
-              )}
-            </>
-          ) : (
-            (x.status === "failed" || x.status === "badResponse") &&
-            /* An exchange is retried at most once, so a spent one offers the way on to the
-               attempt that can be retried instead of a button that would be refused. */
-            (x.hasRetry ? (
-              <>
-                <Badge tone="neutral" title="An exchange is only retried once, so that its attempts stay a single chain">
-                  Already retried
-                </Badge>
-                {newest && newest.id !== x.id && (
-                  <Link
-                    to={`${listPath}?ids=${encodeURIComponent(newest.id)}`}
-                    className="text-[13px] font-medium text-ink-700 hover:link"
-                  >
-                    Open the newest attempt to retry from there
-                  </Link>
-                )}
-              </>
-            ) : (
-              <Button size="sm" onClick={() => setConfirming(true)}>
-                <RotateCcw className="size-3.5" aria-hidden />
-                Retry…
-              </Button>
-            ))
-          )}
-          {actionError && <ProblemText>{actionError}</ProblemText>}
-        </div>
-      )}
-
-      {/* A bad response can come without error text: then Explain has no error box to sit on. */}
-      {!partner && !x.exception && (x.status === "failed" || x.status === "badResponse") && (
-        <div className={`flex items-center gap-2 ${canOperate ? "" : "border-t border-ink-100 pt-3"}`}>
-          <ExplainFailure xchangeId={x.id} />
-        </div>
-      )}
 
       {confirming && (
         <RetryDialog

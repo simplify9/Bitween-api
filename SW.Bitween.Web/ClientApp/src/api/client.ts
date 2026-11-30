@@ -129,6 +129,7 @@ import type {
   AdapterUploadResult,
   ClusterNodes,
   User,
+  UserPartnerAccess,
   WorkGroup,
   WorkGroupDetail,
   TrailEntry,
@@ -221,6 +222,11 @@ export interface ApiClient {
   /** Sets someone else's password, for when they can't reset it themselves. */
   setUserPassword(id: string, password: string): Promise<void>;
   updateUserRoles(id: string, roleIds: string[]): Promise<User>;
+  /** The other partners a partner's person also works for, with their role at each. */
+  listUserPartnerAccess(id: string): Promise<UserPartnerAccess[]>;
+  /** Adds another partner they work for, or changes their role there. */
+  setUserPartnerAccess(id: string, partnerId: string, roleId: string): Promise<void>;
+  removeUserPartnerAccess(id: string, partnerId: string): Promise<void>;
   /** Clears a failed-sign-in lockout early, rather than waiting it out. */
   unlockUser(id: string): Promise<User>;
   setUserDisabled(id: string, disabled: boolean): Promise<User>;
@@ -815,8 +821,9 @@ export interface ApiClient {
     signal?: AbortSignal,
   ): Promise<{ summary: string; cause: string; fix: string; model: string | null; sent: string }>;
   /** Retries many; exchanges with a pending auto-retry are skipped, not failed. */
-  bulkRetryExchanges(selection: BulkRetrySelection, opts: { reset: boolean }): Promise<BulkRetryPlan>;
-  previewBulkRetry(selection: BulkRetrySelection, opts: { reset: boolean }): Promise<BulkRetryPlan>;
+  /** `portal`: a partner's own, through the portal, always with the current settings. */
+  bulkRetryExchanges(selection: BulkRetrySelection, opts: { reset: boolean; portal?: boolean }): Promise<BulkRetryPlan>;
+  previewBulkRetry(selection: BulkRetrySelection, opts: { reset: boolean; portal?: boolean }): Promise<BulkRetryPlan>;
   /**
    * The selection's input, mapped and handled files as one zip, a folder per exchange, built in the
    * background; answers the link that downloads it.

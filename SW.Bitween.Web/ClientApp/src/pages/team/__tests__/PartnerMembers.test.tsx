@@ -32,13 +32,33 @@ const account = (id: number, name: string, partner: { id: number; name: string }
 function team() {
   const accounts = [account(ADMIN.id, ADMIN.name, null, [1]), account(50, "Dana at Acme", { id: 7, name: "Acme Freight" }, [40])];
   const created: Record<string, unknown>[] = [];
+  const access: { partnerId: number; partnerName: string; roleId: number; roleName: string }[] = [];
+  const accessWrites: { path: string; body: unknown }[] = [];
   const handlers = [
+    http.get(apiPath("/accounts/:id/partneraccess"), () => HttpResponse.json(access)),
+    http.post(apiPath("/accounts/:id/setpartneraccess"), async ({ request }) => {
+      const body = (await request.json()) as { partnerId: number; roleId: number };
+      accessWrites.push({ path: "set", body });
+      access.push({ ...body, partnerName: "Acme UAE", roleName: "Partner viewer" });
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.post(apiPath("/accounts/:id/removepartneraccess"), async ({ request }) => {
+      accessWrites.push({ path: "remove", body: await request.json() });
+      access.splice(0);
+      return new HttpResponse(null, { status: 204 });
+    }),
     http.get(apiPath("/accounts/connectedapps"), () => HttpResponse.json([])),
     http.get(apiPath("/accounts"), () => HttpResponse.json({ result: accounts, totalCount: accounts.length })),
     http.get(apiPath("/roles"), () => HttpResponse.json({ result: ROLES, totalCount: ROLES.length })),
     http.get(apiPath("/audit"), () => HttpResponse.json({ result: [], totalCount: 0 })),
     http.get(apiPath("/partners"), () =>
-      HttpResponse.json({ result: [{ id: 7, name: "Acme Freight", subscriptionsCount: 0, keys: 0, propertyKeys: [] }], totalCount: 1 }),
+      HttpResponse.json({
+        result: [
+          { id: 7, name: "Acme Freight", subscriptionsCount: 0, keys: 0, propertyKeys: [] },
+          { id: 9, name: "Acme UAE", subscriptionsCount: 0, keys: 0, propertyKeys: [] },
+        ],
+        totalCount: 2,
+      }),
     ),
     http.post(apiPath("/accounts"), async ({ request }) => {
       const body = (await request.json()) as Record<string, unknown>;
@@ -50,7 +70,7 @@ function team() {
       HttpResponse.json({ emailed: false, emailError: null, expiresOn: null, link: "https://bitween.test/set-password?token=t" }),
     ),
   ];
-  return { handlers, created };
+  return { handlers, created, accessWrites };
 }
 
 describe("a partner's people on the Team page", () => {
@@ -89,6 +109,47 @@ describe("a partner's people on the Team page", () => {
     const drawer = within(screen.getByRole("dialog", { name: "Member details" }));
     expect(await drawer.findByRole("radio", { name: /Acme viewers/ })).toBeChecked();
     expect(drawer.queryByRole("radio", { name: /Administrator/ })).not.toBeInTheDocument();
+  });
+
+  it("lets one person work for another partner too, with a role there, and stop", async () => {
+    const { handlers, accessWrites } = team();
+    const { user } = renderApp("/team/members", { handlers });
+    await user.click(await screen.findByRole("row", { name: /Dana at Acme/ }));
+    const drawer = within(screen.getByRole("dialog", { name: "Member details" }));
+
+    expect(await drawer.findByText("Also works for")).toBeVisible();
+    await user.click(drawer.getByRole("combobox", { name: "Partner" }));
+    // Not their own partner.
+    expect(screen.queryByRole("option", { name: /Acme Freight/ })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("option", { name: /Acme UAE/ }));
+    // A partner role only, and that partner's own if it had any.
+    const roleChoice = drawer.getByRole("combobox", { name: "Their role there" });
+    expect(within(roleChoice).queryByRole("option", { name: "Viewer" })).not.toBeInTheDocument();
+    await user.selectOptions(roleChoice, "41");
+    await user.click(drawer.getByRole("button", { name: "Add partner" }));
+    await waitFor(() => expect(accessWrites).toEqual([{ path: "set", body: { partnerId: 9, roleId: 41 } }]));
+
+    await user.click(await drawer.findByRole("button", { name: "Stop working for Acme UAE" }));
+    await waitFor(() => expect(accessWrites.at(-1)).toEqual({ path: "remove", body: { partnerId: 9 } }));
+  });
+
+  it("says when the roles couldn't be read in Also works for, and still shows the role held there", async () => {
+    const { handlers } = team();
+    const { user } = renderApp("/team/members", {
+      handlers: [
+        http.get(apiPath("/roles"), () => new HttpResponse(null, { status: 500 })),
+        http.get(apiPath("/accounts/:id/partneraccess"), () =>
+          HttpResponse.json([{ partnerId: 9, partnerName: "Acme UAE", roleId: 41, roleName: "Partner viewer" }]),
+        ),
+        ...handlers,
+      ],
+    });
+    await user.click(await screen.findByRole("row", { name: /Dana at Acme/ }));
+    const drawer = within(screen.getByRole("dialog", { name: "Member details" }));
+    expect(await drawer.findByText(/roles couldn't be loaded, so roles can't be chosen/)).toBeVisible();
+    expect(drawer.getByText("Partner viewer")).toBeVisible();
+    expect(drawer.getByRole("button", { name: "Try again" })).toBeVisible();
+    expect(drawer.queryByRole("combobox", { name: "Their role at Acme UAE" })).not.toBeInTheDocument();
   });
 
   it("asks someone holding several roles from before to choose one", async () => {
