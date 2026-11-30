@@ -18,7 +18,53 @@ export interface MapperEditorServices {
   ai: boolean;
   /** False keeps the Global choice off new rules; a rule already reading one still shows it. */
   globals: boolean;
+  /**
+   * Recent exchanges whose received document can be the sample, where the editor knows whose
+   * mapping it is and the caller may read their documents; absent elsewhere.
+   */
+  samples?: RecentSamples;
 }
+
+/** A recent exchange to try a mapping with. */
+export interface RecentSample {
+  id: string;
+  startedOn: string;
+  name: string | null;
+}
+
+export interface RecentSamples {
+  /** Identifies the list in the cache: whose mapping, and through which API. */
+  key: readonly unknown[];
+  list: () => Promise<RecentSample[]>;
+  /** The received document of one of them. */
+  load: (id: string) => Promise<string>;
+}
+
+/**
+ * A subscription's recent exchanges, through our own API, a partner's only when one is named: the
+ * received document of each is what the mapping runs on.
+ */
+export const staffSamples = (subscriptionId: number, partnerId: number | null = null): RecentSamples => {
+  const keys = new Map<string, string>();
+  return {
+    key: ["mapper-samples", "staff", subscriptionId, partnerId],
+    list: async () => {
+      const page = await api.searchExchanges({
+        subscriptionIds: [subscriptionId],
+        ...(partnerId !== null ? { partnerIds: [partnerId] } : {}),
+        offset: 0,
+        limit: 10,
+      });
+      return page.result
+        .filter((x) => x.files.input?.key)
+        .map((x) => {
+          keys.set(x.id, x.files.input!.key!);
+          return { id: x.id, startedOn: x.startedOn, name: x.files.input!.name || null };
+        });
+    },
+    load: (id) => api.getExchangeDocument(keys.get(id) ?? ""),
+  };
+};
 
 export const ADMIN_MAPPER_SERVICES: MapperEditorServices = {
   previewMappingRules: (input) => api.previewMappingRules(input),

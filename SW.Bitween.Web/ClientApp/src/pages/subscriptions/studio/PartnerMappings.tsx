@@ -4,19 +4,12 @@ import { api, type SubscriptionPartnerMapping } from "../../../api";
 import { keys } from "../../../api/queryKeys";
 import { Can } from "../../../auth/guards";
 import { Badge, Button, LoadError } from "../../../components/ui/basics";
-import { HighlightedDocument } from "../../../components/ui/HighlightedDocument";
-import { ConfirmDialog, Dialog } from "../../../components/ui/overlays";
+import { ConfirmDialog } from "../../../components/ui/overlays";
 import { formatDateTime, timeAgo } from "../../../lib/dates";
 import { PartnerChangeDialog } from "../../../components/partnerChanges/PartnerChangeDialog";
+import { ReadOnlyMapping } from "../../../components/nativeMapper/ReadOnlyMapping";
 import { PartnerMappingHistoryDialog } from "../../../components/partnerChanges/PartnerMappingHistoryDialog";
 
-const pretty = (rules: string) => {
-  try {
-    return JSON.stringify(JSON.parse(rules), null, 2);
-  } catch {
-    return rules;
-  }
-};
 
 /**
  * The partners using their own mapping of this subscription, made in the partner portal. Says why
@@ -121,11 +114,12 @@ export function PartnerMappings({ subscriptionId }: { subscriptionId: string }) 
       </ul>
 
       {seeing && (
-        <Dialog title={`${seeing.partnerName}'s mapping`} onClose={() => setSeeing(null)} wide>
-          <div className="max-h-[70vh] overflow-auto rounded-lg border border-ink-200 bg-ink-50 p-3 text-[12px]">
-            <HighlightedDocument text={pretty(seeing.mappingRules)} format="json" />
-          </div>
-        </Dialog>
+        <ReadOnlyMapping
+          rules={seeing.mappingRules}
+          subscriptionId={Number(subscriptionId)}
+          partnerId={seeing.partnerId}
+          onClose={() => setSeeing(null)}
+        />
       )}
       {reviewing !== null && <PartnerChangeDialog changeId={reviewing} onClose={() => setReviewing(null)} />}
       {history && (

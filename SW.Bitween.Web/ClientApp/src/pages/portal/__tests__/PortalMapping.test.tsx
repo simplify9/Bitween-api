@@ -105,6 +105,17 @@ describe("a partner's own mapping", () => {
     expect(JSON.parse(body.mapperProperties.MappingRules).fields[0].target).toEqual(["source"]);
   });
 
+  it("tries the mapping on one of their recent exchanges, from inside the editor", async () => {
+    const { user } = renderApp("/portal/subscriptions/3?stage=transformation", {
+      as: { partner: ACME, permissions: EDITOR },
+      handlers: portal().handlers,
+    });
+    await user.click(await screen.findByRole("button", { name: "Make your own version" }));
+    await user.click(await screen.findByRole("combobox", { name: "Use a recent exchange as the sample" }, { timeout: 5000 }));
+    await user.click(await screen.findByRole("option", { name: /in\.json/ }));
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Sample source document" })).toHaveValue('{"orderId":"A1"}'));
+  });
+
   it("goes back to ours", async () => {
     const { handlers, resets } = portal({ MappingRules: OURS });
     const { user } = renderApp("/portal/subscriptions/3?stage=transformation", { as: { partner: ACME, permissions: EDITOR }, handlers });

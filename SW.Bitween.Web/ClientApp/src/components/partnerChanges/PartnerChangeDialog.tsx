@@ -7,6 +7,7 @@ import { Badge, Button, FormError, LoadError, LoadingBlock, ProblemText } from "
 import { TextInput } from "../ui/forms";
 import { Dialog } from "../ui/overlays";
 import { formatDateTime, timeAgo } from "../../lib/dates";
+import { ReadOnlyMapping } from "../nativeMapper/ReadOnlyMapping";
 
 const RulesCompare = lazy(() => import("./RulesCompare"));
 
@@ -45,7 +46,19 @@ export function PartnerChangeDialog({ changeId, onClose }: { changeId: number; o
   const approve = useMutation({ mutationFn: () => api.approvePartnerChange(changeId), onSuccess: decided });
   const reject = useMutation({ mutationFn: () => api.rejectPartnerChange(changeId, note.trim()), onSuccess: decided });
 
+  // One side open in the mapping editor, in place of this dialog so nothing sits on top of it.
+  const [opened, setOpened] = useState<"now" | "change" | null>(null);
+
   const c = change.data;
+  if (opened && c && c.subscriptionId !== null)
+    return (
+      <ReadOnlyMapping
+        rules={opened === "now" ? c.currentRules : c.mappingRules}
+        subscriptionId={c.subscriptionId}
+        partnerId={c.partnerId}
+        onClose={() => setOpened(null)}
+      />
+    );
   return (
     <Dialog title={c ? `${c.partnerName}: ${c.subscriptionName}` : "Partner change"} onClose={onClose} wide>
       {change.isPending ? (
@@ -85,6 +98,14 @@ export function PartnerChangeDialog({ changeId, onClose }: { changeId: number; o
                 beforeLabel={c!.currentIsOurs ? "Used for them now: the subscription's" : "Used for them now: their own"}
                 afterLabel={c!.status === "waiting" ? "Their change" : "This change"}
               />
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button size="sm" onClick={() => setOpened("now")} title="Read it laid out as rules, and try it on their recent exchanges">
+                  Open what they get now in the editor
+                </Button>
+                <Button size="sm" onClick={() => setOpened("change")} title="Read it laid out as rules, and try it on their recent exchanges">
+                  Open {c!.status === "waiting" ? "their change" : "this change"} in the editor
+                </Button>
+              </div>
             </Suspense>
           )}
 

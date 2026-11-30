@@ -37,9 +37,12 @@ describe("partners with their own mapping, on the subscription's page", () => {
     expect(await screen.findByText("Partners with their own mapping", {}, { timeout: 10000 })).toBeVisible();
     expect(screen.getByText(/by Pat at Acme/)).toBeVisible();
 
+    // In the mapping editor, read only, rather than as raw rules.
     await user.click(screen.getByRole("button", { name: "See rules" }));
-    expect(within(screen.getByRole("dialog", { name: "Acme Freight's mapping" })).getByText(/reference/)).toBeVisible();
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: /close/i }));
+    expect(await screen.findByText("Read only", {}, { timeout: 5000 })).toBeVisible();
+    expect(await screen.findByRole("textbox", { name: "Output field name" })).toHaveValue("reference");
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Back" }));
 
     await user.click(screen.getByRole("button", { name: "Remove" }));
     await user.click(screen.getByRole("button", { name: "Remove their mapping" }));
