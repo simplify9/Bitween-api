@@ -47,6 +47,8 @@ export function AddMemberDialog({ onClose }: { onClose: () => void }) {
   const [others, setOthers] = useState<OtherPartner[]>([]);
   const withOthers = forPartner && !source.partner;
   const allRoles = useQuery({ queryKey: keys.roles.list, queryFn: () => api.listRoles(), enabled: withOthers });
+  // The pickers' own list, to name a partner that couldn't be added.
+  const partners = useQuery({ queryKey: keys.partners.list, queryFn: () => api.listPartners(), enabled: withOthers });
   /** The roles someone at that partner may hold, the built-in partner role first, as the least. */
   const rolesAt = (id: number | null) =>
     id === null ? [] : [...partnerRoles(allRoles.data ?? [], String(id))].sort((a, b) => Number(b.isSystem) - Number(a.isSystem));
@@ -91,7 +93,8 @@ export function AddMemberDialog({ onClose }: { onClose: () => void }) {
         try {
           await api.setUserPartnerAccess(user.id, String(o.partnerId), roleAt(o));
         } catch (e) {
-          failed.push(e instanceof Error ? e.message : "it couldn't be added");
+          const name = partners.data?.find((p) => p.id === o.partnerId)?.name ?? `Partner ${o.partnerId}`;
+          failed.push(`${name}: ${e instanceof Error ? e.message : "it couldn't be added"}`);
         }
       }
       const othersError = failed.length ? `${failed.length} of the other partners couldn't be added: ${failed.join("; ")}` : "";

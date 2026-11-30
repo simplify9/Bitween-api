@@ -172,7 +172,8 @@ describe("a partner's people on the Team page", () => {
     await user.click(await screen.findByRole("option", { name: /Acme UAE/ }));
     await user.click(dialog.getByRole("button", { name: /Add and/ }));
     const added = within(await screen.findByRole("dialog", { name: "Sam at Acme is added" }));
-    expect(added.getByText(/1 of the other partners couldn't be added/)).toBeVisible();
+    // Names the partner that failed, so it can be added again.
+    expect(added.getByText(/1 of the other partners couldn't be added: Acme UAE: /)).toBeVisible();
     // The invite link still comes.
     expect(added.getByText("https://bitween.test/set-password?token=t")).toBeVisible();
   });
