@@ -55,7 +55,8 @@ namespace SW.Bitween.Domain
         /// <summary>
         /// What this partner's people see of each of <see cref="AdapterProperties"/> in the portal,
         /// by name: <see cref="PartnerPortalAccess.Visible"/> or <see cref="PartnerPortalAccess.Editable"/>.
-        /// A property not named here is hidden from them, which every property is until someone chooses.
+        /// A property not named here is hidden from them. The partner page names a property added there
+        /// as visible unless someone chooses otherwise; nothing else does.
         /// </summary>
         public Dictionary<string, string> PortalAccess { get; set; } = new();
 

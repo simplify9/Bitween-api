@@ -9,6 +9,7 @@ using SW.Bitween.Domain.Accounts;
 using SW.Bitween.Domain.Gateway;
 using SW.Bitween.IntegrationTests.Fixtures;
 using SW.Bitween.Model;
+using SW.Bitween.Resources.MappingPreviews;
 using SW.Bitween.Services;
 using SW.PrimitiveTypes;
 using Xunit;
@@ -32,7 +33,9 @@ public class PartnerMappingTests(BitweenFixture fixture)
             targetFormat = "json",
             fields = fields.Select(f => f.From.StartsWith("global:")
                 ? (object)new { target = new[] { f.Target }, from = new { kind = "global", setId = f.From.Split(':')[1], key = f.From.Split(':')[2] } }
-                : new { target = new[] { f.Target }, from = new { kind = "path", path = f.From } }).ToArray()
+                : f.From.StartsWith("partner:")
+                    ? new { target = new[] { f.Target }, from = new { kind = "partner", key = f.From.Split(':')[1] } }
+                    : new { target = new[] { f.Target }, from = new { kind = "path", path = f.From } }).ToArray()
         });
 
     private static Dictionary<string, string> Props(string rules) => new()
@@ -86,6 +89,30 @@ public class PartnerMappingTests(BitweenFixture fixture)
         scope.As(person);
         return (PortalMappingSaved)await ActivatorUtilities.CreateInstance<Resources.Portal.SaveMapping>(scope.ServiceProvider)
             .Handle(new PortalSaveMapping { SubscriptionId = subscriptionId, MapperProperties = Props(rules) });
+    }
+
+    [Fact]
+    public async Task Their_preview_reads_a_hidden_property_as_hidden_and_a_visible_one_as_it_is()
+    {
+        await using var scope = fixture.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+        var rules = Rules(("shown", "partner:Shown"), ("kept", "partner:Kept"));
+        var world = await SetUpAsync(db, rules);
+        var mine = await db.Set<Partner>().SingleAsync(p => p.Id == world.Mine.Id);
+        mine.AdapterProperties = new Dictionary<string, string> { ["Shown"] = "visible-value", ["Kept"] = "our-value" };
+        mine.PortalAccess = new Dictionary<string, string> { ["Shown"] = PartnerPortalAccess.Visible };
+        await db.SaveChangesAsync();
+        fixture.App.Services.GetRequiredService<IInfolinkCache>().Revoke();
+
+        await using var asThem = fixture.CreateScope();
+        asThem.As(world.Person);
+        var preview = (MappingPreviewResponse)await ActivatorUtilities.CreateInstance<Resources.Portal.PreviewMapping>(asThem.ServiceProvider)
+            .Handle(new PortalPreviewMapping { SubscriptionId = world.Subscription.Id, MappingRules = rules, SourceDocument = "{}" });
+
+        Assert.Null(preview.Error);
+        Assert.Contains("visible-value", preview.OutputDocument);
+        Assert.Contains("(hidden)", preview.OutputDocument);
+        Assert.DoesNotContain("our-value", preview.OutputDocument);
     }
 
     [Fact]
