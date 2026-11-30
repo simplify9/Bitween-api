@@ -237,7 +237,7 @@ function OurPartnerPage() {
                       .filter((r) => r.key.trim())
                       .map((r) => {
                         const key = r.key.trim();
-                        const level = accessLevel(draft, key);
+                        const level = accessLevel(draft, r);
                         return (
                           <li key={key} className="flex items-center justify-between gap-2">
                             <code className="min-w-0 truncate font-mono text-xs text-ink-700" title={key}>
@@ -252,8 +252,9 @@ function OurPartnerPage() {
                                 setDraft((d) => {
                                   if (!d) return d;
                                   const access = { ...(d.portalAccess ?? {}) };
-                                  // Hidden is the absence of a setting, except on a new property, which starts visible.
-                                  if (next === "hidden" && d.savedKeys?.includes(key)) delete access[key];
+                                  // Hidden is the absence of a setting on a property kept under its saved
+                                  // name; a new or renamed one holds it, or its other default would show.
+                                  if (next === "hidden" && r.savedKey === key) delete access[key];
                                   else access[key] = next;
                                   return { ...d, portalAccess: access };
                                 })

@@ -1,4 +1,5 @@
 import { type Partner, type PortalAccessLevel } from "../../api";
+import type { KvRow } from "../ui/KeyValueEditor";
 import { toRecord, toRows } from "../ui/keyValueRows";
 import type { PartnerDraft } from "./PartnerFields";
 
@@ -8,27 +9,36 @@ export const partnerDraftOf = (
   },
 ): PartnerDraft => ({
   name: p.name,
-  properties: toRows(p.adapterProperties),
+  // Each row remembers its saved key, so a renamed property keeps what they saw of it.
+  properties: toRows(p.adapterProperties).map((r) => (p.portalAccess ? { ...r, savedKey: r.key } : r)),
   secretProperties: [...p.secretProperties],
   loginIdentity: p.loginIdentity ?? "",
-  ...(p.portalAccess
-    ? { portalAccess: { ...p.portalAccess }, savedKeys: Object.keys(p.adapterProperties ?? {}) }
-    : {}),
+  ...(p.portalAccess ? { portalAccess: { ...p.portalAccess } } : {}),
 });
 
+/** A level set for this key, ignoring names every object inherits, such as `constructor`. */
+const setFor = (access: PartnerDraft["portalAccess"], key: string) =>
+  access && Object.hasOwn(access, key) ? access[key] : undefined;
+
 /**
- * What their people see of one property. One added since the page loaded starts Visible; one the
- * partner already had keeps what was saved, Hidden unless set, so nothing hidden shows by itself.
+ * What their people see of one property row. A row the partner already had keeps what was saved
+ * for it, through a rename, Hidden unless set, so nothing hidden shows by itself; a row added since
+ * the page loaded starts Visible.
  */
-export const accessLevel = (draft: PartnerDraft, key: string): PortalAccessLevel | "hidden" =>
-  draft.portalAccess?.[key] ?? (draft.savedKeys && !draft.savedKeys.includes(key) ? "visible" : "hidden");
+export const accessLevel = (draft: PartnerDraft, row: KvRow): PortalAccessLevel | "hidden" => {
+  const key = row.key.trim();
+  const set = setFor(draft.portalAccess, key);
+  if (set) return set;
+  if (!draft.portalAccess) return "hidden";
+  if (row.savedKey !== undefined) return setFor(draft.portalAccess, row.savedKey) ?? "hidden";
+  return "visible";
+};
 
 /** What they see of the properties still there, sorted, so a renamed or removed one doesn't count. */
 const accessOf = (draft: PartnerDraft) =>
   draft.properties
-    .map((r) => r.key.trim())
-    .filter((k, i, all) => k && all.indexOf(k) === i)
-    .map((k) => [k, accessLevel(draft, k)] as const)
+    .filter((r, i, all) => r.key.trim() && all.findIndex((x) => x.key.trim() === r.key.trim()) === i)
+    .map((r) => [r.key.trim(), accessLevel(draft, r)] as const)
     .filter((e): e is readonly [string, PortalAccessLevel] => e[1] !== "hidden")
     .sort(([a], [b]) => a.localeCompare(b));
 

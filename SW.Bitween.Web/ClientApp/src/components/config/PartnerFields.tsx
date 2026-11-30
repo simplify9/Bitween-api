@@ -40,8 +40,6 @@ export interface PartnerDraft {
    * "hidden" is held only for a property added since loading, which would otherwise be visible.
    */
   portalAccess?: Record<string, PortalAccessLevel | "hidden">;
-  /** The properties it had when loaded: one added since starts visible, the rest stay as set. */
-  savedKeys?: string[];
 }
 
 interface PartnerFieldsProps {
