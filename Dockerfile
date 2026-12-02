@@ -2,7 +2,11 @@
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
 
+# .NET adapters run as their own process on the runtime they were built for, and .NET doesn't run an
+# app on a newer major version. These keep adapters built for .NET 6 (Bitween-Adapters) and .NET 8
+# (the r8 line) starting.
 COPY --from=mcr.microsoft.com/dotnet/aspnet:6.0 /usr/share/dotnet/shared /usr/share/dotnet/shared
+COPY --from=mcr.microsoft.com/dotnet/aspnet:8.0 /usr/share/dotnet/shared /usr/share/dotnet/shared
 
 # Python, for adapters written in it: SW.Serverless starts them with python3. Ubuntu 24.04's 3.12,
 # the oldest the Python SDK supports, patched with every rebuild of the image. Published adapters

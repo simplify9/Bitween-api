@@ -429,6 +429,7 @@ namespace SW.Bitween.Web
                         // Parameter values in EF's logs are passwords, partner keys and payloads; only
                         // a developer's own machine should ever write them out.
                         if (bitweenOptions.LogSqlParameterValues) c.EnableSensitiveDataLogging();
+                        BitweenDbContext.IgnoreCappedCountWarning(c);
                         c.UseSnakeCaseNamingConvention();
                         c.UseNpgsql(dataSource, b =>
                         {
@@ -450,6 +451,7 @@ namespace SW.Bitween.Web
                         // Parameter values in EF's logs are passwords, partner keys and payloads; only
                         // a developer's own machine should ever write them out.
                         if (bitweenOptions.LogSqlParameterValues) c.EnableSensitiveDataLogging();
+                        BitweenDbContext.IgnoreCappedCountWarning(c);
                         c.UseSnakeCaseNamingConvention();
                         c.UseNpgsql(dataSource, b =>
                         {
@@ -470,6 +472,7 @@ namespace SW.Bitween.Web
                     // Parameter values in EF's logs are passwords, partner keys and payloads: written
                     // only when asked for (Bitween:LogSqlParameterValues), never by environment.
                     if (bitweenOptions.LogSqlParameterValues) c.EnableSensitiveDataLogging();
+                    BitweenDbContext.IgnoreCappedCountWarning(c);
                     c.UseSqlServer(connectionString,
                         b => { b.MigrationsAssembly(typeof(MsSql.DbType).Assembly.FullName); });
                 });
@@ -483,6 +486,7 @@ namespace SW.Bitween.Web
                     // Parameter values in EF's logs are passwords, partner keys and payloads: written
                     // only when asked for (Bitween:LogSqlParameterValues), never by environment.
                     if (bitweenOptions.LogSqlParameterValues) c.EnableSensitiveDataLogging();
+                    BitweenDbContext.IgnoreCappedCountWarning(c);
                     c.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 18)),
                         b => { b.MigrationsAssembly(typeof(MySql.DbType).Assembly.FullName); });
                 });
