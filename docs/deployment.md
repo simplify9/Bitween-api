@@ -4,7 +4,7 @@
 
 The `Dockerfile` builds the admin UI in a Node 22 stage, publishes `SW.Bitween.Web` with the .NET 10 SDK, and runs it on the ASP.NET 10 runtime image. The final image also carries:
 
-- the .NET 6 shared runtime, copied from the ASP.NET 6 image
+- the .NET 6 and .NET 8 shared runtimes, copied from the ASP.NET 6 and 8 images, for .NET adapters built for those versions. Each .NET adapter runs on the runtime it was built for, so an adapter built for any other version (.NET 5, .NET Core 3.1) doesn't start and has to be rebuilt
 - `python3`, Ubuntu 24.04's Python 3.12, with pip, installed with apt, for Python adapters and the adapter editor
 - `node` and npm from `node:22-bookworm-slim`, for JavaScript and TypeScript adapters and the adapter editor
 

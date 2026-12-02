@@ -96,7 +96,7 @@ The caller is the attached partner whose secret makes the signature, so each sen
 
 ### Async and sync
 
-`/async` returns `202 Accepted` with the exchange id as soon as the exchange is stored.
+`/async` returns `202 Accepted` as soon as the exchange is stored, with the exchange id in the `Location` header and no body.
 
 `/sync` waits for the result and then responds as follows.
 
@@ -106,7 +106,7 @@ The caller is the attached partner whose secret makes the signature, so each sen
 | Success with a response | `200` with the response body and its content type |
 | Bad response | `400` with the response body |
 | Failure | Depends on the gateway's **When a delivery fails** setting, below |
-| Wait ended before a result | `202` with the exchange id |
+| Wait ended before a result | `202` with the exchange id in the `Location` header |
 
 Every answer that has an exchange, async or sync, also names it in the header `Bitween-Exchange-Id`: a sync answer's body is the destination's response, so the header is how a caller tells which exchange it was.
 
@@ -121,7 +121,7 @@ Gateways created before the setting existed answer `Legacy`, as they always did;
 
 The call is answered as soon as the exchange's result is saved: the worker that saved it tells the node holding the call, directly or by a broadcast over RabbitMQ, and the answer comes from that signal. As a backstop, for a signal lost to a restart or a worker on an earlier version that sends none, Bitween also checks the database 2 seconds after the call and every 5 seconds after that. A call that repeats an earlier one, by its `Idempotency-Key` or as a dropped duplicate, gets that exchange's result, checked at once and then polled after 1, 1, 2, 3 and 5 seconds, then every 8.
 
-`Wait-Period` sets the longest wait in seconds: 120 when absent, and never more than `Bitween:MaxResponseWaitSeconds` (300). When it ends first, the answer is `202` with the exchange id.
+`Wait-Period` sets the longest wait in seconds: 120 when absent, and never more than `Bitween:MaxResponseWaitSeconds` (300). When it ends first, the answer is `202` with the exchange id in the `Location` header.
 
 ## Bus gateways
 
