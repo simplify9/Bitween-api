@@ -11,11 +11,12 @@ import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
 
 const none = { result: [], totalCount: 0 };
 
-/** What every channel page asks for whatever the channel: the adapter catalog and the `{ }` menu's tokens. */
+/** What every channel page asks for whatever the channel: the adapter catalog and the `{ }` menu's tokens, connections among them. */
 const shared = [
   http.get(apiPath("/adapters/Catalog"), () => HttpResponse.json([])),
   http.get(apiPath("/globaladaptervaluessets"), () => HttpResponse.json(none)),
   http.get(apiPath("/partners"), () => HttpResponse.json(none)),
+  http.get(apiPath("/connections"), () => HttpResponse.json(none)),
 ];
 
 const mailServer = (host: string, from: string) =>

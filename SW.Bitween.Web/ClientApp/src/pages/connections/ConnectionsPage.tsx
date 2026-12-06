@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Plus, Trash2 } from "lucide-react";
-import { api, type Connection, type ConnectionGrant, type ConnectionInput, type ConnectionStatus } from "../../api";
+import { api, type Connection, type ConnectionGrant, type ConnectionInput, type ConnectionStatus, type ConnectionUse } from "../../api";
 import { Can } from "../../auth/guards";
 import { useSessionCan } from "../../auth/useSessionCan";
 import { HistoryCard } from "../../components/config/HistoryCard";
@@ -14,7 +14,7 @@ import { Field, PasswordInput, Select, TextInput } from "../../components/ui/for
 import { isNotFound } from "../../components/ui/isNotFound";
 import { ConfirmDialog, Dialog } from "../../components/ui/overlays";
 import { Panel } from "../../components/ui/Panel";
-import { Table } from "../../components/ui/Table";
+import { MiniTable, Table } from "../../components/ui/Table";
 import { keys } from "../../api/queryKeys";
 import { usePageTitle } from "../../lib/pageTitle";
 import { AuthLayout } from "../auth/AuthLayout";
@@ -46,6 +46,17 @@ export function StatusBadge({ status }: { status: ConnectionStatus }) {
   const s = STATUS[status] ?? STATUS.New;
   return <Badge tone={s.tone}>{s.label}</Badge>;
 }
+
+/** Where a use of a connection is set up, for a link to it. */
+const linkTo = (u: ConnectionUse): string =>
+  ({
+    subscription: `/subscriptions/${u.id}`,
+    "notification channel": `/settings/notification-channels/${u.id}`,
+    notifier: `/notifiers/${u.id}`,
+    "retry policy": `/retry-policies/${u.id}`,
+    partner: `/partners/${u.id}`,
+    "global values": `/global-values/${encodeURIComponent(u.id)}`,
+  })[u.kind];
 
 const blank: ConnectionInput = { name: "", grant: "AuthorizationCode", tokenAuth: "post" };
 
@@ -366,6 +377,40 @@ export function ConnectionPage() {
             </dl>
             {c.lastError && <p className="mt-3 rounded-lg bg-danger-50 p-2.5 text-[13px] text-danger-700">{c.lastError}</p>}
             <FormError>{test.error?.message ?? authorize.error?.message}</FormError>
+          </Panel>
+          <Panel title="Use it in a setting" description="Write one of these in any adapter setting. Bitween puts a fresh token in as the adapter starts.">
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <CopyField label="The token" value={`{{connections.${c.name}.accessToken}}`} />
+                <p className="text-[12px] text-ink-500">HTTP handler: Auth type Bearer, then this in Login password.</p>
+              </div>
+              <div className="space-y-1">
+                <CopyField label="Bearer and the token, for a header" value={`{{connections.${c.name}.authorization}}`} />
+                <p className="text-[12px] text-ink-500">HTTP handler: in Headers, as Authorization:{`{{connections.${c.name}.authorization}}`}</p>
+              </div>
+              <p className="text-[12px] text-ink-500">The {"{ }"} button beside any adapter setting offers it too.</p>
+            </div>
+          </Panel>
+          <Panel title="Used by" description="Settings that refer to it. While any do, it can't be deleted or renamed.">
+            <MiniTable
+              rows={c.usedBy ?? []}
+              rowKey={(u) => `${u.kind}:${u.id}`}
+              empty="Nothing uses it yet."
+              columns={[
+                {
+                  header: "Name",
+                  wrap: true,
+                  cell: (u) => (
+                    <Link to={linkTo(u)} className="block font-medium text-ink-800 hover:link">{u.name}</Link>
+                  ),
+                },
+                {
+                  header: "Kind",
+                  headerTitle: "Subscription, notification channel, notifier, retry policy, partner or global values set.",
+                  cell: (u) => <span className="inline-block text-ink-600 first-letter:uppercase">{u.kind}</span>,
+                },
+              ]}
+            />
           </Panel>
           <HistoryCard entityName="Connection" entityKey={String(id)} />
         </div>

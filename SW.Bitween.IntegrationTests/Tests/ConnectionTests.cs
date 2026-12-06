@@ -539,6 +539,61 @@ public class ConnectionTests : IDisposable
     }
 
     [Fact]
+    public async Task Reading_a_connection_says_what_uses_it_and_the_list_doesn_t()
+    {
+        var c = await Create(ClientCredentials());
+        var unused = (ConnectionRow)await As(sp => ActivatorUtilities.CreateInstance<Resources.Connections.Get>(sp).Handle(c.Id));
+        Assert.Empty(unused.UsedBy!);
+
+        var subscriptionId = await SubscriptionWith(new() { ["Url"] = "https://crm.test", ["AuthType"] = "Bearer", ["LoginPassword"] = $"{{{{connections.{c.Name}.accessToken}}}}" });
+        var used = (ConnectionRow)await As(sp => ActivatorUtilities.CreateInstance<Resources.Connections.Get>(sp).Handle(c.Id));
+        var use = Assert.Single(used.UsedBy!);
+        Assert.Equal(("subscription", subscriptionId.ToString()), (use.Kind, use.Id));
+
+        var listed = (SearchyResponse<ConnectionRow>)await As(sp =>
+            ActivatorUtilities.CreateInstance<Resources.Connections.Search>(sp).Handle(new SearchyRequest()));
+        Assert.Null(listed.Result.Single(r => r.Id == c.Id).UsedBy);
+    }
+
+    [Fact]
+    public async Task A_subscription_naming_a_connection_that_isn_t_there_or_what_no_connection_has_is_refused_when_saved()
+    {
+        var missing = await Assert.ThrowsAsync<SWValidationException>(() =>
+            SubscriptionWith(new() { ["Url"] = "https://crm.test", ["LoginPassword"] = "{{connections.Nowhere.accessToken}}" }));
+        Assert.Equal(ConnectionReferences.Code, missing.Validations.First().Key);
+        Assert.Contains("no connection named 'Nowhere'", missing.Validations.First().Value);
+
+        var c = await Create(ClientCredentials());
+        var wrongField = await Assert.ThrowsAsync<SWValidationException>(() =>
+            SubscriptionWith(new() { ["Url"] = "https://crm.test", ["Headers"] = $"Authorization:{{{{connections.{c.Name}.token}}}}" }));
+        Assert.Contains(".accessToken or .authorization", wrongField.Validations.First().Value);
+
+        // Named as the connection is written or not: references resolve ignoring case.
+        await SubscriptionWith(new() { ["Url"] = "https://crm.test", ["Headers"] = $"Authorization:{{{{connections.{c.Name.ToUpperInvariant()}.authorization}}}}" });
+    }
+
+    /// <summary>An API call subscription with the HTTP handler and these settings.</summary>
+    async Task<int> SubscriptionWith(Dictionary<string, string> handlerProperties)
+    {
+        int documentId, partnerId;
+        await using (var scope = fixture.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+            var document = new Document(null, UniqueName(), DocumentFormat.Json);
+            var partner = new Partner(UniqueName());
+            db.AddRange(document, partner);
+            await db.SaveChangesAsync();
+            (documentId, partnerId) = (document.Id, partner.Id);
+        }
+        return (int)await As(sp => ActivatorUtilities.CreateInstance<Resources.Subscriptions.Create>(sp).Handle(new SubscriptionCreate
+        {
+            Name = UniqueName(), DocumentId = documentId, PartnerId = partnerId, Type = SubscriptionType.ApiCall,
+            HandlerId = "NativeHttpHandler",
+            HandlerProperties = handlerProperties.Select(kv => new KeyAndValue { Key = kv.Key, Value = kv.Value }).ToList(),
+        }));
+    }
+
+    [Fact]
     public void An_exchange_s_settings_keep_the_reference_when_globals_and_partner_values_are_filled()
     {
         var filled = new Dictionary<string, string> { ["Token"] = "{{connections.crm.accessToken}}", ["Org"] = "{{partner.Org}}" }

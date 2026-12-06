@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Braces, ChevronDown, ChevronRight, Search } from "lucide-react";
-import { api, SECRET_SENTINEL, type AdapterInfo, type AdapterKind, type PartnerRow } from "../../api";
+import { api, SECRET_SENTINEL, type AdapterInfo, type AdapterKind, type Connection, type PartnerRow } from "../../api";
 import { Button } from "../ui/basics";
 import { Field } from "../ui/forms";
 import { AdapterPicker } from "./AdapterPicker";
@@ -53,7 +53,13 @@ function useReferenceTokens() {
   const partnerKeys: ReferenceToken[] = [
     ...new Set((partners.data ?? []).flatMap((p) => p.propertyKeys)),
   ].map((key) => ({ label: `partner.${key}`, token: `{{partner.${key}}}` }));
-  return { globals, partnerKeys, partners: partners.data ?? [] };
+  // Without the global values permission the list is refused, and the menu just has no connections.
+  const connections = useQuery({ queryKey: keys.connections.list, queryFn: () => api.listConnections() });
+  const connectionTokens: ReferenceToken[] = (connections.data ?? []).flatMap((c) => [
+    { label: `connections.${c.name}.accessToken`, token: `{{connections.${c.name}.accessToken}}`, value: "the token" },
+    { label: `connections.${c.name}.authorization`, token: `{{connections.${c.name}.authorization}}`, value: "Bearer and the token" },
+  ]);
+  return { globals, partnerKeys, partners: partners.data ?? [], connectionTokens, connections: connections.data ?? [] };
 }
 
 /**
@@ -93,12 +99,14 @@ function ReferenceMenu({
   globals,
   partnerKeys,
   sourceKeys,
+  connectionTokens,
   onPick,
   label,
 }: {
   globals: ReferenceToken[];
   partnerKeys: ReferenceToken[];
   sourceKeys: ReferenceToken[];
+  connectionTokens: ReferenceToken[];
   onPick: (token: string) => void;
   label: string;
 }) {
@@ -126,8 +134,12 @@ function ReferenceMenu({
   const filteredGlobals = globals.filter(matches);
   const filteredPartnerKeys = partnerKeys.filter(matches);
   const filteredSourceKeys = sourceKeys.filter(matches);
+  const filteredConnections = connectionTokens.filter(matches);
   const noMatches =
-    filteredGlobals.length === 0 && filteredPartnerKeys.length === 0 && filteredSourceKeys.length === 0;
+    filteredGlobals.length === 0 &&
+    filteredPartnerKeys.length === 0 &&
+    filteredSourceKeys.length === 0 &&
+    filteredConnections.length === 0;
 
   const pick = (token: string) => {
     onPick(token);
@@ -183,6 +195,28 @@ function ReferenceMenu({
                     <span className="max-w-[45%] shrink-0 truncate text-xs text-ink-500" title={`Example: ${t.value}`}>
                       e.g. {t.value}
                     </span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {filteredConnections.length > 0 && (
+              <div>
+                <p className="px-2 pt-1 text-[11px] font-medium tracking-wide text-ink-500 uppercase">
+                  Connections
+                </p>
+                <p className="px-2 pb-1 text-[11px] leading-snug text-ink-500">
+                  A fresh OAuth2 token, put in as the adapter starts.
+                </p>
+                {filteredConnections.map((t) => (
+                  <button
+                    key={t.token}
+                    type="button"
+                    onClick={() => pick(t.token)}
+                    title={t.token}
+                    className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-ink-50"
+                  >
+                    <span className="min-w-0 truncate font-mono text-xs text-ink-800">{t.label}</span>
+                    <span className="shrink-0 text-xs text-ink-500">{t.value}</span>
                   </button>
                 ))}
               </div>
@@ -246,12 +280,14 @@ function ReferenceHints({
   globals,
   partners,
   source,
+  connections,
 }: {
   value: string;
   globals: ReferenceToken[];
   partners: PartnerRow[];
   /** Null unless this is a response or bus gateway subscription - nothing else fills `{{source.…}}`. */
   source: SourceDocument | null;
+  connections: Connection[];
 }) {
   const [openKeys, setOpenKeys] = useState<Set<string>>(new Set());
 
@@ -266,7 +302,12 @@ function ReferenceHints({
   const sourceRefs = source
     ? [...new Set([...value.matchAll(/\{\{source\.([^}]+)\}\}/gi)].map((m) => m[1]))]
     : [];
-  if (globalRefs.length === 0 && partnerRefs.length === 0 && sourceRefs.length === 0) return null;
+  // The same pattern the server resolves: a name, then what to give.
+  const connectionRefs = [
+    ...new Map([...value.matchAll(/\{\{connections\.([A-Za-z0-9_-]+)\.([A-Za-z]+)\}\}/gi)].map((m) => [m[0], m])).values(),
+  ];
+  if (globalRefs.length === 0 && partnerRefs.length === 0 && sourceRefs.length === 0 && connectionRefs.length === 0)
+    return null;
 
   const realPartners = partners.filter((p) => !p.isSystem);
   const toggle = (key: string) =>
@@ -279,6 +320,54 @@ function ReferenceHints({
 
   return (
     <div className="mt-1.5 space-y-1">
+      {connectionRefs.map(([token, name, field]) => {
+        const connection = connections.find((c) => sameName(c.name, name));
+        const known = ["accesstoken", "authorization"].includes(field.toLowerCase());
+        return (
+          <div key={token} className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="font-mono text-ink-500">{token}</span>
+            <span className="text-ink-300">→</span>
+            {!known ? (
+              <span className="font-medium text-danger-700">use .accessToken or .authorization - saving is refused</span>
+            ) : !connection ? (
+              <span className="font-medium text-danger-700" title="Saving is refused until a connection with this name exists.">
+                no connection named {name} - add it on the Connections page
+              </span>
+            ) : (
+              <>
+                <Link to={`/connections/${connection.id}`} className="font-medium text-ink-700 hover:link">
+                  {connection.name}
+                </Link>
+                <span
+                  className={
+                    connection.status === "Connected"
+                      ? "text-ok-700"
+                      : connection.status === "New"
+                        ? "text-ink-500"
+                        : "font-medium text-warn-700"
+                  }
+                  title={
+                    connection.status === "Connected"
+                      ? "Bitween has a token for it, or can get one by itself."
+                      : connection.status === "New"
+                        ? "Never used yet: it gets its first token when this adapter runs."
+                        : "Exchanges that run this fail until the connection is fixed. Open it to see why."
+                  }
+                >
+                  {connection.status === "Connected"
+                    ? "connected"
+                    : connection.status === "New"
+                      ? "not used yet"
+                      : connection.status === "NeedsAuthorizing"
+                        ? "needs authorizing"
+                        : "error"}
+                </span>
+              </>
+            )}
+          </div>
+        );
+      })}
+
       {globalRefs.map((token) => {
         const ref = globals.find((g) => sameName(g.token, token));
         // The set's own id when it is found, since that is the address its page is at.
@@ -421,7 +510,7 @@ export function PropField({
   /** Shown instead of the property's key, for a form that knows a friendlier name for it. */
   label?: string;
 }) {
-  const { globals, partnerKeys, partners } = useReferenceTokens();
+  const { globals, partnerKeys, partners, connectionTokens, connections } = useReferenceTokens();
   const sourceKeys: ReferenceToken[] = (source?.paths ?? []).map((p) => ({
     label: `source.${p.path}`,
     token: `{{source.${p.path}}}`,
@@ -506,18 +595,22 @@ export function PropField({
               {value || prop.default || " "}{" "}
             </span>
           </div>
-          {!disabled && (globals.length > 0 || partnerKeys.length > 0 || sourceKeys.length > 0) && (
+          {!disabled &&
+            (globals.length > 0 || partnerKeys.length > 0 || sourceKeys.length > 0 || connectionTokens.length > 0) && (
             <ReferenceMenu
               globals={globals}
               partnerKeys={partnerKeys}
               sourceKeys={sourceKeys}
+              connectionTokens={connectionTokens}
               onPick={insertToken}
               label={`Insert a reference into ${prop.key}`}
             />
           )}
         </div>
       )}
-      {!masked && <ReferenceHints value={value} globals={globals} partners={partners} source={source} />}
+      {!masked && (
+        <ReferenceHints value={value} globals={globals} partners={partners} source={source} connections={connections} />
+      )}
     </Field>
   );
 }

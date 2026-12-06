@@ -64,6 +64,28 @@ describe("connections", () => {
     expect(screen.queryByText("https://bitween.test/oauth-callback")).not.toBeInTheDocument();
   });
 
+  it("says how to use it in a setting and what uses it, each linked", async () => {
+    renderApp("/connections/4", {
+      handlers: [
+        http.get(apiPath("/connections/4"), () =>
+          HttpResponse.json(
+            connection({
+              usedBy: [
+                { kind: "subscription", id: "17", name: "Orders to CRM" },
+                { kind: "notification channel", id: "3", name: "Ops alerts" },
+              ],
+            }),
+          ),
+        ),
+        noHistory,
+        redirect,
+      ],
+    });
+    expect(await screen.findByText("{{connections.salesforce.authorization}}")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Orders to CRM" })).toHaveAttribute("href", "/subscriptions/17");
+    expect(screen.getByRole("link", { name: "Ops alerts" })).toHaveAttribute("href", "/settings/notification-channels/3");
+  });
+
   it("creates one with the fields its grant needs", async () => {
     const sent: unknown[] = [];
     const { user, router } = renderApp("/connections?new=1", {

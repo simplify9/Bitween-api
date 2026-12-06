@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace SW.Bitween.Model
 {
@@ -32,6 +33,21 @@ namespace SW.Bitween.Model
 
         /// <summary>What a setting writes to use it, as <c>{{connections.NAME.accessToken}}</c>.</summary>
         public string Reference { get; set; } = null!;
+
+        /// <summary>What refers to it by name. Only when one connection is read; null in the list.</summary>
+        public List<ConnectionUse>? UsedBy { get; set; }
+    }
+
+    /// <summary>Something whose settings refer to a connection.</summary>
+    public class ConnectionUse
+    {
+        /// <summary><c>subscription</c>, <c>notification channel</c>, <c>notifier</c>, <c>retry policy</c>, <c>partner</c> or <c>global values</c>.</summary>
+        public string Kind { get; set; } = null!;
+
+        /// <summary>Its id: a number, or a global values set's own id.</summary>
+        public string Id { get; set; } = null!;
+
+        public string Name { get; set; } = null!;
     }
 
     /// <summary>The address providers send people back to after they approve a connection.</summary>

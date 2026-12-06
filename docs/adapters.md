@@ -46,7 +46,7 @@ Register `https://<bitween host>/oauth-callback` as the redirect URI at the prov
 URLs are https; plain http is accepted only to this machine itself (`localhost`, `127.0.0.1`), to try a
 connection or a [kit](cli.md#kits) against a provider played locally. The approval uses PKCE and a state checked against an encrypted cookie. **Extra approval parameters** are added to the approval page's address, as `access_type=offline&prompt=consent`, which Google needs before it gives a refresh token; others want a scope such as `offline_access` or `refresh_token`. A connection approved without one says so, and needs approving again when its token expires.
 
-Write `{{connections.NAME.accessToken}}` in any setting: the HTTP handler's `LoginPassword` with `AuthType` `Bearer`, or the `Token` of `s9.openapi` with `Auth` `bearer`. As the adapter starts:
+Write `{{connections.NAME.accessToken}}` in any setting: the HTTP handler's `LoginPassword` with `AuthType` `Bearer`, or the `Token` of `s9.openapi` with `Auth` `bearer`. The `{ }` menu beside every adapter setting offers each connection, and the line under a setting that names one says whether it's connected. A subscription naming a connection that doesn't exist, or anything but `.accessToken` or `.authorization`, is refused when saved. As the adapter starts:
 
 - a token good for at least two more minutes is used as it is; otherwise it is renewed first, with the refresh token or the client's credentials;
 - of several nodes or calls needing a renewal at once, one renews and the others wait for its token, because a provider that rotates refresh tokens honours only the first renewal;

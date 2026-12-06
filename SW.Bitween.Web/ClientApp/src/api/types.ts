@@ -2341,6 +2341,16 @@ export interface Connection {
   authorizedOn: string | null;
   /** What a setting writes to use it. */
   reference: string;
+  /** What refers to it by name. Only when one connection is read; null in the list. */
+  usedBy?: ConnectionUse[] | null;
+}
+
+/** Something whose settings refer to a connection. */
+export interface ConnectionUse {
+  kind: "subscription" | "notification channel" | "notifier" | "retry policy" | "partner" | "global values";
+  /** A number, or a global values set's own id. */
+  id: string;
+  name: string;
 }
 
 /** A secret left as `__private__`, or not sent, keeps the stored one. */

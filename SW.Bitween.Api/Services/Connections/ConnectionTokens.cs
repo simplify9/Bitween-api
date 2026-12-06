@@ -66,6 +66,14 @@ public class ConnectionTokens(IServiceScopeFactory scopes, SealedState sealedSta
     public static IEnumerable<string> NamesIn(IEnumerable<string> values) =>
         (values ?? []).Where(v => v != null).SelectMany(v => Reference.Matches(v).Select(m => m.Groups[1].Value.ToLowerInvariant())).Distinct();
 
+    /// <summary>Each connection reference in <paramref name="values"/>: as written, the connection it names, and what it asks for.</summary>
+    public static IEnumerable<(string Text, string Name, string Field)> ReferencesIn(IEnumerable<string> values) =>
+        (values ?? []).Where(v => v != null).SelectMany(v => Reference.Matches(v).Select(m => (m.Value, m.Groups[1].Value, m.Groups[2].Value)));
+
+    /// <summary>Whether a reference may ask a connection for <paramref name="field"/>: its access token, or the header made of it.</summary>
+    public static bool IsField(string field) =>
+        string.Equals(field, "accessToken", StringComparison.OrdinalIgnoreCase) || string.Equals(field, "authorization", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
     /// <paramref name="properties"/> with every connection reference replaced by what it names: the
     /// same dictionary, untouched, when there are none, which is every adapter call but a few.

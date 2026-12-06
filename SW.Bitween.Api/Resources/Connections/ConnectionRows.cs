@@ -99,25 +99,29 @@ internal static class ConnectionRows
 
     static string Trimmed(string value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    /// <summary>Where a connection is referred to, by name, as a sentence; empty when nowhere.</summary>
-    public static IEnumerable<string> UsesOf(string name, BitweenDbContext db)
+    /// <summary>Where a connection is referred to, by name; empty when nowhere.</summary>
+    public static IEnumerable<ConnectionUse> UsesOf(string name, BitweenDbContext db)
     {
         var lowered = name.ToLowerInvariant();
         bool Uses(IEnumerable<IReadOnlyDictionary<string, string>> bags) =>
             bags.Any(b => b != null && Services.Connections.ConnectionTokens.NamesIn(b.Values).Contains(lowered));
+        static ConnectionUse Use(string kind, object id, string name) => new() { Kind = kind, Id = id.ToString(), Name = name };
 
         foreach (var s in db.Set<Domain.Subscription>().AsEnumerable())
             if (Uses([s.HandlerProperties, s.MapperProperties, s.ReceiverProperties, s.ValidatorProperties]))
-                yield return $"subscription '{s.Name}'";
+                yield return Use("subscription", s.Id, s.Name);
         foreach (var c in db.Set<Domain.NotificationChannel>().AsEnumerable())
-            if (Uses([c.HandlerProperties])) yield return $"notification channel '{c.Name}'";
+            if (Uses([c.HandlerProperties])) yield return Use("notification channel", c.Id, c.Name);
         foreach (var n in db.Set<Domain.Notifier>().AsEnumerable())
-            if (Uses([n.HandlerProperties])) yield return $"notifier '{n.Name}'";
+            if (Uses([n.HandlerProperties])) yield return Use("notifier", n.Id, n.Name);
         foreach (var p in db.Set<Domain.RetryPolicy>().AsEnumerable())
-            if (Uses([p.AlertHandlerProperties])) yield return $"retry policy '{p.Name}'";
+            if (Uses([p.AlertHandlerProperties])) yield return Use("retry policy", p.Id, p.Name);
         foreach (var p in db.Set<Domain.Partner>().AsEnumerable())
-            if (Uses([p.AdapterProperties])) yield return $"partner '{p.Name}'";
+            if (Uses([p.AdapterProperties])) yield return Use("partner", p.Id, p.Name);
         foreach (var g in db.Set<Domain.GlobalAdapterValuesSet>().AsEnumerable())
-            if (Uses([g.Values])) yield return $"global values '{g.Id}'";
+            if (Uses([g.Values])) yield return Use("global values", g.Id, g.Id);
     }
+
+    /// <summary>A use as a sentence names it, as <c>subscription 'Orders'</c>.</summary>
+    public static string Sentence(ConnectionUse use) => $"{use.Kind} '{use.Name}'";
 }
