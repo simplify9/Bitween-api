@@ -93,6 +93,7 @@ All need the global values permissions: `global-values.view` to read, `.create`,
 |---|---|---|
 | `GET /api/connections` | view | Every connection, with its status and the reference settings write |
 | `GET /api/connections/{id}` | view | One connection |
+| `GET /api/connections/redirecturi` | view | `{ redirectUri }`: the address to register at a provider as the redirect URI. `Bitween:PublicUrl` when set, otherwise the address the request came in on |
 | `POST /api/connections` | create | `{ name, grant, authorizeUrl, tokenUrl, clientId, clientSecret, scopes, authorizeParameters, tokenAuth, username, password }`; `grant` is `ClientCredentials`, `AuthorizationCode` or `Password` |
 | `POST /api/connections/{id}` | edit | The same; a secret sent as `__private__`, or left out, is kept |
 | `DELETE /api/connections/{id}` | delete | Refused while settings refer to it |

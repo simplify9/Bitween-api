@@ -532,6 +532,13 @@ public class ConnectionTests : IDisposable
     }
 
     [Fact]
+    public async Task The_redirect_uri_to_register_is_the_public_address_s_callback()
+    {
+        var redirect = (ConnectionRedirect)await As(sp => ActivatorUtilities.CreateInstance<Resources.Connections.RedirectAddress>(sp).Handle());
+        Assert.Equal("https://bitween.test/oauth-callback", redirect.RedirectUri);
+    }
+
+    [Fact]
     public void An_exchange_s_settings_keep_the_reference_when_globals_and_partner_values_are_filled()
     {
         var filled = new Dictionary<string, string> { ["Token"] = "{{connections.crm.accessToken}}", ["Org"] = "{{partner.Org}}" }

@@ -9,6 +9,7 @@ import { HistoryCard } from "../../components/config/HistoryCard";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { Badge, Button, EmptyState, FormError, LoadError, LoadingBlock } from "../../components/ui/basics";
 import { BackLink } from "../../components/ui/BackLink";
+import { CopyField } from "../../components/ui/CopyField";
 import { Field, PasswordInput, Select, TextInput } from "../../components/ui/forms";
 import { isNotFound } from "../../components/ui/isNotFound";
 import { ConfirmDialog, Dialog } from "../../components/ui/overlays";
@@ -62,6 +63,30 @@ const inputOf = (c: Connection): ConnectionInput => ({
   password: c.password,
 });
 
+/**
+ * Where the provider sends people back after they approve, which has to be registered there first.
+ * The server's own answer, so it is what an approval will actually send the provider.
+ */
+function RedirectUriField() {
+  const redirect = useQuery({
+    queryKey: keys.connections.redirectUri,
+    queryFn: () => api.getConnectionRedirectUri(),
+    staleTime: Infinity,
+  });
+  return (
+    <Field
+      label="Redirect URI"
+      hint="Register this at the provider, exactly as written. After someone approves, the provider sends them back here."
+    >
+      {redirect.data ? (
+        <CopyField value={redirect.data} />
+      ) : (
+        <p className="text-sm text-ink-500">{redirect.isError ? "Couldn't read it. Reload the page." : "Loading…"}</p>
+      )}
+    </Field>
+  );
+}
+
 /** The fields, for a new connection and an existing one alike. */
 function ConnectionFields({
   value,
@@ -95,6 +120,7 @@ function ConnectionFields({
             onChange={(e) => set({ authorizeUrl: e.target.value })} />
         </Field>
       )}
+      {value.grant === "AuthorizationCode" && <RedirectUriField />}
       <Field label="Token URL" htmlFor="cn-token">
         <TextInput id="cn-token" required disabled={disabled} value={value.tokenUrl ?? ""}
           placeholder="https://login.salesforce.com/services/oauth2/token" onChange={(e) => set({ tokenUrl: e.target.value })} />

@@ -34,6 +34,13 @@ namespace SW.Bitween.Model
         public string Reference { get; set; } = null!;
     }
 
+    /// <summary>The address providers send people back to after they approve a connection.</summary>
+    public class ConnectionRedirect
+    {
+        /// <summary>To register at the provider as the redirect URI, exactly as written.</summary>
+        public string RedirectUri { get; set; } = null!;
+    }
+
     /// <summary>
     /// What a connection is created or changed with. A secret sent as <c>__private__</c>, or not
     /// sent, keeps the one stored.

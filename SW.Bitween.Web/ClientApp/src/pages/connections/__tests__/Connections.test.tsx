@@ -27,6 +27,9 @@ const connection = (over: Record<string, unknown> = {}) => ({
 });
 
 const noHistory = http.get(apiPath("/audit"), () => HttpResponse.json({ result: [], totalCount: 0 }));
+const redirect = http.get(apiPath("/connections/redirecturi"), () =>
+  HttpResponse.json({ redirectUri: "https://bitween.test/oauth-callback" }),
+);
 
 describe("connections", () => {
   const assign = vi.fn();
@@ -52,6 +55,15 @@ describe("connections", () => {
     expect(screen.getByText("{{connections.servicenow.accessToken}}")).toBeVisible();
   });
 
+  it("shows the redirect URI to register when someone approves once, and only then", async () => {
+    const { user } = renderApp("/connections?new=1", {
+      handlers: [http.get(apiPath("/connections"), () => HttpResponse.json({ result: [], totalCount: 0 })), redirect],
+    });
+    expect(await screen.findByText("https://bitween.test/oauth-callback")).toBeVisible();
+    await user.selectOptions(screen.getByLabelText("How it gets tokens"), "ClientCredentials");
+    expect(screen.queryByText("https://bitween.test/oauth-callback")).not.toBeInTheDocument();
+  });
+
   it("creates one with the fields its grant needs", async () => {
     const sent: unknown[] = [];
     const { user, router } = renderApp("/connections?new=1", {
@@ -63,6 +75,7 @@ describe("connections", () => {
         }),
         http.get(apiPath("/connections/9"), () => HttpResponse.json(connection({ id: 9, name: "sn", grant: "ClientCredentials", status: "New" }))),
         noHistory,
+        redirect,
       ],
     });
 
@@ -91,6 +104,7 @@ describe("connections", () => {
         }),
         http.post(apiPath("/connections/4/authorize"), () => HttpResponse.json({ url: "https://login.test/authorize?state=x" })),
         noHistory,
+        redirect,
       ],
     });
 
@@ -112,6 +126,7 @@ describe("connections", () => {
       handlers: [
         http.get(apiPath("/connections/4"), () => HttpResponse.json(connection({ status: "Error", lastError: "the provider answered 401: invalid_client" }))),
         noHistory,
+        redirect,
       ],
     });
     expect(await screen.findByText("the provider answered 401: invalid_client")).toBeVisible();
@@ -127,6 +142,7 @@ describe("connections", () => {
         }),
         http.get(apiPath("/connections/4"), () => HttpResponse.json(connection({ status: "Connected", hasRefreshToken: true }))),
         noHistory,
+        redirect,
       ],
     });
     await waitFor(() => expect(router.state.location.pathname).toBe("/connections/4"));
