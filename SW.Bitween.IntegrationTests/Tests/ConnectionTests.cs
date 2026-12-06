@@ -572,8 +572,43 @@ public class ConnectionTests : IDisposable
         await SubscriptionWith(new() { ["Url"] = "https://crm.test", ["Headers"] = $"Authorization:{{{{connections.{c.Name.ToUpperInvariant()}.authorization}}}}" });
     }
 
-    /// <summary>An API call subscription with the HTTP handler and these settings.</summary>
-    async Task<int> SubscriptionWith(Dictionary<string, string> handlerProperties)
+    [Fact]
+    public async Task A_secret_setting_that_only_refers_to_something_is_shown_and_anything_more_stays_hidden()
+    {
+        var c = await Create(ClientCredentials());
+        var reference = $"{{{{connections.{c.Name}.accessToken}}}}";
+        // The mail handler, whose Password is secret: the HTTP handler isn't described in this fixture.
+        Dictionary<string, string> Mail(string password) => new()
+            { ["Host"] = "smtp.test", ["From"] = "a@test", ["To"] = "b@test", ["Subject"] = "s", ["Body"] = "b", ["Password"] = password };
+        var pure = await SubscriptionWith(Mail(reference), "NativeSmtpHandler");
+        var mixed = await SubscriptionWith(Mail("Key {{partner.Key}}"), "NativeSmtpHandler");
+
+        Task<SubscriptionGet> Read(int id) => As(async sp => (SubscriptionGet)await ActivatorUtilities.CreateInstance<Resources.Subscriptions.Get>(sp).Handle(id));
+        var read = await Read(pure);
+        Assert.Equal(reference, read.HandlerProperties.Single(p => p.Key == "Password").Value);
+        Assert.Equal(AdapterSecretProperties.Sentinel, (await Read(mixed)).HandlerProperties.Single(p => p.Key == "Password").Value);
+
+        // Saved back as read, the reference stays.
+        await As(async sp => await ActivatorUtilities.CreateInstance<Resources.Subscriptions.Update>(sp).Handle(pure, read));
+        await using var scope = fixture.CreateScope();
+        var stored = await scope.ServiceProvider.GetRequiredService<BitweenDbContext>().Set<Subscription>().AsNoTracking().SingleAsync(s => s.Id == pure);
+        Assert.Equal(reference, stored.HandlerProperties["Password"]);
+    }
+
+    [Theory]
+    [InlineData("{{connections.crm.accessToken}}", true)]
+    [InlineData(" {{partner.ApiKey}} ", true)]
+    [InlineData("{{globals.erp.password}}", true)]
+    [InlineData("{{source.order.id}}", true)]
+    [InlineData("Bearer {{connections.crm.accessToken}}", false)]
+    [InlineData("{{connections.crm.accessToken}}{{partner.x}}", false)]
+    [InlineData("s3cret", false)]
+    [InlineData("", false)]
+    public void Only_a_value_that_is_a_reference_alone_counts_as_one(string value, bool pure) =>
+        Assert.Equal(pure, AdapterSecretProperties.IsPureReference(value));
+
+    /// <summary>An API call subscription with these handler settings, on the HTTP handler unless another is named.</summary>
+    async Task<int> SubscriptionWith(Dictionary<string, string> handlerProperties, string handlerId = "NativeHttpHandler")
     {
         int documentId, partnerId;
         await using (var scope = fixture.CreateScope())
@@ -588,7 +623,7 @@ public class ConnectionTests : IDisposable
         return (int)await As(sp => ActivatorUtilities.CreateInstance<Resources.Subscriptions.Create>(sp).Handle(new SubscriptionCreate
         {
             Name = UniqueName(), DocumentId = documentId, PartnerId = partnerId, Type = SubscriptionType.ApiCall,
-            HandlerId = "NativeHttpHandler",
+            HandlerId = handlerId,
             HandlerProperties = handlerProperties.Select(kv => new KeyAndValue { Key = kv.Key, Value = kv.Value }).ToList(),
         }));
     }

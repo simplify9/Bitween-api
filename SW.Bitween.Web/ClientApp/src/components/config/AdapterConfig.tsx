@@ -487,7 +487,7 @@ const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
  * property a password comes from cannot tell a correct wiring from a typo.
  */
 const isPureReference = (value: string): boolean =>
-  /^\s*\{\{(globals\.[^.{}]+\.[^{}]+|partner\.[^{}]+|source\.[^{}]+)\}\}\s*$/i.test(value);
+  /^\s*\{\{(globals\.[^.{}]+\.[^{}]+|partner\.[^{}]+|source\.[^{}]+|connections\.[A-Za-z0-9_-]+\.[A-Za-z]+)\}\}\s*$/i.test(value);
 
 /**
  * One adapter property: grows with content, can insert reference tokens. Exported for forms that

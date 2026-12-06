@@ -121,15 +121,16 @@ namespace SW.Bitween.Resources.Subscriptions
             catch
             {
                 // Fail closed: mask every property value so secrets are never leaked
-                // when adapter metadata cannot be retrieved.
+                // when adapter metadata cannot be retrieved. A reference alone is never a secret.
                 return properties
-                    .Select(kv => new KeyAndValue { Key = kv.Key, Value = PrivateSentinel })
+                    .Select(kv => AdapterSecretProperties.IsPureReference(kv.Value) ? kv : new KeyAndValue { Key = kv.Key, Value = PrivateSentinel })
                     .ToList();
             }
 
             return properties.Select(kv =>
             {
-                if (startupValues.TryGetValue(kv.Key, out var sv) && sv.Private && !string.IsNullOrEmpty(kv.Value))
+                if (startupValues.TryGetValue(kv.Key, out var sv) && sv.Private && !string.IsNullOrEmpty(kv.Value)
+                    && !AdapterSecretProperties.IsPureReference(kv.Value))
                     return new KeyAndValue { Key = kv.Key, Value = PrivateSentinel };
                 return kv;
             }).ToList();

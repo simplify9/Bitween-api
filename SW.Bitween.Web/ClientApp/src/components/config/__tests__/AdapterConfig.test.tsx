@@ -276,4 +276,15 @@ describe("AdapterConfig connections", () => {
     expect(screen.getByText(/no connection named nowhere/)).toBeInTheDocument();
     expect(screen.getByText(/use \.accessToken or \.authorization/)).toBeInTheDocument();
   });
+
+  it("shows a secret setting that only names a connection, and hides one that holds more", async () => {
+    showWithConnections({
+      Url: "https://host",
+      ApiKey: "{{connections.quickbooks.accessToken}}",
+      Headers: "Authorization:{{connections.quickbooks.authorization}}",
+    });
+
+    expect(await screen.findByDisplayValue("{{connections.quickbooks.accessToken}}")).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("Authorization:{{connections.quickbooks.authorization}}")).not.toBeInTheDocument();
+  });
 });
