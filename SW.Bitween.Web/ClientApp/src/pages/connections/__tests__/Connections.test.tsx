@@ -55,6 +55,27 @@ describe("connections", () => {
     expect(screen.getByText("{{connections.servicenow.accessToken}}")).toBeVisible();
   });
 
+  it("lists how many settings use each connection and when its token runs out", async () => {
+    const inAnHour = new Date(Date.now() + 59 * 60_000).toISOString();
+    renderApp("/connections", {
+      handlers: [
+        http.get(apiPath("/connections"), () =>
+          HttpResponse.json({
+            result: [
+              connection({ status: "Connected", accessTokenExpiresOn: inAnHour, usedByCount: 3 }),
+              connection({ id: 5, name: "zoho", accessTokenExpiresOn: "2026-01-01T00:00:00Z", usedByCount: 0 }),
+            ],
+            totalCount: 2,
+          }),
+        ),
+      ],
+    });
+    expect(await screen.findByText("in 59m")).toBeVisible();
+    expect(screen.getByText("Ran out")).toBeVisible();
+    expect(screen.getByText("3")).toBeVisible();
+    expect(screen.getByRole("columnheader", { name: "Used by" })).toHaveAttribute("title", expect.stringContaining("refer to it"));
+  });
+
   it("shows the redirect URI to register when someone approves once, and only then", async () => {
     const { user } = renderApp("/connections?new=1", {
       handlers: [http.get(apiPath("/connections"), () => HttpResponse.json({ result: [], totalCount: 0 })), redirect],
@@ -84,6 +105,29 @@ describe("connections", () => {
     expect(await screen.findByText("{{connections.salesforce.authorization}}")).toBeVisible();
     expect(screen.getByRole("link", { name: "Orders to CRM" })).toHaveAttribute("href", "/subscriptions/17");
     expect(screen.getByRole("link", { name: "Ops alerts" })).toHaveAttribute("href", "/settings/notification-channels/3");
+  });
+
+  it("says what a test did: renewed, and whether the refresh token rotated", async () => {
+    const { user } = renderApp("/connections/4", {
+      handlers: [
+        http.get(apiPath("/connections/4"), () => HttpResponse.json(connection({ status: "Connected", hasRefreshToken: true }))),
+        http.post(apiPath("/connections/4/test"), () =>
+          HttpResponse.json(
+            connection({
+              status: "Connected",
+              hasRefreshToken: true,
+              accessTokenExpiresOn: new Date(Date.now() + 3_600_000).toISOString(),
+              test: { renewed: true, refreshTokenRotated: true },
+            }),
+          ),
+        ),
+        noHistory,
+        redirect,
+      ],
+    });
+    await user.click(await screen.findByRole("button", { name: "Test" }));
+    expect(await screen.findByText(/Renewed just now\./)).toBeVisible();
+    expect(screen.getByText(/sent a new refresh token/)).toBeVisible();
   });
 
   it("creates one with the fields its grant needs", async () => {
@@ -169,6 +213,7 @@ describe("connections", () => {
     });
     await waitFor(() => expect(router.state.location.pathname).toBe("/connections/4"));
     expect(sent).toEqual([{ code: "c1", state: "s1" }]);
+    expect(await screen.findByText(/Authorized\. Bitween has a token and a refresh token/)).toBeVisible();
   });
 
   it("says what the provider refused", async () => {

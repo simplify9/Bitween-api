@@ -595,6 +595,46 @@ public class ConnectionTests : IDisposable
         Assert.Equal(reference, stored.HandlerProperties["Password"]);
     }
 
+    [Fact]
+    public async Task A_test_says_whether_it_renewed_and_whether_the_refresh_token_rotated()
+    {
+        Task<ConnectionRow> Test(int id) => As(sp => ActivatorUtilities.CreateInstance<Resources.Connections.Test>(sp).Handle(id, new ConnectionTest()));
+
+        var rotating = await Authorized(rotate: true);
+        var rotated = await Test(rotating.Id);
+        Assert.Equal("Connected", rotated.Status);
+        Assert.True(rotated.Test!.Renewed);
+        Assert.True(rotated.Test.RefreshTokenRotated);
+
+        var kept = await Test((await Authorized(rotate: false)).Id);
+        Assert.True(kept.Test!.Renewed);
+        Assert.False(kept.Test.RefreshTokenRotated);
+
+        // Client credentials have no refresh token to rotate.
+        var client = await Test((await Create(ClientCredentials())).Id);
+        Assert.True(client.Test!.Renewed);
+        Assert.False(client.Test.RefreshTokenRotated);
+
+        provider.Refuse = HttpStatusCode.BadRequest;
+        var refused = await Test(rotating.Id);
+        Assert.False(refused.Test!.Renewed);
+        Assert.NotNull(refused.LastError);
+    }
+
+    [Fact]
+    public async Task The_list_counts_what_uses_each_connection()
+    {
+        var used = await Create(ClientCredentials());
+        var unused = await Create(ClientCredentials());
+        await SubscriptionWith(new() { ["Url"] = "https://crm.test", ["LoginPassword"] = $"{{{{connections.{used.Name}.accessToken}}}}" });
+        await SubscriptionWith(new() { ["Url"] = "https://crm.test", ["Headers"] = $"Authorization:{{{{connections.{used.Name.ToUpperInvariant()}.authorization}}}}" });
+
+        var listed = (SearchyResponse<ConnectionRow>)await As(sp =>
+            ActivatorUtilities.CreateInstance<Resources.Connections.Search>(sp).Handle(new SearchyRequest()));
+        Assert.Equal(2, listed.Result.Single(r => r.Id == used.Id).UsedByCount);
+        Assert.Equal(0, listed.Result.Single(r => r.Id == unused.Id).UsedByCount);
+    }
+
     [Theory]
     [InlineData("{{connections.crm.accessToken}}", true)]
     [InlineData(" {{partner.ApiKey}} ", true)]

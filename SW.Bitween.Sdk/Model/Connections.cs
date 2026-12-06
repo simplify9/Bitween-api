@@ -36,6 +36,22 @@ namespace SW.Bitween.Model
 
         /// <summary>What refers to it by name. Only when one connection is read; null in the list.</summary>
         public List<ConnectionUse>? UsedBy { get; set; }
+
+        /// <summary>How many things refer to it by name. In the list and when one connection is read.</summary>
+        public int? UsedByCount { get; set; }
+
+        /// <summary>What a test just did. Only in a test's answer.</summary>
+        public ConnectionTestOutcome? Test { get; set; }
+    }
+
+    /// <summary>What testing a connection did, beyond the status it left.</summary>
+    public class ConnectionTestOutcome
+    {
+        /// <summary>A new access token was had.</summary>
+        public bool Renewed { get; set; }
+
+        /// <summary>The provider sent a new refresh token, which is now the one kept.</summary>
+        public bool RefreshTokenRotated { get; set; }
     }
 
     /// <summary>Something whose settings refer to a connection.</summary>

@@ -103,23 +103,39 @@ internal static class ConnectionRows
     public static IEnumerable<ConnectionUse> UsesOf(string name, BitweenDbContext db)
     {
         var lowered = name.ToLowerInvariant();
-        bool Uses(IEnumerable<IReadOnlyDictionary<string, string>> bags) =>
-            bags.Any(b => b != null && Services.Connections.ConnectionTokens.NamesIn(b.Values).Contains(lowered));
+        return Referrers(db).Where(r => r.Names.Contains(lowered)).Select(r => r.Use);
+    }
+
+    /// <summary>How many things refer to each connection, by its lowered name, from one pass over them all.</summary>
+    public static Dictionary<string, int> UseCounts(BitweenDbContext db) =>
+        Referrers(db).SelectMany(r => r.Names).GroupBy(n => n).ToDictionary(g => g.Key, g => g.Count());
+
+    /// <summary>Everything whose settings refer to a connection, with the lowered names it refers to.</summary>
+    static IEnumerable<(ConnectionUse Use, HashSet<string> Names)> Referrers(BitweenDbContext db)
+    {
+        static HashSet<string> Names(params IReadOnlyDictionary<string, string>[] bags) =>
+            bags.Where(b => b != null).SelectMany(b => Services.Connections.ConnectionTokens.NamesIn(b.Values)).ToHashSet();
         static ConnectionUse Use(string kind, object id, string name) => new() { Kind = kind, Id = id.ToString(), Name = name };
 
+        var found = new List<(ConnectionUse, HashSet<string>)>();
+        void Add(ConnectionUse use, HashSet<string> names)
+        {
+            if (names.Count > 0) found.Add((use, names));
+        }
+
         foreach (var s in db.Set<Domain.Subscription>().AsEnumerable())
-            if (Uses([s.HandlerProperties, s.MapperProperties, s.ReceiverProperties, s.ValidatorProperties]))
-                yield return Use("subscription", s.Id, s.Name);
+            Add(Use("subscription", s.Id, s.Name), Names(s.HandlerProperties, s.MapperProperties, s.ReceiverProperties, s.ValidatorProperties));
         foreach (var c in db.Set<Domain.NotificationChannel>().AsEnumerable())
-            if (Uses([c.HandlerProperties])) yield return Use("notification channel", c.Id, c.Name);
+            Add(Use("notification channel", c.Id, c.Name), Names(c.HandlerProperties));
         foreach (var n in db.Set<Domain.Notifier>().AsEnumerable())
-            if (Uses([n.HandlerProperties])) yield return Use("notifier", n.Id, n.Name);
+            Add(Use("notifier", n.Id, n.Name), Names(n.HandlerProperties));
         foreach (var p in db.Set<Domain.RetryPolicy>().AsEnumerable())
-            if (Uses([p.AlertHandlerProperties])) yield return Use("retry policy", p.Id, p.Name);
+            Add(Use("retry policy", p.Id, p.Name), Names(p.AlertHandlerProperties));
         foreach (var p in db.Set<Domain.Partner>().AsEnumerable())
-            if (Uses([p.AdapterProperties])) yield return Use("partner", p.Id, p.Name);
+            Add(Use("partner", p.Id, p.Name), Names(p.AdapterProperties));
         foreach (var g in db.Set<Domain.GlobalAdapterValuesSet>().AsEnumerable())
-            if (Uses([g.Values])) yield return Use("global values", g.Id, g.Id);
+            Add(Use("global values", g.Id, g.Id), Names(g.Values));
+        return found;
     }
 
     /// <summary>A use as a sentence names it, as <c>subscription 'Orders'</c>.</summary>

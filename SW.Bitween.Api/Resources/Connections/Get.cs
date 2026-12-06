@@ -15,6 +15,7 @@ public class Get(BitweenDbContext dbContext, RequestContext requestContext) : IG
                          ?? throw new SWNotFoundException(key.ToString());
         var row = ConnectionRows.Row(connection);
         row.UsedBy = ConnectionRows.UsesOf(connection.Name, dbContext).ToList();
+        row.UsedByCount = row.UsedBy.Count;
         return row;
     }
 }
