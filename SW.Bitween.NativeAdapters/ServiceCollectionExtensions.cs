@@ -6,6 +6,7 @@ using SW.Bitween.NativeAdapters.AzureBlobUploadHandler;
 using SW.Bitween.NativeAdapters.ChannelMessages;
 using SW.Bitween.NativeAdapters.EmailMessageHandler;
 using SW.Bitween.NativeAdapters.HttpReceiver;
+using SW.Bitween.NativeAdapters.ImapReceiver;
 using SW.Bitween.NativeAdapters.Pop3Receiver;
 using SW.Bitween.NativeAdapters.FileTransfers;
 using SW.Bitween.NativeAdapters.RebexFtpReceiver;
@@ -93,6 +94,9 @@ public static class ServiceCollectionExtensions
 
         serviceCollection.AddScoped<INativeInfolinkReceiver, NativePop3Receiver>();
         serviceCollection.AddScoped<INativeAdapter, NativePop3Receiver>();
+
+        serviceCollection.AddScoped<INativeInfolinkReceiver, NativeImapReceiver>();
+        serviceCollection.AddScoped<INativeAdapter, NativeImapReceiver>();
 
         serviceCollection.AddScoped<INativeInfolinkHandler, NativeSmtpHandler>();
         serviceCollection.AddScoped<INativeAdapter, NativeSmtpHandler>();

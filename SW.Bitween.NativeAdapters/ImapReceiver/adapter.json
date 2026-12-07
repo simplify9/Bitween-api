@@ -1,0 +1,119 @@
+{
+  "manifestVersion": 1,
+  "id": "nativeimapreceiver",
+  "displayName": "Email pickup (IMAP)",
+  "summary": "Reads unseen messages from an IMAP folder on a schedule and hands each one on whole, signing in with a password or OAuth2 (Microsoft 365, Google Workspace).",
+  "publisher": {
+    "name": "Simplify9",
+    "url": "https://simplify9.com"
+  },
+  "license": "Proprietary",
+  "tags": [
+    "email",
+    "imap",
+    "oauth2"
+  ],
+  "categories": [
+    "Intake"
+  ],
+  "kinds": [
+    "receiver"
+  ],
+  "runtime": "native",
+  "language": "csharp",
+  "lifecycle": "classic",
+  "properties": [
+    {
+      "name": "Host",
+      "type": "text",
+      "required": true,
+      "default": "",
+      "description": "IMAP server hostname, for example outlook.office365.com or imap.gmail.com."
+    },
+    {
+      "name": "Encryption",
+      "type": "text",
+      "default": "implicit",
+      "description": "implicit for IMAP over TLS from the first byte (usually port 993), or explicit for IMAP that upgrades the connection with STARTTLS (usually port 143). Credentials are never sent unencrypted."
+    },
+    {
+      "name": "Port",
+      "type": "number",
+      "description": "The server's port. 993 with implicit TLS, 143 with explicit, when empty."
+    },
+    {
+      "name": "CertificateThumbprint",
+      "type": "text",
+      "description": "The SHA-256 thumbprint of the server's certificate, in hex. When set, exactly that certificate is trusted, a self-signed one included, and any other is refused before credentials are sent. When empty, the certificate must be valid."
+    },
+    {
+      "name": "AuthType",
+      "type": "text",
+      "default": "password",
+      "description": "How to sign in: password (Username and Password), oauth2-microsoft (an app registration with IMAP.AccessAsApp: TenantId, ClientId, ClientSecret), or oauth2-google (a service account with domain-wide delegation: ServiceAccountJson)."
+    },
+    {
+      "name": "Username",
+      "type": "text",
+      "required": true,
+      "default": "",
+      "description": "The account to sign in as. With OAuth2, the mailbox's email address."
+    },
+    {
+      "name": "Password",
+      "type": "text",
+      "secret": true,
+      "description": "The account's password, or an app password. Used with AuthType password."
+    },
+    {
+      "name": "TenantId",
+      "type": "text",
+      "description": "The Microsoft Entra tenant id or domain. Used with AuthType oauth2-microsoft."
+    },
+    {
+      "name": "ClientId",
+      "type": "text",
+      "description": "The app registration's application (client) id. Used with AuthType oauth2-microsoft."
+    },
+    {
+      "name": "ClientSecret",
+      "type": "text",
+      "secret": true,
+      "description": "The app registration's client secret. Used with AuthType oauth2-microsoft."
+    },
+    {
+      "name": "ServiceAccountJson",
+      "type": "text",
+      "secret": true,
+      "description": "The service account's JSON key, as downloaded. Used with AuthType oauth2-google; the service account acts as Username through domain-wide delegation."
+    },
+    {
+      "name": "Folder",
+      "type": "text",
+      "default": "INBOX",
+      "description": "The folder to read."
+    },
+    {
+      "name": "AfterRead",
+      "type": "text",
+      "default": "mark-read",
+      "description": "What happens to a message once it was taken in: mark-read, or move to MoveToFolder. Messages are never deleted."
+    },
+    {
+      "name": "MoveToFolder",
+      "type": "text",
+      "description": "The folder messages are moved to with AfterRead move. Created when missing."
+    },
+    {
+      "name": "Mailbox",
+      "type": "text",
+      "description": "A label for this mailbox, passed on with every message as Mailbox. Username when empty."
+    },
+    {
+      "name": "BatchSize",
+      "type": "number",
+      "default": "50",
+      "description": "Maximum number of messages to fetch per polling batch."
+    }
+  ]
+}

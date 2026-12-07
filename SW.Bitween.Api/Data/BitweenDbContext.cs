@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 ﻿using System;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using SW.EfCoreExtensions;
 using SW.Bitween.Domain;
 using SW.PrimitiveTypes;
@@ -50,6 +51,16 @@ namespace SW.Bitween
             optionsBuilder.AddInterceptors(Services.Metrics.DbCommandCounter.Instance,
                 Services.Background.BackgroundRequestCommands.Instance);
         }
+
+        /// <summary>
+        /// The exchange counts stop at a cap with Take and no order, on purpose: any rows will do for a
+        /// count, and an order would make the database sort what it only has to count. The warning came
+        /// with every count, about 150 every 10 minutes while the Exchanges page is open. Called where the
+        /// context is registered, not from OnConfiguring: a warning changed there gives each set of
+        /// options a second internal EF service provider, and EF throws past 20 of them.
+        /// </summary>
+        public static void IgnoreCappedCountWarning(DbContextOptionsBuilder optionsBuilder) =>
+            optionsBuilder.ConfigureWarnings(w => w.Ignore(CoreEventId.RowLimitingOperationWithoutOrderByWarning));
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

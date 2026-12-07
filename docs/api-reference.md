@@ -52,7 +52,7 @@ A `GET` or `POST` that sends `Prefer: respond-async` is answered as usual when i
 
 | Method and path | Description |
 |---|---|
-| `POST /api/gateway/{urlName}/async` | Submit to an API gateway. Returns 202 with the exchange id. |
+| `POST /api/gateway/{urlName}/async` | Submit to an API gateway. Returns 202 with the exchange id in the `Location` header. |
 | `POST /api/gateway/{urlName}/sync` | Submit and wait for the result. Optional `Wait-Period` header. |
 | `POST /api/xchanges/{informationTypeIdOrName}` | Legacy API call. Optional `waitresponse` header. |
 | `GET /api/xchanges/{exchangeId}` | Legacy result lookup for the calling partner's own exchanges |

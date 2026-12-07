@@ -60,7 +60,7 @@ Data source settings can't use connections: a data source's adapter runs for a l
 
 ## Rebex license
 
-The Rebex FTP/SFTP adapters and the Rebex POP3 receiver use the commercial Rebex library. They are hidden from the adapter pickers until a key is saved in the **Rebex license key** setting, which takes effect without a restart. Each has open-source counterparts that need no license: the SFTP adapters and the FTP / FTPS adapters below, and `NativePop3Receiver`.
+The Rebex FTP/SFTP adapters and the Rebex POP3 receiver use the commercial Rebex library. They are hidden from the adapter pickers until a key is saved in the **Rebex license key** setting, which takes effect without a restart. Each has open-source counterparts that need no license: the SFTP adapters and the FTP / FTPS adapters below, and `NativePop3Receiver` and `NativeImapReceiver`.
 
 ### Moved to the marketplace
 
@@ -324,6 +324,37 @@ Read email from a POP3 mailbox. `NativePop3Receiver` uses MailKit. `NativeRebexP
 | `BatchSize`, `ResponseEncoding` | |
 
 Each email becomes one item, named after its subject. When an email has attachments, only the first attachment is used. Otherwise its text body is used. Processed emails are deleted when the session closes.
+
+### NativeImapReceiver
+
+"Email pickup (IMAP)". Reads unseen messages from an IMAP folder with MailKit, and hands each one on whole, for the next step to parse. Messages are never deleted. Signs in with a password, or with OAuth2 for Microsoft 365 and Google Workspace, where IMAP no longer takes a password.
+
+| Property | Default | Notes |
+|---|---|---|
+| `Host` | | Required. `outlook.office365.com`, `imap.gmail.com` or your server. |
+| `Encryption` | `implicit` | `implicit` (TLS from the first byte) or `explicit` (STARTTLS). Credentials are never sent unencrypted. |
+| `Port` | | 993 with implicit TLS and 143 with explicit, unless set. |
+| `CertificateThumbprint` | | As for the POP3 receiver: when set, exactly that certificate is trusted and any other refused before credentials are sent. |
+| `AuthType` | `password` | `password`, `oauth2-microsoft` or `oauth2-google`. |
+| `Username` | | Required. The account, or with OAuth2 the mailbox's email address. |
+| `Password` *(secret)* | | With `password`. Gmail needs an app password. |
+| `TenantId`, `ClientId`, `ClientSecret` *(secret)* | | With `oauth2-microsoft`: an app registration granted the Office 365 Exchange Online `IMAP.AccessAsApp` application permission, and a service principal given access to the mailbox in Exchange. The token is a client credentials one for `https://outlook.office365.com/.default`. |
+| `ServiceAccountJson` *(secret)* | | With `oauth2-google`: a service account's JSON key, with domain-wide delegation for the scope `https://mail.google.com/`. It signs in as `Username`. |
+| `Folder` | `INBOX` | The folder to read. |
+| `AfterRead` | `mark-read` | `mark-read`, or `move` to `MoveToFolder`. |
+| `MoveToFolder` | | With `move`. Created when missing; a path uses the server's separator, such as `Processed/Email`. |
+| `Mailbox` | | A label passed on with every message. `Username` when empty. |
+| `BatchSize` | 50 | The oldest messages first. |
+
+A message is taken when it is unseen and its UID is above the receiver's bookmark, which is the highest UID taken with the folder's UIDVALIDITY in front (`{uidvalidity}:{uid}`). So a message someone marks unread again is not taken twice, and one someone read before the run is left alone. When the folder's UIDVALIDITY changes, its UIDs mean something else and only unseen counts. A message is read without marking it (BODY.PEEK), and is marked read or moved only once it was taken in.
+
+Each item is JSON, named after the message's subject (made safe for a file name), or `message-{uid}.eml.json` when it has none:
+
+```json
+{"Eml":"<base64 of the raw RFC 822 message>","Mailbox":"<Mailbox>","Uid":"<uid>"}
+```
+
+An OAuth2 token is fetched once per run and kept for that run only.
 
 ## Mappers
 
