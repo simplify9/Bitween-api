@@ -38,13 +38,13 @@ A connection is an OAuth2 client whose tokens Bitween asks for, renews and rotat
 
 | How it gets tokens | For |
 |---|---|
-| **Approve once** (authorization code) | Someone chooses **Authorize**, approves access at the provider, and comes back to `/oauth-callback`. The refresh token that brings keeps the connection going. Salesforce, Zoho, Shopify and Dynamics apps. |
+| **Approve once** (authorization code) | Someone chooses **Authorize**, approves access at the provider, and comes back to `/oauth-callback`. The refresh token that brings keeps the connection going. An app signed in as a service account can have its own users approve instead, and get them back: see [Approving a connection from your own app](connection-approval.md). Salesforce, Zoho, Shopify, Dynamics, Google and Microsoft 365 apps. |
 | **Client ID and secret** (client credentials) | Nobody approves anything. ServiceNow and most partner APIs. |
 | **Service user** (password grant) | A service user's name and password, for providers that still allow it. |
 
 Register `https://<bitween host>/oauth-callback` as the redirect URI at the provider; the form shows the exact address, with a copy button, once **Approve once** is picked. The token and authorize
 URLs are https; plain http is accepted only to this machine itself (`localhost`, `127.0.0.1`), to try a
-connection or a [kit](cli.md#kits) against a provider played locally. The approval uses PKCE and a state checked against an encrypted cookie. **Extra approval parameters** are added to the approval page's address, as `access_type=offline&prompt=consent`, which Google needs before it gives a refresh token; others want a scope such as `offline_access` or `refresh_token`. A connection approved without one says so, and needs approving again when its token expires.
+connection or a [kit](cli.md#kits) against a provider played locally. The approval uses PKCE and a state checked against an encrypted cookie; one an app starts through the API carries its state sealed instead, and works once ([how](connection-approval.md#security)). **Extra approval parameters** are added to the approval page's address, as `access_type=offline&prompt=consent`, which Google needs before it gives a refresh token; others want a scope such as `offline_access` or `refresh_token`. A connection approved without one says so, and needs approving again when its token expires.
 
 Write `{{connections.NAME.accessToken}}` in any setting: the HTTP handler's `LoginPassword` with `AuthType` `Bearer`, or the `Token` of `s9.openapi` with `Auth` `bearer`. The `{ }` menu beside every adapter setting offers each connection, and the line under a setting that names one says whether it's connected. A subscription naming a connection that doesn't exist, or anything but `.accessToken` or `.authorization`, is refused when saved. A secret setting whose value is only a reference, as `{{connections.NAME.accessToken}}` or `{{partner.KEY}}`, is shown rather than masked, since it says where the value comes from; with anything around it, as `Bearer {{…}}`, it stays masked. As the adapter starts:
 

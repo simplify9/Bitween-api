@@ -185,6 +185,14 @@ public static class SettingsCatalog
             "The origins allowed to call this API with cookies attached. Read once when the CORS policy is built at startup.",
             SettingKind.String, t => Join(t.Bitween.CorsOrigins)),
 
+        // Read on every approval an app starts, and again when the person comes back.
+        new("Bitween.ConnectionReturnUrls", "API behavior",
+            "Return addresses for apps",
+            "Where an app that starts a connection's approval through the API may send the person back to once they've approved: https origins, optionally with a path, separated by commas. Empty, no app can start one.",
+            SettingKind.String, false,
+            t => Join(t.Bitween.ConnectionReturnUrls),
+            (t, v) => t.Bitween.ConnectionReturnUrls = Connections.ReturnUrls.Parse(v)),
+
         // --- Single sign-on (Microsoft) ---
         // Not secrets: these are public client identifiers, and the [Unprotect] Config endpoint
         // already serves them to anonymous visitors so the login page can offer the MS button.

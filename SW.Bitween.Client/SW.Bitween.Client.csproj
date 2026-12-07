@@ -10,7 +10,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <PackageId>SimplyWorks.Bitween.Client</PackageId>
     <Product>SimplyWorks.Bitween.Client</Product>
-    <Description>Bitween from your own program: search, retry and export exchanges; set up partners, subscriptions, gateways and notification channels as a service account; and send to gateways as a partner.</Description>
+    <Description>Bitween from your own program: search, retry and export exchanges; set up partners, subscriptions, gateways and notification channels as a service account; have your own users approve OAuth connections; and send to gateways as a partner.</Description>
     <Authors>Simplify9</Authors>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/simplify9/Bitween</PackageProjectUrl>

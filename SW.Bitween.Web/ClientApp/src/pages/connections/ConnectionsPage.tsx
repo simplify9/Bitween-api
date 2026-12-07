@@ -130,7 +130,7 @@ function RedirectUriField() {
   return (
     <Field
       label="Redirect URI"
-      hint="Register this at the provider, exactly as written. After someone approves, the provider sends them back here."
+      hint="Register this at the provider, exactly as written. After someone approves, the provider sends them back here, whether they chose Authorize in Bitween or an app started the approval through the API."
     >
       {redirect.data ? (
         <CopyField value={redirect.data} />

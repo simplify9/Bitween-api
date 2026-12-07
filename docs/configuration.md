@@ -80,7 +80,7 @@ applications the same `Token` values. Until they match, `Bus:OnInvalidUserToken`
 | `AzureManagedIdentityClientId` | | Client id of a user-assigned identity. Falls back to `AZURE_CLIENT_ID` or `MSI_CLIENT_ID`. |
 | `StorageProvider` | `S3` | `S3`, `AS` for Azure Blob, `OC` for Oracle Cloud, or `Local`. `Local` is refused outside Development. |
 | `DocumentPrefix` | `temp30/Bitweendocs` | First value of the runtime setting: the storage key prefix new exchange files are written under. |
-| `PublicUrl` | | The address partners reach Bitween on, such as `https://bitween.example.com`. The chart sets it from its host name. Exchange file links are built on it, including aggregation roll-ups. Without it, roll-ups link through the instance's own address, which only adapters running in Bitween can open. Password reset emails need it too. AI apps signing in to `/mcp` with OAuth are given addresses built on it too. |
+| `PublicUrl` | | The address partners reach Bitween on, such as `https://bitween.example.com`. The chart sets it from its host name. Exchange file links are built on it, including aggregation roll-ups. Without it, roll-ups link through the instance's own address, which only adapters running in Bitween can open. Password reset emails need it too. AI apps signing in to `/mcp` with OAuth are given addresses built on it too. An app can start a [connection's approval](connection-approval.md) only when it is set: it is where the provider sends the person back to. |
 | `ExchangeRetentionDays`, `ArchiveExchanges`, `ExchangeRetentionCron` | `0`, `true`, `0 0 4 * * ?` | First values of the retention settings. |
 | `Version` | | Leave it unset. A Bitween's release, as `10.0.93`, is stamped on its build by CI, so every image knows it wherever it runs: **Settings, About** shows it, with the commit as the build (`10.0.93+<commit>`), and an adapter's or connector's "needs Bitween X or later" is checked against it. A build CI didn't stamp, as a local one, is `10.0.0`. Set this only to override the stamped version. |
 | `AdapterPath` | `adapters` | Storage key prefix for custom adapter packages. |
@@ -101,6 +101,7 @@ applications the same `Token` values. Until they match, `Bus:OnInvalidUserToken`
 | `BusDefaultConcurrency` | the prefetch | How many messages of a lane run at once on a node, for the Ungrouped lane and the bus's other consumers (bus-enabled information types, retry and auto-pause alerts). A work group sets its own with **Parallel exchanges**. `1` runs them one at a time, in order, as before. |
 | `RabbitMqManagementUrl`, `RabbitMqManagementUsername`, `RabbitMqManagementPassword` | | RabbitMQ management API, needed for queue health. |
 | `CorsOrigins` | empty | Browser origins allowed to call the API with credentials. Set as `Bitween__CorsOrigins__0`, `Bitween__CorsOrigins__1` and so on. |
+| `ConnectionReturnUrls` | empty | Where an app that starts a connection's approval through the API may have the person sent back to: https origins, optionally with a path. Empty, no app can start one. Copied into the Settings table on first boot, then edited on the Settings page (**API behavior**). Set as `Bitween__ConnectionReturnUrls__0` and so on. See [Approving a connection from your own app](connection-approval.md#return-addresses). |
 | `SettingsEncryptionKey` | | Passphrase that encrypts secret settings and stored credentials in the database. See [Security](security.md#secrets). |
 | `ConfirmBusEnvironment` | | The new `ASPNETCORE_ENVIRONMENT`, after every application on the same RabbitMQ has moved to it. Bitween reads from new queues under a new name, and what waits in the old ones stays there. It only confirms the name it holds, so it can stay set. |
 | `SettingsEncryptionKeyLost` | `false` | Only when the key that encrypted the stored credentials is gone for good: start anyway, and show what it encrypted as empty until entered again. See [Security](security.md#secrets). |
@@ -180,6 +181,7 @@ Settings are stored in the `Settings` table and edited on the Settings page.
 | `Bitween.MaxResponseWaitSeconds` | API behavior | Yes | `300` |
 | `Bitween.SyncErrorDetail` | API behavior | Yes | Not included |
 | `Bitween.CorsOrigins` | API behavior | Read-only | empty |
+| `Bitween.ConnectionReturnUrls` | API behavior | Yes | empty, no app can start an approval; see [Approving a connection from your own app](connection-approval.md#return-addresses) |
 | `Bitween.MsalClientId`, `MsalTenantId`, `MsalRedirectUri` | Single sign-on (Microsoft) | Yes | empty |
 | `Bitween.DisableEmailPasswordLogin` | Single sign-on (Microsoft) | Yes | `false` |
 | `Bitween.OidcAuthority`, `OidcClientId`, `OidcDisplayName`, `OidcScopes`, `OidcRedirectUri` | Single sign-on (OpenID Connect) | Yes | empty |

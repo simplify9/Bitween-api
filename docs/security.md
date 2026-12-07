@@ -69,6 +69,7 @@ the role, no request can restore it and the database has to be repaired directly
 - `POST /api/accounts/logout` deletes the refresh token and tells the browser to clear site data. The JWT stays valid until it expires. A client without cookies sends the refresh token to end in the body; `bitween logout` does.
 - The [bitween CLI](cli.md) signs in through the browser: the admin UI's `/cli-login` page asks the signed-in member to confirm, then hands the CLI a one-time code on its loopback (`127.0.0.1`), or shows it to paste. The code is signed with a key derived from `Token:Key`, so any node can redeem it and it can't be used as an access token; it lasts two minutes and is redeemed only with the verifier the CLI kept (PKCE S256). It works for every account, Microsoft-only ones included. An account that must change its password can't confirm until it has.
 - AI apps sign in to `/mcp` with OAuth the same way, through the admin UI's **Connect** page (`/oauth/authorize`), or with a service account's token. Their codes are bound to the app and the address it goes back to, and each works once, as the CLI's now do too. What they're given works at `/mcp` alone, renews only for that app, and never renews a browser session. See [AI apps (MCP)](mcp.md).
+- An app signed in as a service account with `global-values.edit` can have its own users approve a [connection](adapters.md#connections) without a Bitween session: `POST /api/connections/approve` answers with the provider's page, and `/oauth-callback` finishes it and sends the browser to one of the installation's return addresses (`Bitween.ConnectionReturnUrls`, empty by default). The OAuth state is sealed with a key derived from `Token:Key`, works once and for ten minutes, and nothing secret goes back in the address. It isn't tied to a browser, so the app decides who may start one. See [Approving a connection from your own app](connection-approval.md#security).
 - The admin UI signs out after 30 minutes without activity in any tab.
 - Permissions are not in the token. They are read from the database on every request, so removing a role takes effect at once.
 
@@ -234,4 +235,5 @@ The trail is written in the same transaction as the change, and no API edits or 
 7. Serve Bitween over HTTPS. The refresh cookie is always marked `Secure`.
 8. Connect data sources with least-privilege logins, and never with DDL rights on Oracle.
 9. Keep the chart's read-only root file system (`securityContext.readOnlyRootFilesystem`, on by default), and connect to MySQL over TLS (required by default).
-10. Review [Known limitations](caveats.md#security).
+10. Keep **Return addresses for apps** (`Bitween.ConnectionReturnUrls`) to the https pages of apps you trust, as narrow as they allow; leave it empty if no app approves connections.
+11. Review [Known limitations](caveats.md#security).

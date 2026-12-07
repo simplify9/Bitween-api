@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -9,6 +10,7 @@ using System.Net.Http.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using SW.Bitween.Client;
 using Xunit;
 
@@ -215,6 +217,134 @@ public class BitweenClientTests(HttpFixture fixture)
                 await Open.Task;
             }
             return await base.SendAsync(request, cancellation);
+        }
+    }
+
+    /// <summary>A provider's token endpoint: a numbered token for any code, remembering each request.</summary>
+    sealed class TokenEndpoint : HttpMessageHandler
+    {
+        public readonly System.Collections.Concurrent.ConcurrentQueue<Dictionary<string, string>> Requests = new();
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests.Enqueue(Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(await request.Content!.ReadAsStringAsync(cancellationToken))
+                .ToDictionary(kv => kv.Key, kv => kv.Value.ToString()));
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new { access_token = $"access-{Requests.Count}", refresh_token = "refresh", expires_in = 3600 }),
+            };
+        }
+    }
+
+    static Dictionary<string, string> QueryOf(string url) =>
+        Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(new Uri(url).Query).ToDictionary(kv => kv.Key, kv => kv.Value.ToString());
+
+    /// <summary>
+    /// The whole approval an app starts with its service token, through the real pipeline: the client
+    /// starts it, a browser with no Bitween session comes back to /oauth-callback, and is sent on to the
+    /// app with no secret in the address. Then what may not happen: a replay, a forged state, a return
+    /// address not on the list, a caller without the permission.
+    /// </summary>
+    [Fact]
+    public async Task An_app_has_its_own_person_approve_a_connection_and_get_back_to_it()
+    {
+        const string returnTo = "https://app.test/settings/mail";
+        using var admin = await fixture.AdminAsync();
+        var options = fixture.App.Services.GetRequiredService<BitweenOptions>();
+        var publicUrlBefore = options.PublicUrl;
+        var endpoint = new TokenEndpoint();
+        SW.Bitween.Services.Connections.ConnectionTokens.HandlerOverride = () => endpoint;
+        try
+        {
+            var name = $"mail{Guid.NewGuid():N}"[..20];
+            var connectionId = (int)(await Api.Json(await admin.PostAsJsonAsync("/api/connections", new
+            {
+                name, grant = "AuthorizationCode", authorizeUrl = "https://id.test/authorize", tokenUrl = "https://id.test/token",
+                clientId = "app", clientSecret = "s3cret", scopes = "mail.read", authorizeParameters = "access_type=offline&prompt=consent",
+            })))["id"]!;
+
+            var accountName = Api.Unique("approver");
+            var roleId = await Api.CreateAsync(admin, "/api/roles", new { name = Api.Unique("approve role"), permissions = new[] { "global-values.view", "global-values.edit" } });
+            var accountId = await Api.CreateAsync(admin, "/api/serviceaccounts", new { name = accountName, roleIds = new[] { roleId } });
+            var token = (string)(await Api.Json(await admin.PostAsJsonAsync($"/api/serviceaccounts/{accountId}/issueToken",
+                new { name = "app", expiresInDays = 30 })))["token"]!;
+            using var app = new BitweenClient(fixture.Client(), token);
+
+            // Not without a public address to tell the provider.
+            options.PublicUrl = null;
+            Assert.Equal("CONNECTION_PUBLIC_URL", (await Assert.ThrowsAsync<BitweenClientException>(() => app.Connections.ApproveAsync(name, returnTo))).Code);
+            options.PublicUrl = "https://bitween.test";
+
+            // Nor until an administrator lists the app's addresses, and only https ones.
+            var none = await Assert.ThrowsAsync<BitweenClientException>(() => app.Connections.ApproveAsync(name, returnTo));
+            Assert.Equal("CONNECTION_RETURN_URL", none.Code);
+            Assert.Equal(HttpStatusCode.BadRequest,
+                (await admin.PostAsJsonAsync("/api/settings/Bitween.ConnectionReturnUrls", new { value = "http://app.test" })).StatusCode);
+            await Api.Json(await admin.PostAsJsonAsync("/api/settings/Bitween.ConnectionReturnUrls", new { value = returnTo }));
+
+            var start = await app.Connections.ApproveAsync(name.ToUpperInvariant(), returnTo + "?attempt=7f3c", "jane@app.test");
+            var asked = QueryOf(start.Url);
+            Assert.StartsWith("https://id.test/authorize?", start.Url);
+            Assert.Equal("https://bitween.test/oauth-callback", asked["redirect_uri"]);
+            Assert.Equal("offline", asked["access_type"]);
+            Assert.Equal("S256", asked["code_challenge_method"]);
+
+            // The person's browser: no Bitween session, no cookie.
+            using var browser = fixture.Client();
+            var callback = $"/oauth-callback?code=the-code&state={Uri.EscapeDataString(asked["state"])}";
+            using (var back = await browser.GetAsync(callback))
+            {
+                Assert.Equal(HttpStatusCode.Redirect, back.StatusCode);
+                Assert.False(back.Headers.Contains("Set-Cookie"));
+                Assert.True(back.Headers.CacheControl!.NoStore);
+                Assert.Equal("no-referrer", back.Headers.GetValues("Referrer-Policy").Single());
+                var location = back.Headers.Location!.ToString();
+                Assert.StartsWith(returnTo + "?attempt=7f3c&", location);
+                var answer = QueryOf(location);
+                Assert.Equal("connected", answer["result"]);
+                Assert.Equal(name, answer["connection"]);
+                Assert.DoesNotContain("the-code", location);
+                Assert.DoesNotContain("access-", location);
+            }
+            var traded = endpoint.Requests.Single();
+            Assert.Equal("the-code", traded["code"]);
+            Assert.Equal("https://bitween.test/oauth-callback", traded["redirect_uri"]);
+
+            var connection = (await app.Connections.FindAsync(name))!;
+            Assert.Equal(connectionId, connection.Id);
+            Assert.Equal("Connected", connection.Status);
+            Assert.Equal($"jane@app.test (via {accountName})", connection.AuthorizedBy);
+
+            // Once only.
+            using (var replay = await browser.GetAsync(callback))
+                Assert.Equal("already_used", QueryOf(replay.Headers.Location!.ToString())["error"]);
+            Assert.Single(endpoint.Requests);
+
+            // A state Bitween didn't seal sends nobody anywhere; the UI's own approvals reach its page as before.
+            using (var forged = await browser.GetAsync("/oauth-callback?code=c&state=a.forged"))
+            {
+                Assert.Equal(HttpStatusCode.BadRequest, forged.StatusCode);
+                Assert.Null(forged.Headers.Location);
+                Assert.Contains("Approval not finished", await forged.Content.ReadAsStringAsync());
+            }
+            using (var ui = await browser.GetAsync("/oauth-callback?code=c&state=plain-random-state"))
+            {
+                Assert.NotEqual(HttpStatusCode.Redirect, ui.StatusCode);
+                Assert.DoesNotContain("Approval not finished", await ui.Content.ReadAsStringAsync());
+            }
+
+            var elsewhere = await Assert.ThrowsAsync<BitweenClientException>(() => app.Connections.ApproveAsync(name, "https://evil.test/settings/mail"));
+            Assert.Equal("CONNECTION_RETURN_URL", elsewhere.Code);
+
+            using var viewer = new BitweenClient(fixture.Client(), await TokenAsync("global-values.view"));
+            Assert.Equal(HttpStatusCode.Forbidden,
+                (await Assert.ThrowsAsync<BitweenClientException>(() => viewer.Connections.ApproveAsync(name, returnTo))).Status);
+        }
+        finally
+        {
+            SW.Bitween.Services.Connections.ConnectionTokens.HandlerOverride = null;
+            options.PublicUrl = publicUrlBefore;
+            await admin.DeleteAsync("/api/settings/Bitween.ConnectionReturnUrls");
         }
     }
 }

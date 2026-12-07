@@ -64,6 +64,7 @@ public sealed class BitweenClient : IDisposable
         ApiGateways = new ApiGateways(this);
         BusGateways = new BusGateways(this);
         NotificationChannels = new NotificationChannels(this);
+        Connections = new Connections(this);
         Adapters = new Adapters(this);
     }
 
@@ -90,6 +91,9 @@ public sealed class BitweenClient : IDisposable
 
     /// <summary>Notification channels: where a subscription's results and alerts are sent.</summary>
     public NotificationChannels NotificationChannels { get; }
+
+    /// <summary>Connections: the OAuth clients adapters sign in with, their status, and approving one for a person of yours.</summary>
+    public Connections Connections { get; }
 
     /// <summary>Adapters: an adapter version's manifest, as published. Read only.</summary>
     public Adapters Adapters { get; }
