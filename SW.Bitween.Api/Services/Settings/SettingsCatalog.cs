@@ -160,6 +160,14 @@ public static class SettingsCatalog
             t => t.Bitween.PartnerKeyHeader,
             (t, v) => t.Bitween.PartnerKeyHeader = HeaderName(v)),
 
+        // Read on every sync call (GatewayController and the legacy exchange endpoint), so it applies live.
+        new("Bitween.MaxResponseWaitSeconds", "API behavior",
+            "Longest sync wait (seconds)",
+            "How long a /sync call waits for its result before answering 202. A caller's Wait-Period can ask for less (120 seconds when it asks for nothing), never more. A proxy in front of Bitween must allow at least this long.",
+            SettingKind.Number, false,
+            t => t.Bitween.MaxResponseWaitSeconds.ToString(CultureInfo.InvariantCulture),
+            (t, v) => t.Bitween.MaxResponseWaitSeconds = WaitSeconds(v)),
+
         View("Bitween.CorsOrigins", "API behavior", "Allowed browser origins",
             "The origins allowed to call this API with cookies attached. Read once when the CORS policy is built at startup.",
             SettingKind.String, t => Join(t.Bitween.CorsOrigins)),
@@ -699,6 +707,15 @@ public static class SettingsCatalog
         int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
             ? parsed
             : throw new FormatException($"'{value}' is not a whole number.");
+
+    /// <summary>
+    /// 1 to 900: a native adapter is stopped after 900 seconds by default, so a longer wait would hold
+    /// a call open past the point its delivery could still finish.
+    /// </summary>
+    private static int WaitSeconds(string value) =>
+        Int(value) is var parsed and >= 1 and <= 900
+            ? parsed
+            : throw new FormatException($"'{value}' is out of range. Use 1 to 900 seconds.");
 
     private static int NonNegativeInt(string value) =>
         Int(value) is var parsed and >= 0 ? parsed : throw new FormatException($"'{value}' can't be below 0.");
