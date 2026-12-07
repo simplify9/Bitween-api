@@ -57,9 +57,14 @@ export function SyncAnswerFields({
               options={[
                 {
                   value: "",
-                  label: `As ${detail.from}${detail.value ? `: ${ERROR_DETAIL_LABELS[detail.value].toLowerCase()}` : ""}`,
+                  label: detail.value ? `${ERROR_DETAIL_LABELS[detail.value]} (as ${detail.from})` : `As ${detail.from}`,
                 },
-                ...CHOICES.map((c) => ({ value: c, label: ERROR_DETAIL_LABELS[c] })),
+                // The choice the level above already makes isn't offered again, so no two options read the
+                // same - unless it is set here already, and then it says so.
+                ...CHOICES.filter((c) => c !== detail.value || value.errorDetail === c).map((c) => ({
+                  value: c,
+                  label: c === detail.value ? `${ERROR_DETAIL_LABELS[c]} (set here)` : ERROR_DETAIL_LABELS[c],
+                })),
               ]}
               onChange={(e) => {
                 const next = e.target.value === "" ? null : (e.target.value as SyncErrorDetail);

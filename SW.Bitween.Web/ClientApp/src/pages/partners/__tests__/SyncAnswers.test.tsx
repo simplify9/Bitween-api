@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
@@ -47,6 +47,13 @@ describe("a partner's sync answers", () => {
 
     const include = await screen.findByRole("combobox", { name: "Error in failed answers" }, { timeout: 5000 });
     expect(include).toHaveValue("DestinationAnswer");
+    // What each gateway says isn't known here, so all three are offered beside it.
+    expect(within(include).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "As each gateway",
+      "Not included",
+      "What the destination answered",
+      "Full error message",
+    ]);
     expect(screen.getByRole("option", { name: "As each gateway" })).toBeInTheDocument();
     expect(screen.getByRole("spinbutton", { name: "Longest sync wait" })).toHaveValue(null);
     expect(screen.getByText("as each gateway")).toBeVisible();

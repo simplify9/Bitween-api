@@ -67,7 +67,8 @@ describe("a partner's sync answers on one gateway", () => {
 
     const include = await screen.findByRole("combobox", { name: "Error in failed answers" }, { timeout: 5000 });
     // The partner sets this one; the gateway sets the wait.
-    expect(screen.getByRole("option", { name: "As the partner: what the destination answered" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "What the destination answered (as the partner)" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "What the destination answered" })).not.toBeInTheDocument();
     expect(screen.getByRole("spinbutton", { name: "Longest sync wait" })).toHaveAttribute("placeholder", "60");
     expect(screen.getByText("as the gateway")).toBeVisible();
 

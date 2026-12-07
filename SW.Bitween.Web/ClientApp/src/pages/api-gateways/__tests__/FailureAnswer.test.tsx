@@ -40,7 +40,12 @@ describe("what /sync answers", () => {
     expect(screen.queryByRole("button", { name: "Switch to clear answers" })).not.toBeInTheDocument();
     // Nothing set on the gateway: it follows Settings, and says what that comes to.
     expect(screen.getByRole("combobox", { name: "Error in failed answers" })).toHaveValue("");
-    expect(screen.getByRole("option", { name: "As Settings: not included" })).toBeInTheDocument();
+    // Each meaning once: Settings' choice is the inherited option, not offered again as its own.
+    expect(
+      within(screen.getByRole("combobox", { name: "Error in failed answers" }))
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Not included (as Settings)", "What the destination answered", "Full error message"]);
     expect(screen.getByRole("spinbutton", { name: "Longest sync wait" })).toHaveAttribute("placeholder", "300");
 
     const name = screen.getByRole("textbox", { name: "Name" });
