@@ -230,7 +230,9 @@ adapters:
 - **Secrets.** `${secret:NAME}` comes from the variable `NAME`, or the file `NAME` in `--secrets-dir`
   (`BITWEEN_SECRETS_DIR`), such as a mounted Kubernetes secret. `${env:NAME}` and `${file:path}` (relative
   to the file) work too, and `${param:NAME}` reads a value given with `--set NAME=value` (once per value) or a
-  `--values` file of `NAME: value` lines, as a [kit](#kits)'s parameters are. Secrets are never printed. Bitween doesn't show the secrets it holds, so an unchanged
+  `--values` file of `NAME: value` lines, as a [kit](#kits)'s parameters are. A value read this way is text,
+  except that a reference making up the whole value and giving `true` or `false` is a boolean, so
+  `inactive: ${param:ReceiversOff}` works. Secrets are never printed. Bitween doesn't show the secrets it holds, so an unchanged
   secret can't be told from a changed one: it is sent again whenever anything else about that item changes.
   A partner's key is compared by the five characters Bitween shows, and replaced when it no longer starts
   with them.

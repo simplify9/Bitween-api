@@ -177,4 +177,44 @@ public class KitTests
         var ex = Assert.ThrowsException<ConfigException>(() => ConfigFile.Load(path));
         StringAssert.Contains(ex.Message, "--set");
     }
+
+    /// <summary>
+    /// A parameter is text, so inactive: ${param:Off} handed a boolean field a string, and reading it
+    /// threw "A value of type 'System.String' cannot be converted to a 'System.Boolean'". A reference
+    /// that is the whole value and gives true or false is now a boolean; in a mapping the API takes as
+    /// text it goes back as the same text, and inside other text it stays text.
+    /// </summary>
+    [TestMethod]
+    public void A_parameter_that_is_the_whole_value_and_true_or_false_is_a_boolean()
+    {
+        var path = Path.Combine(folder, "booleans.yaml");
+        File.WriteAllText(path, """
+            apiVersion: bitween/v1
+            kind: Configuration
+            metadata: { name: booleans }
+            subscriptions:
+              - name: Orders in
+                type: Receiving
+                informationType: Orders
+                inactive: ${param:Off}
+                paused: ${param:Paused}
+                receiver:
+                  adapter: NativeHttpReceiver
+                  properties: { Validate: "${param:Off}", Note: "off is ${param:Off}", Mode: "${param:Mode}" }
+            """);
+        var config = ConfigFile.Load(path, parameters: new Dictionary<string, string>
+        {
+            ["Off"] = "true", ["Paused"] = "false", ["Mode"] = "True",
+        });
+
+        var subscription = config.Sections["subscriptions"].Single();
+        Assert.AreEqual(true, (bool?)subscription["inactive"]);
+        Assert.AreEqual(false, (bool?)subscription["paused"]);
+
+        var properties = Values.ToMap(Values.ToKeyValues(subscription["receiver"]!["properties"]));
+        Assert.AreEqual("true", (string)properties["Validate"]);
+        Assert.AreEqual("off is true", (string)properties["Note"]);
+        // Only the two words, as written: anything else is left as the text it was.
+        Assert.AreEqual("True", (string)properties["Mode"]);
+    }
 }
