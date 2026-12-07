@@ -1,39 +1,82 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
 
-/** What a sync caller is told when a delivery fails is read back from the gateway, not assumed. */
+/**
+ * What a sync caller is told when a delivery fails: shown under the gateway's URLs, read back from
+ * the gateway, and switched on its own rather than through the page's draft.
+ */
 const none = (path: string) => http.get(apiPath(path), () => HttpResponse.json({ result: [], totalCount: 0 }));
 
-describe("sync callers are told", () => {
-  it("shows the gateway's saved answer and keeps it on an unrelated save", async () => {
-    let saved: Record<string, unknown> | undefined;
-    const { user } = renderApp("/api-gateways/15", {
-      handlers: [
-        http.get(apiPath("/apigateways/15/rejections"), () =>
-          HttpResponse.json({ node: "web-1:12", since: "2026-10-10T08:00:00Z", counts: {}, recent: [] }),
-        ),
-        http.get(apiPath("/apigateways/15"), () =>
-          HttpResponse.json({ id: 15, name: "Orders", urlName: "orders", partnersCount: 0, inactive: false, partners: [], authentication: null, defaultKeyHeader: "partnerkey", failureAnswer: "Accurate" }),
-        ),
-        http.post(apiPath("/apigateways/15"), async ({ request }) => {
-          saved = (await request.json()) as Record<string, unknown>;
-          return new HttpResponse(null, { status: 204 });
-        }),
-        none("/apigateways/attachments"),
-        ...["/subscriptions", "/documents", "/partners", "/workgroups", "/retrypolicies", "/audit"].map((p) => none(p)),
-      ],
-    });
+const openGateway = (failureAnswer?: "Accurate" | "Legacy") => {
+  const posts: Record<string, unknown>[] = [];
+  const rendered = renderApp("/api-gateways/15", {
+    handlers: [
+      http.get(apiPath("/apigateways/15/rejections"), () =>
+        HttpResponse.json({ node: "web-1:12", since: "2026-10-10T08:00:00Z", counts: {}, recent: [] }),
+      ),
+      http.get(apiPath("/apigateways/15"), () =>
+        HttpResponse.json({ id: 15, name: "Orders", urlName: "orders", partnersCount: 0, inactive: false, partners: [], authentication: null, defaultKeyHeader: "partnerkey", failureAnswer }),
+      ),
+      http.post(apiPath("/apigateways/15"), async ({ request }) => {
+        posts.push((await request.json()) as Record<string, unknown>);
+        return new HttpResponse(null, { status: 204 });
+      }),
+      none("/apigateways/attachments"),
+      ...["/subscriptions", "/documents", "/partners", "/workgroups", "/retrypolicies", "/audit"].map((p) => none(p)),
+    ],
+  });
+  return { ...rendered, posts };
+};
 
-    const answer = await screen.findByRole("combobox", { name: "Sync callers are told" }, { timeout: 5000 });
-    expect(answer).toHaveValue("Accurate");
+describe("what /sync answers", () => {
+  it("on a gateway with clear answers, lists them and leaves them alone on an unrelated save", async () => {
+    const { user, posts } = openGateway("Accurate");
+
+    const answers = within(await screen.findByLabelText("What /sync answers", {}, { timeout: 5000 }));
+    expect(answers.getByText("Couldn't be mapped")).toBeVisible();
+    expect(answers.getByText("502")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Switch to clear answers" })).not.toBeInTheDocument();
 
     const name = screen.getByRole("textbox", { name: "Name" });
     await user.clear(name);
     await user.type(name, "Orders inbound");
     await user.click(screen.getByRole("button", { name: /^Save/ }));
 
-    await expect.poll(() => saved?.failureAnswer).toBe("Accurate");
+    await expect.poll(() => posts.length).toBe(1);
+    expect(posts[0]).not.toHaveProperty("failureAnswer");
+  });
+
+  it("on an old gateway, says failures answer 400 and switches it to clear answers without saving the draft", async () => {
+    const { user, posts } = openGateway();
+
+    const answers = within(await screen.findByLabelText("What /sync answers", {}, { timeout: 5000 }));
+    expect(answers.getByText("No detail, even when it will be retried.")).toBeVisible();
+    expect(answers.queryByText("502")).not.toBeInTheDocument();
+
+    // A draft rename isn't saved by the switch: it applies on its own.
+    const name = screen.getByRole("textbox", { name: "Name" });
+    await user.clear(name);
+    await user.type(name, "Not saved");
+
+    await user.click(screen.getByRole("button", { name: "Switch to clear answers" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Switch to clear answers?" }));
+    await user.click(dialog.getByRole("button", { name: "Switch" }));
+
+    await expect.poll(() => posts.length).toBe(1);
+    expect(posts[0]).toMatchObject({ name: "Orders", urlName: "orders", inactive: false, failureAnswer: "Accurate" });
+  });
+
+  it("can go back to 400 from More actions", async () => {
+    const { user, posts } = openGateway("Accurate");
+
+    await user.click(await screen.findByRole("button", { name: "More actions" }, { timeout: 5000 }));
+    await user.click(await screen.findByRole("menuitem", { name: "Answer failed deliveries with 400" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Go back to 400 for failed deliveries?" }));
+    await user.click(dialog.getByRole("button", { name: "Go back to 400" }));
+
+    await expect.poll(() => posts.length).toBe(1);
+    expect(posts[0]).toMatchObject({ failureAnswer: "Legacy" });
   });
 });

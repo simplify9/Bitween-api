@@ -27,6 +27,7 @@ import { GATEWAY_ERRORS } from "./gatewayErrors";
 import { usePageTitle } from "../../lib/pageTitle";
 import { SignatureFields, SignedCallHowTo } from "./SignatureAuth";
 import { signatureProblems } from "./signatureProblems";
+import { SyncAnswers } from "./SyncAnswers";
 
 const ATTACHMENTS_PAGE_SIZE = 10;
 
@@ -60,12 +61,6 @@ const keyUsage = (header: string) => [
     tip: "For tools that only ask for a username and password. The username is the key's name and the password is the key. Doesn't work for a key whose name has a colon in it.",
     value: "username: <the key's name>\npassword: <key>",
   },
-];
-
-// What a sync caller is told when the delivery behind its call fails.
-const FAILURE_ANSWERS = [
-  { value: "Accurate", label: "What happens next (202, 422 or 502)" },
-  { value: "Legacy", label: "400, as before" },
 ];
 
 const AUTH_METHODS = [
@@ -163,7 +158,6 @@ export function ApiGatewayPage() {
 
   const [name, setName] = useState("");
   const [urlName, setUrlName] = useState("");
-  const [failureAnswer, setFailureAnswer] = useState<GatewayFailureAnswer>("Legacy");
   const [auth, setAuth] = useState<GatewayAuthentication>({
     method: "PartnerKey",
     keyHeader: "",
@@ -179,6 +173,8 @@ export function ApiGatewayPage() {
   const [deleting, setDeleting] = useState(false);
   const [confirmingActive, setConfirmingActive] = useState(false);
   const [confirmingSave, setConfirmingSave] = useState(false);
+  // The failure answer it would switch to. Applied at once, not through the draft: it is set once.
+  const [switchingAnswer, setSwitchingAnswer] = useState<GatewayFailureAnswer | null>(null);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
@@ -186,7 +182,6 @@ export function ApiGatewayPage() {
       setName(gateway.data.name);
       setUrlName(gateway.data.urlName);
       setAuth(gateway.data.authentication);
-      setFailureAnswer(gateway.data.failureAnswer ?? "Legacy");
       setLoaded(true);
     }
   }, [gateway.data, loaded]);
@@ -196,9 +191,8 @@ export function ApiGatewayPage() {
       !!gateway.data &&
       (name !== gateway.data.name ||
         urlName !== gateway.data.urlName ||
-        failureAnswer !== (gateway.data.failureAnswer ?? "Legacy") ||
         JSON.stringify(trimmedAuth(auth)) !== JSON.stringify(trimmedAuth(gateway.data.authentication))),
-    [gateway.data, name, urlName, auth, failureAnswer],
+    [gateway.data, name, urlName, auth],
   );
 
   const save = useMutation({
@@ -210,7 +204,6 @@ export function ApiGatewayPage() {
         // out would reactivate a deactivated gateway on an unrelated rename.
         inactive: gateway.data?.inactive ?? false,
         authentication: trimmedAuth(auth),
-        failureAnswer,
       }),
     onSuccess: async () => {
       // Awaited before the draft is re-synced, or the re-sync would seed from stale data.
@@ -234,6 +227,8 @@ export function ApiGatewayPage() {
     );
 
   const g = gateway.data;
+  // Gateways made before the setting existed come back without one, and answer as they always did.
+  const failureAnswer = g.failureAnswer ?? "Legacy";
   const urlProblem = urlNameProblem(urlName);
   const refused = splitErrors(save.error, GATEWAY_ERRORS);
   const authProblem = authProblems(auth);
@@ -277,6 +272,12 @@ export function ApiGatewayPage() {
           <MoreActionsMenu
             actions={[
               {
+                label: "Answer failed deliveries with 400",
+                title: "Only for partners whose systems were written against the 400 every gateway used to answer.",
+                onSelect: () => setSwitchingAnswer("Legacy"),
+                hidden: !canEdit || failureAnswer === "Legacy",
+              },
+              {
                 label: "Delete",
                 icon: <Trash2 className="size-4" />,
                 danger: true,
@@ -305,24 +306,7 @@ export function ApiGatewayPage() {
             <CopyField value={`/api/gateway/${urlName}/sync`} label="Synchronous - waits for the result" />
             <CopyField value={`/api/gateway/${urlName}/async`} label="Asynchronous - returns the exchange id" />
           </div>
-        </Panel>
-
-        <Panel
-          title="When a delivery fails"
-          description="What a partner calling /sync is told when the delivery behind its call fails. 400 tells it the request was wrong, even when the destination was down and Bitween will deliver it later."
-        >
-          <div className="grid gap-4 md:grid-cols-3">
-            <Field label="Sync callers are told" htmlFor="ag-failure-answer">
-              <Select
-                id="ag-failure-answer"
-                value={failureAnswer}
-                disabled={!canEdit}
-                options={FAILURE_ANSWERS}
-                title="202 with the exchange id when a retry is scheduled (don't send it again), 422 when the message couldn't be mapped, 502 when the delivery failed and won't be retried. 400 is what every gateway answered before; partners may be written against it."
-                onChange={(e) => setFailureAnswer(e.target.value as GatewayFailureAnswer)}
-              />
-            </Field>
-          </div>
+          <SyncAnswers mode={failureAnswer} canEdit={canEdit} onSwitch={() => setSwitchingAnswer("Accurate")} />
         </Panel>
 
         <Panel
@@ -748,6 +732,39 @@ export function ApiGatewayPage() {
             await save.mutateAsync();
           }}
           onClose={() => setConfirmingSave(false)}
+        />
+      )}
+
+      {switchingAnswer && (
+        <ConfirmDialog
+          title={switchingAnswer === "Accurate" ? "Switch to clear answers?" : "Go back to 400 for failed deliveries?"}
+          body={
+            switchingAnswer === "Accurate" ? (
+              <div className="space-y-2">
+                <p>
+                  Partners calling /sync stop getting 400 for a failed delivery. They get 202 when Bitween
+                  still has it (don't send it again), 422 when it couldn't be mapped and 502 when it failed
+                  for good, each with the exchange id and a short reason.
+                </p>
+                <p>Tell the partners on this gateway first if their systems act on the 400.</p>
+              </div>
+            ) : (
+              "Partners calling /sync get 400 with no detail for every failed delivery, including ones Bitween will retry and deliver later. Only for partners whose systems were written against it."
+            )
+          }
+          confirmLabel={switchingAnswer === "Accurate" ? "Switch" : "Go back to 400"}
+          confirmVariant="primary"
+          onConfirm={async () => {
+            // The saved name and URL, not the draft: this applies on its own, like the running state.
+            await api.updateApiGateway(gatewayId, {
+              name: g.name,
+              urlName: g.urlName,
+              inactive: g.inactive,
+              failureAnswer: switchingAnswer,
+            });
+            await queryClient.invalidateQueries({ queryKey: keys.apiGateways.all });
+          }}
+          onClose={() => setSwitchingAnswer(null)}
         />
       )}
 

@@ -105,17 +105,17 @@ The caller is the attached partner whose secret makes the signature, so each sen
 | Success with no response body | `200` with the exchange id |
 | Success with a response | `200` with the response body and its content type |
 | Bad response | `400` with the response body |
-| Failure | Depends on the gateway's **When a delivery fails** setting, below |
+| Failure | Depends on the gateway's failure answer, below |
 | Wait ended before a result | `202` with the exchange id in the `Location` header |
 
 Every answer that has an exchange, async or sync, also names it in the header `Bitween-Exchange-Id`: a sync answer's body is the destination's response, so the header is how a caller tells which exchange it was.
 
-What a failure answers is set per gateway, under **When a delivery fails** (`failureAnswer` in the API and in `bitween apply`).
+What a failure answers is set per gateway (`failureAnswer` in the API and in `bitween apply`). The gateway's page lists what `/sync` answers under its URLs. A gateway still on `Legacy` shows **Switch to clear answers** there, and **More actions** › **Answer failed deliveries with 400** goes back.
 
 | Setting | Failure, a retry scheduled | Failure, the message couldn't be mapped | Failure, no retry |
 |---|---|---|---|
-| `Accurate` | `202` with `{ exchangeId, status: "retrying", nextAttemptOn }` | `422` with `{ exchangeId, status: "failed", error }` | `502` with `{ exchangeId, status: "failed", error }` |
-| `Legacy` | `400` with no body | `400` with no body | `400` with no body |
+| `Accurate` | `202` with `{ exchangeId, status: "retrying", nextAttemptOn }`, or `status: "held"` with an `error` when the destination is past its retry budget | `422` with `{ exchangeId, status: "failed", error }` | `502` with `{ exchangeId, status: "failed", error }` |
+| `Legacy` | `400` with ASP.NET's default Bad Request body, no detail | the same | the same |
 
 Gateways created before the setting existed answer `Legacy`, as they always did; new ones answer `Accurate` unless created with `Legacy`. Legacy tells the caller its request was wrong even when the destination was down and Bitween will deliver the message by retry minutes later, so a caller that acts on the 400 (cancels the order, sends a corrected one) and then sees the message delivered anyway is working from a false answer. With `Accurate`, a `202` means Bitween has the message and will deliver it again: sending it again would make a second one.
 
