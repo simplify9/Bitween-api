@@ -1115,6 +1115,11 @@ namespace SW.Bitween.Web
             app.UseRateLimiter();
             app.UseAuthorization();
 
+            // An approval an app started through the API comes back to /oauth-callback like the UI's
+            // own, and is finished here, ahead of the UI's page, with no session to ask for. After the
+            // rate limiter, so an anonymous caller hammering it is limited by address like any other.
+            app.UseMiddleware<SW.Bitween.Services.Connections.ConnectionApprovalCallback>();
+
             // A signed-in caller who is refused gets 403, not 401. Handlers refuse with
             // SWUnauthorizedException, which CqApi renders as 401 - the answer for a missing or expired
             // token - so the admin UI took every permission denial for an expired session and spent a

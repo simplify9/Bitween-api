@@ -309,3 +309,38 @@ test("sends to a gateway as a partner and reads how the delivery went", async ()
   // No sign-in: a partner's key goes on the call itself.
   assert.strictEqual(seen.signIns, 0);
 });
+
+test("connections: lists, finds by name ignoring case, and starts an approval for a person of yours", async () => {
+  const rows = [{ id: 4, name: "Mail-Intake", status: "NeedsAuthorizing" }, { id: 5, name: "crm", status: "Connected" }];
+  const { seen, client } = await fakeBitween((r) => {
+    if (r.path === "/api/connections") return [200, { result: rows, totalCount: rows.length }];
+    if (r.path === "/api/connections/4") return [200, rows[0]];
+    if (r.path === "/api/connections/9") return [404, null];
+    if (r.path === "/api/connections/approve" && r.body.returnUrl.startsWith("https://evil.test"))
+      return [400, { CONNECTION_RETURN_URL: ["The return address isn't one this Bitween allows."] }];
+    if (r.path === "/api/connections/approve") return [200, { url: "https://id.test/authorize?state=a.x", expiresOn: "2026-12-08T10:10:00Z" }];
+    return [500, null];
+  });
+  const bitween = client();
+
+  assert.deepStrictEqual((await bitween.connections.list()).map((c) => c.id), [4, 5]);
+  assert.strictEqual((await bitween.connections.find(" mail-intake ")).id, 4);
+  assert.strictEqual(await bitween.connections.find("nope"), null);
+  assert.strictEqual((await bitween.connections.get(4)).name, "Mail-Intake");
+  assert.strictEqual(await bitween.connections.get(9), null);
+  assert.deepStrictEqual(
+    await bitween.connections.approve(" Mail-Intake ", "https://app.test/mail?attempt=1", { onBehalfOf: "jane@app.test" }),
+    { url: "https://id.test/authorize?state=a.x", expiresOn: "2026-12-08T10:10:00Z" });
+  const refused = await bitween.connections.approve("Mail-Intake", "https://evil.test/").catch((e) => e);
+  assert.ok(refused instanceof BitweenClientError);
+  assert.strictEqual(refused.status, 400);
+  assert.ok(refused.errors.CONNECTION_RETURN_URL);
+  await assert.rejects(bitween.connections.approve("Mail-Intake", " "), TypeError);
+  await assert.rejects(bitween.connections.find(""), TypeError);
+
+  const approvals = seen.requests.filter((r) => r.path === "/api/connections/approve");
+  assert.deepStrictEqual(approvals.map((r) => [r.method, r.body]), [
+    ["POST", { name: "Mail-Intake", returnUrl: "https://app.test/mail?attempt=1", onBehalfOf: "jane@app.test" }],
+    ["POST", { name: "Mail-Intake", returnUrl: "https://evil.test/" }],
+  ]);
+});

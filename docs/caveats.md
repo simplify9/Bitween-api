@@ -14,6 +14,7 @@ These behaviours were found while documenting Bitween from its source code, and 
 | A subscription using a database or bus adapter without a bound data source returns its connection settings unmasked. | `Services/AdapterSecretProperties.cs` |
 | An administrator setting another member's password is only held to an 8-character minimum. | `Resources/Accounts/SetPassword.cs` |
 | The Helm chart's default token key is committed in `values.yaml`. | `charts/default/values.yaml` |
+| A connection's approval an app starts through the API isn't tied to a browser: whoever opens the provider's page within its ten minutes can approve, and the connection then signs in as their account. The app must send the page only to its own user's browser and check its own value on return ([how](connection-approval.md#security)). | `Services/Connections/ConnectionTokens.cs` |
 
 ## Pipeline and retries
 

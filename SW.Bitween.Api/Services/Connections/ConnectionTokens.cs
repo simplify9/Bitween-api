@@ -36,7 +36,7 @@ public class ConnectionException(string message) : BitweenException(message);
 /// </para>
 /// </remarks>
 public class ConnectionTokens(IServiceScopeFactory scopes, SealedState sealedState, IHttpContextAccessor httpContextAccessor,
-    FileLinks fileLinks, ILogger<ConnectionTokens> logger)
+    FileLinks fileLinks, BitweenOptions options, ILogger<ConnectionTokens> logger)
 {
     public const string CallbackPath = "/oauth-callback";
     public const string FlowCookie = "bitween_connection";
@@ -326,10 +326,7 @@ public class ConnectionTokens(IServiceScopeFactory scopes, SealedState sealedSta
         var connection = await scope.ServiceProvider.GetRequiredService<BitweenDbContext>().Set<Connection>().AsNoTracking()
                              .SingleOrDefaultAsync(c => c.Id == id, cancellation)
                          ?? throw new SWNotFoundException(id.ToString());
-        if (connection.Grant != ConnectionGrant.AuthorizationCode)
-            throw new SWValidationException("CONNECTION_GRANT", "Only an authorization code connection is authorized; this one gets its tokens by itself.");
-        if (string.IsNullOrWhiteSpace(connection.AuthorizeUrl))
-            throw new SWValidationException("CONNECTION_AUTHORIZE_URL", "It needs the provider's authorize URL first.");
+        EnsureApprovable(connection);
 
         var flow = new Flow(id, SealedState.Random(), SealedState.Random(48), RedirectUri,
             DateTimeOffset.UtcNow.Add(FlowLifetime).ToUnixTimeSeconds());
@@ -338,13 +335,27 @@ public class ConnectionTokens(IServiceScopeFactory scopes, SealedState sealedSta
             HttpOnly = true, Secure = true, SameSite = SameSiteMode.Lax, MaxAge = FlowLifetime, Path = "/",
         });
 
+        return ProviderPage(connection, flow.State, flow.Verifier, flow.RedirectUri);
+    }
+
+    static void EnsureApprovable(Connection connection)
+    {
+        if (connection.Grant != ConnectionGrant.AuthorizationCode)
+            throw new SWValidationException("CONNECTION_GRANT", "Only an authorization code connection is authorized; this one gets its tokens by itself.");
+        if (string.IsNullOrWhiteSpace(connection.AuthorizeUrl))
+            throw new SWValidationException("CONNECTION_AUTHORIZE_URL", "It needs the provider's authorize URL first.");
+    }
+
+    /// <summary>The provider's approval page for <paramref name="connection"/>, with PKCE and the connection's own parameters.</summary>
+    static string ProviderPage(Connection connection, string state, string verifier, string redirectUri)
+    {
         var query = new Dictionary<string, string>
         {
             ["response_type"] = "code",
             ["client_id"] = connection.ClientId ?? "",
-            ["redirect_uri"] = flow.RedirectUri,
-            ["state"] = flow.State,
-            ["code_challenge"] = SealedState.Challenge(flow.Verifier),
+            ["redirect_uri"] = redirectUri,
+            ["state"] = state,
+            ["code_challenge"] = SealedState.Challenge(verifier),
             ["code_challenge_method"] = "S256",
         };
         if (!string.IsNullOrWhiteSpace(connection.Scopes)) query["scope"] = connection.Scopes.Trim();
@@ -370,7 +381,17 @@ public class ConnectionTokens(IServiceScopeFactory scopes, SealedState sealedSta
         var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
         var connection = await db.Set<Connection>().SingleOrDefaultAsync(c => c.Id == flow.ConnectionId, cancellation)
                          ?? throw new SWNotFoundException(flow.ConnectionId.ToString());
+        await ExchangeCodeAsync(db, connection, code, flow.RedirectUri, flow.Verifier, actor, cancellation);
+        return (connection.Id, connection.Name);
+    }
 
+    /// <summary>
+    /// Trades an approval's code for tokens and keeps them on <paramref name="connection"/>, tracked in
+    /// <paramref name="db"/>. A refusal is recorded on the connection and thrown as CONNECTION_AUTHORIZE.
+    /// </summary>
+    async Task ExchangeCodeAsync(BitweenDbContext db, Connection connection, string code, string redirectUri, string verifier,
+        string actor, CancellationToken cancellation)
+    {
         TokenAnswer answer;
         try
         {
@@ -378,8 +399,8 @@ public class ConnectionTokens(IServiceScopeFactory scopes, SealedState sealedSta
             {
                 ["grant_type"] = "authorization_code",
                 ["code"] = code ?? "",
-                ["redirect_uri"] = flow.RedirectUri,
-                ["code_verifier"] = flow.Verifier,
+                ["redirect_uri"] = redirectUri,
+                ["code_verifier"] = verifier,
             }, cancellation);
         }
         catch (Exception ex) when (ex is TokenRefused or HttpRequestException or TaskCanceledException)
@@ -406,8 +427,143 @@ public class ConnectionTokens(IServiceScopeFactory scopes, SealedState sealedSta
         connection.AuthorizedOn = DateTime.UtcNow;
         connection.RenewingUntil = null;
         await db.SaveChangesAsync(cancellation);
-        return (connection.Id, connection.Name);
     }
+
+    // --- Approvals an app starts through the API ---------------------------------------------
+
+    /// <summary>What the state of an approval an app started begins with, so the callback can tell it from the UI's.</summary>
+    public const string ApprovalStatePrefix = "a.";
+    const string ApprovalPurpose = "bitween:connection-approval:v1";
+
+    /// <summary>How long the person has to approve, from when the app started the approval.</summary>
+    public static readonly TimeSpan ApprovalLifetime = TimeSpan.FromMinutes(10);
+
+    /// <summary>The longest return address taken: it travels to the provider and back inside the state.</summary>
+    const int MaxReturnUrlLength = 1000;
+
+    /// <summary>
+    /// An approval an app started, sealed into the OAuth state: only Bitween can read or make one, and
+    /// <see cref="Nonce"/> is recorded when it comes back, so it works once.
+    /// </summary>
+    record Approval(int ConnectionId, string Nonce, string Verifier, string RedirectUri, string ReturnUrl, string Actor,
+        string AccountId, long Expires);
+
+    /// <summary>What the audit trail shows an approval an app started came through, beside the app's account.</summary>
+    public const string ApprovalVia = "API approval";
+
+    /// <summary>The provider's page to send the person to, and until when the approval can be finished.</summary>
+    public record ApprovalStart(string Url, DateTime ExpiresOn);
+
+    /// <summary>
+    /// Where the callback sends the browser: <see cref="RedirectTo"/>, the app's return address with the
+    /// outcome, or, when there's no return address it may trust, nowhere, and <see cref="Problem"/> is shown.
+    /// </summary>
+    public record ApprovalOutcome(Uri RedirectTo, string Problem);
+
+    /// <summary>Whether <paramref name="state"/> belongs to an approval an app started, rather than to the UI's.</summary>
+    public static bool IsApprovalState(string state) => state?.StartsWith(ApprovalStatePrefix, StringComparison.Ordinal) == true;
+
+    /// <summary>
+    /// Starts approving the connection named <paramref name="name"/> for an app that drives Bitween
+    /// through the API: the provider's page to send the person to. No cookie: what the callback needs is
+    /// sealed into the state, which is good once and for <see cref="ApprovalLifetime"/>. Once the code
+    /// is traded, the browser goes back to <paramref name="returnUrl"/>, which must be on
+    /// <see cref="BitweenOptions.ConnectionReturnUrls"/>.
+    /// </summary>
+    /// <param name="actor">Who started it, kept as who authorized the connection.</param>
+    /// <param name="accountId">The account that started it, which the audit trail names for the authorizing.</param>
+    public async Task<ApprovalStart> StartApprovalAsync(string name, string returnUrl, string actor, string accountId, DateTimeOffset now,
+        CancellationToken cancellation = default)
+    {
+        if (string.IsNullOrWhiteSpace(options.PublicUrl))
+            throw new SWValidationException("CONNECTION_PUBLIC_URL",
+                "This Bitween has no public address (Bitween:PublicUrl), so the provider can't be told where to send the person back to.");
+        var back = returnUrl?.Length <= MaxReturnUrlLength ? ReturnUrls.Allowed(returnUrl, options.ConnectionReturnUrls) : null;
+        if (back is null)
+            throw new SWValidationException("CONNECTION_RETURN_URL", options.ConnectionReturnUrls is { Length: > 0 }
+                ? "The return address isn't one this Bitween allows. An administrator adds it in Settings, API behavior, Return addresses for apps."
+                : "This Bitween allows no return addresses yet. An administrator adds the app's in Settings, API behavior, Return addresses for apps.");
+
+        var lowered = (name ?? "").Trim().ToLowerInvariant();
+        await using var scope = scopes.CreateAsyncScope();
+        var connection = await scope.ServiceProvider.GetRequiredService<BitweenDbContext>().Set<Connection>().AsNoTracking()
+                             .SingleOrDefaultAsync(c => c.Name.ToLower() == lowered, cancellation)
+                         ?? throw new SWNotFoundException(name);
+        EnsureApprovable(connection);
+
+        var expires = now.Add(ApprovalLifetime);
+        var approval = new Approval(connection.Id, SealedState.Random(16), SealedState.Random(48), RedirectUri, back.AbsoluteUri,
+            Shorten(actor, 200), accountId, expires.ToUnixTimeSeconds());
+        var state = ApprovalStatePrefix + sealedState.Seal(ApprovalPurpose, approval);
+        // Who it was for stays out of the log: the connection and the audit trail keep it.
+        logger.LogInformation("Approval of connection {Name} started through the API, returning to {ReturnHost}", connection.Name, back.Authority);
+        return new ApprovalStart(ProviderPage(connection, state, approval.Verifier, approval.RedirectUri), expires.UtcDateTime);
+    }
+
+    /// <summary>
+    /// Finishes an approval an app started, with what the provider sent the browser back with: the
+    /// code traded for tokens, then back to the app's return address with <c>result=connected</c>, or
+    /// <c>result=error</c> and an <c>error</c> code. Never a token, a code or the provider's wording.
+    /// </summary>
+    /// <param name="error">The provider's <c>error</c>, when the person refused or the provider did.</param>
+    public async Task<ApprovalOutcome> FinishApprovalAsync(string code, string state, string error, DateTimeOffset now,
+        CancellationToken cancellation = default)
+    {
+        var approval = IsApprovalState(state) ? sealedState.Open<Approval>(ApprovalPurpose, state[ApprovalStatePrefix.Length..]) : null;
+        if (approval is null)
+            return new ApprovalOutcome(null, "This approval wasn't started by this Bitween, or was changed on the way. Start it again from the app.");
+        // Checked again, against the list as it is now: an address taken off it is no longer sent to.
+        var back = ReturnUrls.Allowed(approval.ReturnUrl, options.ConnectionReturnUrls);
+        if (back is null)
+            return new ApprovalOutcome(null, "The address this approval would go back to is no longer allowed on this Bitween. Start it again from the app.");
+
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+        var connection = await db.Set<Connection>().SingleOrDefaultAsync(c => c.Id == approval.ConnectionId, cancellation);
+        ApprovalOutcome Back(string errorCode) => new(Answer(back, connection?.Name, errorCode), null);
+
+        var expires = DateTimeOffset.FromUnixTimeSeconds(approval.Expires);
+        if (now >= expires) return Back("expired");
+        // Recorded before the code is traded, so a second arrival - a replay, a refresh - trades nothing.
+        if (!await scope.ServiceProvider.GetRequiredService<Sessions>().FirstUse(approval.Nonce, expires.UtcDateTime, now.UtcDateTime))
+            return Back("already_used");
+        if (!string.IsNullOrEmpty(error)) return Back(ErrorCode(error));
+        if (string.IsNullOrEmpty(code)) return Back("invalid_request");
+        if (connection is null) return Back("connection_not_found");
+
+        // No one is signed in here: the save is the starting account's, through an API approval, in the audit trail.
+        if (approval.AccountId is { Length: > 0 } accountId)
+            scope.ServiceProvider.GetRequiredService<RequestContext>().Set(new System.Security.Claims.ClaimsPrincipal(
+                new System.Security.Claims.ClaimsIdentity(
+                [
+                    new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, accountId),
+                    new System.Security.Claims.Claim(Mcp.McpTokenHandler.ViaClaim, ApprovalVia),
+                ], "connection-approval")));
+
+        try
+        {
+            await ExchangeCodeAsync(db, connection, code, approval.RedirectUri, approval.Verifier, approval.Actor, cancellation);
+        }
+        catch (SWValidationException)
+        {
+            // Why is on the connection (LastError), where whoever may read it can.
+            return Back("token_exchange_failed");
+        }
+        logger.LogInformation("Connection {Name} authorized through an approval started through the API", connection.Name);
+        return Back(null);
+    }
+
+    static Uri Answer(Uri back, string connectionName, string errorCode)
+    {
+        var answer = new Dictionary<string, string> { ["result"] = errorCode is null ? "connected" : "error" };
+        if (errorCode is not null) answer["error"] = errorCode;
+        if (connectionName is not null) answer["connection"] = connectionName;
+        return new Uri(QueryHelpers.AddQueryString(back.AbsoluteUri, answer));
+    }
+
+    /// <summary>The provider's error as a code, such as <c>access_denied</c>; anything else it may write is not passed on.</summary>
+    static string ErrorCode(string error) =>
+        error.Length <= 64 && error.All(c => c is >= 'a' and <= 'z' or '_') ? error : "provider_error";
 
     static string Shorten(string text, int length) => text == null || text.Length <= length ? text : text[..length];
 }

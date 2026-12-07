@@ -8,6 +8,8 @@ it. It covers:
 - **Configuration**: partners with their settings, secrets and keys; subscriptions, switched on and
   off and paused; API gateways and the partners attached to them; bus gateways and their routes;
   notification channels. Information types can be read.
+- **Connections**: read their status, and have a person of your own approve one that gets its tokens by
+  approval, coming back to your app afterwards. See [Approving a connection from your own app](connection-approval.md).
 - **Sending**: `BitweenGateway` calls an API gateway as a partner, with one of the partner's keys.
 
 A program that runs an integration for each of its own customers can set each one up, send through
@@ -35,6 +37,8 @@ role, and issue it a token. The token, starting `bwt_`, is shown once.
 | API gateways and their partners | `api-gateways.view`, `.create`, `.edit`, `.delete` |
 | Bus gateways and their routes | `bus-gateways.view`, `.create`, `.edit`, `.delete` |
 | Notification channels | `notifiers.view`, `.create`, `.edit`, `.delete`; `notifiers.edit` to send a test |
+| Connections: read their status | `global-values.view` |
+| Connections: have a person of yours approve one | `global-values.edit` |
 
 Give the account only what the program does. Roles apply to the whole Bitween: an account that may
 view exchanges views every partner's.
@@ -165,6 +169,15 @@ keys masked, and sending those back keeps the stored values.
 
 `SubscriptionQuery` adds `Type`, `InformationTypeId` and `PartnerId`. Information types
 (`InformationTypes`) are read only: `SearchAsync` and `GetAsync`.
+
+### Connections
+
+| .NET | JavaScript | Does |
+|---|---|---|
+| `Connections.ListAsync()` | `connections.list()` | Every connection, with its `Status` (`New`, `NeedsAuthorizing`, `Connected`, `Error`), when its token runs out, and who authorized it. Secrets and tokens never come back. |
+| `Connections.GetAsync(id)` | `connections.get(id)` | One, with what uses it, or null |
+| `Connections.FindAsync(name)` | `connections.find(name)` | The one by that name, matched ignoring case as settings refer to it, or null |
+| `Connections.ApproveAsync(name, returnUrl, onBehalfOf)` | `connections.approve(name, returnUrl, { onBehalfOf })` | Starts an approval for a person of yours, and answers with `Url`, the provider's page to send their browser to, and `ExpiresOn`. They come back to `returnUrl`, which must be on the Bitween's return addresses, with `result=connected` or `result=error&error=…`. See [Approving a connection from your own app](connection-approval.md). |
 
 ### Sending to a gateway
 

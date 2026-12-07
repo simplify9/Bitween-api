@@ -344,6 +344,36 @@ export interface NotificationChannels extends Area<NotificationChannel & { id: n
   test(id: number): Promise<{ sent: boolean; error: string | null }>;
 }
 
+export interface ConnectionRow {
+  id: number;
+  name: string;
+  grant: "ClientCredentials" | "AuthorizationCode" | "Password";
+  /** `New`, `NeedsAuthorizing`, `Connected` or `Error`. */
+  status: string;
+  lastError: string | null;
+  accessTokenExpiresOn: string | null;
+  hasRefreshToken: boolean;
+  authorizedBy: string | null;
+  authorizedOn: string | null;
+  /** What settings write to use it, `{{connections.NAME.accessToken}}`. */
+  reference: string;
+  [more: string]: unknown;
+}
+
+export interface ConnectionApproval {
+  /** The provider's approval page to send the person's browser to. */
+  url: string;
+  /** When the approval can no longer be finished (UTC); after it, start another. */
+  expiresOn: string;
+}
+
+export interface Connections {
+  list(): Promise<ConnectionRow[]>;
+  get(id: number): Promise<ConnectionRow | null>;
+  find(name: string): Promise<ConnectionRow | null>;
+  approve(name: string, returnUrl: string, options?: { onBehalfOf?: string }): Promise<ConnectionApproval>;
+}
+
 export type GatewayOutcome = "delivered" | "badResponse" | "failed" | "retrying" | "held" | "stillRunning";
 
 export interface GatewayAccepted {
@@ -401,6 +431,7 @@ export declare class BitweenClient {
   readonly apiGateways: ApiGateways;
   readonly busGateways: BusGateways;
   readonly notificationChannels: NotificationChannels;
+  readonly connections: Connections;
   readonly adapters: Adapters;
 }
 
