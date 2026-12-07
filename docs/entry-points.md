@@ -179,10 +179,12 @@ A scheduled job, a `Receiving` subscription, pulls data with a receiver adapter 
 
 1. Skips the run if the job is already running on any instance.
 2. Moves the next run time forward, whatever happens next.
-3. Starts the receiver with its properties, after resolving `{{globals...}}` tokens. Partner tokens are not resolved for receivers.
+3. Starts the receiver with its properties, after resolving `{{globals...}}` tokens. Partner tokens are not resolved in the receiver's own properties, even when the job has a partner.
 4. Lists the available items. For each item it reads the item, creates an exchange, then deletes or moves the item at the source.
 5. Records a receive attempt: *Received*, *No new data* or *Failed*, with the ids of the exchanges created.
 6. Resets or increments the subscription's consecutive failure count.
+
+A scheduled job can have a partner. It is optional, set when the job is created (`partnerId`, or `partner:` in a `bitween apply` file) and fixed after. The job's exchanges then run as that partner, as an API gateway partner's do: each exchange belongs to the partner, `{{partner.KEY}}` tokens in the mapper's and handler's properties are filled from its properties, and a mapping's `partner` rules read them. Without one, the exchanges have no partner.
 
 If one item fails, the run stops and is recorded as failed, together with the exchanges it had already created. An item is deleted only after its exchange exists, so a failure never loses an item. An item can be received twice if deleting it at the source fails.
 

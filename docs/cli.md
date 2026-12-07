@@ -223,6 +223,10 @@ adapters:
   an adapter's `properties` or a partner's `keys`, is compared and applied whole. A subscription's `type`,
   `informationType`, `partner` and `aggregationFor` can't change once it exists; plan refuses rather than
   guess.
+- **Subscriptions are created switched on** unless the file says `inactive: true`. A subscription made in
+  the UI or through the API starts off, because it is configured after it is made; a file describes it
+  whole. Say `inactive: true` for one that shouldn't run yet, a scheduled job above all: pausing doesn't
+  stop a scheduled job, so one created on runs at its next scheduled time.
 - **Alerts and notifications** name a notification channel: `alertChannel` on a retry policy or a group, and
   `channel` in each of a subscription's `notifications`, with the ticks `onFailure`, `onBadResult`,
   `onSuccess` and `onQuiet`. A file from before channels, with an `alertHandler`, is refused with what to
@@ -230,7 +234,9 @@ adapters:
 - **Secrets.** `${secret:NAME}` comes from the variable `NAME`, or the file `NAME` in `--secrets-dir`
   (`BITWEEN_SECRETS_DIR`), such as a mounted Kubernetes secret. `${env:NAME}` and `${file:path}` (relative
   to the file) work too, and `${param:NAME}` reads a value given with `--set NAME=value` (once per value) or a
-  `--values` file of `NAME: value` lines, as a [kit](#kits)'s parameters are. Secrets are never printed. Bitween doesn't show the secrets it holds, so an unchanged
+  `--values` file of `NAME: value` lines, as a [kit](#kits)'s parameters are. A value read this way is text,
+  except that a reference making up the whole value and giving `true` or `false` is a boolean, so
+  `inactive: ${param:ReceiversOff}` works. Secrets are never printed. Bitween doesn't show the secrets it holds, so an unchanged
   secret can't be told from a changed one: it is sent again whenever anything else about that item changes.
   A partner's key is compared by the five characters Bitween shows, and replaced when it no longer starts
   with them.
