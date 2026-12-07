@@ -204,10 +204,12 @@ public class GatewayController(
 
         var xchangeReferences = new List<string> { callerReference };
 
+        // The partner on this gateway, the partner, the gateway, then Settings: the first that sets one wins.
+        var answers = SyncAnswerLevels.Resolve(options, apiGateway, partner, apiGatewayPartner);
         // The caller may ask for its own wait in Wait-Period; it is capped, see ResultWait.
         var waitResponse = ResultWait.Clamp(
             int.TryParse(Request.Headers["Wait-Period"].FirstOrDefault(), out var asked) ? asked : null,
-            options.MaxResponseWaitSeconds);
+            answers.LongestWaitSeconds);
 
         // A repeat of a call the partner couldn't be sure arrived - same Idempotency-Key - gets the
         // exchange the first one made, not a second. Scoped to this gateway and this partner.
@@ -276,7 +278,7 @@ public class GatewayController(
             }
         }
 
-        return new CreatedCall(null, xchangeId, waitResponse, apiGateway.FailureAnswer, apiGateway.IncludeErrorDetail);
+        return new CreatedCall(null, xchangeId, waitResponse, apiGateway.FailureAnswer, answers.IncludeErrorDetail);
     }
 
     static async Task<byte[]> ReadBytesAsync(Stream body)

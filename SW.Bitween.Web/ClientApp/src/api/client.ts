@@ -1,5 +1,6 @@
 import type { AddBusRouteInput, AttachPartnerInput } from "./http/gateways";
 import type {
+  SyncAnswerSettings,
   SubscriptionPartnerMapping,
   PortalMapping,
   PortalMappingPlace,
@@ -267,6 +268,8 @@ export interface ApiClient {
       loginIdentity?: string | null;
       /** Left out, what their people see in the portal is kept. */
       portalAccess?: Record<string, PortalAccessLevel>;
+      /** Left out, the partner keeps its own. */
+      syncAnswers?: SyncAnswerSettings;
     },
   ): Promise<Partner>;
   deletePartner(id: number): Promise<void>;
@@ -541,13 +544,18 @@ export interface ApiClient {
       inactive: boolean;
       authentication?: GatewayAuthentication;
       failureAnswer?: GatewayFailureAnswer;
-      includeErrorDetail?: boolean;
+      /** Left out, the gateway keeps its own. */
+      syncAnswers?: SyncAnswerSettings;
     },
   ): Promise<ApiGateway>;
   deleteApiGateway(id: number): Promise<void>;
   /** The subscription is either an existing id or defined inline; the endpoint commits both as one. */
   attachGatewayPartner(id: number, input: AttachPartnerInput): Promise<void>;
-  updateGatewayAttachment(id: number, input: { partnerId: number; subscriptionId: number }): Promise<void>;
+  /** Left out, `syncAnswers` keeps what the attachment has. `from` is the subscription it runs now. */
+  updateGatewayAttachment(
+    id: number,
+    input: { partnerId: number; subscriptionId: number; from: number; syncAnswers?: SyncAnswerSettings },
+  ): Promise<void>;
   removeGatewayAttachment(id: number, partnerId: number): Promise<void>;
 
   // - bus gateways -

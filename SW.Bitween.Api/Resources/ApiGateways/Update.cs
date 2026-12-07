@@ -29,7 +29,7 @@ public class Update(BitweenDbContext dbContext, RequestContext requestContext)
             entity.UrlName = model.UrlName;
             entity.Inactive = model.Inactive;
             if (model.FailureAnswer != null) entity.FailureAnswer = model.FailureAnswer.Value;
-            if (model.IncludeErrorDetail != null) entity.IncludeErrorDetail = model.IncludeErrorDetail.Value;
+            SyncAnswerLevels.Apply(entity, model.SyncAnswers);
             if (model.Authentication != null)
                 GatewayAuthentication.Apply(entity, model.Authentication);
 

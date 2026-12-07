@@ -12,8 +12,8 @@ using SW.Bitween.MySql;
 namespace SW.Bitween.MySql.Migrations
 {
     [DbContext(typeof(BitweenDbContext))]
-    [Migration("20261207080745_GatewayIncludeErrorDetail")]
-    partial class GatewayIncludeErrorDetail
+    [Migration("20261207084623_SyncAnswerSettings")]
+    partial class SyncAnswerSettings
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1230,7 +1230,7 @@ namespace SW.Bitween.MySql.Migrations
                     b.Property<bool>("Inactive")
                         .HasColumnType("tinyint(1)");
 
-                    b.Property<bool>("IncludeErrorDetail")
+                    b.Property<bool?>("IncludeErrorDetail")
                         .HasColumnType("tinyint(1)");
 
                     b.Property<string>("JwtAudience")
@@ -1244,6 +1244,9 @@ namespace SW.Bitween.MySql.Migrations
                     b.Property<string>("JwtPartnerClaim")
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)");
+
+                    b.Property<int?>("LongestSyncWaitSeconds")
+                        .HasColumnType("int");
 
                     b.Property<string>("ModifiedBy")
                         .HasColumnType("longtext");
@@ -1303,6 +1306,12 @@ namespace SW.Bitween.MySql.Migrations
 
                     b.Property<DateTime>("CreatedOn")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<bool?>("IncludeErrorDetail")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int?>("LongestSyncWaitSeconds")
+                        .HasColumnType("int");
 
                     b.Property<string>("ModifiedBy")
                         .HasColumnType("longtext");
@@ -1944,9 +1953,15 @@ namespace SW.Bitween.MySql.Migrations
                     b.Property<bool>("ChangesNeedApproval")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<bool?>("IncludeErrorDetail")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<string>("LoginIdentity")
                         .HasMaxLength(500)
                         .HasColumnType("varchar(500)");
+
+                    b.Property<int?>("LongestSyncWaitSeconds")
+                        .HasColumnType("int");
 
                     b.Property<string>("Name")
                         .IsRequired()

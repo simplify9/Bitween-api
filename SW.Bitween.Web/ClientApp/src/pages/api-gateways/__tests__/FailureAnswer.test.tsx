@@ -17,7 +17,7 @@ const openGateway = (failureAnswer?: "Accurate" | "Legacy") => {
         HttpResponse.json({ node: "web-1:12", since: "2026-10-10T08:00:00Z", counts: {}, recent: [] }),
       ),
       http.get(apiPath("/apigateways/15"), () =>
-        HttpResponse.json({ id: 15, name: "Orders", urlName: "orders", partnersCount: 0, inactive: false, partners: [], authentication: null, defaultKeyHeader: "partnerkey", failureAnswer }),
+        HttpResponse.json({ id: 15, name: "Orders", urlName: "orders", partnersCount: 0, inactive: false, partners: [], authentication: null, defaultKeyHeader: "partnerkey", failureAnswer, defaultSyncAnswers: { includeErrorDetail: false, longestWaitSeconds: 300 } }),
       ),
       http.post(apiPath("/apigateways/15"), async ({ request }) => {
         posts.push((await request.json()) as Record<string, unknown>);
@@ -38,7 +38,10 @@ describe("what /sync answers", () => {
     expect(answers.getByText("Couldn't be mapped")).toBeVisible();
     expect(answers.getByText("502")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Switch to clear answers" })).not.toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: /Include the error/ })).not.toBeChecked();
+    // Nothing set on the gateway: it follows Settings, and says what that comes to.
+    expect(screen.getByRole("combobox", { name: "Include the error in failed answers" })).toHaveValue("");
+    expect(screen.getByRole("option", { name: "As Settings: off" })).toBeInTheDocument();
+    expect(screen.getByRole("spinbutton", { name: "Longest sync wait" })).toHaveAttribute("placeholder", "300");
 
     const name = screen.getByRole("textbox", { name: "Name" });
     await user.clear(name);
@@ -47,6 +50,7 @@ describe("what /sync answers", () => {
 
     await expect.poll(() => posts.length).toBe(1);
     expect(posts[0]).not.toHaveProperty("failureAnswer");
+    expect(posts[0].syncAnswers).toEqual({ includeErrorDetail: null, longestWaitSeconds: null });
   });
 
   it("on an old gateway, says failures answer 400 and switches it to clear answers without saving the draft", async () => {
@@ -55,8 +59,9 @@ describe("what /sync answers", () => {
     const answers = within(await screen.findByLabelText("What /sync answers", {}, { timeout: 5000 }));
     expect(answers.getByText("No detail, even when it will be retried.")).toBeVisible();
     expect(answers.queryByText("502")).not.toBeInTheDocument();
-    // A 400 with no body has nowhere to carry the error.
-    expect(screen.queryByRole("checkbox", { name: /Include the error/ })).not.toBeInTheDocument();
+    // A 400 with no body has nowhere to carry the error; the wait still applies.
+    expect(screen.queryByRole("combobox", { name: "Include the error in failed answers" })).not.toBeInTheDocument();
+    expect(screen.getByRole("spinbutton", { name: "Longest sync wait" })).toBeVisible();
 
     // A draft rename isn't saved by the switch: it applies on its own.
     const name = screen.getByRole("textbox", { name: "Name" });
@@ -71,17 +76,26 @@ describe("what /sync answers", () => {
     expect(posts[0]).toMatchObject({ name: "Orders", urlName: "orders", inactive: false, failureAnswer: "Accurate" });
   });
 
-  it("includes the error in failed answers once confirmed", async () => {
+  it("sets the gateway's own sync answers, saved with the page, and refuses a wait out of range", async () => {
     const { user, posts } = openGateway("Accurate");
 
-    await user.click(await screen.findByRole("checkbox", { name: /Include the error/ }, { timeout: 5000 }));
-    const dialog = within(await screen.findByRole("dialog", { name: "Include the error in failed answers?" }));
-    expect(dialog.getByText(/stack trace is never sent/)).toBeVisible();
-    await user.click(dialog.getByRole("button", { name: "Include the error" }));
+    await user.selectOptions(
+      await screen.findByRole("combobox", { name: "Include the error in failed answers" }, { timeout: 5000 }),
+      "On",
+    );
+    const wait = screen.getByRole("spinbutton", { name: "Longest sync wait" });
+    await user.type(wait, "901");
+    // Under the field and in the save bar, like the page's other problems.
+    expect((await screen.findAllByText(/1 to 900 seconds/)).length).toBeGreaterThan(0);
+    await user.click(screen.getByRole("button", { name: /^Save/ }));
+    expect(posts).toHaveLength(0);
+
+    await user.clear(wait);
+    await user.type(wait, "60");
+    await user.click(screen.getByRole("button", { name: /^Save/ }));
 
     await expect.poll(() => posts.length).toBe(1);
-    expect(posts[0]).toMatchObject({ name: "Orders", includeErrorDetail: true });
-    expect(posts[0]).not.toHaveProperty("failureAnswer");
+    expect(posts[0].syncAnswers).toEqual({ includeErrorDetail: true, longestWaitSeconds: 60 });
   });
 
   it("can go back to 400 from More actions", async () => {

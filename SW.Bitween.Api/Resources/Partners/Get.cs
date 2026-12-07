@@ -57,7 +57,12 @@ namespace SW.Bitween.Resources.Partners
                     SecretProperties = partner.SecretProperties,
                     LoginIdentity = partner.LoginIdentity,
                     ChangesNeedApproval = partner.ChangesNeedApproval,
-                    PortalAccess = partner.PortalAccess
+                    PortalAccess = partner.PortalAccess,
+                    SyncAnswers = new SyncAnswerSettings
+                    {
+                        IncludeErrorDetail = partner.IncludeErrorDetail,
+                        LongestWaitSeconds = partner.LongestSyncWaitSeconds,
+                    },
 
                 }).AsNoTracking().SingleOrDefaultAsync();
 

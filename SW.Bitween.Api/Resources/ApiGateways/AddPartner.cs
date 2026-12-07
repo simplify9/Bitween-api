@@ -34,6 +34,7 @@ namespace SW.Bitween.Resources.ApiGateways
                 ApiGatewayId = gatewayId,
                 PartnerId = model.PartnerId
             };
+            SyncAnswerLevels.Apply(partnerLink, model.SyncAnswers);
 
             if (model.NewIntegration != null)
             {

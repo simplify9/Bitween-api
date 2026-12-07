@@ -28,11 +28,28 @@ namespace SW.Bitween.Model
         public GatewayFailureAnswer? FailureAnswer { get; set; }
 
         /// <summary>
-        /// Accurate only: a failure's answer also carries <c>detail</c>, the error's message without
-        /// its stack trace - for an HTTP destination, its status and its own error body. Off unless
-        /// set; left out on update, it keeps what it has.
+        /// How sync calls are answered at this gateway; each value left empty follows Settings. Left
+        /// out on update, the gateway keeps what it has.
+        /// </summary>
+        public SyncAnswerSettings? SyncAnswers { get; set; }
+    }
+
+    /// <summary>
+    /// How a partner's sync gateway calls are answered, at one level: Settings, a gateway, a partner,
+    /// or a partner on one gateway. The most specific level that sets a value wins; null follows the
+    /// level above.
+    /// </summary>
+    public class SyncAnswerSettings
+    {
+        /// <summary>
+        /// A failed answer also carries <c>detail</c>, the error's message without its stack trace -
+        /// for an HTTP destination, its status and its own error body. Only on a gateway with clear
+        /// (Accurate) answers.
         /// </summary>
         public bool? IncludeErrorDetail { get; set; }
+
+        /// <summary>The longest a /sync call waits for its result before answering 202, 1 to 900.</summary>
+        public int? LongestWaitSeconds { get; set; }
     }
 
     /// <summary>What a sync gateway call is told when the delivery behind it fails.</summary>
@@ -134,6 +151,9 @@ namespace SW.Bitween.Model
         /// <see cref="ApiGatewayAuthentication.KeyHeader"/> is empty.
         /// </summary>
         public string? DefaultKeyHeader { get; set; }
+
+        /// <summary>Detail only: Settings' values, which apply where no level sets its own.</summary>
+        public SyncAnswerSettings? DefaultSyncAnswers { get; set; }
     }
 
     public class ApiGatewayUpdate : ApiGatewayCreate
@@ -153,6 +173,9 @@ namespace SW.Bitween.Model
 
         /// <summary>The partner maps this subscription their own way, made in the partner portal.</summary>
         public bool OwnMapping { get; set; }
+
+        /// <summary>This partner's own sync answers on this gateway; empty values follow the partner's.</summary>
+        public SyncAnswerSettings? SyncAnswers { get; set; }
     }
 
     public class ApiGatewayPartnerCreate
@@ -166,6 +189,12 @@ namespace SW.Bitween.Model
         /// <summary>Define the integration here instead of creating it first. It is created as a
         /// GatewayApiCall in the same transaction as the attachment.</summary>
         public InlineIntegrationCreate? NewIntegration { get; set; }
+
+        /// <summary>
+        /// How this partner's sync calls to this gateway are answered; empty values follow the
+        /// partner's own. Left out on update, the attachment keeps what it has.
+        /// </summary>
+        public SyncAnswerSettings? SyncAnswers { get; set; }
     }
 
     public class SearchApiGatewayAttachmentsModel

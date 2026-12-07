@@ -39,7 +39,8 @@ namespace SW.Bitween.Resources.ApiGateways
                 UrlName = gateway.UrlName,
                 Inactive = gateway.Inactive,
                 FailureAnswer = gateway.FailureAnswer,
-                IncludeErrorDetail = gateway.IncludeErrorDetail,
+                SyncAnswers = SyncAnswerLevels.Read(gateway),
+                DefaultSyncAnswers = SyncAnswerLevels.Defaults(options),
                 Authentication = GatewayAuthentication.Read(gateway),
                 DefaultKeyHeader = options.PartnerKeyHeader,
                 PartnersCount = gateway.Partners.Count,
@@ -50,7 +51,8 @@ namespace SW.Bitween.Resources.ApiGateways
                     PartnerName = p.Partner.Name,
                     SubscriptionName = p.Subscription.Name,
                     PartnerLoginIdentity = p.Partner.LoginIdentity,
-                    OwnMapping = own.Contains((p.SubscriptionId, p.PartnerId))
+                    OwnMapping = own.Contains((p.SubscriptionId, p.PartnerId)),
+                    SyncAnswers = SyncAnswerLevels.Read(p),
                 }).ToList()
             };
         }

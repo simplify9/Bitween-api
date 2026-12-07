@@ -1234,7 +1234,7 @@ namespace SW.Bitween.MsSql.Migrations
                     b.Property<bool>("Inactive")
                         .HasColumnType("bit");
 
-                    b.Property<bool>("IncludeErrorDetail")
+                    b.Property<bool?>("IncludeErrorDetail")
                         .HasColumnType("bit");
 
                     b.Property<string>("JwtAudience")
@@ -1248,6 +1248,9 @@ namespace SW.Bitween.MsSql.Migrations
                     b.Property<string>("JwtPartnerClaim")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<int?>("LongestSyncWaitSeconds")
+                        .HasColumnType("int");
 
                     b.Property<string>("ModifiedBy")
                         .HasColumnType("nvarchar(max)");
@@ -1307,6 +1310,12 @@ namespace SW.Bitween.MsSql.Migrations
 
                     b.Property<DateTime>("CreatedOn")
                         .HasColumnType("datetime2");
+
+                    b.Property<bool?>("IncludeErrorDetail")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("LongestSyncWaitSeconds")
+                        .HasColumnType("int");
 
                     b.Property<string>("ModifiedBy")
                         .HasColumnType("nvarchar(max)");
@@ -1949,9 +1958,15 @@ namespace SW.Bitween.MsSql.Migrations
                     b.Property<bool>("ChangesNeedApproval")
                         .HasColumnType("bit");
 
+                    b.Property<bool?>("IncludeErrorDetail")
+                        .HasColumnType("bit");
+
                     b.Property<string>("LoginIdentity")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
+
+                    b.Property<int?>("LongestSyncWaitSeconds")
+                        .HasColumnType("int");
 
                     b.Property<string>("Name")
                         .IsRequired()

@@ -14,8 +14,8 @@ using SW.Bitween.PgSql;
 namespace SW.Bitween.PgSql.Migrations
 {
     [DbContext(typeof(BitweenDbContext))]
-    [Migration("20261207080739_GatewayIncludeErrorDetail")]
-    partial class GatewayIncludeErrorDetail
+    [Migration("20261207084613_SyncAnswerSettings")]
+    partial class SyncAnswerSettings
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -1490,7 +1490,7 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("inactive");
 
-                    b.Property<bool>("IncludeErrorDetail")
+                    b.Property<bool?>("IncludeErrorDetail")
                         .HasColumnType("boolean")
                         .HasColumnName("include_error_detail");
 
@@ -1508,6 +1508,10 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("jwt_partner_claim");
+
+                    b.Property<int?>("LongestSyncWaitSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("longest_sync_wait_seconds");
 
                     b.Property<string>("ModifiedBy")
                         .HasColumnType("text")
@@ -1583,6 +1587,14 @@ namespace SW.Bitween.PgSql.Migrations
                     b.Property<DateTime>("CreatedOn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_on");
+
+                    b.Property<bool?>("IncludeErrorDetail")
+                        .HasColumnType("boolean")
+                        .HasColumnName("include_error_detail");
+
+                    b.Property<int?>("LongestSyncWaitSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("longest_sync_wait_seconds");
 
                     b.Property<string>("ModifiedBy")
                         .HasColumnType("text")
@@ -2381,10 +2393,18 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("changes_need_approval");
 
+                    b.Property<bool?>("IncludeErrorDetail")
+                        .HasColumnType("boolean")
+                        .HasColumnName("include_error_detail");
+
                     b.Property<string>("LoginIdentity")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("login_identity");
+
+                    b.Property<int?>("LongestSyncWaitSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("longest_sync_wait_seconds");
 
                     b.Property<string>("Name")
                         .IsRequired()

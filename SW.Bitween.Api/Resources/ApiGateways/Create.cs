@@ -21,10 +21,10 @@ public class Create(BitweenDbContext dbContext, RequestContext requestContext)
                 UrlName = model.UrlName,
                 Inactive = model.Inactive,
                 FailureAnswer = model.FailureAnswer ?? GatewayFailureAnswer.Accurate,
-                IncludeErrorDetail = model.IncludeErrorDetail ?? false,
             };
             if (model.Authentication != null)
                 GatewayAuthentication.Apply(entity, model.Authentication);
+            SyncAnswerLevels.Apply(entity, model.SyncAnswers);
 
             dbContext.Add(entity);
             await dbContext.SaveChangesAsync();

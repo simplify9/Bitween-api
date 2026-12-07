@@ -30,19 +30,26 @@ namespace SW.Bitween.IntegrationTests.Tests;
 [Collection("Bitween")]
 public class GatewayErrorDetailTests(BitweenFixture fixture)
 {
+    /// <summary>Settings say no throughout, so whatever turns it on is one of the gateway's levels.</summary>
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task A_failed_delivery_carries_the_destinations_error_only_when_the_gateway_shares_it(bool share)
+    [InlineData(true, null, null, true)]      // the gateway
+    [InlineData(false, null, null, false)]
+    [InlineData(null, null, null, false)]     // nothing set: Settings
+    [InlineData(false, true, null, true)]     // the partner, over the gateway
+    [InlineData(true, false, null, false)]
+    [InlineData(true, false, true, true)]     // the partner on this gateway, over the partner
+    [InlineData(null, true, false, false)]
+    public async Task A_failed_delivery_carries_the_destinations_error_as_the_most_specific_level_says(
+        bool? gateway, bool? partner, bool? attachment, bool shared)
     {
-        var (urlName, key, subscriptionId) = await GatewayAsync(share);
+        var (urlName, key, subscriptionId, _, _) = await GatewayAsync(gateway, partner, attachment);
 
         var answer = Assert.IsType<ObjectResult>(await SyncCallAsync(urlName, key, subscriptionId, "{\"id\":\"A-1\"}"));
 
         Assert.Equal(502, answer.StatusCode);
         var body = Assert.IsType<Dictionary<string, object>>(answer.Value);
         Assert.Equal("failed", body["status"]);
-        if (!share)
+        if (!shared)
         {
             Assert.False(body.ContainsKey("detail"));
             return;
@@ -56,6 +63,46 @@ public class GatewayErrorDetailTests(BitweenFixture fixture)
             .Where(r => r.Id == (string)body["exchangeId"]).Select(r => r.Exception).SingleAsync();
         Assert.Contains("   at ", stored);
     }
+
+    [Fact]
+    public async Task Saving_a_partner_or_attachment_without_its_sync_answers_keeps_them()
+    {
+        var (urlName, _, subscriptionId, partnerId, gatewayId) = await GatewayAsync(null, true, false);
+
+        await using (var scope = fixture.CreateScope())
+        {
+            scope.Superuser();
+            // What a client that doesn't know them sends: the partner page of an older UI, bitween apply
+            // with a file written before them, a repointing of the attachment.
+            var partner = ActivatorUtilities.CreateInstance<Resources.Partners.Update>(scope.ServiceProvider);
+            await partner.Handle(partnerId, new PartnerUpdate { Name = Unique("Renamed") });
+            var attachment = ActivatorUtilities.CreateInstance<Resources.ApiGateways.UpdatePartner>(scope.ServiceProvider);
+            await attachment.Handle(gatewayId, new ApiGatewayPartnerCreate { PartnerId = partnerId, SubscriptionId = subscriptionId });
+        }
+
+        await using (var check = fixture.CreateScope())
+        {
+            var db = check.ServiceProvider.GetRequiredService<BitweenDbContext>();
+            Assert.True((await db.Set<Partner>().AsNoTracking().SingleAsync(p => p.Id == partnerId)).IncludeErrorDetail);
+            Assert.False((await db.Set<ApiGatewayPartner>().AsNoTracking()
+                .SingleAsync(a => a.ApiGatewayId == gatewayId && a.PartnerId == partnerId)).IncludeErrorDetail);
+        }
+
+        // Sent empty, both follow the level above again.
+        await using (var scope = fixture.CreateScope())
+        {
+            scope.Superuser();
+            var partner = ActivatorUtilities.CreateInstance<Resources.Partners.Update>(scope.ServiceProvider);
+            await partner.Handle(partnerId, new PartnerUpdate { Name = Unique("Renamed"), SyncAnswers = new SyncAnswerSettings() });
+        }
+
+        await using var after = fixture.CreateScope();
+        Assert.Null((await after.ServiceProvider.GetRequiredService<BitweenDbContext>().Set<Partner>().AsNoTracking()
+            .SingleAsync(p => p.Id == partnerId)).IncludeErrorDetail);
+        _ = urlName;
+    }
+
+    private static string Unique(string name) => $"{name} {Guid.NewGuid():N}";
 
     private async Task<IActionResult> SyncCallAsync(string urlName, string key, int subscriptionId, string body)
     {
@@ -103,14 +150,15 @@ public class GatewayErrorDetailTests(BitweenFixture fixture)
         return null;
     }
 
-    private async Task<(string UrlName, string Key, int SubscriptionId)> GatewayAsync(bool share)
+    private async Task<(string UrlName, string Key, int SubscriptionId, int PartnerId, int GatewayId)> GatewayAsync(
+        bool? gatewayShares, bool? partnerShares, bool? attachmentShares)
     {
         var urlName = $"error-detail-{Guid.NewGuid():N}";
         var key = Guid.NewGuid().ToString("N");
 
         await using var scope = fixture.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
-        var partner = new Partner($"Error detail partner {Guid.NewGuid():N}");
+        var partner = new Partner($"Error detail partner {Guid.NewGuid():N}") { IncludeErrorDetail = partnerShares };
         partner.SetApiCredentials([new ApiCredential("load", key)]);
         var document = new Document(null, $"Error detail doc {Guid.NewGuid():N}", DocumentFormat.Json);
         db.AddRange(partner, document);
@@ -129,16 +177,23 @@ public class GatewayErrorDetailTests(BitweenFixture fixture)
         db.Add(subscription);
         await db.SaveChangesAsync();
 
-        db.Add(new ApiGateway
+        var gateway = new ApiGateway
         {
             Name = $"Error detail gateway {Guid.NewGuid():N}",
             UrlName = urlName,
             FailureAnswer = GatewayFailureAnswer.Accurate,
-            IncludeErrorDetail = share,
-            Partners = [new ApiGatewayPartner { PartnerId = partner.Id, SubscriptionId = subscription.Id }],
-        });
+            IncludeErrorDetail = gatewayShares,
+            Partners =
+            [
+                new ApiGatewayPartner
+                {
+                    PartnerId = partner.Id, SubscriptionId = subscription.Id, IncludeErrorDetail = attachmentShares,
+                },
+            ],
+        };
+        db.Add(gateway);
         await db.SaveChangesAsync();
         scope.ServiceProvider.GetRequiredService<IInfolinkCache>().Revoke();
-        return (urlName, key, subscription.Id);
+        return (urlName, key, subscription.Id, partner.Id, gateway.Id);
     }
 }

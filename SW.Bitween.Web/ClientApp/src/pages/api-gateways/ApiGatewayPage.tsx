@@ -2,7 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Search, Trash2 } from "lucide-react";
-import { api, type ApiGatewayAttachment, type GatewayAuthentication, type GatewayFailureAnswer } from "../../api";
+import {
+  api,
+  type ApiGatewayAttachment,
+  type GatewayAuthentication,
+  type GatewayFailureAnswer,
+  type SyncAnswerSettings,
+} from "../../api";
 import { Can } from "../../auth/guards";
 import { useSessionCan } from "../../auth/useSessionCan";
 import { finishUrlName, toUrlName, urlNameProblem } from "../../lib/identifiers";
@@ -28,6 +34,8 @@ import { usePageTitle } from "../../lib/pageTitle";
 import { SignatureFields, SignedCallHowTo } from "./SignatureAuth";
 import { signatureProblems } from "./signatureProblems";
 import { SyncAnswers } from "./SyncAnswers";
+import { SyncAnswerFields } from "../../components/config/SyncAnswerFields";
+import { firstSet, sameSyncAnswers, syncAnswersProblem } from "../../components/config/syncAnswers";
 
 const ATTACHMENTS_PAGE_SIZE = 10;
 
@@ -110,6 +118,15 @@ const authProblems = (a: GatewayAuthentication): { keyHeader?: string; issuer?: 
   };
 };
 
+/** What an attachment sets for itself, for its badge's hover; the rest follows the partner and gateway. */
+const ownSyncAnswers = (s: SyncAnswerSettings) =>
+  [
+    s.includeErrorDetail !== null && `Include the error: ${s.includeErrorDetail ? "on" : "off"}`,
+    s.longestWaitSeconds !== null && `Longest sync wait: ${s.longestWaitSeconds} seconds`,
+  ]
+    .filter(Boolean)
+    .join(". ") + ", on this gateway only. Change it with the pencil.";
+
 export function ApiGatewayPage() {
   const { id = "" } = useParams();
   const gatewayId = Number(id);
@@ -175,8 +192,8 @@ export function ApiGatewayPage() {
   const [confirmingSave, setConfirmingSave] = useState(false);
   // The failure answer it would switch to. Applied at once, not through the draft: it is set once.
   const [switchingAnswer, setSwitchingAnswer] = useState<GatewayFailureAnswer | null>(null);
-  // Whether failed answers would carry the error, once confirmed. Applied at once, like the switch.
-  const [settingDetail, setSettingDetail] = useState<boolean | null>(null);
+  // The gateway's own sync answers, saved with the rest of the page.
+  const [syncAnswers, setSyncAnswers] = useState<SyncAnswerSettings>({ includeErrorDetail: null, longestWaitSeconds: null });
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
@@ -184,6 +201,7 @@ export function ApiGatewayPage() {
       setName(gateway.data.name);
       setUrlName(gateway.data.urlName);
       setAuth(gateway.data.authentication);
+      setSyncAnswers(gateway.data.syncAnswers);
       setLoaded(true);
     }
   }, [gateway.data, loaded]);
@@ -193,8 +211,9 @@ export function ApiGatewayPage() {
       !!gateway.data &&
       (name !== gateway.data.name ||
         urlName !== gateway.data.urlName ||
-        JSON.stringify(trimmedAuth(auth)) !== JSON.stringify(trimmedAuth(gateway.data.authentication))),
-    [gateway.data, name, urlName, auth],
+        JSON.stringify(trimmedAuth(auth)) !== JSON.stringify(trimmedAuth(gateway.data.authentication)) ||
+        !sameSyncAnswers(syncAnswers, gateway.data.syncAnswers)),
+    [gateway.data, name, urlName, auth, syncAnswers],
   );
 
   const save = useMutation({
@@ -206,6 +225,7 @@ export function ApiGatewayPage() {
         // out would reactivate a deactivated gateway on an unrelated rename.
         inactive: gateway.data?.inactive ?? false,
         authentication: trimmedAuth(auth),
+        syncAnswers,
       }),
     onSuccess: async () => {
       // Awaited before the draft is re-synced, or the re-sync would seed from stale data.
@@ -312,9 +332,19 @@ export function ApiGatewayPage() {
             mode={failureAnswer}
             canEdit={canEdit}
             onSwitch={() => setSwitchingAnswer("Accurate")}
-            includeErrorDetail={g.includeErrorDetail ?? false}
-            onIncludeErrorDetail={setSettingDetail}
-          />
+          >
+            <SyncAnswerFields
+              idPrefix="ag-sync"
+              value={syncAnswers}
+              onChange={setSyncAnswers}
+              canEdit={canEdit}
+              showIncludeError={failureAnswer === "Accurate"}
+              inherited={{
+                includeErrorDetail: firstSet([g.defaultSyncAnswers.includeErrorDetail, "Settings"]),
+                longestWaitSeconds: firstSet([g.defaultSyncAnswers.longestWaitSeconds, "Settings"]),
+              }}
+            />
+          </SyncAnswers>
         </Panel>
 
         <Panel
@@ -546,6 +576,11 @@ export function ApiGatewayPage() {
                           Own mapping
                         </Badge>
                       )}
+                      {(a.syncAnswers.includeErrorDetail !== null || a.syncAnswers.longestWaitSeconds !== null) && (
+                        <Badge tone="neutral" title={ownSyncAnswers(a.syncAnswers)}>
+                          Own sync answers
+                        </Badge>
+                      )}
                     </span>
                   ),
                 },
@@ -663,10 +698,24 @@ export function ApiGatewayPage() {
         <UnsavedBar
           busy={save.isPending}
           error={
-            urlProblem ?? authProblem.keyHeader ?? authProblem.issuer ?? authProblem.audience ?? signatureProblem ?? refused.rest
+            urlProblem ??
+            authProblem.keyHeader ??
+            authProblem.issuer ??
+            authProblem.audience ??
+            signatureProblem ??
+            syncAnswersProblem(syncAnswers) ??
+            refused.rest
           }
           onSave={() => {
-            if (urlProblem || authProblem.keyHeader || authProblem.issuer || authProblem.audience || signatureProblem) return;
+            if (
+              urlProblem ||
+              authProblem.keyHeader ||
+              authProblem.issuer ||
+              authProblem.audience ||
+              signatureProblem ||
+              syncAnswersProblem(syncAnswers)
+            )
+              return;
             // Each cuts partners off: the URL is what they hold, and the method and key header are
             // how they prove who they are.
             if (urlChanged || methodChanged || keyHeaderChanged) setConfirmingSave(true);
@@ -773,29 +822,6 @@ export function ApiGatewayPage() {
             await queryClient.invalidateQueries({ queryKey: keys.apiGateways.all });
           }}
           onClose={() => setSwitchingAnswer(null)}
-        />
-      )}
-
-      {settingDetail !== null && (
-        <ConfirmDialog
-          title={settingDetail ? "Include the error in failed answers?" : "Stop including the error?"}
-          body={
-            settingDetail
-              ? "Partners calling /sync get a detail field on every failed answer, with the error's message: for an HTTP destination, its status and its own error body. The stack trace is never sent, but the message can name the destination's address."
-              : "Failed answers go back to the exchange id and a short reason. Partners ask you for the rest."
-          }
-          confirmLabel={settingDetail ? "Include the error" : "Stop including it"}
-          confirmVariant="primary"
-          onConfirm={async () => {
-            await api.updateApiGateway(gatewayId, {
-              name: g.name,
-              urlName: g.urlName,
-              inactive: g.inactive,
-              includeErrorDetail: settingDetail,
-            });
-            await queryClient.invalidateQueries({ queryKey: keys.apiGateways.all });
-          }}
-          onClose={() => setSettingDetail(null)}
         />
       )}
 

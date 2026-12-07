@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Quartz;
 using SW.Scheduler;
+using SW.Bitween.Domain.Gateway;
 
 namespace SW.Bitween.Services;
 
@@ -163,10 +164,18 @@ public static class SettingsCatalog
         // Read on every sync call (GatewayController and the legacy exchange endpoint), so it applies live.
         new("Bitween.MaxResponseWaitSeconds", "API behavior",
             "Longest sync wait (seconds)",
-            "How long a /sync call waits for its result before answering 202. A caller's Wait-Period can ask for less (120 seconds when it asks for nothing), never more. A proxy in front of Bitween must allow at least this long.",
+            "How long a /sync call waits for its result before answering 202. A caller's Wait-Period can ask for less (120 seconds when it asks for nothing), never more. A gateway, a partner or a partner on one gateway can set its own. A proxy in front of Bitween must allow at least this long.",
             SettingKind.Number, false,
             t => t.Bitween.MaxResponseWaitSeconds.ToString(CultureInfo.InvariantCulture),
             (t, v) => t.Bitween.MaxResponseWaitSeconds = WaitSeconds(v)),
+
+        // Read on every failed sync answer, so it applies live.
+        new("Bitween.IncludeErrorDetail", "API behavior",
+            "Include the error in failed sync answers",
+            "On gateways with clear answers, a failed answer also carries the error's message: for an HTTP destination, its status and its own error body. Never the stack trace. A gateway, a partner or a partner on one gateway can set its own.",
+            SettingKind.Boolean, false,
+            t => t.Bitween.IncludeErrorDetail ? "true" : "false",
+            (t, v) => t.Bitween.IncludeErrorDetail = Bool(v)),
 
         View("Bitween.CorsOrigins", "API behavior", "Allowed browser origins",
             "The origins allowed to call this API with cookies attached. Read once when the CORS policy is built at startup.",
@@ -708,14 +717,12 @@ public static class SettingsCatalog
             ? parsed
             : throw new FormatException($"'{value}' is not a whole number.");
 
-    /// <summary>
-    /// 1 to 900: a native adapter is stopped after 900 seconds by default, so a longer wait would hold
-    /// a call open past the point its delivery could still finish.
-    /// </summary>
+    /// <summary>The same range as a gateway, partner or attachment's own; see <see cref="SyncAnswerLevels"/>.</summary>
     private static int WaitSeconds(string value) =>
-        Int(value) is var parsed and >= 1 and <= 900
+        Int(value) is var parsed and >= SyncAnswerLevels.MinWaitSeconds and <= SyncAnswerLevels.MaxWaitSeconds
             ? parsed
-            : throw new FormatException($"'{value}' is out of range. Use 1 to 900 seconds.");
+            : throw new FormatException(
+                $"'{value}' is out of range. Use {SyncAnswerLevels.MinWaitSeconds} to {SyncAnswerLevels.MaxWaitSeconds} seconds.");
 
     private static int NonNegativeInt(string value) =>
         Int(value) is var parsed and >= 0 ? parsed : throw new FormatException($"'{value}' can't be below 0.");

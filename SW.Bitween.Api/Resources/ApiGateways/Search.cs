@@ -27,7 +27,11 @@ namespace SW.Bitween.Resources.ApiGateways
                             UrlName = gateway.UrlName,
                             Inactive = gateway.Inactive,
                             FailureAnswer = gateway.FailureAnswer,
-                            IncludeErrorDetail = gateway.IncludeErrorDetail,
+                            SyncAnswers = new SyncAnswerSettings
+                            {
+                                IncludeErrorDetail = gateway.IncludeErrorDetail,
+                                LongestWaitSeconds = gateway.LongestSyncWaitSeconds,
+                            },
                             PartnersCount = gateway.Partners.Count
                         };
 

@@ -117,13 +117,24 @@ What a failure answers is set per gateway (`failureAnswer` in the API and in `bi
 | `Accurate` | `202` with `{ exchangeId, status: "retrying", nextAttemptOn }`, or `status: "held"` with an `error` when the destination is past its retry budget | `422` with `{ exchangeId, status: "failed", error }` | `502` with `{ exchangeId, status: "failed", error }` |
 | `Legacy` | `400` with ASP.NET's default Bad Request body, no detail | the same | the same |
 
-With `Accurate`, **Include the error in failed answers** on the gateway's page (`includeErrorDetail` in the API and in `bitween apply`, off by default) adds `detail` to the `202`, `422` and `502` bodies: the error's message, without the exception's type, inner exceptions or stack trace, cut at 4000 characters. For an HTTP destination that is its status and its own error body, for example `500: InternalServerError: {"message":"Customer not found"}`. The message can name the destination's address, which is why it is off unless a gateway turns it on.
+With `Accurate`, **Include the error in failed answers** adds `detail` to the `202`, `422` and `502` bodies: the error's message, without the exception's type, inner exceptions or stack trace, cut at 4000 characters. For an HTTP destination that is its status and its own error body, for example `500: InternalServerError: {"message":"Customer not found"}`. The message can name the destination's address, which is why it is off by default.
+
+**Include the error in failed answers** and **Longest sync wait** can each be set at four levels. The most specific level that sets a value wins, and an empty value follows the level above:
+
+| Level | Where | API |
+|---|---|---|
+| A partner on one gateway | The gateway's page, the pencil on the partner's row | `syncAnswers` on `addpartner` and `updatepartner` |
+| A partner, on every gateway | The partner's page, **Sync gateway calls** | `syncAnswers` on `POST /api/partners/{id}` |
+| A gateway | The gateway's page, under **What /sync answers** | `syncAnswers` on the gateway |
+| Everything else | Settings, API behavior | `Bitween.IncludeErrorDetail`, `Bitween.MaxResponseWaitSeconds` |
+
+`syncAnswers` is `{ includeErrorDetail, longestWaitSeconds }`, each `null` to follow the level above, and `bitween apply` carries it for gateways and partners. A level replaces the ones above it rather than being capped by them, so a partner can wait longer than Settings say, within 1 to 900 seconds. Including the error only takes effect on a gateway answering `Accurate`.
 
 Gateways created before the setting existed answer `Legacy`, as they always did; new ones answer `Accurate` unless created with `Legacy`. Legacy tells the caller its request was wrong even when the destination was down and Bitween will deliver the message by retry minutes later, so a caller that acts on the 400 (cancels the order, sends a corrected one) and then sees the message delivered anyway is working from a false answer. With `Accurate`, a `202` means Bitween has the message and will deliver it again: sending it again would make a second one.
 
 The call is answered as soon as the exchange's result is saved: the worker that saved it tells the node holding the call, directly or by a broadcast over RabbitMQ, and the answer comes from that signal. As a backstop, for a signal lost to a restart or a worker on an earlier version that sends none, Bitween also checks the database 2 seconds after the call and every 5 seconds after that. A call that repeats an earlier one, by its `Idempotency-Key` or as a dropped duplicate, gets that exchange's result, checked at once and then polled after 1, 1, 2, 3 and 5 seconds, then every 8.
 
-`Wait-Period` sets the longest wait in seconds: 120 when absent, and never more than **Longest sync wait** under Settings, API behavior (`Bitween.MaxResponseWaitSeconds`, 300 by default). A proxy or load balancer in front of Bitween has to allow at least that long, or it ends the call first. When it ends first, the answer is `202` with the exchange id in the `Location` header.
+`Wait-Period` sets the longest wait in seconds: 120 when absent, and never more than the **Longest sync wait** that applies to the call, from the levels above (300 by default). When the wait ends before a result, the answer is `202` with the exchange id in the `Location` header. A proxy or load balancer in front of Bitween has to allow at least that long, or it ends the call first.
 
 ## Bus gateways
 

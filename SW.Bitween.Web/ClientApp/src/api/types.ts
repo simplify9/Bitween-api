@@ -347,6 +347,8 @@ export interface PartnerDetail extends Partner {
   changesNeedApproval: boolean;
   /** What their people see of each property in the portal; one not named is hidden from them. */
   portalAccess: Record<string, PortalAccessLevel>;
+  /** This partner's own sync answers on every gateway; empty values follow each gateway's. */
+  syncAnswers: SyncAnswerSettings;
   apiCredentials: ApiCredentialRef[];
   apiGateways: ApiGatewayAttachmentRef[];
   busGatewayRoutes: BusGatewayRouteRef[];
@@ -1120,6 +1122,18 @@ export interface ApiGatewayAttachment {
   partnerLoginIdentity: string | null;
   /** The partner maps this subscription their own way, made in the partner portal. */
   ownMapping: boolean;
+  /** This partner's own sync answers on this gateway; empty values follow the partner's. */
+  syncAnswers: SyncAnswerSettings;
+}
+/**
+ * How sync gateway calls are answered at one level: Settings, a gateway, a partner, or a partner on
+ * one gateway. The most specific level that sets a value wins; null follows the level above.
+ */
+export interface SyncAnswerSettings {
+  /** A failed answer also carries `detail`, the error's message without its stack trace (clear answers only). */
+  includeErrorDetail: boolean | null;
+  /** The longest a /sync call waits for its result before answering 202, 1 to 900 seconds. */
+  longestWaitSeconds: number | null;
 }
 /** How a gateway's callers prove who they are: the gateway chooses, not the caller. */
 export type GatewayAuthMethod = "PartnerKey" | "Jwt" | "Signature";
@@ -1162,8 +1176,10 @@ export interface ApiGatewayDetail extends ApiGateway {
   defaultKeyHeader: string;
   /** What a sync call is told when its delivery fails. Legacy: 400 always. Accurate: 202, 422 or 502. */
   failureAnswer?: GatewayFailureAnswer;
-  /** Accurate only: a failure's answer also carries `detail`, the error's message without its stack trace. */
-  includeErrorDetail?: boolean;
+  /** This gateway's own sync answers; empty values follow Settings. */
+  syncAnswers: SyncAnswerSettings;
+  /** Settings' values (API behavior), which apply where no level sets its own. */
+  defaultSyncAnswers: { includeErrorDetail: boolean; longestWaitSeconds: number };
 }
 export type GatewayFailureAnswer = "Legacy" | "Accurate";
 

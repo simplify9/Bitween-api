@@ -5,7 +5,7 @@ using SW.PrimitiveTypes;
 
 namespace SW.Bitween.Domain.Gateway;
 
-public class ApiGateway : BaseEntity,IAudited
+public class ApiGateway : BaseEntity, IAudited, ISyncAnswerLevel
 {
     public string Name { get; set; }
     public string UrlName { get; set; }
@@ -46,11 +46,11 @@ public class ApiGateway : BaseEntity,IAudited
     /// </summary>
     public GatewayFailureAnswer FailureAnswer { get; set; }
 
-    /// <summary>
-    /// Accurate only: a failure's answer also says what went wrong, without the stack trace. Off by
-    /// default, since the message can name the destination and what it answered.
-    /// </summary>
-    public bool IncludeErrorDetail { get; set; }
+    /// <summary>Null follows the level above; see <see cref="SyncAnswerLevels"/>.</summary>
+    public bool? IncludeErrorDetail { get; set; }
+
+    /// <summary>Null follows the level above; see <see cref="SyncAnswerLevels"/>.</summary>
+    public int? LongestSyncWaitSeconds { get; set; }
 
     public ICollection<ApiGatewayPartner> Partners { get; set; }
     public DateTime CreatedOn { get; set; }
