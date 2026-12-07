@@ -325,6 +325,11 @@ public class BitweenClientTests(HttpFixture fixture)
             {
                 Assert.Equal(HttpStatusCode.BadRequest, forged.StatusCode);
                 Assert.Null(forged.Headers.Location);
+                // The site-wide rule for HTML pages ("no-cache") must not weaken the callback's own.
+                Assert.True(forged.Headers.CacheControl!.NoStore);
+                Assert.False(forged.Headers.CacheControl.NoCache);
+                Assert.Equal("no-referrer", forged.Headers.GetValues("Referrer-Policy").Single());
+                Assert.False(forged.Headers.Contains("Set-Cookie"));
                 Assert.Contains("Approval not finished", await forged.Content.ReadAsStringAsync());
             }
             using (var ui = await browser.GetAsync("/oauth-callback?code=c&state=plain-random-state"))

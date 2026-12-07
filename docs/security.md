@@ -210,6 +210,8 @@ Every response carries these headers.
 | `Content-Security-Policy` | Scripts from the same origin only, inline styles allowed, Microsoft sign-in allowed for connections, frames and forms, and no framing by other sites. Not sent under `/swagger`. |
 
 - JSON responses carry `Cache-Control: no-store`. Hashed UI assets are cached for a year, and `index.html` is always revalidated.
+  A response its handler already marked `no-store` keeps it, such as the pages of the
+  [connection-approval callback](connection-approval.md#security), which also send `Referrer-Policy: no-referrer`.
 - CORS is closed unless `Bitween:CorsOrigins` lists origins, which are then allowed with credentials.
 - Request bodies are limited to 50 MB.
 - Responses are gzip-compressed, including over HTTPS.
