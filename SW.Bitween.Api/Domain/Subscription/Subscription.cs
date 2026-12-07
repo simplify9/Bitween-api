@@ -15,7 +15,20 @@ public class Subscription : BaseEntity
     }
 
     //receiving
-    public Subscription(string name, int documentId) : this(name, documentId, SubscriptionType.Receiving, null)
+    public Subscription(string name, int documentId) : this(name, documentId, (int?)null)
+    {
+    }
+
+    /// <summary>
+    /// A scheduled receiver, optionally run as a partner: its exchanges are attributed to that partner
+    /// and mapped and delivered with its properties, as an API gateway's partner's are.
+    /// <para>
+    /// The partner is an <c>int?</c> on purpose. Passed a plain <c>int</c>, a call binds to the
+    /// aggregation constructor below, whose second and third arguments are also two ints.
+    /// </para>
+    /// </summary>
+    public Subscription(string name, int documentId, int? partnerId) : this(name, documentId,
+        SubscriptionType.Receiving, partnerId)
     {
         Inactive = true;
     }
