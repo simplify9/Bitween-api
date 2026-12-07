@@ -388,8 +388,15 @@ export function ConnectionPage() {
     await queryClient.invalidateQueries({ queryKey: keys.connections.all });
     setDraft(null);
   };
-  const save = useMutation({ mutationFn: () => api.updateConnection(id, toSave(draft!, connection.data)), onSuccess: refresh });
   const test = useMutation({ mutationFn: () => api.testConnection(id), onSuccess: refresh });
+  // A save can make Bitween forget the tokens a test just told about, so its outcome goes with it.
+  const save = useMutation({
+    mutationFn: () => api.updateConnection(id, toSave(draft!, connection.data)),
+    onSuccess: () => {
+      test.reset();
+      return refresh();
+    },
+  });
   const tested = test.data;
   const authorize = useMutation({
     mutationFn: () => api.authorizeConnection(id),

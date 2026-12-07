@@ -130,6 +130,55 @@ describe("connections", () => {
     expect(screen.getByText(/sent a new refresh token/)).toBeVisible();
   });
 
+  it("drops what a test said once the connection is saved, since a save can forget its tokens", async () => {
+    const saved: unknown[] = [];
+    const { user } = renderApp("/connections/4", {
+      handlers: [
+        http.get(apiPath("/connections/4"), () => HttpResponse.json(connection({ status: "Connected", hasRefreshToken: true }))),
+        http.post(apiPath("/connections/4/test"), () =>
+          HttpResponse.json(connection({ status: "Connected", hasRefreshToken: true, test: { renewed: true, refreshTokenRotated: false } })),
+        ),
+        http.post(apiPath("/connections/4"), async ({ request }) => {
+          saved.push(await request.json());
+          return HttpResponse.json(connection({ status: "NeedsAuthorizing" }));
+        }),
+        noHistory,
+        redirect,
+      ],
+    });
+    await user.click(await screen.findByRole("button", { name: "Test" }));
+    expect(await screen.findByText(/Renewed just now\./)).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(saved).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByText(/Renewed just now\./)).not.toBeInTheDocument());
+  });
+
+  it("copies the redirect URI without submitting the form around it", async () => {
+    const sent: unknown[] = [];
+    const { user } = renderApp("/connections?new=1", {
+      handlers: [
+        http.get(apiPath("/connections"), () => HttpResponse.json({ result: [], totalCount: 0 })),
+        http.post(apiPath("/connections"), async ({ request }) => {
+          sent.push(await request.json());
+          return HttpResponse.json(connection({ id: 9 }));
+        }),
+        noHistory,
+        redirect,
+      ],
+    });
+
+    await user.type(await screen.findByLabelText("Name"), "salesforce");
+    await user.type(screen.getByLabelText("Authorize URL"), "https://login.test/authorize");
+    await user.type(screen.getByLabelText("Token URL"), "https://login.test/token");
+    await user.type(screen.getByLabelText("Client ID"), "bitween");
+    await user.type(screen.getByLabelText("Client secret"), "s3cret");
+    await user.click(await screen.findByRole("button", { name: "Copy" }));
+
+    expect(await screen.findByText("Copied")).toBeInTheDocument();
+    expect(sent).toHaveLength(0);
+  });
+
   it("creates one with the fields its grant needs", async () => {
     const sent: unknown[] = [];
     const { user, router } = renderApp("/connections?new=1", {

@@ -59,7 +59,14 @@ function useReferenceTokens() {
     { label: `connections.${c.name}.accessToken`, token: `{{connections.${c.name}.accessToken}}`, value: "the token" },
     { label: `connections.${c.name}.authorization`, token: `{{connections.${c.name}.authorization}}`, value: "Bearer and the token" },
   ]);
-  return { globals, partnerKeys, partners: partners.data ?? [], connectionTokens, connections: connections.data ?? [] };
+  return {
+    globals,
+    partnerKeys,
+    partners: partners.data ?? [],
+    connectionTokens,
+    connections: connections.data ?? [],
+    connectionsState: connections.status,
+  };
 }
 
 /**
@@ -281,6 +288,7 @@ function ReferenceHints({
   partners,
   source,
   connections,
+  connectionsState,
 }: {
   value: string;
   globals: ReferenceToken[];
@@ -288,6 +296,8 @@ function ReferenceHints({
   /** Null unless this is a response or bus gateway subscription - nothing else fills `{{source.…}}`. */
   source: SourceDocument | null;
   connections: Connection[];
+  /** Whether the connections list came: a name is missing only once it has, and it's refused without the global values permission. */
+  connectionsState: "pending" | "error" | "success";
 }) {
   const [openKeys, setOpenKeys] = useState<Set<string>>(new Set());
 
@@ -302,9 +312,9 @@ function ReferenceHints({
   const sourceRefs = source
     ? [...new Set([...value.matchAll(/\{\{source\.([^}]+)\}\}/gi)].map((m) => m[1]))]
     : [];
-  // The same pattern the server resolves: a name, then what to give.
+  // What the server checks on save: a name, then what to give, typos too.
   const connectionRefs = [
-    ...new Map([...value.matchAll(/\{\{connections\.([A-Za-z0-9_-]+)\.([A-Za-z]+)\}\}/gi)].map((m) => [m[0], m])).values(),
+    ...new Map([...value.matchAll(/\{\{connections\.([^.{}]+)\.([^{}]+)\}\}/gi)].map((m) => [m[0], m])).values(),
   ];
   if (globalRefs.length === 0 && partnerRefs.length === 0 && sourceRefs.length === 0 && connectionRefs.length === 0)
     return null;
@@ -328,9 +338,17 @@ function ReferenceHints({
             <span className="font-mono text-ink-500">{token}</span>
             <span className="text-ink-300">→</span>
             {!known ? (
-              <span className="font-medium text-danger-700">use .accessToken or .authorization - saving is refused</span>
+              <span className="font-medium text-danger-700" title="A connection gives its access token, or the header made of it, and nothing else.">
+                use .accessToken or .authorization
+              </span>
+            ) : !connection && connectionsState === "pending" ? (
+              <span className="text-ink-400">checking…</span>
+            ) : !connection && connectionsState === "error" ? (
+              <span className="text-ink-400" title="Seeing connections needs the global values permission.">
+                status not shown
+              </span>
             ) : !connection ? (
-              <span className="font-medium text-danger-700" title="Saving is refused until a connection with this name exists.">
+              <span className="font-medium text-danger-700" title="Exchanges that run this fail until a connection with this name exists.">
                 no connection named {name} - add it on the Connections page
               </span>
             ) : (
@@ -510,7 +528,7 @@ export function PropField({
   /** Shown instead of the property's key, for a form that knows a friendlier name for it. */
   label?: string;
 }) {
-  const { globals, partnerKeys, partners, connectionTokens, connections } = useReferenceTokens();
+  const { globals, partnerKeys, partners, connectionTokens, connections, connectionsState } = useReferenceTokens();
   const sourceKeys: ReferenceToken[] = (source?.paths ?? []).map((p) => ({
     label: `source.${p.path}`,
     token: `{{source.${p.path}}}`,
@@ -609,7 +627,14 @@ export function PropField({
         </div>
       )}
       {!masked && (
-        <ReferenceHints value={value} globals={globals} partners={partners} source={source} connections={connections} />
+        <ReferenceHints
+          value={value}
+          globals={globals}
+          partners={partners}
+          source={source}
+          connections={connections}
+          connectionsState={connectionsState}
+        />
       )}
     </Field>
   );

@@ -568,6 +568,11 @@ public class ConnectionTests : IDisposable
             SubscriptionWith(new() { ["Url"] = "https://crm.test", ["Headers"] = $"Authorization:{{{{connections.{c.Name}.token}}}}" }));
         Assert.Contains(".accessToken or .authorization", wrongField.Validations.First().Value);
 
+        // Written like a reference without being one: refused, not handed to the adapter as written.
+        var typo = await Assert.ThrowsAsync<SWValidationException>(() =>
+            SubscriptionWith(new() { ["Url"] = "https://crm.test", ["LoginPassword"] = $"{{{{connections.{c.Name}.access_token}}}}" }));
+        Assert.Contains(".accessToken or .authorization", typo.Validations.First().Value);
+
         // Named as the connection is written or not: references resolve ignoring case.
         await SubscriptionWith(new() { ["Url"] = "https://crm.test", ["Headers"] = $"Authorization:{{{{connections.{c.Name.ToUpperInvariant()}.authorization}}}}" });
     }

@@ -1,6 +1,4 @@
 using System.Threading.Tasks;
-using Microsoft.EntityFrameworkCore;
-using SW.Bitween.Domain.Connections;
 using SW.Bitween.Model;
 using SW.Bitween.Services.Connections;
 using SW.PrimitiveTypes;
@@ -18,18 +16,10 @@ public class Test(BitweenDbContext dbContext, RequestContext requestContext, Con
     public async Task<ConnectionRow> Handle(int key, ConnectionTest request)
     {
         await requestContext.EnsurePermission(dbContext, Model.Permissions.GlobalValues.Edit);
-        // Read before, to tell what the renewal changed: tokens never leave the server, so the page can't.
-        var before = await dbContext.Set<Connection>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == key)
-                     ?? throw new SWNotFoundException(key.ToString());
-        var after = await tokens.TestAsync(key);
-
+        // What the renewal changed comes from the renewal itself: tokens never leave the server, so the page can't tell.
+        var (after, outcome) = await tokens.TestAsync(key);
         var row = ConnectionRows.Row(after);
-        row.Test = new ConnectionTestOutcome
-        {
-            Renewed = !string.IsNullOrEmpty(after.AccessToken) && after.AccessToken != before.AccessToken,
-            RefreshTokenRotated = !string.IsNullOrEmpty(before.RefreshToken) && !string.IsNullOrEmpty(after.RefreshToken)
-                                  && after.RefreshToken != before.RefreshToken,
-        };
+        row.Test = outcome;
         return row;
     }
 }

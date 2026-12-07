@@ -229,12 +229,13 @@ const connections = json("/connections", {
 const showWithConnections = (
   properties: Record<string, string>,
   onChange: (adapterId: string | null, p: Record<string, string>) => void = () => {},
+  connectionList = connections,
 ) => {
   server.use(
     busyCatalog,
     json("/globaladaptervaluessets", { result: [], totalCount: 0 }),
     json("/partners", { result: [], totalCount: 0 }),
-    connections,
+    connectionList,
   );
   return render(
     <MemoryRouter>
@@ -265,7 +266,7 @@ describe("AdapterConfig connections", () => {
 
   it("says under the field whether the connection works, doesn't exist, or is asked for what it doesn't have", async () => {
     showWithConnections({
-      Url: "https://host/{{connections.quickbooks.accessToken}}/{{connections.Salesforce.authorization}}/{{connections.nowhere.accessToken}}/{{connections.quickbooks.token}}",
+      Url: "https://host/{{connections.quickbooks.accessToken}}/{{connections.Salesforce.authorization}}/{{connections.nowhere.accessToken}}/{{connections.quickbooks.token}}/{{connections.quickbooks.access_token}}",
     });
 
     expect(await screen.findByRole("link", { name: "quickbooks" })).toHaveAttribute("href", "/connections/5");
@@ -274,7 +275,16 @@ describe("AdapterConfig connections", () => {
     expect(screen.getByRole("link", { name: "salesforce" })).toHaveAttribute("href", "/connections/6");
     expect(screen.getByText("needs authorizing")).toBeInTheDocument();
     expect(screen.getByText(/no connection named nowhere/)).toBeInTheDocument();
-    expect(screen.getByText(/use \.accessToken or \.authorization/)).toBeInTheDocument();
+    // .token, and a typo the server refuses on save too.
+    expect(screen.getAllByText(/use \.accessToken or \.authorization/)).toHaveLength(2);
+  });
+
+  it("doesn't call a connection missing when the list can't be seen", async () => {
+    const refused = http.get(apiPath("/connections"), () => HttpResponse.json({ SWUnauthorizedException: ["No."] }, { status: 403 }));
+    showWithConnections({ Url: "https://host/{{connections.quickbooks.accessToken}}" }, () => {}, refused);
+
+    expect(await screen.findByText("status not shown")).toBeInTheDocument();
+    expect(screen.queryByText(/no connection named/)).not.toBeInTheDocument();
   });
 
   it("shows a secret setting that only names a connection, and hides one that holds more", async () => {
