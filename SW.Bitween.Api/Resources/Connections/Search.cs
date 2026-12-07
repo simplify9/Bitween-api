@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -14,9 +15,15 @@ public class Search(BitweenDbContext dbContext, RequestContext requestContext) :
         await requestContext.EnsurePermission(dbContext, Model.Permissions.GlobalValues.View);
         var connections = await dbContext.Set<Connection>().AsNoTracking().OrderBy(c => c.Name).ToListAsync();
         if (lookup) return connections.ToDictionary(c => c.Id, c => c.Name);
+        var counts = ConnectionRows.UseCounts(dbContext);
         return new SearchyResponse<Model.ConnectionRow>
         {
-            Result = connections.Select(ConnectionRows.Row).ToList(),
+            Result = connections.Select(c =>
+            {
+                var row = ConnectionRows.Row(c);
+                row.UsedByCount = counts.GetValueOrDefault(c.Name.ToLowerInvariant());
+                return row;
+            }).ToList(),
             TotalCount = connections.Count,
         };
     }

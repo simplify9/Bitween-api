@@ -1,12 +1,16 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using SW.Bitween.Domain;
 using SW.Bitween.IntegrationTests.Adapters;
 using SW.Bitween.IntegrationTests.Fixtures;
 using SW.Bitween.Model;
+using SW.PrimitiveTypes;
 using Xunit;
 
 namespace SW.Bitween.IntegrationTests.Tests;
@@ -173,6 +177,87 @@ public class ReceivingTests(BitweenFixture fixture)
         Assert.Equal(ReceiveOutcome.NoNewData, attempt.Outcome);
         Assert.Null(attempt.ErrorMessage);
         Assert.Empty(attempt.ExchangeIds);
+    }
+
+    /// <summary>
+    /// A scheduled job can run as a partner, as the subscription behind an API gateway does: what it
+    /// receives is that partner's exchange, mapped with that partner's properties. Creating one used
+    /// to accept the partner and drop it, so the job ran as nobody and every partner rule read nothing.
+    /// </summary>
+    [Fact]
+    public async Task A_receiver_created_with_a_partner_keeps_it_and_its_exchanges_are_mapped_as_that_partner()
+    {
+        int partnerId, subscriptionId;
+        await using (var scope = fixture.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+            var document = new Document(null, $"Receiving as partner {Guid.NewGuid():N}", DocumentFormat.Json);
+            var partner = new Partner($"Receiving partner {Guid.NewGuid():N}")
+            {
+                AdapterProperties = new Dictionary<string, string> { ["entityId"] = "E-42" },
+            };
+            db.AddRange(document, partner);
+            await db.SaveChangesAsync();
+            partnerId = partner.Id;
+
+            var rules = JsonConvert.SerializeObject(new
+            {
+                version = 1,
+                fields = new object[]
+                {
+                    new { target = new[] { "fileId" }, from = new { kind = "Path", path = "fileId" } },
+                    new { target = new[] { "entityId" }, from = new { kind = "Partner", key = "entityId" } },
+                },
+            });
+
+            scope.Superuser();
+            subscriptionId = (int)await ActivatorUtilities.CreateInstance<Resources.Subscriptions.Create>(scope.ServiceProvider)
+                .Handle(new SubscriptionCreate
+                {
+                    Name = $"Receiving as partner {Guid.NewGuid():N}",
+                    Type = SubscriptionType.Receiving,
+                    DocumentId = document.Id,
+                    PartnerId = partner.Id,
+                    Inactive = false,
+                    Schedules = [new ScheduleView { Recurrence = Recurrence.Hourly, Minutes = 30 }],
+                    ReceiverId = nameof(NativeTestReceiver),
+                    MapperId = nameof(SW.Bitween.NativeAdapters.Mapper.NativeMapper),
+                    MapperProperties = [new KeyAndValue { Key = "MappingRules", Value = rules }],
+                });
+        }
+
+        // Read back as the API answers it, which is what `bitween apply` compares its file with.
+        await using (var scope = fixture.CreateScope())
+        {
+            scope.Superuser();
+            var read = (SubscriptionGet)await ActivatorUtilities
+                .CreateInstance<Resources.Subscriptions.Get>(scope.ServiceProvider).Handle(subscriptionId);
+            Assert.Equal(partnerId, read.PartnerId);
+        }
+
+        fixture.App.Services.GetRequiredService<IInfolinkCache>().Revoke();
+        await using (var scope = fixture.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+            var xchangeService = scope.ServiceProvider.GetRequiredService<XchangeService>();
+
+            await scope.ServiceProvider.GetRequiredService<ReceivingJob>()
+                .Execute(new ReceivingJobParams(subscriptionId, null));
+
+            var received = await db.Set<Xchange>().AsNoTracking()
+                .Where(x => x.SubscriptionId == subscriptionId).ToListAsync();
+            Assert.Equal(2, received.Count);
+            Assert.All(received, x => Assert.Equal(partnerId, x.PartnerId));
+
+            var xchange = received.First();
+            await xchangeService.Process("ReceivingAsPartnerTest", $"{{\"Id\":\"{xchange.Id}\"}}");
+
+            var result = await db.Set<XchangeResult>().AsNoTracking().SingleAsync(r => r.Id == xchange.Id);
+            Assert.True(result.Success, result.Exception);
+            var output = JObject.Parse(await xchangeService.GetFile(xchange.Id, XchangeFileType.Output));
+            Assert.StartsWith("test-file-", output["fileId"]?.ToString());
+            Assert.Equal("E-42", output["entityId"]?.ToString());
+        }
     }
 
     [Fact]

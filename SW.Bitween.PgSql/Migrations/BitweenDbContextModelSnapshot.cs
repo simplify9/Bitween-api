@@ -1479,6 +1479,10 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_on");
 
+                    b.Property<int?>("ErrorDetail")
+                        .HasColumnType("integer")
+                        .HasColumnName("error_detail");
+
                     b.Property<int>("FailureAnswer")
                         .HasColumnType("integer")
                         .HasColumnName("failure_answer");
@@ -1501,6 +1505,10 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("jwt_partner_claim");
+
+                    b.Property<int?>("LongestSyncWaitSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("longest_sync_wait_seconds");
 
                     b.Property<string>("ModifiedBy")
                         .HasColumnType("text")
@@ -1576,6 +1584,14 @@ namespace SW.Bitween.PgSql.Migrations
                     b.Property<DateTime>("CreatedOn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_on");
+
+                    b.Property<int?>("ErrorDetail")
+                        .HasColumnType("integer")
+                        .HasColumnName("error_detail");
+
+                    b.Property<int?>("LongestSyncWaitSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("longest_sync_wait_seconds");
 
                     b.Property<string>("ModifiedBy")
                         .HasColumnType("text")
@@ -2374,10 +2390,18 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("changes_need_approval");
 
+                    b.Property<int?>("ErrorDetail")
+                        .HasColumnType("integer")
+                        .HasColumnName("error_detail");
+
                     b.Property<string>("LoginIdentity")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("login_identity");
+
+                    b.Property<int?>("LongestSyncWaitSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("longest_sync_wait_seconds");
 
                     b.Property<string>("Name")
                         .IsRequired()

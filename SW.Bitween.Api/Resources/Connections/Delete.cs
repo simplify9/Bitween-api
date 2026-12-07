@@ -16,7 +16,7 @@ public class Delete(BitweenDbContext dbContext, RequestContext requestContext) :
                          ?? throw new SWNotFoundException(key.ToString());
         var uses = ConnectionRows.UsesOf(connection.Name, dbContext).ToList();
         if (uses.Count > 0)
-            throw new SWValidationException("CONNECTION_IN_USE", $"'{connection.Name}' is still used by {string.Join(", ", uses)}.");
+            throw new SWValidationException("CONNECTION_IN_USE", $"'{connection.Name}' is still used by {string.Join(", ", uses.Select(ConnectionRows.Sentence))}.");
         dbContext.Remove(connection);
         await dbContext.SaveChangesAsync();
         return null;

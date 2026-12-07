@@ -1,5 +1,5 @@
 import type { ApiClient } from "../client";
-import { ApiRequestError, type Paged, type Partner, type PartnerDetail, type PartnerRow, type PortalAccessLevel } from "../types";
+import { ApiRequestError, type Paged, type Partner, type PartnerDetail, type PartnerRow, type PortalAccessLevel, type SyncAnswerSettings, type SyncErrorDetail } from "../types";
 import { exchangeMethods } from "./exchanges";
 import { gatewayMethods } from "./gateways";
 import { matchSummary } from "../../lib/match";
@@ -33,6 +33,7 @@ interface RawPartnerDetail {
   loginIdentity?: string | null;
   changesNeedApproval?: boolean;
   portalAccess?: Record<string, PortalAccessLevel> | null;
+  syncAnswers?: { errorDetail?: SyncErrorDetail | null; longestWaitSeconds?: number | null } | null;
   /** By key name: when a gateway last let a call through with it. */
   keysLastUsedOn?: Record<string, string> | null;
 }
@@ -63,6 +64,7 @@ async function writePartner(
     secretProperties?: string[];
     loginIdentity?: string | null;
     portalAccess?: Record<string, PortalAccessLevel>;
+    syncAnswers?: SyncAnswerSettings;
   },
   mutate: (creds: RawKeyAndValue[]) => RawKeyAndValue[] = (c) => c,
 ): Promise<Partner> {
@@ -84,6 +86,8 @@ async function writePartner(
     loginIdentity,
     apiCredentials,
     ...(patch.portalAccess ? { portalAccess: patch.portalAccess } : {}),
+    // Left out when not changed here, like portal access: the server keeps the partner's own.
+    ...(patch.syncAnswers ? { syncAnswers: patch.syncAnswers } : {}),
   });
   return {
     id,
@@ -160,6 +164,10 @@ export const partnerMethods = {
       loginIdentity: d.loginIdentity ?? null,
       changesNeedApproval: d.changesNeedApproval ?? false,
       portalAccess: d.portalAccess ?? {},
+      syncAnswers: {
+        errorDetail: d.syncAnswers?.errorDetail ?? null,
+        longestWaitSeconds: d.syncAnswers?.longestWaitSeconds ?? null,
+      },
       isSystem: id === SYSTEM_PARTNER_ID,
       createdOn: "",
       apiCredentials: (d.apiCredentials ?? []).map((c) => ({
@@ -212,6 +220,7 @@ export const partnerMethods = {
       secretProperties?: string[];
       loginIdentity?: string | null;
       portalAccess?: Record<string, PortalAccessLevel>;
+      syncAnswers?: SyncAnswerSettings;
     },
   ): Promise<Partner> {
     return writePartner(id, await requireDetail(id), changes);

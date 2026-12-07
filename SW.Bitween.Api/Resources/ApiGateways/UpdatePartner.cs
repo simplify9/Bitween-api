@@ -46,6 +46,7 @@ public class UpdatePartner(BitweenDbContext dbContext, RequestContext requestCon
                 throw new SWNotFoundException($"Partner with Id {model.PartnerId} not found in gateway {gatewayId}");
 
             partnerLink.SubscriptionId = model.SubscriptionId.Value;
+            SyncAnswerLevels.Apply(partnerLink, model.SyncAnswers);
 
             await dbContext.SaveChangesAsync();
 

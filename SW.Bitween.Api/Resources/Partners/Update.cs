@@ -1,5 +1,6 @@
 ﻿using SW.EfCoreExtensions;
 using SW.Bitween.Domain;
+using SW.Bitween.Domain.Gateway;
 using SW.Bitween.Model;
 using SW.PrimitiveTypes;
 using System;
@@ -41,6 +42,8 @@ public class Update(BitweenDbContext dbContext, RequestContext requestContext)
             // loses its setting either way.
             entity.PortalAccess = PartnerPortalAccess.Validate(model.PortalAccess ?? storedAccess, entity.AdapterProperties);
             entity.LoginIdentity = await PartnerLoginIdentity.Validate(dbContext, model.LoginIdentity, key);
+            // After SetProperties too; null keeps what is stored, as for a client that doesn't know them.
+            SyncAnswerLevels.Apply(entity, model.SyncAnswers);
             await dbContext.SaveChangesAsync();
             return null;
         }

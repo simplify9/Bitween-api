@@ -26,6 +26,7 @@ const show = (url: string, sourceValues?: SourceDocument | null) => {
     handlerCatalog,
     json("/globaladaptervaluessets", { result: [], totalCount: 0 }),
     json("/partners", { result: [], totalCount: 0 }),
+    json("/connections", { result: [], totalCount: 0 }),
   );
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -102,6 +103,7 @@ describe("AdapterConfig reference hints", () => {
         totalCount: 1,
       }),
       json("/partners", { result: [{ id: 7, name: "Acme", propertyKeys: ["apiKey"] }], totalCount: 1 }),
+      json("/connections", { result: [], totalCount: 0 }),
     );
     render(
       <MemoryRouter>
@@ -153,6 +155,7 @@ const showBusy = (properties: Record<string, string>) => {
     busyCatalog,
     json("/globaladaptervaluessets", { result: [], totalCount: 0 }),
     json("/partners", { result: [], totalCount: 0 }),
+    json("/connections", { result: [], totalCount: 0 }),
   );
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -211,5 +214,87 @@ describe("AdapterConfig settings layout", () => {
     expect(more).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(more);
     expect(screen.getByRole("button", { name: "less" })).toHaveAttribute("aria-expanded", "true");
+  });
+});
+
+/** Two connections: one connected, one that needs approving again. */
+const connections = json("/connections", {
+  result: [
+    { id: 5, name: "quickbooks", status: "Connected", reference: "{{connections.quickbooks.accessToken}}" },
+    { id: 6, name: "salesforce", status: "NeedsAuthorizing", reference: "{{connections.salesforce.accessToken}}" },
+  ],
+  totalCount: 2,
+});
+
+const showWithConnections = (
+  properties: Record<string, string>,
+  onChange: (adapterId: string | null, p: Record<string, string>) => void = () => {},
+  connectionList = connections,
+) => {
+  server.use(
+    busyCatalog,
+    json("/globaladaptervaluessets", { result: [], totalCount: 0 }),
+    json("/partners", { result: [], totalCount: 0 }),
+    connectionList,
+  );
+  return render(
+    <MemoryRouter>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AdapterConfig kind="handler" adapterId="NativeHttpHandler" properties={properties} onChange={onChange} disabled={false} />
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+};
+
+/**
+ * A setting signs in through a connection by naming it. The `{ }` menu offers every connection, the
+ * hint under the field says whether the one named works, and a secret setting that holds nothing but
+ * the reference shows it: it says where the token comes from, which is no secret.
+ */
+describe("AdapterConfig connections", () => {
+  it("offers each connection's token and header in the { } menu, and inserts the one picked", async () => {
+    const changes: Record<string, string>[] = [];
+    showWithConnections({ Url: "" }, (_, p) => changes.push(p));
+
+    await userEvent.click(await screen.findByRole("button", { name: "Insert a reference into Url" }));
+    expect(screen.getByText("Connections")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /connections\.salesforce\.authorization/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /connections\.quickbooks\.accessToken/ }));
+
+    expect(changes.at(-1)?.Url).toBe("{{connections.quickbooks.accessToken}}");
+  });
+
+  it("says under the field whether the connection works, doesn't exist, or is asked for what it doesn't have", async () => {
+    showWithConnections({
+      Url: "https://host/{{connections.quickbooks.accessToken}}/{{connections.Salesforce.authorization}}/{{connections.nowhere.accessToken}}/{{connections.quickbooks.token}}/{{connections.quickbooks.access_token}}",
+    });
+
+    expect(await screen.findByRole("link", { name: "quickbooks" })).toHaveAttribute("href", "/connections/5");
+    expect(screen.getByText("connected")).toBeInTheDocument();
+    // Named in another case, as the server resolves it.
+    expect(screen.getByRole("link", { name: "salesforce" })).toHaveAttribute("href", "/connections/6");
+    expect(screen.getByText("needs authorizing")).toBeInTheDocument();
+    expect(screen.getByText(/no connection named nowhere/)).toBeInTheDocument();
+    // .token, and a typo the server refuses on save too.
+    expect(screen.getAllByText(/use \.accessToken or \.authorization/)).toHaveLength(2);
+  });
+
+  it("doesn't call a connection missing when the list can't be seen", async () => {
+    const refused = http.get(apiPath("/connections"), () => HttpResponse.json({ SWUnauthorizedException: ["No."] }, { status: 403 }));
+    showWithConnections({ Url: "https://host/{{connections.quickbooks.accessToken}}" }, () => {}, refused);
+
+    expect(await screen.findByText("status not shown")).toBeInTheDocument();
+    expect(screen.queryByText(/no connection named/)).not.toBeInTheDocument();
+  });
+
+  it("shows a secret setting that only names a connection, and hides one that holds more", async () => {
+    showWithConnections({
+      Url: "https://host",
+      ApiKey: "{{connections.quickbooks.accessToken}}",
+      Headers: "Authorization:{{connections.quickbooks.authorization}}",
+    });
+
+    expect(await screen.findByDisplayValue("{{connections.quickbooks.accessToken}}")).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("Authorization:{{connections.quickbooks.authorization}}")).not.toBeInTheDocument();
   });
 });

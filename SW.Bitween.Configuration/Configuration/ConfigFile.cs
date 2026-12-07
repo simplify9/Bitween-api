@@ -17,7 +17,8 @@ public class ConfigException(string message) : Exception(message);
 ///
 /// Strings may hold ${secret:NAME} (from the variable NAME, or the file NAME in the secrets folder),
 /// ${env:NAME}, ${file:relative/path} and ${param:NAME} (a value given with --set or --values, as a
-/// kit's parameters are); secrets are never printed.
+/// kit's parameters are); secrets are never printed. A reference that is the whole value and gives
+/// true or false is a boolean, so it can fill a field such as inactive.
 /// </summary>
 public class ConfigFile
 {
@@ -194,6 +195,12 @@ public class ConfigFile
                     }
                 });
                 if (secret && resolved.Length > 0) SecretValues.Add(resolved);
+                // A value is text, so inactive: ${param:X} handed a boolean field a string and the CLI threw
+                // on reading it. A reference that is the whole value and gives true or false is read as the
+                // same word written unquoted would be. Only those two words: a string field, an adapter's
+                // properties for one, gets the same text back, where turning "007" into a number wouldn't.
+                if (resolved is "true" or "false" && Reference.Match(s) is { Success: true } whole && whole.Length == s.Length)
+                    return JsonValue.Create(resolved == "true");
                 return JsonValue.Create(resolved);
             default:
                 return node;

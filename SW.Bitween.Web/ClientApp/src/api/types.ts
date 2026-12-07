@@ -347,6 +347,8 @@ export interface PartnerDetail extends Partner {
   changesNeedApproval: boolean;
   /** What their people see of each property in the portal; one not named is hidden from them. */
   portalAccess: Record<string, PortalAccessLevel>;
+  /** This partner's own sync answers on every gateway; empty values follow each gateway's. */
+  syncAnswers: SyncAnswerSettings;
   apiCredentials: ApiCredentialRef[];
   apiGateways: ApiGatewayAttachmentRef[];
   busGatewayRoutes: BusGatewayRouteRef[];
@@ -1120,7 +1122,25 @@ export interface ApiGatewayAttachment {
   partnerLoginIdentity: string | null;
   /** The partner maps this subscription their own way, made in the partner portal. */
   ownMapping: boolean;
+  /** This partner's own sync answers on this gateway; empty values follow the partner's. */
+  syncAnswers: SyncAnswerSettings;
 }
+/**
+ * How sync gateway calls are answered at one level: Settings, a gateway, a partner, or a partner on
+ * one gateway. The most specific level that sets a value wins; null follows the level above.
+ */
+export interface SyncAnswerSettings {
+  /** What a failed answer says about the error, as `detail` (clear answers only). */
+  errorDetail: SyncErrorDetail | null;
+  /** The longest a /sync call waits for its result before answering 202, 1 to 900 seconds. */
+  longestWaitSeconds: number | null;
+}
+/**
+ * What a failed sync answer says about the error. DestinationAnswer: only what the destination answered,
+ * or that it couldn't be reached. FullMessage: any error's message, mapping errors too, without the stack
+ * trace and with values marked secret masked.
+ */
+export type SyncErrorDetail = "None" | "DestinationAnswer" | "FullMessage";
 /** How a gateway's callers prove who they are: the gateway chooses, not the caller. */
 export type GatewayAuthMethod = "PartnerKey" | "Jwt" | "Signature";
 /** Signature: how the header is written and what is signed. */
@@ -1162,6 +1182,10 @@ export interface ApiGatewayDetail extends ApiGateway {
   defaultKeyHeader: string;
   /** What a sync call is told when its delivery fails. Legacy: 400 always. Accurate: 202, 422 or 502. */
   failureAnswer?: GatewayFailureAnswer;
+  /** This gateway's own sync answers; empty values follow Settings. */
+  syncAnswers: SyncAnswerSettings;
+  /** Settings' values (API behavior), which apply where no level sets its own. */
+  defaultSyncAnswers: { errorDetail: SyncErrorDetail; longestWaitSeconds: number };
 }
 export type GatewayFailureAnswer = "Legacy" | "Accurate";
 
@@ -2341,6 +2365,20 @@ export interface Connection {
   authorizedOn: string | null;
   /** What a setting writes to use it. */
   reference: string;
+  /** What refers to it by name. Only when one connection is read; null in the list. */
+  usedBy?: ConnectionUse[] | null;
+  /** How many things refer to it by name. In the list and when one connection is read. */
+  usedByCount?: number | null;
+  /** What a test just did. Only in a test's answer. */
+  test?: { renewed: boolean; refreshTokenRotated: boolean } | null;
+}
+
+/** Something whose settings refer to a connection. */
+export interface ConnectionUse {
+  kind: "subscription" | "notification channel" | "notifier" | "retry policy" | "partner" | "global values";
+  /** A number, or a global values set's own id. */
+  id: string;
+  name: string;
 }
 
 /** A secret left as `__private__`, or not sent, keeps the stored one. */

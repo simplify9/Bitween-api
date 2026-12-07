@@ -37,7 +37,10 @@ namespace SW.Bitween.Resources.Subscriptions
             switch (model.Type)
             {
                 case SubscriptionType.Receiving:
-                    entity = new Subscription(model.Name, model.DocumentId);
+                    // The partner is optional here, and kept when given: the validator always
+                    // accepted one, but this used to drop it, so the receiver's exchanges ran as
+                    // nobody and every {"kind": "partner"} rule and {{partner.…}} read nothing.
+                    entity = new Subscription(model.Name, model.DocumentId, model.PartnerId);
                     break;
                 case SubscriptionType.Aggregation:
                     entity = new Subscription(model.Name, model.AggregationForId!.Value, model.PartnerId!.Value);

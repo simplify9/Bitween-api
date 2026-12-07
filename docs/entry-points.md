@@ -52,7 +52,7 @@ Deactivation is checked after authorization on purpose, so only attached partner
 
 ### Authentication
 
-Each gateway decides how callers prove who they are, in its **Authentication** card. A partner can't pick another way.
+Each gateway decides how callers prove who they are, in its **How partners call it** card. A partner can't pick another way.
 
 **API keys** are the default. The partner sends a key issued on its partner page, in any one of these.
 
@@ -63,7 +63,7 @@ Each gateway decides how callers prove who they are, in its **Authentication** c
 | `Authorization: Bearer` | The key |
 | Basic auth | Username: the key's name. Password: the key |
 
-The key header is `partnerkey` unless renamed. Set the name for every gateway in **Settings → API behavior**, or give one gateway its own in its Authentication card. A gateway's own name replaces the system-wide one there. Renaming it cuts off partners sending the previous name, so the gateway page asks first.
+The key header is `partnerkey` unless renamed. Set the name for every gateway in **Settings → API behavior**, or give one gateway its own in its **How partners call it** card. A gateway's own name replaces the system-wide one there. Renaming it cuts off partners sending the previous name, so the gateway page asks first.
 
 A key whose name contains a colon can't be sent as Basic auth.
 
@@ -104,24 +104,45 @@ The caller is the attached partner whose secret makes the signature, so each sen
 |---|---|
 | Success with no response body | `200` with the exchange id |
 | Success with a response | `200` with the response body and its content type |
-| Bad response | `400` with the response body |
-| Failure | Depends on the gateway's **When a delivery fails** setting, below |
+| Bad response | `400` with the response body. A destination's `408` or `429` isn't one: it counts as a failure, below. |
+| Failure | Depends on the gateway's failure answer, below |
 | Wait ended before a result | `202` with the exchange id in the `Location` header |
 
 Every answer that has an exchange, async or sync, also names it in the header `Bitween-Exchange-Id`: a sync answer's body is the destination's response, so the header is how a caller tells which exchange it was.
 
-What a failure answers is set per gateway, under **When a delivery fails** (`failureAnswer` in the API and in `bitween apply`).
+What a failure answers is set per gateway (`failureAnswer` in the API and in `bitween apply`). The gateway's page lists what `/sync` answers under its URLs. A gateway still on `Legacy` shows **Switch to clear answers** there, and **More actions** › **Answer failed deliveries with 400** goes back.
 
 | Setting | Failure, a retry scheduled | Failure, the message couldn't be mapped | Failure, no retry |
 |---|---|---|---|
-| `Accurate` | `202` with `{ exchangeId, status: "retrying", nextAttemptOn }` | `422` with `{ exchangeId, status: "failed", error }` | `502` with `{ exchangeId, status: "failed", error }` |
-| `Legacy` | `400` with no body | `400` with no body | `400` with no body |
+| `Accurate` | `202` with `{ exchangeId, status: "retrying", nextAttemptOn }`, or `status: "held"` with an `error` when the destination is past its retry budget | `422` with `{ exchangeId, status: "failed", error }` | `502` with `{ exchangeId, status: "failed", error }` |
+| `Legacy` | `400` with ASP.NET's default Bad Request body, no detail | the same | the same |
+
+With `Accurate`, **Error in failed answers** decides what the `202`, `422` and `502` bodies say about the error, as `detail`:
+
+| Choice | `errorDetail` | `detail` |
+|---|---|---|
+| Not included (the default) | `None` | None. The partner quotes the exchange id and asks. |
+| What the destination answered | `DestinationAnswer` | Only what the destination said, as its status and its own error body, for example `500: InternalServerError: {"message":"Customer not found"}`, or that it couldn't be reached (`https://orders.example did not answer within 30 seconds.`). Any other failure, a mapping error among them, has no `detail`. This covers the built-in HTTP handler. |
+| Full error message | `FullMessage` | The message of any error, inner exceptions' too, as staff read it on the exchange, without the stack trace or the exceptions' type names. A mapping error's message repeats the document it rendered, with partner and global values written in: values marked secret on the partner or in global values are replaced with `••••`, and other values are shown as they are. Choosing it on a page asks first. |
+
+`detail` is cut at 4000 characters. The destination's answer can name its address and repeat what it was sent, which is why nothing is included by default. The full error stays on the exchange either way.
+
+**Error in failed answers** and **Longest sync wait** can each be set at four levels. The most specific level that sets a value wins, and an empty value follows the level above:
+
+| Level | Where | API |
+|---|---|---|
+| A partner on one gateway | The gateway's page, the pencil on the partner's row | `syncAnswers` on `addpartner` and `updatepartner` |
+| A partner, on every gateway | The partner's page, **Sync gateway calls** | `syncAnswers` on `POST /api/partners/{id}` |
+| A gateway | The gateway's page, under **What /sync answers** | `syncAnswers` on the gateway |
+| Everything else | Settings, API behavior | `Bitween.SyncErrorDetail`, `Bitween.MaxResponseWaitSeconds` |
+
+`syncAnswers` is `{ errorDetail, longestWaitSeconds }`, each `null` to follow the level above, and `bitween apply` carries it for gateways and partners. A level replaces the ones above it rather than being capped by them, so a partner can wait longer than Settings say, within 1 to 900 seconds. The error is only shared on a gateway answering `Accurate`.
 
 Gateways created before the setting existed answer `Legacy`, as they always did; new ones answer `Accurate` unless created with `Legacy`. Legacy tells the caller its request was wrong even when the destination was down and Bitween will deliver the message by retry minutes later, so a caller that acts on the 400 (cancels the order, sends a corrected one) and then sees the message delivered anyway is working from a false answer. With `Accurate`, a `202` means Bitween has the message and will deliver it again: sending it again would make a second one.
 
 The call is answered as soon as the exchange's result is saved: the worker that saved it tells the node holding the call, directly or by a broadcast over RabbitMQ, and the answer comes from that signal. As a backstop, for a signal lost to a restart or a worker on an earlier version that sends none, Bitween also checks the database 2 seconds after the call and every 5 seconds after that. A call that repeats an earlier one, by its `Idempotency-Key` or as a dropped duplicate, gets that exchange's result, checked at once and then polled after 1, 1, 2, 3 and 5 seconds, then every 8.
 
-`Wait-Period` sets the longest wait in seconds: 120 when absent, and never more than `Bitween:MaxResponseWaitSeconds` (300). When it ends first, the answer is `202` with the exchange id in the `Location` header.
+`Wait-Period` sets the longest wait in seconds: 120 when absent, and never more than the **Longest sync wait** that applies to the call, from the levels above (300 by default). When the wait ends before a result, the answer is `202` with the exchange id in the `Location` header. A proxy or load balancer in front of Bitween has to allow at least that long, or it ends the call first.
 
 ## Bus gateways
 
@@ -158,10 +179,12 @@ A scheduled job, a `Receiving` subscription, pulls data with a receiver adapter 
 
 1. Skips the run if the job is already running on any instance.
 2. Moves the next run time forward, whatever happens next.
-3. Starts the receiver with its properties, after resolving `{{globals...}}` tokens. Partner tokens are not resolved for receivers.
+3. Starts the receiver with its properties, after resolving `{{globals...}}` tokens. Partner tokens are not resolved in the receiver's own properties, even when the job has a partner.
 4. Lists the available items. For each item it reads the item, creates an exchange, then deletes or moves the item at the source.
 5. Records a receive attempt: *Received*, *No new data* or *Failed*, with the ids of the exchanges created.
 6. Resets or increments the subscription's consecutive failure count.
+
+A scheduled job can have a partner. It is optional, set when the job is created (`partnerId`, or `partner:` in a `bitween apply` file) and fixed after. The job's exchanges then run as that partner, as an API gateway partner's do: each exchange belongs to the partner, `{{partner.KEY}}` tokens in the mapper's and handler's properties are filled from its properties, and a mapping's `partner` rules read them. Without one, the exchanges have no partner.
 
 If one item fails, the run stops and is recorded as failed, together with the exchanges it had already created. An item is deleted only after its exchange exists, so a failure never loses an item. An item can be received twice if deleting it at the source fails.
 
@@ -192,7 +215,7 @@ curl -X POST "https://bitween.example.com/api/xchanges/purchase-order" \
 - The partner may have at most one subscription for the information type.
 - When the key belongs to the SYSTEM partner and no subscription exists, the document goes to the filter as if it had arrived on the bus.
 
-Without a `waitresponse` header, the call returns `200` with the exchange id at once. With one, it waits up to that many seconds, never more than `Bitween:MaxResponseWaitSeconds`, checking the database after 1, 1, 2, 3 and 5 seconds, then every 8. It gets no signal from the worker.
+Without a `waitresponse` header, the call returns `200` with the exchange id at once. With one, it waits up to that many seconds, never more than the **Longest sync wait** setting under Settings, API behavior, checking the database after 1, 1, 2, 3 and 5 seconds, then every 8. It gets no signal from the worker.
 
 | Outcome | Response |
 |---|---|

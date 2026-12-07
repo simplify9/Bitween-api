@@ -538,8 +538,8 @@ public class ApplyTests(HttpFixture fixture) : IDisposable
         var connection = (await Api.Json(await admin.GetAsync("/api/connections")))["result"]!.AsArray().Single(c => (string)c!["name"]! == label + "crm")!;
         Assert.Equal("NeedsAuthorizing", (string)connection["status"]!);
         var subscription = await SubscriptionAsync(admin, $"{label} contacts out");
-        // The reference sits in a secret setting, so Bitween shows it masked, as any secret.
-        Assert.Contains("__private__", subscription["handlerProperties"]!.ToJsonString());
+        // The reference sits in a secret setting, but it only says where the token comes from, so Bitween shows it.
+        Assert.Contains($"{{{{connections.{label}crm.accessToken}}}}", subscription["handlerProperties"]!.ToJsonString());
 
         // Installed again as it is: nothing to change.
         (exit, output) = await Bitween(profiles, null, "kit", "install", kit, "--set", $"Label={label}", "--set", "Url=https://crm.example.test/contacts",

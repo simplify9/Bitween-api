@@ -124,6 +124,9 @@ internal static class SubscriptionConfigurationApplier
             model.DocumentFilter?.ToDictionary() ?? new Dictionary<string, string>(),
             MergeWithOriginal(entity.ValidatorProperties, model.ValidatorProperties, oldValidator, model.ValidatorId)
         );
+        // The merged settings, so a kept secret is checked too: what runs is what's saved.
+        await Services.Connections.ConnectionReferences.EnsureExist(dbContext,
+            entity.HandlerProperties, entity.MapperProperties, entity.ReceiverProperties, entity.ValidatorProperties);
         entity.SetMatchExpression(model.MatchExpression);
 
         if (model.CustomRetryPolicy == null && model.RetryPolicyId != null &&

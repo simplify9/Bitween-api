@@ -30,6 +30,12 @@ namespace SW.Bitween.Model
         /// that only calls with keys.
         /// </summary>
         public string? LoginIdentity { get; set; }
+
+        /// <summary>
+        /// How this partner's sync calls are answered on every gateway; empty values follow each
+        /// gateway's. A partner's attachment to one gateway can set its own. Null keeps what is stored.
+        /// </summary>
+        public SyncAnswerSettings? SyncAnswers { get; set; }
     }
     public class PartnerRow : PartnerUpdate
     {

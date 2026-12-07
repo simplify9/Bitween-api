@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
-import { api, SECRET_SENTINEL, type PortalProperties } from "../../api";
+import { api, SECRET_SENTINEL, type PortalProperties, type SyncAnswerSettings } from "../../api";
 import { Can } from "../../auth/guards";
 import { useSessionCan } from "../../auth/useSessionCan";
 import { useSession } from "../../auth/useSession";
@@ -23,6 +23,8 @@ import { useLeaveGuard } from "../../lib/useLeaveGuard";
 import { PartnerFields, type PartnerDraft } from "../../components/config/PartnerFields";
 import { accessLevel, partnerChanges, partnerDirty, partnerDraftOf } from "../../components/config/partnerDraft";
 import { usePageTitle } from "../../lib/pageTitle";
+import { SyncAnswerFields } from "../../components/config/SyncAnswerFields";
+import { sameSyncAnswers, syncAnswersProblem } from "../../components/config/syncAnswers";
 import { formatDateTime, timeAgo } from "../../lib/dates";
 
 /**
@@ -52,23 +54,34 @@ function OurPartnerPage() {
   const partnerSubscriptions = usePartnerSubscriptions();
 
   const [draft, setDraft] = useState<PartnerDraft | null>(null);
+  // Not one of the partner's details, so kept out of the draft its dialog shares; saved with them all the same.
+  const [syncAnswers, setSyncAnswers] = useState<SyncAnswerSettings | null>(null);
+  // What the page loaded them as. Compared with this, not the latest fetch, so another admin's change
+  // that a refetch brings in never reads as an edit here and is never sent back over.
+  const [syncLoaded, setSyncLoaded] = useState<SyncAnswerSettings | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     if (!loaded && partner.data) {
       setDraft(partnerDraftOf(partner.data));
+      setSyncAnswers(partner.data.syncAnswers);
+      setSyncLoaded(partner.data.syncAnswers);
       setLoaded(true);
     }
   }, [partner.data, loaded]);
 
+  const syncDirty = !!syncLoaded && !!syncAnswers && !sameSyncAnswers(syncAnswers, syncLoaded);
   const dirty = useMemo(
-    () => !!partner.data && !!draft && partnerDirty(draft, partnerDraftOf(partner.data)),
-    [partner.data, draft],
+    () => !!partner.data && !!draft && (partnerDirty(draft, partnerDraftOf(partner.data)) || syncDirty),
+    [partner.data, draft, syncDirty],
   );
+  const syncProblem = syncAnswers ? syncAnswersProblem(syncAnswers) : undefined;
 
   const save = useMutation({
-    mutationFn: () => api.updatePartner(partnerId, partnerChanges(draft!)),
+    // Sent only when changed here, so a save from a page that loaded before them never clears them.
+    mutationFn: () =>
+      api.updatePartner(partnerId, { ...partnerChanges(draft!), ...(syncDirty && syncAnswers ? { syncAnswers } : {}) }),
     onSuccess: async () => {
       // Awaited BEFORE the draft is re-synced, so the re-sync effect reads the
       // freshly-saved server data (not the stale cache).
@@ -274,6 +287,25 @@ function OurPartnerPage() {
             </Panel>
           )}
 
+          {!p.isSystem && syncAnswers && (
+            <Panel
+              title="Sync gateway calls"
+              description="How this partner's /sync calls are answered on every gateway. Its attachment to one gateway can still set its own."
+            >
+              <SyncAnswerFields
+                idPrefix="partner-sync"
+                value={syncAnswers}
+                onChange={setSyncAnswers}
+                canEdit={canEdit}
+                // What empty comes to differs by gateway, so only where it comes from is said.
+                inherited={{
+                  errorDetail: { from: "each gateway" },
+                  longestWaitSeconds: { from: "each gateway" },
+                }}
+              />
+            </Panel>
+          )}
+
           {!p.isSystem && <OwnMappingsPanel partnerId={partnerId} />}
 
           <Can permission="exchanges.view">
@@ -289,8 +321,10 @@ function OurPartnerPage() {
       {canEdit && dirty && (
         <UnsavedBar
           busy={save.isPending}
-          error={save.error?.message}
-          onSave={() => save.mutate()}
+          error={syncProblem ?? save.error?.message}
+          onSave={() => {
+            if (!syncProblem) save.mutate();
+          }}
           onDiscard={() => setLoaded(false)}
         />
       )}

@@ -110,7 +110,7 @@ public class Partners : Kind
     public override IReadOnlyList<Field> Fields { get; } =
     [
         Same("name"), new("properties", "adapterProperties", FieldMode.Dictionary),
-        new("secretProperties", "secretProperties", FieldMode.Set), Same("loginIdentity"),
+        new("secretProperties", "secretProperties", FieldMode.Set), Same("loginIdentity"), Same("syncAnswers"),
     ];
 
     protected override bool Include(string id, JsonObject api) => id != SystemPartnerId;
@@ -546,7 +546,7 @@ public class ApiGateways : Kind
     public override string KeyField => "urlName";
 
     public override IReadOnlyList<Field> Fields { get; } =
-        [Same("name"), Same("urlName"), Same("inactive"), Same("authentication"), Same("failureAnswer")];
+        [Same("name"), Same("urlName"), Same("inactive"), Same("authentication"), Same("failureAnswer"), Same("syncAnswers")];
 
     public override IEnumerable<string> DependsOn => ["partners", "subscriptions"];
 

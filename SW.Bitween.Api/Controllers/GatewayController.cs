@@ -95,7 +95,7 @@ public class GatewayController(
     /// exchange it waits for, how long, and how the gateway answers a failure. Nothing of the payload.
     /// </summary>
     private sealed record CreatedCall(IActionResult Answer, string XchangeId = null, int WaitSeconds = 0,
-        GatewayFailureAnswer FailureAnswer = default);
+        GatewayFailureAnswer FailureAnswer = default, SyncErrorDetail ErrorDetail = SyncErrorDetail.None, int PartnerId = 0);
 
     private async Task<CreatedCall> CreateAsync(string gatewayApiName, bool resultSync)
     {
@@ -204,10 +204,12 @@ public class GatewayController(
 
         var xchangeReferences = new List<string> { callerReference };
 
+        // The partner on this gateway, the partner, the gateway, then Settings: the first that sets one wins.
+        var answers = SyncAnswerLevels.Resolve(options, apiGateway, partner, apiGatewayPartner);
         // The caller may ask for its own wait in Wait-Period; it is capped, see ResultWait.
         var waitResponse = ResultWait.Clamp(
             int.TryParse(Request.Headers["Wait-Period"].FirstOrDefault(), out var asked) ? asked : null,
-            options.MaxResponseWaitSeconds);
+            answers.LongestWaitSeconds);
 
         // A repeat of a call the partner couldn't be sure arrived - same Idempotency-Key - gets the
         // exchange the first one made, not a second. Scoped to this gateway and this partner.
@@ -276,7 +278,25 @@ public class GatewayController(
             }
         }
 
-        return new CreatedCall(null, xchangeId, waitResponse, apiGateway.FailureAnswer);
+        return new CreatedCall(null, xchangeId, waitResponse, apiGateway.FailureAnswer, answers.ErrorDetail, partner.Id);
+    }
+
+    /// <summary>
+    /// The values marked secret on the partner and in every global value set, which a shared error masks:
+    /// enrichment writes them into the document a mapping error repeats. From the cache, as the call read them.
+    /// </summary>
+    private async Task<IEnumerable<string>> SecretsAsync(int partnerId)
+    {
+        static IEnumerable<string> Of(IDictionary<string, string> values, IEnumerable<string> secret) =>
+            values == null || secret == null
+                ? []
+                : secret.Select(name => values.TryGetValue(name, out var value) ? value : null).Where(v => v != null);
+
+        var partner = await cache.PartnerByIdAsync(partnerId);
+        var sets = await cache.ListGlobalAdapterValuesSetsAsync() ?? [];
+        return Of(partner?.AdapterProperties, partner?.SecretProperties)
+            .Concat(sets.SelectMany(s => Of(s.Values, s.SecretProperties)))
+            .ToList();
     }
 
     static async Task<byte[]> ReadBytesAsync(Stream body)
@@ -344,8 +364,15 @@ public class GatewayController(
                         .Where(r => r.Id == xchangeId).Select(r => (DateTime?)r.On).FirstOrDefaultAsync();
                     var hasMapper = await dbContext.Set<Xchange>().AsNoTracking()
                         .Where(x => x.Id == xchangeId).Select(x => x.MapperId != null).FirstOrDefaultAsync();
+                    // Read only when the levels share it: the signal doesn't carry the error.
+                    var detail = call.ErrorDetail == SyncErrorDetail.None
+                        ? null
+                        : GatewayFailureAnswers.Detail(
+                            await dbContext.Set<XchangeResult>().AsNoTracking()
+                                .Where(r => r.Id == xchangeId).Select(r => r.Exception).FirstOrDefaultAsync(),
+                            call.ErrorDetail, await SecretsAsync(call.PartnerId));
                     var answer = GatewayFailureAnswers.For(call.FailureAnswer, xchangeId, hasMapper,
-                        mapped: ready.OutputSize > 0 || ready.OutputName != null, retryOn);
+                        mapped: ready.OutputSize > 0 || ready.OutputName != null, retryOn, detail);
                     return new ObjectResult(answer.Body) { StatusCode = answer.Status };
                 }
             }
