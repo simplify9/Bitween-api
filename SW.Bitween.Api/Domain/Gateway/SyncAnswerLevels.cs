@@ -9,8 +9,8 @@ namespace SW.Bitween.Domain.Gateway;
 /// </summary>
 public interface ISyncAnswerLevel
 {
-    /// <summary>A failed answer also carries the error's message, on a gateway with clear answers.</summary>
-    bool? IncludeErrorDetail { get; set; }
+    /// <summary>What a failed answer says about the error, on a gateway with clear answers.</summary>
+    SyncErrorDetail? ErrorDetail { get; set; }
 
     /// <summary>The longest a /sync call waits for its result before answering 202.</summary>
     int? LongestSyncWaitSeconds { get; set; }
@@ -27,22 +27,22 @@ public static class SyncAnswerLevels
     /// <summary>A native adapter is stopped after 900 seconds by default; a call held longer can't be answered by it.</summary>
     public const int MaxWaitSeconds = 900;
 
-    public static (bool IncludeErrorDetail, int LongestWaitSeconds) Resolve(
+    public static (SyncErrorDetail ErrorDetail, int LongestWaitSeconds) Resolve(
         BitweenOptions options, ISyncAnswerLevel gateway, ISyncAnswerLevel partner, ISyncAnswerLevel attachment) => (
-        attachment?.IncludeErrorDetail ?? partner?.IncludeErrorDetail ?? gateway?.IncludeErrorDetail ?? options.IncludeErrorDetail,
+        attachment?.ErrorDetail ?? partner?.ErrorDetail ?? gateway?.ErrorDetail ?? options.SyncErrorDetail,
         attachment?.LongestSyncWaitSeconds ?? partner?.LongestSyncWaitSeconds ?? gateway?.LongestSyncWaitSeconds
         ?? options.MaxResponseWaitSeconds);
 
     public static SyncAnswerSettings Read(ISyncAnswerLevel level) => new()
     {
-        IncludeErrorDetail = level.IncludeErrorDetail,
+        ErrorDetail = level.ErrorDetail,
         LongestWaitSeconds = level.LongestSyncWaitSeconds,
     };
 
     /// <summary>Settings' values, which a gateway that sets nothing answers with.</summary>
     public static SyncAnswerSettings Defaults(BitweenOptions options) => new()
     {
-        IncludeErrorDetail = options.IncludeErrorDetail,
+        ErrorDetail = options.SyncErrorDetail,
         LongestWaitSeconds = options.MaxResponseWaitSeconds,
     };
 
@@ -53,7 +53,9 @@ public static class SyncAnswerLevels
         if (settings.LongestWaitSeconds is < MinWaitSeconds or > MaxWaitSeconds)
             throw new SWValidationException("LONGEST_WAIT_OUT_OF_RANGE",
                 $"The longest sync wait is {MinWaitSeconds} to {MaxWaitSeconds} seconds, or empty to follow the level above.");
-        level.IncludeErrorDetail = settings.IncludeErrorDetail;
+        if (settings.ErrorDetail is { } detail && !System.Enum.IsDefined(detail))
+            throw new SWValidationException("ERROR_DETAIL_INVALID", $"'{detail}' is not a way to answer with the error.");
+        level.ErrorDetail = settings.ErrorDetail;
         level.LongestSyncWaitSeconds = settings.LongestWaitSeconds;
     }
 }

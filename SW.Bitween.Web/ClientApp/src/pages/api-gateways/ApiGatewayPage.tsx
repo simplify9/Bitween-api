@@ -35,7 +35,7 @@ import { SignatureFields, SignedCallHowTo } from "./SignatureAuth";
 import { signatureProblems } from "./signatureProblems";
 import { SyncAnswers } from "./SyncAnswers";
 import { SyncAnswerFields } from "../../components/config/SyncAnswerFields";
-import { firstSet, sameSyncAnswers, syncAnswersProblem } from "../../components/config/syncAnswers";
+import { ERROR_DETAIL_LABELS, firstSet, sameSyncAnswers, syncAnswersProblem } from "../../components/config/syncAnswers";
 
 const ATTACHMENTS_PAGE_SIZE = 10;
 
@@ -121,7 +121,7 @@ const authProblems = (a: GatewayAuthentication): { keyHeader?: string; issuer?: 
 /** What an attachment sets for itself, for its badge's hover; the rest follows the partner and gateway. */
 const ownSyncAnswers = (s: SyncAnswerSettings) =>
   [
-    s.includeErrorDetail !== null && `Include the error: ${s.includeErrorDetail ? "on" : "off"}`,
+    s.errorDetail !== null && `Error in failed answers: ${ERROR_DETAIL_LABELS[s.errorDetail].toLowerCase()}`,
     s.longestWaitSeconds !== null && `Longest sync wait: ${s.longestWaitSeconds} seconds`,
   ]
     .filter(Boolean)
@@ -193,7 +193,7 @@ export function ApiGatewayPage() {
   // The failure answer it would switch to. Applied at once, not through the draft: it is set once.
   const [switchingAnswer, setSwitchingAnswer] = useState<GatewayFailureAnswer | null>(null);
   // The gateway's own sync answers, saved with the rest of the page.
-  const [syncAnswers, setSyncAnswers] = useState<SyncAnswerSettings>({ includeErrorDetail: null, longestWaitSeconds: null });
+  const [syncAnswers, setSyncAnswers] = useState<SyncAnswerSettings>({ errorDetail: null, longestWaitSeconds: null });
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
@@ -298,6 +298,8 @@ export function ApiGatewayPage() {
                 title: "Only for partners whose systems were written against the 400 every gateway used to answer.",
                 onSelect: () => setSwitchingAnswer("Legacy"),
                 hidden: !canEdit || failureAnswer === "Legacy",
+                // It sends the saved name and URL, which a save in flight is replacing.
+                disabled: save.isPending,
               },
               {
                 label: "Delete",
@@ -330,7 +332,8 @@ export function ApiGatewayPage() {
           </div>
           <SyncAnswers
             mode={failureAnswer}
-            canEdit={canEdit}
+            // The switch sends the saved name and URL, which a save in flight is replacing.
+            canEdit={canEdit && !save.isPending}
             onSwitch={() => setSwitchingAnswer("Accurate")}
           >
             <SyncAnswerFields
@@ -340,7 +343,7 @@ export function ApiGatewayPage() {
               canEdit={canEdit}
               showIncludeError={failureAnswer === "Accurate"}
               inherited={{
-                includeErrorDetail: firstSet([g.defaultSyncAnswers.includeErrorDetail, "Settings"]),
+                errorDetail: firstSet([g.defaultSyncAnswers.errorDetail, "Settings"]),
                 longestWaitSeconds: firstSet([g.defaultSyncAnswers.longestWaitSeconds, "Settings"]),
               }}
             />
@@ -576,7 +579,7 @@ export function ApiGatewayPage() {
                           Own mapping
                         </Badge>
                       )}
-                      {(a.syncAnswers.includeErrorDetail !== null || a.syncAnswers.longestWaitSeconds !== null) && (
+                      {(a.syncAnswers.errorDetail !== null || a.syncAnswers.longestWaitSeconds !== null) && (
                         <Badge tone="neutral" title={ownSyncAnswers(a.syncAnswers)}>
                           Own sync answers
                         </Badge>

@@ -2,7 +2,7 @@
 
 #nullable disable
 
-namespace SW.Bitween.MySql.Migrations
+namespace SW.Bitween.MsSql.Migrations
 {
     /// <inheritdoc />
     public partial class SyncAnswerSettings : Migration
@@ -10,10 +10,10 @@ namespace SW.Bitween.MySql.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AddColumn<bool>(
-                name: "IncludeErrorDetail",
+            migrationBuilder.AddColumn<int>(
+                name: "ErrorDetail",
                 table: "Partners",
-                type: "tinyint(1)",
+                type: "int",
                 nullable: true);
 
             migrationBuilder.AddColumn<int>(
@@ -22,10 +22,10 @@ namespace SW.Bitween.MySql.Migrations
                 type: "int",
                 nullable: true);
 
-            migrationBuilder.AddColumn<bool>(
-                name: "IncludeErrorDetail",
+            migrationBuilder.AddColumn<int>(
+                name: "ErrorDetail",
                 table: "ApiGateways",
-                type: "tinyint(1)",
+                type: "int",
                 nullable: true);
 
             migrationBuilder.AddColumn<int>(
@@ -34,10 +34,10 @@ namespace SW.Bitween.MySql.Migrations
                 type: "int",
                 nullable: true);
 
-            migrationBuilder.AddColumn<bool>(
-                name: "IncludeErrorDetail",
+            migrationBuilder.AddColumn<int>(
+                name: "ErrorDetail",
                 table: "ApiGatewayPartners",
-                type: "tinyint(1)",
+                type: "int",
                 nullable: true);
 
             migrationBuilder.AddColumn<int>(
@@ -50,7 +50,7 @@ namespace SW.Bitween.MySql.Migrations
                 table: "Partners",
                 keyColumn: "Id",
                 keyValue: 1,
-                columns: new[] { "IncludeErrorDetail", "LongestSyncWaitSeconds" },
+                columns: new[] { "ErrorDetail", "LongestSyncWaitSeconds" },
                 values: new object[] { null, null });
         }
 
@@ -58,7 +58,7 @@ namespace SW.Bitween.MySql.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropColumn(
-                name: "IncludeErrorDetail",
+                name: "ErrorDetail",
                 table: "Partners");
 
             migrationBuilder.DropColumn(
@@ -66,7 +66,7 @@ namespace SW.Bitween.MySql.Migrations
                 table: "Partners");
 
             migrationBuilder.DropColumn(
-                name: "IncludeErrorDetail",
+                name: "ErrorDetail",
                 table: "ApiGateways");
 
             migrationBuilder.DropColumn(
@@ -74,7 +74,7 @@ namespace SW.Bitween.MySql.Migrations
                 table: "ApiGateways");
 
             migrationBuilder.DropColumn(
-                name: "IncludeErrorDetail",
+                name: "ErrorDetail",
                 table: "ApiGatewayPartners");
 
             migrationBuilder.DropColumn(

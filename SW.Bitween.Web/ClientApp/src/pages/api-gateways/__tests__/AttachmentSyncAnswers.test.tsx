@@ -9,7 +9,7 @@ import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
  */
 const empty = { result: [], totalCount: 0 };
 
-const open = () => {
+const open = (partnerReadable = true) => {
   const posts: { path: string; body: Record<string, unknown> }[] = [];
   const record = (path: string) =>
     http.post(apiPath(path), async ({ request }) => {
@@ -27,27 +27,27 @@ const open = () => {
           failureAnswer: "Accurate",
           authentication: null,
           defaultKeyHeader: "partnerkey",
-          syncAnswers: { includeErrorDetail: null, longestWaitSeconds: 60 },
-          defaultSyncAnswers: { includeErrorDetail: false, longestWaitSeconds: 300 },
+          syncAnswers: { errorDetail: null, longestWaitSeconds: 60 },
+          defaultSyncAnswers: { errorDetail: "None", longestWaitSeconds: 300 },
           partners: [
             {
               partnerId: 7,
               subscriptionId: 40,
               partnerName: "Acme",
               subscriptionName: "Acme orders",
-              syncAnswers: { includeErrorDetail: null, longestWaitSeconds: null },
+              syncAnswers: { errorDetail: null, longestWaitSeconds: null },
             },
           ],
         }),
       ),
       http.get(apiPath("/partners/7"), () =>
-        HttpResponse.json({
+        partnerReadable ? HttpResponse.json({
           name: "Acme",
           apiCredentials: [],
           adapterProperties: {},
           secretProperties: [],
-          syncAnswers: { includeErrorDetail: true, longestWaitSeconds: null },
-        }),
+          syncAnswers: { errorDetail: "DestinationAnswer", longestWaitSeconds: null },
+        }) : HttpResponse.json({ error: "forbidden" }, { status: 403 }),
       ),
       http.get(apiPath("/subscriptions/40"), () => HttpResponse.json({ id: 40, name: "Acme orders", type: 4 })),
       record("/apigateways/15/updatepartner"),
@@ -65,19 +65,27 @@ describe("a partner's sync answers on one gateway", () => {
   it("says where each empty value comes from, and saves in place when the subscription stays", async () => {
     const { user, posts } = open();
 
-    const include = await screen.findByRole("combobox", { name: "Include the error in failed answers" }, { timeout: 5000 });
+    const include = await screen.findByRole("combobox", { name: "Error in failed answers" }, { timeout: 5000 });
     // The partner sets this one; the gateway sets the wait.
-    expect(screen.getByRole("option", { name: "As the partner: on" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "As the partner: what the destination answered" })).toBeInTheDocument();
     expect(screen.getByRole("spinbutton", { name: "Longest sync wait" })).toHaveAttribute("placeholder", "60");
     expect(screen.getByText("as the gateway")).toBeVisible();
 
-    await user.selectOptions(include, "Off");
+    await user.selectOptions(include, "Not included");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await expect.poll(() => posts.length).toBe(1);
     expect(posts[0]).toEqual({
       path: "/apigateways/15/updatepartner",
-      body: { partnerId: 7, subscriptionId: 40, syncAnswers: { includeErrorDetail: false, longestWaitSeconds: null } },
+      body: { partnerId: 7, subscriptionId: 40, syncAnswers: { errorDetail: "None", longestWaitSeconds: null } },
     });
+  });
+
+  it("doesn't pass the gateway's values off as inherited when the partner can't be read", async () => {
+    open(false);
+
+    await screen.findByRole("combobox", { name: "Error in failed answers" }, { timeout: 5000 });
+    expect(screen.getByRole("option", { name: "As the partner or above" })).toBeInTheDocument();
+    expect(screen.getByRole("spinbutton", { name: "Longest sync wait" })).toHaveAttribute("placeholder", "");
   });
 });

@@ -41,15 +41,31 @@ namespace SW.Bitween.Model
     /// </summary>
     public class SyncAnswerSettings
     {
-        /// <summary>
-        /// A failed answer also carries <c>detail</c>, the error's message without its stack trace -
-        /// for an HTTP destination, its status and its own error body. Only on a gateway with clear
-        /// (Accurate) answers.
-        /// </summary>
-        public bool? IncludeErrorDetail { get; set; }
+        /// <summary>What a failed answer says about the error, as <c>detail</c>. Only on a gateway with clear (Accurate) answers.</summary>
+        public SyncErrorDetail? ErrorDetail { get; set; }
 
         /// <summary>The longest a /sync call waits for its result before answering 202, 1 to 900.</summary>
         public int? LongestWaitSeconds { get; set; }
+    }
+
+    /// <summary>What a failed sync answer says about the error, as <c>detail</c>, on a gateway with clear answers.</summary>
+    public enum SyncErrorDetail
+    {
+        /// <summary>Nothing: the exchange id and a short reason. The partner asks for the rest.</summary>
+        None = 0,
+
+        /// <summary>
+        /// What the destination answered - its status and its own error body - or that it couldn't be
+        /// reached. Any other error, such as a mapping error, says nothing.
+        /// </summary>
+        DestinationAnswer = 1,
+
+        /// <summary>
+        /// The error's message, as staff read it on the exchange, for any error - mapping errors too, whose
+        /// message holds the rendered document. Never the stack trace, and values marked secret on the
+        /// partner or in global values are masked; other values are not.
+        /// </summary>
+        FullMessage = 2,
     }
 
     /// <summary>What a sync gateway call is told when the delivery behind it fails.</summary>

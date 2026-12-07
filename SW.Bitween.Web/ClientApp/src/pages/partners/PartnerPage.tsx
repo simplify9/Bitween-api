@@ -56,6 +56,9 @@ function OurPartnerPage() {
   const [draft, setDraft] = useState<PartnerDraft | null>(null);
   // Not one of the partner's details, so kept out of the draft its dialog shares; saved with them all the same.
   const [syncAnswers, setSyncAnswers] = useState<SyncAnswerSettings | null>(null);
+  // What the page loaded them as. Compared with this, not the latest fetch, so another admin's change
+  // that a refetch brings in never reads as an edit here and is never sent back over.
+  const [syncLoaded, setSyncLoaded] = useState<SyncAnswerSettings | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
@@ -63,11 +66,12 @@ function OurPartnerPage() {
     if (!loaded && partner.data) {
       setDraft(partnerDraftOf(partner.data));
       setSyncAnswers(partner.data.syncAnswers);
+      setSyncLoaded(partner.data.syncAnswers);
       setLoaded(true);
     }
   }, [partner.data, loaded]);
 
-  const syncDirty = !!partner.data && !!syncAnswers && !sameSyncAnswers(syncAnswers, partner.data.syncAnswers);
+  const syncDirty = !!syncLoaded && !!syncAnswers && !sameSyncAnswers(syncAnswers, syncLoaded);
   const dirty = useMemo(
     () => !!partner.data && !!draft && (partnerDirty(draft, partnerDraftOf(partner.data)) || syncDirty),
     [partner.data, draft, syncDirty],
@@ -295,7 +299,7 @@ function OurPartnerPage() {
                 canEdit={canEdit}
                 // What empty comes to differs by gateway, so only where it comes from is said.
                 inherited={{
-                  includeErrorDetail: { from: "each gateway" },
+                  errorDetail: { from: "each gateway" },
                   longestWaitSeconds: { from: "each gateway" },
                 }}
               />

@@ -104,7 +104,7 @@ The caller is the attached partner whose secret makes the signature, so each sen
 |---|---|
 | Success with no response body | `200` with the exchange id |
 | Success with a response | `200` with the response body and its content type |
-| Bad response | `400` with the response body |
+| Bad response | `400` with the response body. A destination's `408` or `429` isn't one: it counts as a failure, below. |
 | Failure | Depends on the gateway's failure answer, below |
 | Wait ended before a result | `202` with the exchange id in the `Location` header |
 
@@ -117,18 +117,26 @@ What a failure answers is set per gateway (`failureAnswer` in the API and in `bi
 | `Accurate` | `202` with `{ exchangeId, status: "retrying", nextAttemptOn }`, or `status: "held"` with an `error` when the destination is past its retry budget | `422` with `{ exchangeId, status: "failed", error }` | `502` with `{ exchangeId, status: "failed", error }` |
 | `Legacy` | `400` with ASP.NET's default Bad Request body, no detail | the same | the same |
 
-With `Accurate`, **Include the error in failed answers** adds `detail` to the `202`, `422` and `502` bodies: the error's message, without the exception's type, inner exceptions or stack trace, cut at 4000 characters. For an HTTP destination that is its status and its own error body, for example `500: InternalServerError: {"message":"Customer not found"}`. The message can name the destination's address, which is why it is off by default.
+With `Accurate`, **Error in failed answers** decides what the `202`, `422` and `502` bodies say about the error, as `detail`:
 
-**Include the error in failed answers** and **Longest sync wait** can each be set at four levels. The most specific level that sets a value wins, and an empty value follows the level above:
+| Choice | `errorDetail` | `detail` |
+|---|---|---|
+| Not included (the default) | `None` | None. The partner quotes the exchange id and asks. |
+| What the destination answered | `DestinationAnswer` | Only what the destination said, as its status and its own error body, for example `500: InternalServerError: {"message":"Customer not found"}`, or that it couldn't be reached (`https://orders.example did not answer within 30 seconds.`). Any other failure, a mapping error among them, has no `detail`. This covers the built-in HTTP handler. |
+| Full error message | `FullMessage` | The message of any error, inner exceptions' too, as staff read it on the exchange, without the stack trace or the exceptions' type names. A mapping error's message repeats the document it rendered, with partner and global values written in: values marked secret on the partner or in global values are replaced with `••••`, and other values are shown as they are. Choosing it on a page asks first. |
+
+`detail` is cut at 4000 characters. The destination's answer can name its address and repeat what it was sent, which is why nothing is included by default. The full error stays on the exchange either way.
+
+**Error in failed answers** and **Longest sync wait** can each be set at four levels. The most specific level that sets a value wins, and an empty value follows the level above:
 
 | Level | Where | API |
 |---|---|---|
 | A partner on one gateway | The gateway's page, the pencil on the partner's row | `syncAnswers` on `addpartner` and `updatepartner` |
 | A partner, on every gateway | The partner's page, **Sync gateway calls** | `syncAnswers` on `POST /api/partners/{id}` |
 | A gateway | The gateway's page, under **What /sync answers** | `syncAnswers` on the gateway |
-| Everything else | Settings, API behavior | `Bitween.IncludeErrorDetail`, `Bitween.MaxResponseWaitSeconds` |
+| Everything else | Settings, API behavior | `Bitween.SyncErrorDetail`, `Bitween.MaxResponseWaitSeconds` |
 
-`syncAnswers` is `{ includeErrorDetail, longestWaitSeconds }`, each `null` to follow the level above, and `bitween apply` carries it for gateways and partners. A level replaces the ones above it rather than being capped by them, so a partner can wait longer than Settings say, within 1 to 900 seconds. Including the error only takes effect on a gateway answering `Accurate`.
+`syncAnswers` is `{ errorDetail, longestWaitSeconds }`, each `null` to follow the level above, and `bitween apply` carries it for gateways and partners. A level replaces the ones above it rather than being capped by them, so a partner can wait longer than Settings say, within 1 to 900 seconds. The error is only shared on a gateway answering `Accurate`.
 
 Gateways created before the setting existed answer `Legacy`, as they always did; new ones answer `Accurate` unless created with `Legacy`. Legacy tells the caller its request was wrong even when the destination was down and Bitween will deliver the message by retry minutes later, so a caller that acts on the 400 (cancels the order, sends a corrected one) and then sees the message delivered anyway is working from a false answer. With `Accurate`, a `202` means Bitween has the message and will deliver it again: sending it again would make a second one.
 

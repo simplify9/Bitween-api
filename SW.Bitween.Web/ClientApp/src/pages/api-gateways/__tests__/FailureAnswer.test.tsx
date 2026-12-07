@@ -17,7 +17,7 @@ const openGateway = (failureAnswer?: "Accurate" | "Legacy") => {
         HttpResponse.json({ node: "web-1:12", since: "2026-10-10T08:00:00Z", counts: {}, recent: [] }),
       ),
       http.get(apiPath("/apigateways/15"), () =>
-        HttpResponse.json({ id: 15, name: "Orders", urlName: "orders", partnersCount: 0, inactive: false, partners: [], authentication: null, defaultKeyHeader: "partnerkey", failureAnswer, defaultSyncAnswers: { includeErrorDetail: false, longestWaitSeconds: 300 } }),
+        HttpResponse.json({ id: 15, name: "Orders", urlName: "orders", partnersCount: 0, inactive: false, partners: [], authentication: null, defaultKeyHeader: "partnerkey", failureAnswer, defaultSyncAnswers: { errorDetail: "None", longestWaitSeconds: 300 } }),
       ),
       http.post(apiPath("/apigateways/15"), async ({ request }) => {
         posts.push((await request.json()) as Record<string, unknown>);
@@ -39,8 +39,8 @@ describe("what /sync answers", () => {
     expect(answers.getByText("502")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Switch to clear answers" })).not.toBeInTheDocument();
     // Nothing set on the gateway: it follows Settings, and says what that comes to.
-    expect(screen.getByRole("combobox", { name: "Include the error in failed answers" })).toHaveValue("");
-    expect(screen.getByRole("option", { name: "As Settings: off" })).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Error in failed answers" })).toHaveValue("");
+    expect(screen.getByRole("option", { name: "As Settings: not included" })).toBeInTheDocument();
     expect(screen.getByRole("spinbutton", { name: "Longest sync wait" })).toHaveAttribute("placeholder", "300");
 
     const name = screen.getByRole("textbox", { name: "Name" });
@@ -50,7 +50,7 @@ describe("what /sync answers", () => {
 
     await expect.poll(() => posts.length).toBe(1);
     expect(posts[0]).not.toHaveProperty("failureAnswer");
-    expect(posts[0].syncAnswers).toEqual({ includeErrorDetail: null, longestWaitSeconds: null });
+    expect(posts[0].syncAnswers).toEqual({ errorDetail: null, longestWaitSeconds: null });
   });
 
   it("on an old gateway, says failures answer 400 and switches it to clear answers without saving the draft", async () => {
@@ -60,7 +60,7 @@ describe("what /sync answers", () => {
     expect(answers.getByText("No detail, even when it will be retried.")).toBeVisible();
     expect(answers.queryByText("502")).not.toBeInTheDocument();
     // A 400 with no body has nowhere to carry the error; the wait still applies.
-    expect(screen.queryByRole("combobox", { name: "Include the error in failed answers" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Error in failed answers" })).not.toBeInTheDocument();
     expect(screen.getByRole("spinbutton", { name: "Longest sync wait" })).toBeVisible();
 
     // A draft rename isn't saved by the switch: it applies on its own.
@@ -80,8 +80,8 @@ describe("what /sync answers", () => {
     const { user, posts } = openGateway("Accurate");
 
     await user.selectOptions(
-      await screen.findByRole("combobox", { name: "Include the error in failed answers" }, { timeout: 5000 }),
-      "On",
+      await screen.findByRole("combobox", { name: "Error in failed answers" }, { timeout: 5000 }),
+      "What the destination answered",
     );
     const wait = screen.getByRole("spinbutton", { name: "Longest sync wait" });
     await user.type(wait, "901");
@@ -95,7 +95,27 @@ describe("what /sync answers", () => {
     await user.click(screen.getByRole("button", { name: /^Save/ }));
 
     await expect.poll(() => posts.length).toBe(1);
-    expect(posts[0].syncAnswers).toEqual({ includeErrorDetail: true, longestWaitSeconds: 60 });
+    expect(posts[0].syncAnswers).toEqual({ errorDetail: "DestinationAnswer", longestWaitSeconds: 60 });
+  });
+
+  it("asks before showing partners the full error message, and leaves it as it was if they cancel", async () => {
+    const { user, posts } = openGateway("Accurate");
+
+    const detail = await screen.findByRole("combobox", { name: "Error in failed answers" }, { timeout: 5000 });
+    await user.selectOptions(detail, "Full error message");
+    let dialog = within(await screen.findByRole("dialog", { name: "Show partners the full error message?" }));
+    expect(dialog.getByText(/Values marked secret are replaced/)).toBeVisible();
+    await user.click(dialog.getByRole("button", { name: "Cancel" }));
+    expect(detail).toHaveValue("");
+
+    await user.selectOptions(detail, "Full error message");
+    dialog = within(await screen.findByRole("dialog", { name: "Show partners the full error message?" }));
+    await user.click(dialog.getByRole("button", { name: "Show the full message" }));
+    expect(detail).toHaveValue("FullMessage");
+    await user.click(screen.getByRole("button", { name: /^Save/ }));
+
+    await expect.poll(() => posts.length).toBe(1);
+    expect(posts[0].syncAnswers).toEqual({ errorDetail: "FullMessage", longestWaitSeconds: null });
   });
 
   it("can go back to 400 from More actions", async () => {

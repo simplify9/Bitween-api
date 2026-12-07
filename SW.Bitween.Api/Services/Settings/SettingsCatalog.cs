@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Quartz;
 using SW.Scheduler;
 using SW.Bitween.Domain.Gateway;
+using SW.Bitween.Model;
 
 namespace SW.Bitween.Services;
 
@@ -169,13 +170,16 @@ public static class SettingsCatalog
             t => t.Bitween.MaxResponseWaitSeconds.ToString(CultureInfo.InvariantCulture),
             (t, v) => t.Bitween.MaxResponseWaitSeconds = WaitSeconds(v)),
 
-        // Read on every failed sync answer, so it applies live.
-        new("Bitween.IncludeErrorDetail", "API behavior",
-            "Include the error in failed sync answers",
-            "On gateways with clear answers, a failed answer also carries the error's message: for an HTTP destination, its status and its own error body. Never the stack trace. A gateway, a partner or a partner on one gateway can set its own.",
-            SettingKind.Boolean, false,
-            t => t.Bitween.IncludeErrorDetail ? "true" : "false",
-            (t, v) => t.Bitween.IncludeErrorDetail = Bool(v)),
+        // Read on every failed sync answer, so it applies live. Offered by name, not by enum value.
+        new("Bitween.SyncErrorDetail", "API behavior",
+            "Error in failed sync answers",
+            "On gateways with clear answers, what a failed answer says about the error. What the destination answered: its status and its own error body, or that it couldn't be reached - nothing else. Full error message: any error's message, mapping errors too, without the stack trace and with values marked secret masked; other partner and global values can show. A gateway, a partner or a partner on one gateway can set its own.",
+            SettingKind.String, false,
+            t => ErrorDetailChoices[(int)t.Bitween.SyncErrorDetail],
+            (t, v) => t.Bitween.SyncErrorDetail = (SyncErrorDetail)Array.IndexOf(ErrorDetailChoices, Choice(v, ErrorDetailChoices)))
+        {
+            Choices = ErrorDetailChoices,
+        },
 
         View("Bitween.CorsOrigins", "API behavior", "Allowed browser origins",
             "The origins allowed to call this API with cookies attached. Read once when the CORS policy is built at startup.",
@@ -716,6 +720,10 @@ public static class SettingsCatalog
         int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
             ? parsed
             : throw new FormatException($"'{value}' is not a whole number.");
+
+    /// <summary>The <see cref="SyncErrorDetail"/> values, in order, as the Settings page offers them.</summary>
+    /// <remarks>A property: a field declared down here would still be null while the catalog above is built.</remarks>
+    private static string[] ErrorDetailChoices => ["Not included", "What the destination answered", "Full error message"];
 
     /// <summary>The same range as a gateway, partner or attachment's own; see <see cref="SyncAnswerLevels"/>.</summary>
     private static int WaitSeconds(string value) =>

@@ -10,11 +10,11 @@ namespace SW.Bitween.PgSql.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AddColumn<bool>(
-                name: "include_error_detail",
+            migrationBuilder.AddColumn<int>(
+                name: "error_detail",
                 schema: "infolink",
                 table: "partner",
-                type: "boolean",
+                type: "integer",
                 nullable: true);
 
             migrationBuilder.AddColumn<int>(
@@ -24,11 +24,11 @@ namespace SW.Bitween.PgSql.Migrations
                 type: "integer",
                 nullable: true);
 
-            migrationBuilder.AddColumn<bool>(
-                name: "include_error_detail",
+            migrationBuilder.AddColumn<int>(
+                name: "error_detail",
                 schema: "infolink",
                 table: "api_gateway_partner",
-                type: "boolean",
+                type: "integer",
                 nullable: true);
 
             migrationBuilder.AddColumn<int>(
@@ -38,11 +38,11 @@ namespace SW.Bitween.PgSql.Migrations
                 type: "integer",
                 nullable: true);
 
-            migrationBuilder.AddColumn<bool>(
-                name: "include_error_detail",
+            migrationBuilder.AddColumn<int>(
+                name: "error_detail",
                 schema: "infolink",
                 table: "api_gateway",
-                type: "boolean",
+                type: "integer",
                 nullable: true);
 
             migrationBuilder.AddColumn<int>(
@@ -57,7 +57,7 @@ namespace SW.Bitween.PgSql.Migrations
                 table: "partner",
                 keyColumn: "id",
                 keyValue: 1,
-                columns: new[] { "include_error_detail", "longest_sync_wait_seconds" },
+                columns: new[] { "error_detail", "longest_sync_wait_seconds" },
                 values: new object[] { null, null });
         }
 
@@ -65,7 +65,7 @@ namespace SW.Bitween.PgSql.Migrations
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropColumn(
-                name: "include_error_detail",
+                name: "error_detail",
                 schema: "infolink",
                 table: "partner");
 
@@ -75,7 +75,7 @@ namespace SW.Bitween.PgSql.Migrations
                 table: "partner");
 
             migrationBuilder.DropColumn(
-                name: "include_error_detail",
+                name: "error_detail",
                 schema: "infolink",
                 table: "api_gateway_partner");
 
@@ -85,7 +85,7 @@ namespace SW.Bitween.PgSql.Migrations
                 table: "api_gateway_partner");
 
             migrationBuilder.DropColumn(
-                name: "include_error_detail",
+                name: "error_detail",
                 schema: "infolink",
                 table: "api_gateway");
 

@@ -49,7 +49,7 @@ public class SearchAttachments(BitweenDbContext dbContext, RequestContext reques
                         .Any(m => m.SubscriptionId == p.SubscriptionId && m.PartnerId == p.PartnerId),
                     SyncAnswers = new SyncAnswerSettings
                     {
-                        IncludeErrorDetail = p.IncludeErrorDetail,
+                        ErrorDetail = p.ErrorDetail,
                         LongestWaitSeconds = p.LongestSyncWaitSeconds,
                     },
                 })

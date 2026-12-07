@@ -62,7 +62,7 @@ namespace SW.Bitween.Domain
         public Dictionary<string, string> PortalAccess { get; set; } = new();
 
         /// <summary>Null follows the level above; see <see cref="SyncAnswerLevels"/>.</summary>
-        public bool? IncludeErrorDetail { get; set; }
+        public SyncErrorDetail? ErrorDetail { get; set; }
 
         /// <summary>Null follows the level above; see <see cref="SyncAnswerLevels"/>.</summary>
         public int? LongestSyncWaitSeconds { get; set; }

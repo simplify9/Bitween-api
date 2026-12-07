@@ -1,8 +1,16 @@
-import type { SyncAnswerSettings } from "../../api";
+import { useState } from "react";
+import type { SyncAnswerSettings, SyncErrorDetail } from "../../api";
 import { Select, TextInput } from "../ui/forms";
-import { SYNC_WAIT_MAX, SYNC_WAIT_MIN, syncAnswersProblem, type InheritedSyncAnswers } from "./syncAnswers";
+import { ConfirmDialog } from "../ui/overlays";
+import {
+  ERROR_DETAIL_LABELS,
+  SYNC_WAIT_MAX,
+  SYNC_WAIT_MIN,
+  syncAnswersProblem,
+  type InheritedSyncAnswers,
+} from "./syncAnswers";
 
-const onOff = (b?: boolean) => (b === undefined ? "" : b ? ": on" : ": off");
+const CHOICES: SyncErrorDetail[] = ["None", "DestinationAnswer", "FullMessage"];
 
 /**
  * How sync gateway calls are answered at one level - a gateway, a partner, or a partner on one
@@ -26,32 +34,39 @@ export function SyncAnswerFields({
   showIncludeError?: boolean;
 }) {
   const wait = inherited.longestWaitSeconds;
+  const detail = inherited.errorDetail;
   const problem = syncAnswersProblem(value);
+  const [confirmingFull, setConfirmingFull] = useState(false);
   return (
     <div className="max-w-3xl">
       <div className="divide-y divide-ink-100 rounded-lg border border-ink-200">
         {showIncludeError && (
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-3 py-2">
             <label
-              htmlFor={`${idPrefix}-include-error`}
+              htmlFor={`${idPrefix}-error-detail`}
               className="cursor-help text-[13px] text-ink-700"
-              title="A failed answer (202, 422 or 502) also carries detail: the error's message, without the stack trace. For an HTTP destination, its status and its own error body, which can name its address. Only on gateways with clear answers."
+              title="What a failed answer (202, 422 or 502) says about the error, as detail. What the destination answered: its status and its own error body, or that it couldn't be reached - nothing else. Full error message: any error's message, mapping errors too, without the stack trace; values marked secret are masked, others are not. Only on gateways with clear answers."
             >
-              Include the error in failed answers
+              Error in failed answers
             </label>
             <Select
-              id={`${idPrefix}-include-error`}
-              value={value.includeErrorDetail === null ? "" : String(value.includeErrorDetail)}
+              id={`${idPrefix}-error-detail`}
+              value={value.errorDetail ?? ""}
               disabled={!canEdit}
-              className="max-w-64"
+              className="max-w-72"
               options={[
-                { value: "", label: `As ${inherited.includeErrorDetail.from}${onOff(inherited.includeErrorDetail.value)}` },
-                { value: "true", label: "On" },
-                { value: "false", label: "Off" },
+                {
+                  value: "",
+                  label: `As ${detail.from}${detail.value ? `: ${ERROR_DETAIL_LABELS[detail.value].toLowerCase()}` : ""}`,
+                },
+                ...CHOICES.map((c) => ({ value: c, label: ERROR_DETAIL_LABELS[c] })),
               ]}
-              onChange={(e) =>
-                onChange({ ...value, includeErrorDetail: e.target.value === "" ? null : e.target.value === "true" })
-              }
+              onChange={(e) => {
+                const next = e.target.value === "" ? null : (e.target.value as SyncErrorDetail);
+                // The one choice that can hand a partner our own values: asked about first.
+                if (next === "FullMessage") setConfirmingFull(true);
+                else onChange({ ...value, errorDetail: next });
+              }}
             />
           </div>
         )}
@@ -92,6 +107,27 @@ export function SyncAnswerFields({
         </div>
       </div>
       {problem && <p className="mt-1.5 text-[12px] text-danger-700">{problem}</p>}
+      {confirmingFull && (
+        <ConfirmDialog
+          title="Show partners the full error message?"
+          body={
+            <div className="space-y-2">
+              <p>
+                Partners calling /sync will read the message of any failed exchange, mapping errors included. A
+                mapping error repeats the document it built, with partner and global values written in.
+              </p>
+              <p>
+                Values marked secret are replaced with ••••. Other values are shown as they are. The stack trace is
+                never sent.
+              </p>
+            </div>
+          }
+          confirmLabel="Show the full message"
+          confirmVariant="primary"
+          onConfirm={async () => onChange({ ...value, errorDetail: "FullMessage" })}
+          onClose={() => setConfirmingFull(false)}
+        />
+      )}
     </div>
   );
 }

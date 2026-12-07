@@ -1,5 +1,5 @@
 import type { ApiClient } from "../client";
-import { ApiRequestError, type Paged, type Partner, type PartnerDetail, type PartnerRow, type PortalAccessLevel, type SyncAnswerSettings } from "../types";
+import { ApiRequestError, type Paged, type Partner, type PartnerDetail, type PartnerRow, type PortalAccessLevel, type SyncAnswerSettings, type SyncErrorDetail } from "../types";
 import { exchangeMethods } from "./exchanges";
 import { gatewayMethods } from "./gateways";
 import { matchSummary } from "../../lib/match";
@@ -33,7 +33,7 @@ interface RawPartnerDetail {
   loginIdentity?: string | null;
   changesNeedApproval?: boolean;
   portalAccess?: Record<string, PortalAccessLevel> | null;
-  syncAnswers?: { includeErrorDetail?: boolean | null; longestWaitSeconds?: number | null } | null;
+  syncAnswers?: { errorDetail?: SyncErrorDetail | null; longestWaitSeconds?: number | null } | null;
   /** By key name: when a gateway last let a call through with it. */
   keysLastUsedOn?: Record<string, string> | null;
 }
@@ -165,7 +165,7 @@ export const partnerMethods = {
       changesNeedApproval: d.changesNeedApproval ?? false,
       portalAccess: d.portalAccess ?? {},
       syncAnswers: {
-        includeErrorDetail: d.syncAnswers?.includeErrorDetail ?? null,
+        errorDetail: d.syncAnswers?.errorDetail ?? null,
         longestWaitSeconds: d.syncAnswers?.longestWaitSeconds ?? null,
       },
       isSystem: id === SYSTEM_PARTNER_ID,

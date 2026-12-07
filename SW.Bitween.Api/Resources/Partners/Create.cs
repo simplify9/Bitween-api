@@ -1,5 +1,6 @@
 ﻿using System.Linq;
 using SW.Bitween.Domain;
+using SW.Bitween.Domain.Gateway;
 using SW.Bitween.Model;
 using SW.PrimitiveTypes;
 using System.Threading.Tasks;
@@ -21,6 +22,7 @@ public class Create(BitweenDbContext dbContext, RequestContext requestContext)
                 entity.AdapterProperties = model.AdapterProperties;
             entity.SecretProperties = model.SecretProperties?.ToList() ?? [];
             entity.LoginIdentity = await PartnerLoginIdentity.Validate(dbContext, model.LoginIdentity);
+            SyncAnswerLevels.Apply(entity, model.SyncAnswers);
             dbContext.Add(entity);
             await dbContext.SaveChangesAsync();
             return entity.Id;

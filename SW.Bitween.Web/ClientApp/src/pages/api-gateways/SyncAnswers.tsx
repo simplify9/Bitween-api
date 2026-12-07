@@ -15,7 +15,7 @@ const REFUSED: Answer = {
   status: "400",
   title: "Refused",
   detail: "The body is the destination's own error.",
-  tip: "Whatever 4xx the destination answered, the caller gets 400 with the destination's body. A document that doesn't match its information type's schema also gets 400, with the list of mismatches, before anything is sent.",
+  tip: "Whatever 4xx the destination answered, the caller gets 400 with the destination's body - except 408 and 429, which mean \"not now\" and count as a failed delivery: 202 when a retry is scheduled, else 502. A document that doesn't match its information type's schema also gets 400, with the list of mismatches, before anything is sent.",
 };
 
 const WAIT_ENDED =

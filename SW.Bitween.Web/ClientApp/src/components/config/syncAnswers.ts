@@ -1,8 +1,8 @@
-import type { SyncAnswerSettings } from "../../api";
+import type { SyncAnswerSettings, SyncErrorDetail } from "../../api";
 
 /** Shown where an empty value goes: what the level above comes to, and which level that is. */
 export interface InheritedSyncAnswers {
-  includeErrorDetail: { value?: boolean; from: string };
+  errorDetail: { value?: SyncErrorDetail; from: string };
   longestWaitSeconds: { value?: number; from: string };
 }
 
@@ -18,10 +18,17 @@ export const syncAnswersProblem = (v: SyncAnswerSettings): string | undefined =>
 };
 
 export const sameSyncAnswers = (a: SyncAnswerSettings, b: SyncAnswerSettings) =>
-  a.includeErrorDetail === b.includeErrorDetail && a.longestWaitSeconds === b.longestWaitSeconds;
+  a.errorDetail === b.errorDetail && a.longestWaitSeconds === b.longestWaitSeconds;
 
 /** The first level that sets a value, most specific first. */
 export const firstSet = <T,>(...levels: [T | null | undefined, string][]): { value?: T; from: string } => {
   const set = levels.find(([v]) => v !== null && v !== undefined);
   return set ? { value: set[0] as T, from: set[1] } : { from: levels[levels.length - 1][1] };
+};
+
+/** How each choice reads, the same words the Settings page offers. */
+export const ERROR_DETAIL_LABELS: Record<SyncErrorDetail, string> = {
+  None: "Not included",
+  DestinationAnswer: "What the destination answered",
+  FullMessage: "Full error message",
 };

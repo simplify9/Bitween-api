@@ -47,7 +47,7 @@ public class ApiGateway : BaseEntity, IAudited, ISyncAnswerLevel
     public GatewayFailureAnswer FailureAnswer { get; set; }
 
     /// <summary>Null follows the level above; see <see cref="SyncAnswerLevels"/>.</summary>
-    public bool? IncludeErrorDetail { get; set; }
+    public SyncErrorDetail? ErrorDetail { get; set; }
 
     /// <summary>Null follows the level above; see <see cref="SyncAnswerLevels"/>.</summary>
     public int? LongestSyncWaitSeconds { get; set; }

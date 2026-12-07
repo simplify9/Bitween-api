@@ -123,18 +123,26 @@ export function EditAttachmentPage() {
               onChange={(syncAnswers) => update({ syncAnswers })}
               canEdit
               showIncludeError={(g.failureAnswer ?? "Legacy") === "Accurate"}
-              inherited={{
-                includeErrorDetail: firstSet(
-                  [own?.includeErrorDetail, "the partner"],
-                  [g.syncAnswers.includeErrorDetail, "the gateway"],
-                  [g.defaultSyncAnswers.includeErrorDetail, "Settings"],
-                ),
-                longestWaitSeconds: firstSet(
-                  [own?.longestWaitSeconds, "the partner"],
-                  [g.syncAnswers.longestWaitSeconds, "the gateway"],
-                  [g.defaultSyncAnswers.longestWaitSeconds, "Settings"],
-                ),
-              }}
+              inherited={
+                // Not readable here (no right to view partners): what it sets is unknown, not unset.
+                partner.isError
+                  ? {
+                      errorDetail: { from: "the partner or above" },
+                      longestWaitSeconds: { from: "the partner or above" },
+                    }
+                  : {
+                      errorDetail: firstSet(
+                        [own?.errorDetail, "the partner"],
+                        [g.syncAnswers.errorDetail, "the gateway"],
+                        [g.defaultSyncAnswers.errorDetail, "Settings"],
+                      ),
+                      longestWaitSeconds: firstSet(
+                        [own?.longestWaitSeconds, "the partner"],
+                        [g.syncAnswers.longestWaitSeconds, "the gateway"],
+                        [g.defaultSyncAnswers.longestWaitSeconds, "Settings"],
+                      ),
+                    }
+              }
             />
           </div>
         )}

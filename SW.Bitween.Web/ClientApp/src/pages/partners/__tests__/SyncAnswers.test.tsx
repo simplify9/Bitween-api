@@ -9,8 +9,9 @@ import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
  */
 const empty = { result: [], totalCount: 0 };
 
-const openPartner = (syncAnswers: unknown) => {
+const openPartner = (syncAnswers: unknown, afterApproval?: unknown) => {
   const writes: Record<string, unknown>[] = [];
+  let current = syncAnswers;
   const rendered = renderApp("/partners/7", {
     handlers: [
       http.get(apiPath("/partners/7"), () =>
@@ -20,9 +21,14 @@ const openPartner = (syncAnswers: unknown) => {
           adapterProperties: {},
           secretProperties: [],
           portalAccess: {},
-          syncAnswers,
+          syncAnswers: current,
         }),
       ),
+      // Ticking approval refetches the partner; another admin may have changed it meanwhile.
+      http.post(apiPath("/partners/7/approval"), () => {
+        if (afterApproval) current = afterApproval;
+        return new HttpResponse(null, { status: 204 });
+      }),
       http.post(apiPath("/partners/7"), async ({ request }) => {
         writes.push((await request.json()) as Record<string, unknown>);
         return HttpResponse.json(null);
@@ -37,10 +43,10 @@ const openPartner = (syncAnswers: unknown) => {
 
 describe("a partner's sync answers", () => {
   it("shows what it sets, follows each gateway for the rest, and saves a change with the partner", async () => {
-    const { user, writes } = openPartner({ includeErrorDetail: true, longestWaitSeconds: null });
+    const { user, writes } = openPartner({ errorDetail: "DestinationAnswer", longestWaitSeconds: null });
 
-    const include = await screen.findByRole("combobox", { name: "Include the error in failed answers" }, { timeout: 5000 });
-    expect(include).toHaveValue("true");
+    const include = await screen.findByRole("combobox", { name: "Error in failed answers" }, { timeout: 5000 });
+    expect(include).toHaveValue("DestinationAnswer");
     expect(screen.getByRole("option", { name: "As each gateway" })).toBeInTheDocument();
     expect(screen.getByRole("spinbutton", { name: "Longest sync wait" })).toHaveValue(null);
     expect(screen.getByText("as each gateway")).toBeVisible();
@@ -49,11 +55,11 @@ describe("a partner's sync answers", () => {
     await user.click(screen.getByRole("button", { name: /^Save/ }));
 
     await expect.poll(() => writes.length).toBe(1);
-    expect(writes[0].syncAnswers).toEqual({ includeErrorDetail: true, longestWaitSeconds: 45 });
+    expect(writes[0].syncAnswers).toEqual({ errorDetail: "DestinationAnswer", longestWaitSeconds: 45 });
   });
 
   it("is left out of a save that didn't change it", async () => {
-    const { user, writes } = openPartner({ includeErrorDetail: false, longestWaitSeconds: 30 });
+    const { user, writes } = openPartner({ errorDetail: "None", longestWaitSeconds: 30 });
 
     const name = await screen.findByRole("textbox", { name: "Name" }, { timeout: 5000 });
     await user.clear(name);
@@ -62,5 +68,21 @@ describe("a partner's sync answers", () => {
 
     await expect.poll(() => writes.length).toBe(1);
     expect(writes[0]).not.toHaveProperty("syncAnswers");
+  });
+
+  it("doesn't send back values another admin changed since the page loaded", async () => {
+    const { user, writes } = openPartner(
+      { errorDetail: "None", longestWaitSeconds: 30 },
+      { errorDetail: "FullMessage", longestWaitSeconds: 60 },
+    );
+
+    await user.click(await screen.findByRole("checkbox", { name: /Their changes need our approval/ }, { timeout: 5000 }));
+    const name = screen.getByRole("textbox", { name: "Name" });
+    await user.clear(name);
+    await user.type(name, "Acme Ltd");
+    await user.click(screen.getByRole("button", { name: /^Save/ }));
+
+    await expect.poll(() => writes.some((w) => "name" in w)).toBe(true);
+    expect(writes.find((w) => "name" in w)).not.toHaveProperty("syncAnswers");
   });
 });

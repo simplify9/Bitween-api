@@ -1228,13 +1228,13 @@ namespace SW.Bitween.MsSql.Migrations
                     b.Property<DateTime>("CreatedOn")
                         .HasColumnType("datetime2");
 
+                    b.Property<int?>("ErrorDetail")
+                        .HasColumnType("int");
+
                     b.Property<int>("FailureAnswer")
                         .HasColumnType("int");
 
                     b.Property<bool>("Inactive")
-                        .HasColumnType("bit");
-
-                    b.Property<bool?>("IncludeErrorDetail")
                         .HasColumnType("bit");
 
                     b.Property<string>("JwtAudience")
@@ -1311,8 +1311,8 @@ namespace SW.Bitween.MsSql.Migrations
                     b.Property<DateTime>("CreatedOn")
                         .HasColumnType("datetime2");
 
-                    b.Property<bool?>("IncludeErrorDetail")
-                        .HasColumnType("bit");
+                    b.Property<int?>("ErrorDetail")
+                        .HasColumnType("int");
 
                     b.Property<int?>("LongestSyncWaitSeconds")
                         .HasColumnType("int");
@@ -1958,8 +1958,8 @@ namespace SW.Bitween.MsSql.Migrations
                     b.Property<bool>("ChangesNeedApproval")
                         .HasColumnType("bit");
 
-                    b.Property<bool?>("IncludeErrorDetail")
-                        .HasColumnType("bit");
+                    b.Property<int?>("ErrorDetail")
+                        .HasColumnType("int");
 
                     b.Property<string>("LoginIdentity")
                         .HasMaxLength(500)

@@ -60,7 +60,7 @@ namespace SW.Bitween.Resources.Partners
                     PortalAccess = partner.PortalAccess,
                     SyncAnswers = new SyncAnswerSettings
                     {
-                        IncludeErrorDetail = partner.IncludeErrorDetail,
+                        ErrorDetail = partner.ErrorDetail,
                         LongestWaitSeconds = partner.LongestSyncWaitSeconds,
                     },
 

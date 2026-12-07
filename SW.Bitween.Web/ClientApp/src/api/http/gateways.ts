@@ -18,6 +18,7 @@ import type {
   Paged,
   GatewayRejections,
   SyncAnswerSettings,
+  SyncErrorDetail,
 } from "../types";
 import { toMatchGroup, toRawMatchExpression, type RawMatchSpec } from "./matchExpression";
 import { inlineSubscriptionBody } from "./subscriptionBody";
@@ -66,11 +67,11 @@ interface RawApiGateway {
   defaultSyncAnswers?: RawSyncAnswers | null;
 }
 interface RawSyncAnswers {
-  includeErrorDetail?: boolean | null;
+  errorDetail?: SyncErrorDetail | null;
   longestWaitSeconds?: number | null;
 }
 const toSyncAnswers = (raw: RawSyncAnswers | null | undefined): SyncAnswerSettings => ({
-  includeErrorDetail: raw?.includeErrorDetail ?? null,
+  errorDetail: raw?.errorDetail ?? null,
   longestWaitSeconds: raw?.longestWaitSeconds ?? null,
 });
 interface RawBusGatewayRoute {
@@ -142,7 +143,7 @@ const toApiGatewayDetail = (raw: RawApiGateway): ApiGatewayDetail => ({
   syncAnswers: toSyncAnswers(raw.syncAnswers),
   // Settings' values; an older server without them answers as it always did: no detail, 300 seconds.
   defaultSyncAnswers: {
-    includeErrorDetail: raw.defaultSyncAnswers?.includeErrorDetail ?? false,
+    errorDetail: raw.defaultSyncAnswers?.errorDetail ?? "None",
     longestWaitSeconds: raw.defaultSyncAnswers?.longestWaitSeconds ?? 300,
   },
 });

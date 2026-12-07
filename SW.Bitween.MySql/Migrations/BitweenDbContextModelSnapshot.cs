@@ -1221,13 +1221,13 @@ namespace SW.Bitween.MySql.Migrations
                     b.Property<DateTime>("CreatedOn")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<int?>("ErrorDetail")
+                        .HasColumnType("int");
+
                     b.Property<int>("FailureAnswer")
                         .HasColumnType("int");
 
                     b.Property<bool>("Inactive")
-                        .HasColumnType("tinyint(1)");
-
-                    b.Property<bool?>("IncludeErrorDetail")
                         .HasColumnType("tinyint(1)");
 
                     b.Property<string>("JwtAudience")
@@ -1304,8 +1304,8 @@ namespace SW.Bitween.MySql.Migrations
                     b.Property<DateTime>("CreatedOn")
                         .HasColumnType("datetime(6)");
 
-                    b.Property<bool?>("IncludeErrorDetail")
-                        .HasColumnType("tinyint(1)");
+                    b.Property<int?>("ErrorDetail")
+                        .HasColumnType("int");
 
                     b.Property<int?>("LongestSyncWaitSeconds")
                         .HasColumnType("int");
@@ -1950,8 +1950,8 @@ namespace SW.Bitween.MySql.Migrations
                     b.Property<bool>("ChangesNeedApproval")
                         .HasColumnType("tinyint(1)");
 
-                    b.Property<bool?>("IncludeErrorDetail")
-                        .HasColumnType("tinyint(1)");
+                    b.Property<int?>("ErrorDetail")
+                        .HasColumnType("int");
 
                     b.Property<string>("LoginIdentity")
                         .HasMaxLength(500)

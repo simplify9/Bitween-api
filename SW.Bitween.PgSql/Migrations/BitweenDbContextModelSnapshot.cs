@@ -1479,6 +1479,10 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_on");
 
+                    b.Property<int?>("ErrorDetail")
+                        .HasColumnType("integer")
+                        .HasColumnName("error_detail");
+
                     b.Property<int>("FailureAnswer")
                         .HasColumnType("integer")
                         .HasColumnName("failure_answer");
@@ -1486,10 +1490,6 @@ namespace SW.Bitween.PgSql.Migrations
                     b.Property<bool>("Inactive")
                         .HasColumnType("boolean")
                         .HasColumnName("inactive");
-
-                    b.Property<bool?>("IncludeErrorDetail")
-                        .HasColumnType("boolean")
-                        .HasColumnName("include_error_detail");
 
                     b.Property<string>("JwtAudience")
                         .HasMaxLength(500)
@@ -1585,9 +1585,9 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_on");
 
-                    b.Property<bool?>("IncludeErrorDetail")
-                        .HasColumnType("boolean")
-                        .HasColumnName("include_error_detail");
+                    b.Property<int?>("ErrorDetail")
+                        .HasColumnType("integer")
+                        .HasColumnName("error_detail");
 
                     b.Property<int?>("LongestSyncWaitSeconds")
                         .HasColumnType("integer")
@@ -2390,9 +2390,9 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("changes_need_approval");
 
-                    b.Property<bool?>("IncludeErrorDetail")
-                        .HasColumnType("boolean")
-                        .HasColumnName("include_error_detail");
+                    b.Property<int?>("ErrorDetail")
+                        .HasColumnType("integer")
+                        .HasColumnName("error_detail");
 
                     b.Property<string>("LoginIdentity")
                         .HasMaxLength(500)

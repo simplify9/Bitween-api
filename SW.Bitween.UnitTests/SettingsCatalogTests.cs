@@ -117,6 +117,23 @@ public class SettingsCatalogTests
     }
 
     [TestMethod]
+    public void The_error_in_failed_sync_answers_is_a_named_choice_and_not_included_by_default()
+    {
+        var definition = SettingsCatalog.Find("Bitween.SyncErrorDetail");
+
+        Assert.AreEqual("API behavior", definition.Section);
+        Assert.AreEqual(SettingAccess.Editable, definition.Access);
+        CollectionAssert.AreEqual(new[] { "Not included", "What the destination answered", "Full error message" },
+            definition.Choices.ToArray());
+        Assert.AreEqual("Not included", SettingsService.DefaultOf(definition));
+
+        var target = new SettingsTarget(new BitweenOptions(), new ThemeOptions());
+        definition.Write(target, "full error message");
+        Assert.AreEqual(Model.SyncErrorDetail.FullMessage, target.Bitween.SyncErrorDetail);
+        Assert.ThrowsException<System.FormatException>(() => definition.Write(target, "Everything"));
+    }
+
+    [TestMethod]
     public void The_longest_sync_wait_is_editable_and_stays_300_seconds_by_default()
     {
         var definition = SettingsCatalog.Find("Bitween.MaxResponseWaitSeconds");

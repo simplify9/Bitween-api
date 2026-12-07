@@ -16,6 +16,7 @@ using SW.Bitween.Domain.Gateway;
 using SW.Bitween.IntegrationTests.Adapters;
 using SW.Bitween.IntegrationTests.Fixtures;
 using SW.Bitween.Model;
+using SW.Bitween.NativeAdapters;
 using SW.PrimitiveTypes;
 using Xunit;
 
@@ -30,17 +31,21 @@ namespace SW.Bitween.IntegrationTests.Tests;
 [Collection("Bitween")]
 public class GatewayErrorDetailTests(BitweenFixture fixture)
 {
-    /// <summary>Settings say no throughout, so whatever turns it on is one of the gateway's levels.</summary>
+    const SyncErrorDetail Destination = SyncErrorDetail.DestinationAnswer;
+    const SyncErrorDetail Full = SyncErrorDetail.FullMessage;
+    const SyncErrorDetail Not = SyncErrorDetail.None;
+
+    /// <summary>Settings share nothing throughout, so whatever shares it is one of the gateway's levels.</summary>
     [Theory]
-    [InlineData(true, null, null, true)]      // the gateway
-    [InlineData(false, null, null, false)]
-    [InlineData(null, null, null, false)]     // nothing set: Settings
-    [InlineData(false, true, null, true)]     // the partner, over the gateway
-    [InlineData(true, false, null, false)]
-    [InlineData(true, false, true, true)]     // the partner on this gateway, over the partner
-    [InlineData(null, true, false, false)]
+    [InlineData(Destination, null, null, true)]   // the gateway
+    [InlineData(Not, null, null, false)]
+    [InlineData(null, null, null, false)]         // nothing set: Settings
+    [InlineData(Not, Destination, null, true)]    // the partner, over the gateway
+    [InlineData(Destination, Not, null, false)]
+    [InlineData(Destination, Not, Full, true)]    // the partner on this gateway, over the partner
+    [InlineData(null, Destination, Not, false)]
     public async Task A_failed_delivery_carries_the_destinations_error_as_the_most_specific_level_says(
-        bool? gateway, bool? partner, bool? attachment, bool shared)
+        SyncErrorDetail? gateway, SyncErrorDetail? partner, SyncErrorDetail? attachment, bool shared)
     {
         var (urlName, key, subscriptionId, _, _) = await GatewayAsync(gateway, partner, attachment);
 
@@ -64,10 +69,43 @@ public class GatewayErrorDetailTests(BitweenFixture fixture)
         Assert.Contains("   at ", stored);
     }
 
+    /// <summary>
+    /// A template that renders invalid JSON fails the mapping, and its error repeats the rendered document -
+    /// with the partner's values written in, the secret one among them.
+    /// </summary>
+    [Theory]
+    [InlineData(Destination, false)]
+    [InlineData(Full, true)]
+    public async Task A_mapping_error_is_shared_only_as_the_full_message_and_never_with_a_secret(SyncErrorDetail detail, bool shared)
+    {
+        var (urlName, key, subscriptionId, _, _) = await GatewayAsync(detail, null, null,
+            // A closing brace too many; trailing commas the mapper would strip.
+            template: "{ \"user\": \"{{ __partner__.user }}\", \"password\": \"{{ __partner__.password }}\" } }");
+
+        var answer = Assert.IsType<ObjectResult>(await SyncCallAsync(urlName, key, subscriptionId, "{\"id\":\"A-1\"}"));
+
+        Assert.Equal(422, answer.StatusCode);
+        var body = Assert.IsType<Dictionary<string, object>>(answer.Value);
+        if (!shared)
+        {
+            Assert.False(body.ContainsKey("detail"));
+            return;
+        }
+
+        var text = (string)body["detail"];
+        Assert.StartsWith("Template produced invalid JSON", text);
+        Assert.Contains("\"user\": \"acme-user\"", text);           // not marked secret: shown
+        Assert.Contains($"\"password\": \"{GatewayFailureAnswers.Masked}\"", text);
+        Assert.DoesNotContain(Password, text);
+        Assert.DoesNotContain("   at ", text);
+    }
+
+    const string Password = "pa55-w0rd-secret";
+
     [Fact]
     public async Task Saving_a_partner_or_attachment_without_its_sync_answers_keeps_them()
     {
-        var (urlName, _, subscriptionId, partnerId, gatewayId) = await GatewayAsync(null, true, false);
+        var (urlName, _, subscriptionId, partnerId, gatewayId) = await GatewayAsync(null, Full, Not);
 
         await using (var scope = fixture.CreateScope())
         {
@@ -83,9 +121,9 @@ public class GatewayErrorDetailTests(BitweenFixture fixture)
         await using (var check = fixture.CreateScope())
         {
             var db = check.ServiceProvider.GetRequiredService<BitweenDbContext>();
-            Assert.True((await db.Set<Partner>().AsNoTracking().SingleAsync(p => p.Id == partnerId)).IncludeErrorDetail);
-            Assert.False((await db.Set<ApiGatewayPartner>().AsNoTracking()
-                .SingleAsync(a => a.ApiGatewayId == gatewayId && a.PartnerId == partnerId)).IncludeErrorDetail);
+            Assert.Equal(Full, (await db.Set<Partner>().AsNoTracking().SingleAsync(p => p.Id == partnerId)).ErrorDetail);
+            Assert.Equal(Not, (await db.Set<ApiGatewayPartner>().AsNoTracking()
+                .SingleAsync(a => a.ApiGatewayId == gatewayId && a.PartnerId == partnerId)).ErrorDetail);
         }
 
         // Sent empty, both follow the level above again.
@@ -98,8 +136,31 @@ public class GatewayErrorDetailTests(BitweenFixture fixture)
 
         await using var after = fixture.CreateScope();
         Assert.Null((await after.ServiceProvider.GetRequiredService<BitweenDbContext>().Set<Partner>().AsNoTracking()
-            .SingleAsync(p => p.Id == partnerId)).IncludeErrorDetail);
+            .SingleAsync(p => p.Id == partnerId)).ErrorDetail);
         _ = urlName;
+    }
+
+    [Fact]
+    public async Task A_partner_created_with_sync_answers_keeps_them()
+    {
+        // As bitween apply creates a partner from a file that sets them and names no keys: one call.
+        int id;
+        await using (var scope = fixture.CreateScope())
+        {
+            scope.Superuser();
+            var create = ActivatorUtilities.CreateInstance<Resources.Partners.Create>(scope.ServiceProvider);
+            id = (int)await create.Handle(new PartnerCreate
+            {
+                Name = Unique("Created"),
+                SyncAnswers = new SyncAnswerSettings { ErrorDetail = Full, LongestWaitSeconds = 45 },
+            });
+        }
+
+        await using var check = fixture.CreateScope();
+        var partner = await check.ServiceProvider.GetRequiredService<BitweenDbContext>().Set<Partner>().AsNoTracking()
+            .SingleAsync(p => p.Id == id);
+        Assert.Equal(Full, partner.ErrorDetail);
+        Assert.Equal(45, partner.LongestSyncWaitSeconds);
     }
 
     private static string Unique(string name) => $"{name} {Guid.NewGuid():N}";
@@ -151,14 +212,19 @@ public class GatewayErrorDetailTests(BitweenFixture fixture)
     }
 
     private async Task<(string UrlName, string Key, int SubscriptionId, int PartnerId, int GatewayId)> GatewayAsync(
-        bool? gatewayShares, bool? partnerShares, bool? attachmentShares)
+        SyncErrorDetail? gatewayDetail, SyncErrorDetail? partnerDetail, SyncErrorDetail? attachmentDetail, string template = null)
     {
         var urlName = $"error-detail-{Guid.NewGuid():N}";
         var key = Guid.NewGuid().ToString("N");
 
         await using var scope = fixture.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
-        var partner = new Partner($"Error detail partner {Guid.NewGuid():N}") { IncludeErrorDetail = partnerShares };
+        var partner = new Partner($"Error detail partner {Guid.NewGuid():N}")
+        {
+            ErrorDetail = partnerDetail,
+            AdapterProperties = new Dictionary<string, string> { ["user"] = "acme-user", ["password"] = Password },
+            SecretProperties = ["password"],
+        };
         partner.SetApiCredentials([new ApiCredential("load", key)]);
         var document = new Document(null, $"Error detail doc {Guid.NewGuid():N}", DocumentFormat.Json);
         db.AddRange(partner, document);
@@ -169,11 +235,12 @@ public class GatewayErrorDetailTests(BitweenFixture fixture)
         {
             Inactive = false,
             HandlerId = nameof(NativeServerErrorHttpHandler),
+            MapperId = template == null ? null : nameof(NativeJSONMapper),
         };
         // A host of its own: a 500 counts against the destination's circuit, which other tests' hosts don't share.
         subscription.SetDictionaries(new Dictionary<string, string> { ["Url"] = "https://failing.test/orders" },
-            new Dictionary<string, string>(), new Dictionary<string, string>(),
-            new Dictionary<string, string>(), new Dictionary<string, string>());
+            template == null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["ScribanTemplate"] = template },
+            new Dictionary<string, string>(), new Dictionary<string, string>(), new Dictionary<string, string>());
         db.Add(subscription);
         await db.SaveChangesAsync();
 
@@ -182,12 +249,12 @@ public class GatewayErrorDetailTests(BitweenFixture fixture)
             Name = $"Error detail gateway {Guid.NewGuid():N}",
             UrlName = urlName,
             FailureAnswer = GatewayFailureAnswer.Accurate,
-            IncludeErrorDetail = gatewayShares,
+            ErrorDetail = gatewayDetail,
             Partners =
             [
                 new ApiGatewayPartner
                 {
-                    PartnerId = partner.Id, SubscriptionId = subscription.Id, IncludeErrorDetail = attachmentShares,
+                    PartnerId = partner.Id, SubscriptionId = subscription.Id, ErrorDetail = attachmentDetail,
                 },
             ],
         };

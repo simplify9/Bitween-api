@@ -1130,11 +1130,17 @@ export interface ApiGatewayAttachment {
  * one gateway. The most specific level that sets a value wins; null follows the level above.
  */
 export interface SyncAnswerSettings {
-  /** A failed answer also carries `detail`, the error's message without its stack trace (clear answers only). */
-  includeErrorDetail: boolean | null;
+  /** What a failed answer says about the error, as `detail` (clear answers only). */
+  errorDetail: SyncErrorDetail | null;
   /** The longest a /sync call waits for its result before answering 202, 1 to 900 seconds. */
   longestWaitSeconds: number | null;
 }
+/**
+ * What a failed sync answer says about the error. DestinationAnswer: only what the destination answered,
+ * or that it couldn't be reached. FullMessage: any error's message, mapping errors too, without the stack
+ * trace and with values marked secret masked.
+ */
+export type SyncErrorDetail = "None" | "DestinationAnswer" | "FullMessage";
 /** How a gateway's callers prove who they are: the gateway chooses, not the caller. */
 export type GatewayAuthMethod = "PartnerKey" | "Jwt" | "Signature";
 /** Signature: how the header is written and what is signed. */
@@ -1179,7 +1185,7 @@ export interface ApiGatewayDetail extends ApiGateway {
   /** This gateway's own sync answers; empty values follow Settings. */
   syncAnswers: SyncAnswerSettings;
   /** Settings' values (API behavior), which apply where no level sets its own. */
-  defaultSyncAnswers: { includeErrorDetail: boolean; longestWaitSeconds: number };
+  defaultSyncAnswers: { errorDetail: SyncErrorDetail; longestWaitSeconds: number };
 }
 export type GatewayFailureAnswer = "Legacy" | "Accurate";
 

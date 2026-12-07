@@ -29,7 +29,7 @@ namespace SW.Bitween.Resources.ApiGateways
                             FailureAnswer = gateway.FailureAnswer,
                             SyncAnswers = new SyncAnswerSettings
                             {
-                                IncludeErrorDetail = gateway.IncludeErrorDetail,
+                                ErrorDetail = gateway.ErrorDetail,
                                 LongestWaitSeconds = gateway.LongestSyncWaitSeconds,
                             },
                             PartnersCount = gateway.Partners.Count
