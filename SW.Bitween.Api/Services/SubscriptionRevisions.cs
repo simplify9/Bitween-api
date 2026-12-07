@@ -91,6 +91,7 @@ public class SubscriptionRevisions(BitweenDbContext dbContext, AdapterStartupVal
 
         return properties.Select(p =>
             string.IsNullOrEmpty(p.Value) || (described.TryGetValue(p.Key, out var value) && !value.Private)
+            || AdapterSecretProperties.IsPureReference(p.Value)
                 ? p
                 : new KeyAndValue { Key = p.Key, Value = Sentinel }).ToList();
     }

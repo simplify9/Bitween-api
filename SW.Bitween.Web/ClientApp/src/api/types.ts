@@ -2341,6 +2341,20 @@ export interface Connection {
   authorizedOn: string | null;
   /** What a setting writes to use it. */
   reference: string;
+  /** What refers to it by name. Only when one connection is read; null in the list. */
+  usedBy?: ConnectionUse[] | null;
+  /** How many things refer to it by name. In the list and when one connection is read. */
+  usedByCount?: number | null;
+  /** What a test just did. Only in a test's answer. */
+  test?: { renewed: boolean; refreshTokenRotated: boolean } | null;
+}
+
+/** Something whose settings refer to a connection. */
+export interface ConnectionUse {
+  kind: "subscription" | "notification channel" | "notifier" | "retry policy" | "partner" | "global values";
+  /** A number, or a global values set's own id. */
+  id: string;
+  name: string;
 }
 
 /** A secret left as `__private__`, or not sent, keeps the stored one. */

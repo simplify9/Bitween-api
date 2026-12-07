@@ -308,6 +308,8 @@ export interface ApiClient {
   authorizeConnection(id: number): Promise<string>;
   completeConnection(code: string, state: string): Promise<{ id: number; name: string }>;
   testConnection(id: number): Promise<Connection>;
+  /** Where providers send people back after they approve: what to register at the provider. */
+  getConnectionRedirectUri(): Promise<string>;
 
   // - global values -
   listValueSets(): Promise<GlobalValuesSetRow[]>;

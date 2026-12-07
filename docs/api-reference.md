@@ -91,14 +91,15 @@ All need the global values permissions: `global-values.view` to read, `.create`,
 
 | Method and path | Permission | Description |
 |---|---|---|
-| `GET /api/connections` | view | Every connection, with its status and the reference settings write |
-| `GET /api/connections/{id}` | view | One connection |
+| `GET /api/connections` | view | Every connection, with its status, the reference settings write, and `usedByCount`: how many things refer to it |
+| `GET /api/connections/{id}` | view | One connection, with `usedBy`: each thing that refers to it, as `{ kind, id, name }` |
+| `GET /api/connections/redirecturi` | view | `{ redirectUri }`: the address to register at a provider as the redirect URI. `Bitween:PublicUrl` when set, otherwise the address the request came in on |
 | `POST /api/connections` | create | `{ name, grant, authorizeUrl, tokenUrl, clientId, clientSecret, scopes, authorizeParameters, tokenAuth, username, password }`; `grant` is `ClientCredentials`, `AuthorizationCode` or `Password` |
 | `POST /api/connections/{id}` | edit | The same; a secret sent as `__private__`, or left out, is kept |
 | `DELETE /api/connections/{id}` | delete | Refused while settings refer to it |
 | `POST /api/connections/{id}/authorize` | edit | Returns `{ url }`, the provider's approval page, and sets the cookie the approval is finished with |
 | `POST /api/connections/complete` | edit | `{ code, state }` from the provider's redirect to `/oauth-callback`. Returns `{ id, name }` |
-| `POST /api/connections/{id}/test` | edit | Renews the token now and returns the connection |
+| `POST /api/connections/{id}/test` | edit | Renews the token now and returns the connection, with `test`: `{ renewed, refreshTokenRotated }` |
 
 ## Exchanges
 

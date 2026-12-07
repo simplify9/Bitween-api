@@ -42,4 +42,9 @@ export const connectionMethods = {
   testConnection(id: number): Promise<Connection> {
     return post<Connection>(`/connections/${id}/test`, {});
   },
+
+  /** Where providers send people back after they approve: what to register at the provider. */
+  async getConnectionRedirectUri(): Promise<string> {
+    return (await get<{ redirectUri: string }>("/connections/redirecturi")).redirectUri;
+  },
 } satisfies Partial<ApiClient>;

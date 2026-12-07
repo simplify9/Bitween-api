@@ -132,6 +132,7 @@ export const keys = {
     all: ["connections"] as const,
     list: ["connections", "list"] as const,
     detail: (id: number) => ["connections", "detail", id] as const,
+    redirectUri: ["connections", "redirect-uri"] as const,
   },
 
   valueSets: {

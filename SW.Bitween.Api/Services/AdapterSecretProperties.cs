@@ -29,6 +29,22 @@ public class AdapterSecretProperties(AdapterStartupValues startupValues)
     public const string Sentinel = "__private__";
 
     /// <summary>
+    /// Whether a value is a reference and nothing else: <c>{{partner.KEY}}</c>, <c>{{globals.SET.KEY}}</c>,
+    /// <c>{{source.PATH}}</c> or <c>{{connections.NAME.FIELD}}</c>.
+    /// </summary>
+    /// <remarks>
+    /// It says where the value comes from, which is no secret, so it is shown even in a secret setting:
+    /// someone who can't see which connection a password comes from can't tell a correct wiring from a
+    /// typo. A value with anything around the reference (<c>Bearer {{…}}</c>) is still hidden. The admin
+    /// UI reads values the same way (<c>isPureReference</c>).
+    /// </remarks>
+    public static bool IsPureReference(string value) => value != null && PureReference.IsMatch(value);
+
+    static readonly System.Text.RegularExpressions.Regex PureReference = new(
+        @"^\s*\{\{(globals\.[^.{}]+\.[^{}]+|partner\.[^{}]+|source\.[^{}]+|connections\.[A-Za-z0-9_-]+\.[A-Za-z]+)\}\}\s*$",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>
     /// Returns a copy with every secret value replaced. Values that are already empty are left
     /// alone, so "not set" stays distinguishable from "set but hidden".
     /// </summary>
@@ -51,8 +67,8 @@ public class AdapterSecretProperties(AdapterStartupValues startupValues)
         catch
         {
             // Fail closed: when the adapter cannot be described there is no way to tell which value
-            // is a secret, and guessing wrong one way leaks it.
-            return properties.ToDictionary(kv => kv.Key, _ => Sentinel);
+            // is a secret, and guessing wrong one way leaks it. A reference alone is never one.
+            return properties.ToDictionary(kv => kv.Key, kv => IsPureReference(kv.Value) ? kv.Value : Sentinel);
         }
 
         // Adapters read their settings ignoring case, so a secret saved as "password" is still the
@@ -64,6 +80,7 @@ public class AdapterSecretProperties(AdapterStartupValues startupValues)
             byName.TryGetValue(kv.Key, out var startupValue)
             && startupValue.Private
             && !string.IsNullOrEmpty(kv.Value)
+            && !IsPureReference(kv.Value)
                 ? Sentinel
                 : kv.Value);
     }

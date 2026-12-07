@@ -52,6 +52,12 @@ public class ConnectionTokens(IServiceScopeFactory scopes, SealedState sealedSta
     /// <summary><c>{{connections.NAME.FIELD}}</c>.</summary>
     static readonly Regex Reference = new(@"\{\{connections\.([A-Za-z0-9_-]+)\.([A-Za-z]+)\}\}", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
+    /// <summary>
+    /// Anything written as a connection reference, <c>.accessToken2</c> and <c>.access_token</c> too: what
+    /// a save checks, so a typo is refused rather than handed to the adapter as it is written.
+    /// </summary>
+    static readonly Regex Candidate = new(@"\{\{connections\.([^.{}]+)\.([^{}]+)\}\}", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(30) };
 
     /// <summary>For tests: answers in place of the network, as <see cref="OidcSignIn"/>'s does.</summary>
@@ -65,6 +71,14 @@ public class ConnectionTokens(IServiceScopeFactory scopes, SealedState sealedSta
     /// <summary>The connection names <paramref name="values"/> refer to.</summary>
     public static IEnumerable<string> NamesIn(IEnumerable<string> values) =>
         (values ?? []).Where(v => v != null).SelectMany(v => Reference.Matches(v).Select(m => m.Groups[1].Value.ToLowerInvariant())).Distinct();
+
+    /// <summary>Each connection reference in <paramref name="values"/>, well formed or not: as written, the connection it names, and what it asks for.</summary>
+    public static IEnumerable<(string Text, string Name, string Field)> ReferencesIn(IEnumerable<string> values) =>
+        (values ?? []).Where(v => v != null).SelectMany(v => Candidate.Matches(v).Select(m => (m.Value, m.Groups[1].Value, m.Groups[2].Value)));
+
+    /// <summary>Whether a reference may ask a connection for <paramref name="field"/>: its access token, or the header made of it.</summary>
+    public static bool IsField(string field) =>
+        string.Equals(field, "accessToken", StringComparison.OrdinalIgnoreCase) || string.Equals(field, "authorization", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// <paramref name="properties"/> with every connection reference replaced by what it names: the
@@ -126,7 +140,7 @@ public class ConnectionTokens(IServiceScopeFactory scopes, SealedState sealedSta
     }
 
     /// <summary>Renews now, whether or not the token is still good, and says how it went.</summary>
-    public async Task<Connection> TestAsync(int id, CancellationToken cancellation = default)
+    public async Task<(Connection Connection, Model.ConnectionTestOutcome Outcome)> TestAsync(int id, CancellationToken cancellation = default)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
@@ -134,15 +148,27 @@ public class ConnectionTokens(IServiceScopeFactory scopes, SealedState sealedSta
                          ?? throw new SWNotFoundException(id.ToString());
         if (!await ClaimRenewalAsync(db, id, DateTime.UtcNow, cancellation))
             throw new ConnectionException($"Connection '{connection.Name}' is being renewed right now. Try again in a moment.");
+        // Read again now the lease is ours, as AccessTokenAsync does: a renewal between the read above and
+        // the claim would leave a refresh token a rotating provider refuses, and what it changed would pass
+        // for this test's doing.
+        connection = await db.Set<Connection>().AsNoTracking().SingleAsync(c => c.Id == id, cancellation);
+        var renewed = false;
         try
         {
             await RenewAsync(db, connection, cancellation);
+            renewed = true;
         }
         catch (ConnectionException)
         {
             // Recorded on the connection, which is what a test shows.
         }
-        return await db.Set<Connection>().AsNoTracking().SingleAsync(c => c.Id == id, cancellation);
+        var after = await db.Set<Connection>().AsNoTracking().SingleAsync(c => c.Id == id, cancellation);
+        return (after, new Model.ConnectionTestOutcome
+        {
+            Renewed = renewed && !string.IsNullOrEmpty(after.AccessToken) && after.AccessToken != connection.AccessToken,
+            RefreshTokenRotated = renewed && !string.IsNullOrEmpty(connection.RefreshToken) && !string.IsNullOrEmpty(after.RefreshToken)
+                                  && after.RefreshToken != connection.RefreshToken,
+        });
     }
 
     /// <summary>One conditional update, so of two nodes only one gets to renew.</summary>

@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using SW.Bitween.Domain.Connections;
@@ -22,7 +23,7 @@ public class Update(BitweenDbContext dbContext, RequestContext requestContext) :
             if (await dbContext.Set<Connection>().AnyAsync(c => c.Id != key && c.Name.ToLower() == lowered))
                 throw new SWValidationException("CONNECTION_NAME_TAKEN", $"There is already a connection named '{connection.Name}'.");
             // Settings refer to it by name, so a rename would quietly break every one of them.
-            var uses = string.Join(", ", ConnectionRows.UsesOf(before, dbContext));
+            var uses = string.Join(", ", ConnectionRows.UsesOf(before, dbContext).Select(ConnectionRows.Sentence));
             if (uses.Length > 0)
                 throw new SWValidationException("CONNECTION_IN_USE", $"'{before}' can't be renamed while settings refer to it: {uses}.");
         }
