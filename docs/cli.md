@@ -223,6 +223,10 @@ adapters:
   an adapter's `properties` or a partner's `keys`, is compared and applied whole. A subscription's `type`,
   `informationType`, `partner` and `aggregationFor` can't change once it exists; plan refuses rather than
   guess.
+- **Subscriptions are created switched on** unless the file says `inactive: true`. A subscription made in
+  the UI or through the API starts off, because it is configured after it is made; a file describes it
+  whole. Say `inactive: true` for one that shouldn't run yet, a scheduled job above all: pausing doesn't
+  stop a scheduled job, so one created on runs at its next scheduled time.
 - **Alerts and notifications** name a notification channel: `alertChannel` on a retry policy or a group, and
   `channel` in each of a subscription's `notifications`, with the ticks `onFailure`, `onBadResult`,
   `onSuccess` and `onQuiet`. A file from before channels, with an `alertHandler`, is refused with what to
