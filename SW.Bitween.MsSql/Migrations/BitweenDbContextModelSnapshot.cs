@@ -1234,6 +1234,9 @@ namespace SW.Bitween.MsSql.Migrations
                     b.Property<bool>("Inactive")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IncludeErrorDetail")
+                        .HasColumnType("bit");
+
                     b.Property<string>("JwtAudience")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");

@@ -26,6 +26,13 @@ namespace SW.Bitween.Model
         /// Legacy, as they always did.
         /// </summary>
         public GatewayFailureAnswer? FailureAnswer { get; set; }
+
+        /// <summary>
+        /// Accurate only: a failure's answer also carries <c>detail</c>, the error's message without
+        /// its stack trace - for an HTTP destination, its status and its own error body. Off unless
+        /// set; left out on update, it keeps what it has.
+        /// </summary>
+        public bool? IncludeErrorDetail { get; set; }
     }
 
     /// <summary>What a sync gateway call is told when the delivery behind it fails.</summary>

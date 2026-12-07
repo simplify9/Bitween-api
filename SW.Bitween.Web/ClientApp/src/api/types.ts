@@ -1162,6 +1162,8 @@ export interface ApiGatewayDetail extends ApiGateway {
   defaultKeyHeader: string;
   /** What a sync call is told when its delivery fails. Legacy: 400 always. Accurate: 202, 422 or 502. */
   failureAnswer?: GatewayFailureAnswer;
+  /** Accurate only: a failure's answer also carries `detail`, the error's message without its stack trace. */
+  includeErrorDetail?: boolean;
 }
 export type GatewayFailureAnswer = "Legacy" | "Accurate";
 

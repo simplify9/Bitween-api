@@ -1487,6 +1487,10 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("inactive");
 
+                    b.Property<bool>("IncludeErrorDetail")
+                        .HasColumnType("boolean")
+                        .HasColumnName("include_error_detail");
+
                     b.Property<string>("JwtAudience")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")

@@ -541,6 +541,7 @@ export interface ApiClient {
       inactive: boolean;
       authentication?: GatewayAuthentication;
       failureAnswer?: GatewayFailureAnswer;
+      includeErrorDetail?: boolean;
     },
   ): Promise<ApiGateway>;
   deleteApiGateway(id: number): Promise<void>;

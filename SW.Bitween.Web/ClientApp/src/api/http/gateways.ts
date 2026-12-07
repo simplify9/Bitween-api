@@ -60,6 +60,7 @@ interface RawApiGateway {
   authentication?: RawGatewayAuthentication | null;
   defaultKeyHeader?: string | null;
   failureAnswer?: GatewayFailureAnswer | null;
+  includeErrorDetail?: boolean | null;
 }
 interface RawBusGatewayRoute {
   id: number;
@@ -126,6 +127,7 @@ const toApiGatewayDetail = (raw: RawApiGateway): ApiGatewayDetail => ({
   },
   defaultKeyHeader: raw.defaultKeyHeader ?? "partnerkey",
   failureAnswer: raw.failureAnswer ?? undefined,
+  includeErrorDetail: raw.includeErrorDetail ?? false,
 });
 
 const toBusGatewayRoute = (r: RawBusGatewayRoute): BusGatewayRoute => ({
@@ -252,6 +254,7 @@ export const gatewayMethods = {
       inactive: boolean;
       authentication?: GatewayAuthentication;
       failureAnswer?: GatewayFailureAnswer;
+      includeErrorDetail?: boolean;
     },
   ): Promise<ApiGateway> {
     // Update replaces the record, so every field it accepts has to be sent back -
@@ -264,6 +267,7 @@ export const gatewayMethods = {
       ...(changes.authentication && { authentication: changes.authentication }),
       // Left out, like authentication, the gateway keeps what it has.
       ...(changes.failureAnswer && { failureAnswer: changes.failureAnswer }),
+      ...(changes.includeErrorDetail !== undefined && { includeErrorDetail: changes.includeErrorDetail }),
     });
     return { id, name: changes.name, urlName: changes.urlName, inactive: changes.inactive, createdOn: "" };
   },

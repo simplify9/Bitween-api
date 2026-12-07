@@ -175,6 +175,8 @@ export function ApiGatewayPage() {
   const [confirmingSave, setConfirmingSave] = useState(false);
   // The failure answer it would switch to. Applied at once, not through the draft: it is set once.
   const [switchingAnswer, setSwitchingAnswer] = useState<GatewayFailureAnswer | null>(null);
+  // Whether failed answers would carry the error, once confirmed. Applied at once, like the switch.
+  const [settingDetail, setSettingDetail] = useState<boolean | null>(null);
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
@@ -306,7 +308,13 @@ export function ApiGatewayPage() {
             <CopyField value={`/api/gateway/${urlName}/sync`} label="Synchronous - waits for the result" />
             <CopyField value={`/api/gateway/${urlName}/async`} label="Asynchronous - returns the exchange id" />
           </div>
-          <SyncAnswers mode={failureAnswer} canEdit={canEdit} onSwitch={() => setSwitchingAnswer("Accurate")} />
+          <SyncAnswers
+            mode={failureAnswer}
+            canEdit={canEdit}
+            onSwitch={() => setSwitchingAnswer("Accurate")}
+            includeErrorDetail={g.includeErrorDetail ?? false}
+            onIncludeErrorDetail={setSettingDetail}
+          />
         </Panel>
 
         <Panel
@@ -765,6 +773,29 @@ export function ApiGatewayPage() {
             await queryClient.invalidateQueries({ queryKey: keys.apiGateways.all });
           }}
           onClose={() => setSwitchingAnswer(null)}
+        />
+      )}
+
+      {settingDetail !== null && (
+        <ConfirmDialog
+          title={settingDetail ? "Include the error in failed answers?" : "Stop including the error?"}
+          body={
+            settingDetail
+              ? "Partners calling /sync get a detail field on every failed answer, with the error's message: for an HTTP destination, its status and its own error body. The stack trace is never sent, but the message can name the destination's address."
+              : "Failed answers go back to the exchange id and a short reason. Partners ask you for the rest."
+          }
+          confirmLabel={settingDetail ? "Include the error" : "Stop including it"}
+          confirmVariant="primary"
+          onConfirm={async () => {
+            await api.updateApiGateway(gatewayId, {
+              name: g.name,
+              urlName: g.urlName,
+              inactive: g.inactive,
+              includeErrorDetail: settingDetail,
+            });
+            await queryClient.invalidateQueries({ queryKey: keys.apiGateways.all });
+          }}
+          onClose={() => setSettingDetail(null)}
         />
       )}
 

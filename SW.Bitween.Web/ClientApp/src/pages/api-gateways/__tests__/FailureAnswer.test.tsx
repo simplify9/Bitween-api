@@ -38,6 +38,7 @@ describe("what /sync answers", () => {
     expect(answers.getByText("Couldn't be mapped")).toBeVisible();
     expect(answers.getByText("502")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Switch to clear answers" })).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /Include the error/ })).not.toBeChecked();
 
     const name = screen.getByRole("textbox", { name: "Name" });
     await user.clear(name);
@@ -54,6 +55,8 @@ describe("what /sync answers", () => {
     const answers = within(await screen.findByLabelText("What /sync answers", {}, { timeout: 5000 }));
     expect(answers.getByText("No detail, even when it will be retried.")).toBeVisible();
     expect(answers.queryByText("502")).not.toBeInTheDocument();
+    // A 400 with no body has nowhere to carry the error.
+    expect(screen.queryByRole("checkbox", { name: /Include the error/ })).not.toBeInTheDocument();
 
     // A draft rename isn't saved by the switch: it applies on its own.
     const name = screen.getByRole("textbox", { name: "Name" });
@@ -66,6 +69,19 @@ describe("what /sync answers", () => {
 
     await expect.poll(() => posts.length).toBe(1);
     expect(posts[0]).toMatchObject({ name: "Orders", urlName: "orders", inactive: false, failureAnswer: "Accurate" });
+  });
+
+  it("includes the error in failed answers once confirmed", async () => {
+    const { user, posts } = openGateway("Accurate");
+
+    await user.click(await screen.findByRole("checkbox", { name: /Include the error/ }, { timeout: 5000 }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Include the error in failed answers?" }));
+    expect(dialog.getByText(/stack trace is never sent/)).toBeVisible();
+    await user.click(dialog.getByRole("button", { name: "Include the error" }));
+
+    await expect.poll(() => posts.length).toBe(1);
+    expect(posts[0]).toMatchObject({ name: "Orders", includeErrorDetail: true });
+    expect(posts[0]).not.toHaveProperty("failureAnswer");
   });
 
   it("can go back to 400 from More actions", async () => {

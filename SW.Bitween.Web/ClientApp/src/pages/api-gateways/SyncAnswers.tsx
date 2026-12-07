@@ -1,5 +1,6 @@
 import type { GatewayFailureAnswer } from "../../api";
 import { Button } from "../../components/ui/basics";
+import { Checkbox } from "../../components/ui/forms";
 
 type Answer = { status: string; title: string; detail: string; tip: string; warn?: boolean };
 
@@ -71,10 +72,14 @@ export function SyncAnswers({
   mode,
   canEdit,
   onSwitch,
+  includeErrorDetail,
+  onIncludeErrorDetail,
 }: {
   mode: GatewayFailureAnswer;
   canEdit: boolean;
   onSwitch: () => void;
+  includeErrorDetail: boolean;
+  onIncludeErrorDetail: (on: boolean) => void;
 }) {
   return (
     <div className="mt-4 border-t border-ink-100 pt-4">
@@ -117,6 +122,22 @@ export function SyncAnswers({
           </div>
         ))}
       </dl>
+
+      {/* Clear answers only: a 400 with no body has nowhere to carry it. */}
+      {mode === "Accurate" && (
+        <div
+          className="mt-3"
+          title="Off, a partner gets the exchange id and a short reason, and asks you for the rest. On, it can read what went wrong itself - but the message can name the destination's address and repeat what it answered."
+        >
+          <Checkbox
+            label="Include the error in failed answers"
+            description="Adds detail to 202, 422 and 502: the error's message, without the stack trace. For an HTTP destination, its status and its own error body."
+            checked={includeErrorDetail}
+            disabled={!canEdit}
+            onChange={(e) => onIncludeErrorDetail(e.target.checked)}
+          />
+        </div>
+      )}
     </div>
   );
 }

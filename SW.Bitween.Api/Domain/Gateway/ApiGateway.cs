@@ -46,6 +46,12 @@ public class ApiGateway : BaseEntity,IAudited
     /// </summary>
     public GatewayFailureAnswer FailureAnswer { get; set; }
 
+    /// <summary>
+    /// Accurate only: a failure's answer also says what went wrong, without the stack trace. Off by
+    /// default, since the message can name the destination and what it answered.
+    /// </summary>
+    public bool IncludeErrorDetail { get; set; }
+
     public ICollection<ApiGatewayPartner> Partners { get; set; }
     public DateTime CreatedOn { get; set; }
     public string CreatedBy { get; set; }

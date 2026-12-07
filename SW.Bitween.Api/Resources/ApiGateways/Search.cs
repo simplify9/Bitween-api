@@ -27,6 +27,7 @@ namespace SW.Bitween.Resources.ApiGateways
                             UrlName = gateway.UrlName,
                             Inactive = gateway.Inactive,
                             FailureAnswer = gateway.FailureAnswer,
+                            IncludeErrorDetail = gateway.IncludeErrorDetail,
                             PartnersCount = gateway.Partners.Count
                         };
 

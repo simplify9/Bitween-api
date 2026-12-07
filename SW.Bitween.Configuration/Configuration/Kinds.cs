@@ -546,7 +546,7 @@ public class ApiGateways : Kind
     public override string KeyField => "urlName";
 
     public override IReadOnlyList<Field> Fields { get; } =
-        [Same("name"), Same("urlName"), Same("inactive"), Same("authentication"), Same("failureAnswer")];
+        [Same("name"), Same("urlName"), Same("inactive"), Same("authentication"), Same("failureAnswer"), Same("includeErrorDetail")];
 
     public override IEnumerable<string> DependsOn => ["partners", "subscriptions"];
 

@@ -95,7 +95,7 @@ public class GatewayController(
     /// exchange it waits for, how long, and how the gateway answers a failure. Nothing of the payload.
     /// </summary>
     private sealed record CreatedCall(IActionResult Answer, string XchangeId = null, int WaitSeconds = 0,
-        GatewayFailureAnswer FailureAnswer = default);
+        GatewayFailureAnswer FailureAnswer = default, bool IncludeErrorDetail = false);
 
     private async Task<CreatedCall> CreateAsync(string gatewayApiName, bool resultSync)
     {
@@ -276,7 +276,7 @@ public class GatewayController(
             }
         }
 
-        return new CreatedCall(null, xchangeId, waitResponse, apiGateway.FailureAnswer);
+        return new CreatedCall(null, xchangeId, waitResponse, apiGateway.FailureAnswer, apiGateway.IncludeErrorDetail);
     }
 
     static async Task<byte[]> ReadBytesAsync(Stream body)
@@ -344,8 +344,13 @@ public class GatewayController(
                         .Where(r => r.Id == xchangeId).Select(r => (DateTime?)r.On).FirstOrDefaultAsync();
                     var hasMapper = await dbContext.Set<Xchange>().AsNoTracking()
                         .Where(x => x.Id == xchangeId).Select(x => x.MapperId != null).FirstOrDefaultAsync();
+                    // Read only for a gateway that shares it: the signal doesn't carry the error.
+                    var detail = call.IncludeErrorDetail
+                        ? GatewayFailureAnswers.Detail(await dbContext.Set<XchangeResult>().AsNoTracking()
+                            .Where(r => r.Id == xchangeId).Select(r => r.Exception).FirstOrDefaultAsync())
+                        : null;
                     var answer = GatewayFailureAnswers.For(call.FailureAnswer, xchangeId, hasMapper,
-                        mapped: ready.OutputSize > 0 || ready.OutputName != null, retryOn);
+                        mapped: ready.OutputSize > 0 || ready.OutputName != null, retryOn, detail);
                     return new ObjectResult(answer.Body) { StatusCode = answer.Status };
                 }
             }
