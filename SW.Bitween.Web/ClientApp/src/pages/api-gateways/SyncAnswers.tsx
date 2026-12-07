@@ -81,14 +81,7 @@ export function SyncAnswers({
   children?: ReactNode;
 }) {
   return (
-    <div className="mt-4 border-t border-ink-100 pt-4">
-      <p
-        className="mb-2 cursor-help text-[11px] font-medium tracking-wide text-ink-500 uppercase"
-        title="Every answer about a delivery carries the exchange id in the Bitween-Exchange-Id header, so a partner can quote it. /async answers 202 at once."
-      >
-        What /sync answers
-      </p>
-
+    <div>
       {mode === "Legacy" && (
         <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-warn-300 bg-warn-100/50 px-3 py-2">
           <p className="text-[12px] text-warn-700">
@@ -103,21 +96,17 @@ export function SyncAnswers({
         </div>
       )}
 
-      <dl
-        aria-label="What /sync answers"
-        className={`grid gap-2 sm:grid-cols-2 ${mode === "Legacy" ? "lg:grid-cols-4" : "lg:grid-cols-5"}`}
-      >
+      {/* One dense row per answer: status, what it means, what to do. The detail is on hover. */}
+      <dl aria-label="What /sync answers" className="divide-y divide-ink-100 rounded-lg border border-ink-200">
         {ANSWERS[mode].map((a) => (
           <div
             key={a.status + a.title}
             title={a.tip}
-            className={`cursor-help rounded-lg border px-3 py-2 ${a.warn ? "border-warn-300 bg-warn-100/50" : "border-ink-200"}`}
+            className={`grid cursor-help grid-cols-[2.5rem_minmax(0,9rem)_minmax(0,1fr)] items-baseline gap-x-3 px-3 py-1.5 ${a.warn ? "bg-warn-100/50" : ""}`}
           >
-            <dt className="flex items-baseline gap-2 text-[13px]">
-              <span className={`font-mono font-semibold ${a.warn ? "text-warn-700" : "text-ink-800"}`}>{a.status}</span>
-              <span className="font-medium text-ink-800">{a.title}</span>
-            </dt>
-            <dd className="mt-0.5 text-[12px] text-ink-500">{a.detail}</dd>
+            <dt className={`font-mono text-[13px] font-semibold ${a.warn ? "text-warn-700" : "text-ink-800"}`}>{a.status}</dt>
+            <dd className="text-[13px] font-medium text-ink-800">{a.title}</dd>
+            <dd className="text-[12px] text-ink-500">{a.detail}</dd>
           </div>
         ))}
       </dl>

@@ -276,7 +276,7 @@ export function ApiGatewayPage() {
       {leaveDialog}
       <BackLink to="/api-gateways" label="API gateways" />
 
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+      <div className="mb-2 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="flex flex-wrap items-center gap-2 text-[22px] font-semibold tracking-tight text-ink-900">
             <EditableTitle value={name} onChange={setName} disabled={!canEdit} placeholder="Gateway name" />
@@ -313,213 +313,20 @@ export function ApiGatewayPage() {
         </div>
       </div>
 
-      {/* Endpoint above rather than beside: the attachments table below carries a
-          column per configuration field and needs the full width to do it. */}
+      {/* What gets copied most, so always in view, on a row of its own so a phone keeps the title whole.
+          The URL name that shapes them is set under How partners call it. */}
+      <div className="mb-5 grid max-w-3xl gap-2 sm:grid-cols-2">
+        <div title="Synchronous: waits for the result and answers with it. What it answers is under What /sync answers.">
+          <CopyField value={`/api/gateway/${urlName}/sync`} />
+        </div>
+        <div title="Asynchronous: answers 202 with the exchange id at once.">
+          <CopyField value={`/api/gateway/${urlName}/async`} />
+        </div>
+      </div>
+
+      {/* Partners first: the table used day to day, full width for its column per configuration
+          field. The setup below it is done once, so it sits side by side underneath. */}
       <div className="space-y-5">
-        <Panel title="Endpoint" description="Where partners send their documents.">
-          <div className="grid gap-4 md:grid-cols-3">
-            <Field label="URL name" htmlFor="ag-url" error={urlProblem ?? refused.byField.url}>
-              <TextInput
-                id="ag-url"
-                value={urlName}
-                disabled={!canEdit}
-                className="font-mono"
-                onChange={(e) => setUrlName(toUrlName(e.target.value))}
-              />
-            </Field>
-            <CopyField value={`/api/gateway/${urlName}/sync`} label="Synchronous - waits for the result" />
-            <CopyField value={`/api/gateway/${urlName}/async`} label="Asynchronous - returns the exchange id" />
-          </div>
-          <SyncAnswers
-            mode={failureAnswer}
-            // The switch sends the saved name and URL, which a save in flight is replacing.
-            canEdit={canEdit && !save.isPending}
-            onSwitch={() => setSwitchingAnswer("Accurate")}
-          >
-            <SyncAnswerFields
-              idPrefix="ag-sync"
-              value={syncAnswers}
-              onChange={setSyncAnswers}
-              canEdit={canEdit}
-              showIncludeError={failureAnswer === "Accurate"}
-              inherited={{
-                errorDetail: firstSet([g.defaultSyncAnswers.errorDetail, "Settings"]),
-                longestWaitSeconds: firstSet([g.defaultSyncAnswers.longestWaitSeconds, "Settings"]),
-              }}
-            />
-          </SyncAnswers>
-        </Panel>
-
-        <Panel
-          title="Authentication"
-          description="How partners prove who they are. The gateway decides; a partner can't pick another way."
-        >
-          <div className="grid gap-4 md:grid-cols-4">
-            <Field label="Partners send" htmlFor="ag-auth-method">
-              <Select
-                id="ag-auth-method"
-                value={auth.method}
-                disabled={!canEdit}
-                options={AUTH_METHODS}
-                title="API keys are issued on each partner's page. Tokens come from a login server the partner already signs in with."
-                onChange={(e) => setAuth({ ...auth, method: e.target.value as GatewayAuthentication["method"] })}
-              />
-            </Field>
-            {auth.method === "PartnerKey" && (
-              <Field label="Key header" htmlFor="ag-key-header" error={authProblem.keyHeader}>
-                {/* Empty means "the system-wide one", which is a real header partners send, not
-                    a missing setting: it is drawn as a value, with a "default" tag, rather than
-                    in placeholder grey, which read as nothing set. Kept empty underneath so the
-                    gateway still follows a later change to the system-wide header. */}
-                <div className="relative">
-                  <TextInput
-                    id="ag-key-header"
-                    value={auth.keyHeader}
-                    disabled={!canEdit}
-                    className={`font-mono ${auth.keyHeader ? "" : "pr-20 placeholder:text-ink-800"}`}
-                    placeholder={g.defaultKeyHeader}
-                    title={`The header partners send their key in. Leave empty to use the system-wide one (${g.defaultKeyHeader}), set in Settings under API behavior. partnerkey always works too.`}
-                    onChange={(e) => setAuth({ ...auth, keyHeader: e.target.value })}
-                  />
-                  {!auth.keyHeader && (
-                    <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 rounded bg-ink-100 px-1.5 py-0.5 text-[11px] text-ink-600">
-                      default
-                    </span>
-                  )}
-                </div>
-              </Field>
-            )}
-            {auth.method === "Signature" && <SignatureFields auth={auth} canEdit={canEdit} onChange={setAuth} />}
-            {auth.method === "Jwt" && (
-              <>
-                <Field label="Login server" htmlFor="ag-jwt-issuer" error={authProblem.issuer}>
-                  <TextInput
-                    id="ag-jwt-issuer"
-                    value={auth.issuer}
-                    disabled={!canEdit}
-                    className="font-mono"
-                    placeholder="https://login.example.com"
-                    title="Exactly as its tokens name it in iss. Bitween reads its public keys from this address."
-                    onChange={(e) => setAuth({ ...auth, issuer: e.target.value })}
-                  />
-                </Field>
-                <Field label="Audience" htmlFor="ag-jwt-audience" error={authProblem.audience}>
-                  <TextInput
-                    id="ag-jwt-audience"
-                    value={auth.audience}
-                    disabled={!canEdit}
-                    className="font-mono"
-                    placeholder="bitween"
-                    title="The aud a token must carry, so tokens the login server issued for other systems are refused."
-                    onChange={(e) => setAuth({ ...auth, audience: e.target.value })}
-                  />
-                </Field>
-                <Field label="Partner claim" htmlFor="ag-jwt-claim">
-                  <TextInput
-                    id="ag-jwt-claim"
-                    value={auth.partnerClaim}
-                    disabled={!canEdit}
-                    className="font-mono"
-                    placeholder="sub"
-                    title="The claim whose value is a partner's login server identity. sub when left empty."
-                    onChange={(e) => setAuth({ ...auth, partnerClaim: e.target.value })}
-                  />
-                </Field>
-              </>
-            )}
-          </div>
-
-          {/*
-            The URLs alone are not enough to make a call, and how to prove who is calling
-            appears nowhere else in the product - it is only in the C# that checks it.
-            Without this, handing a partner the endpoint still leaves them guessing.
-          */}
-          <div className="mt-4 border-t border-ink-100 pt-4">
-            <p className="mb-2 text-[11px] font-medium tracking-wide text-ink-500 uppercase">
-              How a partner calls it
-              {/* It previews the draft, so an admin copying it before saving would hand out a
-                  call the gateway doesn't take yet. */}
-              {callChanged && (
-                <span
-                  className="ml-2 tracking-normal text-warn-700 normal-case"
-                  title="Partners can't call it this way until you save."
-                >
-                  - with your unsaved changes
-                </span>
-              )}
-            </p>
-            {auth.method === "Signature" ? (
-              <SignedCallHowTo urlName={urlName} auth={auth} />
-            ) : auth.method === "Jwt" ? (
-              <>
-                <pre className="overflow-x-auto rounded-lg bg-ink-50 px-3 py-2.5 font-mono text-[12px] leading-relaxed text-ink-700">
-                  {`POST /api/gateway/${urlName}/sync\nAuthorization: Bearer <a token from the login server>\n\n<the document, as the body>`}
-                </pre>
-                <dl
-                  aria-label="What the token must carry"
-                  className="mt-2 divide-y divide-ink-100 rounded-lg border border-ink-200"
-                >
-                  {[
-                    { label: "iss", tip: "Who issued the token: the login server above.", value: auth.issuer.trim() || "-" },
-                    { label: "aud", tip: "Who the token is for: the audience above.", value: auth.audience.trim() || "-" },
-                    {
-                      label: claim,
-                      tip: "Who is calling: must equal the login server identity on one attached partner's page.",
-                      value: "<the partner's login server identity>",
-                    },
-                    { label: "exp", tip: "When the token stops working. Expired tokens are refused.", value: "<not passed yet>" },
-                  ].map((w) => (
-                    <div key={w.label} className="flex items-baseline gap-3 px-3 py-2">
-                      <dt title={w.tip} className="w-24 shrink-0 cursor-help font-mono text-[12px] text-ink-600">
-                        {w.label}
-                      </dt>
-                      <dd className="min-w-0 font-mono text-[12px] break-all text-ink-700">{w.value}</dd>
-                    </div>
-                  ))}
-                </dl>
-                <p className="mt-2 text-[12px] text-ink-500">
-                  The token's <code className="rounded bg-ink-100 px-1 py-0.5 font-mono text-[11px]">{claim}</code>{" "}
-                  is what identifies the caller - it decides which attached partner the exchange runs as. Each
-                  partner's identity is set on its{" "}
-                  <Link to="/partners" className="font-medium link">
-                    partner page
-                  </Link>
-                  . API keys are refused.
-                </p>
-              </>
-            ) : (
-              <>
-                <pre className="overflow-x-auto rounded-lg bg-ink-50 px-3 py-2.5 font-mono text-[12px] leading-relaxed text-ink-700">
-                  {`POST /api/gateway/${urlName}/sync\n<the partner's API key, sent one of the ways below>\n\n<the document, as the body>`}
-                </pre>
-                <dl
-                  aria-label="Ways to send the key"
-                  className="mt-2 divide-y divide-ink-100 rounded-lg border border-ink-200"
-                >
-                  {keyUsage(keyHeader).map((w) => (
-                    <div key={w.label} className="flex items-baseline gap-3 px-3 py-2">
-                      <dt title={w.tip} className="w-24 shrink-0 cursor-help text-[12px] text-ink-600">
-                        {w.label}
-                      </dt>
-                      <dd className="min-w-0 font-mono text-[12px] break-all whitespace-pre-wrap text-ink-700">
-                        {w.value}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-                <p className="mt-2 text-[12px] text-ink-500">
-                  The key is what identifies the caller - it decides which attached partner the exchange
-                  runs as, so each partner sends its own. Keys are issued on a{" "}
-                  <Link to="/partners" className="font-medium link">
-                    partner's page
-                  </Link>
-                  , and only shown once when created.
-                </p>
-              </>
-            )}
-          </div>
-        </Panel>
-
         <Panel
           title="Partners"
           description={
@@ -693,8 +500,216 @@ export function ApiGatewayPage() {
           </div>
         </Panel>
 
-        <GatewayRejections gatewayId={gatewayId} />
-        <HistoryCard entityName="ApiGateway" entityKey={id} />
+        <div className="grid items-start gap-5 *:min-w-0 xl:grid-cols-2">
+          <Panel
+            title="How partners call it"
+            description="The address, and how partners prove who they are. The gateway decides; a partner can't pick another way."
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="URL name" htmlFor="ag-url" error={urlProblem ?? refused.byField.url}>
+                <TextInput
+                  id="ag-url"
+                  value={urlName}
+                  disabled={!canEdit}
+                  className="font-mono"
+                  title="The last part of the gateway's address. Partners calling the old one get 404s once it changes."
+                  onChange={(e) => setUrlName(toUrlName(e.target.value))}
+                />
+              </Field>
+              <Field label="Partners send" htmlFor="ag-auth-method">
+                <Select
+                  id="ag-auth-method"
+                  value={auth.method}
+                  disabled={!canEdit}
+                  options={AUTH_METHODS}
+                  title="API keys are issued on each partner's page. Tokens come from a login server the partner already signs in with."
+                  onChange={(e) => setAuth({ ...auth, method: e.target.value as GatewayAuthentication["method"] })}
+                />
+              </Field>
+              {auth.method === "PartnerKey" && (
+                <Field label="Key header" htmlFor="ag-key-header" error={authProblem.keyHeader}>
+                  {/* Empty means "the system-wide one", which is a real header partners send, not
+                      a missing setting: it is drawn as a value, with a "default" tag, rather than
+                      in placeholder grey, which read as nothing set. Kept empty underneath so the
+                      gateway still follows a later change to the system-wide header. */}
+                  <div className="relative">
+                    <TextInput
+                      id="ag-key-header"
+                      value={auth.keyHeader}
+                      disabled={!canEdit}
+                      className={`font-mono ${auth.keyHeader ? "" : "pr-20 placeholder:text-ink-800"}`}
+                      placeholder={g.defaultKeyHeader}
+                      title={`The header partners send their key in. Leave empty to use the system-wide one (${g.defaultKeyHeader}), set in Settings under API behavior. partnerkey always works too.`}
+                      onChange={(e) => setAuth({ ...auth, keyHeader: e.target.value })}
+                    />
+                    {!auth.keyHeader && (
+                      <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 rounded bg-ink-100 px-1.5 py-0.5 text-[11px] text-ink-600">
+                        default
+                      </span>
+                    )}
+                  </div>
+                </Field>
+              )}
+              {auth.method === "Signature" && <SignatureFields auth={auth} canEdit={canEdit} onChange={setAuth} />}
+              {auth.method === "Jwt" && (
+                <>
+                  <Field label="Login server" htmlFor="ag-jwt-issuer" error={authProblem.issuer}>
+                    <TextInput
+                      id="ag-jwt-issuer"
+                      value={auth.issuer}
+                      disabled={!canEdit}
+                      className="font-mono"
+                      placeholder="https://login.example.com"
+                      title="Exactly as its tokens name it in iss. Bitween reads its public keys from this address."
+                      onChange={(e) => setAuth({ ...auth, issuer: e.target.value })}
+                    />
+                  </Field>
+                  <Field label="Audience" htmlFor="ag-jwt-audience" error={authProblem.audience}>
+                    <TextInput
+                      id="ag-jwt-audience"
+                      value={auth.audience}
+                      disabled={!canEdit}
+                      className="font-mono"
+                      placeholder="bitween"
+                      title="The aud a token must carry, so tokens the login server issued for other systems are refused."
+                      onChange={(e) => setAuth({ ...auth, audience: e.target.value })}
+                    />
+                  </Field>
+                  <Field label="Partner claim" htmlFor="ag-jwt-claim">
+                    <TextInput
+                      id="ag-jwt-claim"
+                      value={auth.partnerClaim}
+                      disabled={!canEdit}
+                      className="font-mono"
+                      placeholder="sub"
+                      title="The claim whose value is a partner's login server identity. sub when left empty."
+                      onChange={(e) => setAuth({ ...auth, partnerClaim: e.target.value })}
+                    />
+                  </Field>
+                </>
+              )}
+            </div>
+
+            {/*
+              The URLs alone are not enough to make a call, and how to prove who is calling
+              appears nowhere else in the product - it is only in the C# that checks it.
+              Without this, handing a partner the endpoint still leaves them guessing.
+            */}
+            <div className="mt-4 border-t border-ink-100 pt-4">
+              <p className="mb-2 text-[11px] font-medium tracking-wide text-ink-500 uppercase">
+                Example call
+                {/* It previews the draft, so an admin copying it before saving would hand out a
+                    call the gateway doesn't take yet. */}
+                {callChanged && (
+                  <span
+                    className="ml-2 tracking-normal text-warn-700 normal-case"
+                    title="Partners can't call it this way until you save."
+                  >
+                    - with your unsaved changes
+                  </span>
+                )}
+              </p>
+              {auth.method === "Signature" ? (
+                <SignedCallHowTo urlName={urlName} auth={auth} />
+              ) : auth.method === "Jwt" ? (
+                <>
+                  <pre className="overflow-x-auto rounded-lg bg-ink-50 px-3 py-2.5 font-mono text-[12px] leading-relaxed text-ink-700">
+                    {`POST /api/gateway/${urlName}/sync\nAuthorization: Bearer <a token from the login server>\n\n<the document, as the body>`}
+                  </pre>
+                  <dl
+                    aria-label="What the token must carry"
+                    className="mt-2 divide-y divide-ink-100 rounded-lg border border-ink-200"
+                  >
+                    {[
+                      { label: "iss", tip: "Who issued the token: the login server above.", value: auth.issuer.trim() || "-" },
+                      { label: "aud", tip: "Who the token is for: the audience above.", value: auth.audience.trim() || "-" },
+                      {
+                        label: claim,
+                        tip: "Who is calling: must equal the login server identity on one attached partner's page.",
+                        value: "<the partner's login server identity>",
+                      },
+                      { label: "exp", tip: "When the token stops working. Expired tokens are refused.", value: "<not passed yet>" },
+                    ].map((w) => (
+                      <div key={w.label} className="flex items-baseline gap-3 px-3 py-2">
+                        <dt title={w.tip} className="w-24 shrink-0 cursor-help font-mono text-[12px] text-ink-600">
+                          {w.label}
+                        </dt>
+                        <dd className="min-w-0 font-mono text-[12px] break-all text-ink-700">{w.value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <p className="mt-2 text-[12px] text-ink-500">
+                    The token's <code className="rounded bg-ink-100 px-1 py-0.5 font-mono text-[11px]">{claim}</code>{" "}
+                    is what identifies the caller - it decides which attached partner the exchange runs as. Each
+                    partner's identity is set on its{" "}
+                    <Link to="/partners" className="font-medium link">
+                      partner page
+                    </Link>
+                    . API keys are refused.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <pre className="overflow-x-auto rounded-lg bg-ink-50 px-3 py-2.5 font-mono text-[12px] leading-relaxed text-ink-700">
+                    {`POST /api/gateway/${urlName}/sync\n<the partner's API key, sent one of the ways below>\n\n<the document, as the body>`}
+                  </pre>
+                  <dl
+                    aria-label="Ways to send the key"
+                    className="mt-2 divide-y divide-ink-100 rounded-lg border border-ink-200"
+                  >
+                    {keyUsage(keyHeader).map((w) => (
+                      <div key={w.label} className="flex items-baseline gap-3 px-3 py-2">
+                        <dt title={w.tip} className="w-24 shrink-0 cursor-help text-[12px] text-ink-600">
+                          {w.label}
+                        </dt>
+                        <dd className="min-w-0 font-mono text-[12px] break-all whitespace-pre-wrap text-ink-700">
+                          {w.value}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <p className="mt-2 text-[12px] text-ink-500">
+                    The key is what identifies the caller - it decides which attached partner the exchange
+                    runs as, so each partner sends its own. Keys are issued on a{" "}
+                    <Link to="/partners" className="font-medium link">
+                      partner's page
+                    </Link>
+                    , and only shown once when created.
+                  </p>
+                </>
+              )}
+            </div>
+          </Panel>
+
+          <Panel
+            title="What /sync answers"
+            description="Every answer about a delivery carries the exchange id in the Bitween-Exchange-Id header. /async answers 202 at once."
+          >
+            <SyncAnswers
+              mode={failureAnswer}
+              // The switch sends the saved name and URL, which a save in flight is replacing.
+              canEdit={canEdit && !save.isPending}
+              onSwitch={() => setSwitchingAnswer("Accurate")}
+            >
+              <SyncAnswerFields
+                idPrefix="ag-sync"
+                value={syncAnswers}
+                onChange={setSyncAnswers}
+                canEdit={canEdit}
+                showIncludeError={failureAnswer === "Accurate"}
+                inherited={{
+                  errorDetail: firstSet([g.defaultSyncAnswers.errorDetail, "Settings"]),
+                  longestWaitSeconds: firstSet([g.defaultSyncAnswers.longestWaitSeconds, "Settings"]),
+                }}
+              />
+            </SyncAnswers>
+          </Panel>
+        </div>
+
+        <div className="grid items-start gap-5 *:min-w-0 xl:grid-cols-2">
+          <GatewayRejections gatewayId={gatewayId} />
+          <HistoryCard entityName="ApiGateway" entityKey={id} />
+        </div>
       </div>
 
       {canEdit && dirty && (

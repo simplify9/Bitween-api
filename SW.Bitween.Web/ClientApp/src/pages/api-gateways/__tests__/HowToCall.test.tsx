@@ -84,7 +84,7 @@ describe("an API gateway's page", () => {
       }),
     ]);
 
-    expect(await screen.findByText("How a partner calls it")).toBeVisible();
+    expect(await screen.findByText("Example call")).toBeVisible();
     expect(screen.queryByText(/with your unsaved changes/)).not.toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText("Partners send"), "Jwt");

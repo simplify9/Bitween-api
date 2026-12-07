@@ -105,7 +105,7 @@ export function SignatureFields({
   );
 }
 
-/** "How a partner calls it", for a gateway that takes signed calls. */
+/** The example call, for a gateway that takes signed calls. */
 export function SignedCallHowTo({
   urlName,
   auth,
