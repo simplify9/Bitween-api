@@ -311,6 +311,8 @@ public sealed class BitweenFixture : IAsyncLifetime
                     services.AddScoped<INativeAdapter, NativeTestResponder>();
                     services.AddScoped<INativeInfolinkHandler, NativeParseCountHttpHandler>();
                     services.AddScoped<INativeAdapter, NativeParseCountHttpHandler>();
+                    services.AddScoped<INativeInfolinkHandler, NativeServerErrorHttpHandler>();
+                    services.AddScoped<INativeAdapter, NativeServerErrorHttpHandler>();
                     services.AddScoped<INativeInfolinkHandler>(sp =>
                         new NativeEmailMessageHandler(sp.GetRequiredService<BitweenOptions>().MailServer));
                     services.AddScoped<INativeAdapter>(sp =>

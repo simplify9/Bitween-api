@@ -4,10 +4,11 @@ using SW.PrimitiveTypes;
 using System;
 using System.Collections.Generic;
 using System.Text;
+using SW.Bitween.Domain.Gateway;
 
 namespace SW.Bitween.Domain
 {
-    public class Partner : BaseEntity
+    public class Partner : BaseEntity, ISyncAnswerLevel
     {
         public const string TemplateVariableNamePrefix = "partner";
         public const int SystemId = 1;
@@ -59,6 +60,12 @@ namespace SW.Bitween.Domain
         /// as visible unless someone chooses otherwise; nothing else does.
         /// </summary>
         public Dictionary<string, string> PortalAccess { get; set; } = new();
+
+        /// <summary>Null follows the level above; see <see cref="SyncAnswerLevels"/>.</summary>
+        public SyncErrorDetail? ErrorDetail { get; set; }
+
+        /// <summary>Null follows the level above; see <see cref="SyncAnswerLevels"/>.</summary>
+        public int? LongestSyncWaitSeconds { get; set; }
 
         readonly HashSet<Subscription> _Subscriptions;
         public IReadOnlyCollection<Subscription> Subscriptions => _Subscriptions;

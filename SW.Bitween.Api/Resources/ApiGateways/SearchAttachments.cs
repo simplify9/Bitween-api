@@ -46,7 +46,12 @@ public class SearchAttachments(BitweenDbContext dbContext, RequestContext reques
                     SubscriptionName = p.Subscription.Name,
                     PartnerLoginIdentity = p.Partner.LoginIdentity,
                     OwnMapping = dbContext.Set<PartnerMapping>()
-                        .Any(m => m.SubscriptionId == p.SubscriptionId && m.PartnerId == p.PartnerId)
+                        .Any(m => m.SubscriptionId == p.SubscriptionId && m.PartnerId == p.PartnerId),
+                    SyncAnswers = new SyncAnswerSettings
+                    {
+                        ErrorDetail = p.ErrorDetail,
+                        LongestWaitSeconds = p.LongestSyncWaitSeconds,
+                    },
                 })
                 .ToListAsync();
 

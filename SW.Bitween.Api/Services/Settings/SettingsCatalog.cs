@@ -6,6 +6,8 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Quartz;
 using SW.Scheduler;
+using SW.Bitween.Domain.Gateway;
+using SW.Bitween.Model;
 
 namespace SW.Bitween.Services;
 
@@ -159,6 +161,25 @@ public static class SettingsCatalog
             SettingKind.String, false,
             t => t.Bitween.PartnerKeyHeader,
             (t, v) => t.Bitween.PartnerKeyHeader = HeaderName(v)),
+
+        // Read on every sync call (GatewayController and the legacy exchange endpoint), so it applies live.
+        new("Bitween.MaxResponseWaitSeconds", "API behavior",
+            "Longest sync wait (seconds)",
+            "How long a /sync call waits for its result before answering 202. A caller's Wait-Period can ask for less (120 seconds when it asks for nothing), never more. A gateway, a partner or a partner on one gateway can set its own. A proxy in front of Bitween must allow at least this long.",
+            SettingKind.Number, false,
+            t => t.Bitween.MaxResponseWaitSeconds.ToString(CultureInfo.InvariantCulture),
+            (t, v) => t.Bitween.MaxResponseWaitSeconds = WaitSeconds(v)),
+
+        // Read on every failed sync answer, so it applies live. Offered by name, not by enum value.
+        new("Bitween.SyncErrorDetail", "API behavior",
+            "Error in failed sync answers",
+            "On gateways with clear answers, what a failed answer says about the error. What the destination answered: its status and its own error body, or that it couldn't be reached - nothing else. Full error message: any error's message, mapping errors too, without the stack trace and with values marked secret masked; other partner and global values can show. A gateway, a partner or a partner on one gateway can set its own.",
+            SettingKind.String, false,
+            t => ErrorDetailChoices[(int)t.Bitween.SyncErrorDetail],
+            (t, v) => t.Bitween.SyncErrorDetail = (SyncErrorDetail)Array.IndexOf(ErrorDetailChoices, Choice(v, ErrorDetailChoices)))
+        {
+            Choices = ErrorDetailChoices,
+        },
 
         View("Bitween.CorsOrigins", "API behavior", "Allowed browser origins",
             "The origins allowed to call this API with cookies attached. Read once when the CORS policy is built at startup.",
@@ -699,6 +720,17 @@ public static class SettingsCatalog
         int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
             ? parsed
             : throw new FormatException($"'{value}' is not a whole number.");
+
+    /// <summary>The <see cref="SyncErrorDetail"/> values, in order, as the Settings page offers them.</summary>
+    /// <remarks>A property: a field declared down here would still be null while the catalog above is built.</remarks>
+    private static string[] ErrorDetailChoices => ["Not included", "What the destination answered", "Full error message"];
+
+    /// <summary>The same range as a gateway, partner or attachment's own; see <see cref="SyncAnswerLevels"/>.</summary>
+    private static int WaitSeconds(string value) =>
+        Int(value) is var parsed and >= SyncAnswerLevels.MinWaitSeconds and <= SyncAnswerLevels.MaxWaitSeconds
+            ? parsed
+            : throw new FormatException(
+                $"'{value}' is out of range. Use {SyncAnswerLevels.MinWaitSeconds} to {SyncAnswerLevels.MaxWaitSeconds} seconds.");
 
     private static int NonNegativeInt(string value) =>
         Int(value) is var parsed and >= 0 ? parsed : throw new FormatException($"'{value}' can't be below 0.");

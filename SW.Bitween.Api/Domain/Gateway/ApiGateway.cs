@@ -5,7 +5,7 @@ using SW.PrimitiveTypes;
 
 namespace SW.Bitween.Domain.Gateway;
 
-public class ApiGateway : BaseEntity,IAudited
+public class ApiGateway : BaseEntity, IAudited, ISyncAnswerLevel
 {
     public string Name { get; set; }
     public string UrlName { get; set; }
@@ -45,6 +45,12 @@ public class ApiGateway : BaseEntity,IAudited
     /// made before this existed: a caller may be written against it.
     /// </summary>
     public GatewayFailureAnswer FailureAnswer { get; set; }
+
+    /// <summary>Null follows the level above; see <see cref="SyncAnswerLevels"/>.</summary>
+    public SyncErrorDetail? ErrorDetail { get; set; }
+
+    /// <summary>Null follows the level above; see <see cref="SyncAnswerLevels"/>.</summary>
+    public int? LongestSyncWaitSeconds { get; set; }
 
     public ICollection<ApiGatewayPartner> Partners { get; set; }
     public DateTime CreatedOn { get; set; }

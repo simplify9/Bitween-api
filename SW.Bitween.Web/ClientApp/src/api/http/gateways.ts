@@ -17,6 +17,8 @@ import type {
   MirrorListFilter,
   Paged,
   GatewayRejections,
+  SyncAnswerSettings,
+  SyncErrorDetail,
 } from "../types";
 import { toMatchGroup, toRawMatchExpression, type RawMatchSpec } from "./matchExpression";
 import { inlineSubscriptionBody } from "./subscriptionBody";
@@ -35,6 +37,7 @@ interface RawApiGatewayPartner {
   subscriptionName: string;
   partnerLoginIdentity?: string | null;
   ownMapping?: boolean;
+  syncAnswers?: RawSyncAnswers | null;
 }
 interface RawGatewayAuthentication {
   method: GatewayAuthMethod;
@@ -60,7 +63,17 @@ interface RawApiGateway {
   authentication?: RawGatewayAuthentication | null;
   defaultKeyHeader?: string | null;
   failureAnswer?: GatewayFailureAnswer | null;
+  syncAnswers?: RawSyncAnswers | null;
+  defaultSyncAnswers?: RawSyncAnswers | null;
 }
+interface RawSyncAnswers {
+  errorDetail?: SyncErrorDetail | null;
+  longestWaitSeconds?: number | null;
+}
+const toSyncAnswers = (raw: RawSyncAnswers | null | undefined): SyncAnswerSettings => ({
+  errorDetail: raw?.errorDetail ?? null,
+  longestWaitSeconds: raw?.longestWaitSeconds ?? null,
+});
 interface RawBusGatewayRoute {
   id: number;
   subscriptionId: number;
@@ -94,6 +107,7 @@ const toApiGatewayAttachment = (p: RawApiGatewayPartner): ApiGatewayAttachment =
   subscriptionName: p.subscriptionName,
   partnerLoginIdentity: p.partnerLoginIdentity ?? null,
   ownMapping: p.ownMapping ?? false,
+  syncAnswers: toSyncAnswers(p.syncAnswers),
 });
 
 const toApiGatewayRow = (raw: RawApiGateway): ApiGatewayRow => ({
@@ -126,6 +140,12 @@ const toApiGatewayDetail = (raw: RawApiGateway): ApiGatewayDetail => ({
   },
   defaultKeyHeader: raw.defaultKeyHeader ?? "partnerkey",
   failureAnswer: raw.failureAnswer ?? undefined,
+  syncAnswers: toSyncAnswers(raw.syncAnswers),
+  // Settings' values; an older server without them answers as it always did: no detail, 300 seconds.
+  defaultSyncAnswers: {
+    errorDetail: raw.defaultSyncAnswers?.errorDetail ?? "None",
+    longestWaitSeconds: raw.defaultSyncAnswers?.longestWaitSeconds ?? 300,
+  },
 });
 
 const toBusGatewayRoute = (r: RawBusGatewayRoute): BusGatewayRoute => ({
@@ -252,6 +272,7 @@ export const gatewayMethods = {
       inactive: boolean;
       authentication?: GatewayAuthentication;
       failureAnswer?: GatewayFailureAnswer;
+      syncAnswers?: SyncAnswerSettings;
     },
   ): Promise<ApiGateway> {
     // Update replaces the record, so every field it accepts has to be sent back -
@@ -264,6 +285,7 @@ export const gatewayMethods = {
       ...(changes.authentication && { authentication: changes.authentication }),
       // Left out, like authentication, the gateway keeps what it has.
       ...(changes.failureAnswer && { failureAnswer: changes.failureAnswer }),
+      ...(changes.syncAnswers && { syncAnswers: changes.syncAnswers }),
     });
     return { id, name: changes.name, urlName: changes.urlName, inactive: changes.inactive, createdOn: "" };
   },
@@ -279,13 +301,23 @@ export const gatewayMethods = {
     });
   },
 
-  async updateGatewayAttachment(id: number, input: { partnerId: number; subscriptionId: number }): Promise<void> {
+  async updateGatewayAttachment(
+    id: number,
+    input: { partnerId: number; subscriptionId: number; from: number; syncAnswers?: SyncAnswerSettings },
+  ): Promise<void> {
+    const syncAnswers = input.syncAnswers && { syncAnswers: input.syncAnswers };
+    // Same subscription: updatepartner changes the rest in place.
+    if (input.subscriptionId === input.from) {
+      await post(`/apigateways/${id}/updatepartner`, { partnerId: input.partnerId, subscriptionId: input.subscriptionId, ...syncAnswers });
+      return;
+    }
     // Not a plain POST to updatepartner: ApiGatewayPartner's PK is the composite
     // (gatewayId, partnerId, subscriptionId), and the backend's UpdatePartner
     // handler tries to mutate subscriptionId in place on a tracked entity - EF
-    // Core rejects changes to a key column. Remove-then-add sidesteps it.
+    // Core rejects changes to a key column. Remove-then-add sidesteps it, carrying
+    // the attachment's own sync answers across.
     await post(`/apigateways/${id}/removepartner`, { partnerId: input.partnerId });
-    await post(`/apigateways/${id}/addpartner`, { partnerId: input.partnerId, subscriptionId: input.subscriptionId });
+    await post(`/apigateways/${id}/addpartner`, { partnerId: input.partnerId, subscriptionId: input.subscriptionId, ...syncAnswers });
   },
 
   async removeGatewayAttachment(id: number, partnerId: number): Promise<void> {

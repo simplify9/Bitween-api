@@ -104,6 +104,12 @@ namespace SW.Bitween
         public int MaxResponseWaitSeconds { get; set; } = 300;
 
         /// <summary>
+        /// What a failed sync answer from a gateway with clear answers says about the error, where no
+        /// gateway, partner or attachment says otherwise. See GatewayFailureAnswers.Detail.
+        /// </summary>
+        public Model.SyncErrorDetail SyncErrorDetail { get; set; }
+
+        /// <summary>
         /// The longest a retry chain may grow, whatever its policy allows. A policy with no total
         /// limit used to retry a failure that never recovers for ever.
         /// </summary>

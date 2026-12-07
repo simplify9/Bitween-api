@@ -116,6 +116,41 @@ public class SettingsCatalogTests
         Assert.ThrowsException<System.FormatException>(() => definition.Write(target, "Authorization"));
     }
 
+    [TestMethod]
+    public void The_error_in_failed_sync_answers_is_a_named_choice_and_not_included_by_default()
+    {
+        var definition = SettingsCatalog.Find("Bitween.SyncErrorDetail");
+
+        Assert.AreEqual("API behavior", definition.Section);
+        Assert.AreEqual(SettingAccess.Editable, definition.Access);
+        CollectionAssert.AreEqual(new[] { "Not included", "What the destination answered", "Full error message" },
+            definition.Choices.ToArray());
+        Assert.AreEqual("Not included", SettingsService.DefaultOf(definition));
+
+        var target = new SettingsTarget(new BitweenOptions(), new ThemeOptions());
+        definition.Write(target, "full error message");
+        Assert.AreEqual(Model.SyncErrorDetail.FullMessage, target.Bitween.SyncErrorDetail);
+        Assert.ThrowsException<System.FormatException>(() => definition.Write(target, "Everything"));
+    }
+
+    [TestMethod]
+    public void The_longest_sync_wait_is_editable_and_stays_300_seconds_by_default()
+    {
+        var definition = SettingsCatalog.Find("Bitween.MaxResponseWaitSeconds");
+
+        Assert.AreEqual("API behavior", definition.Section);
+        Assert.AreEqual(SettingKind.Number, definition.Kind);
+        Assert.AreEqual(SettingAccess.Editable, definition.Access);
+        Assert.AreEqual("300", SettingsService.DefaultOf(definition));
+
+        var target = new SettingsTarget(new BitweenOptions(), new ThemeOptions());
+        definition.Write(target, "60");
+        Assert.AreEqual(60, target.Bitween.MaxResponseWaitSeconds);
+        // 0 would answer every call 202 at once; past 900 a native adapter is already stopped.
+        Assert.ThrowsException<System.FormatException>(() => definition.Write(target, "0"));
+        Assert.ThrowsException<System.FormatException>(() => definition.Write(target, "901"));
+    }
+
     /// <summary>
     /// The mail server is set once for every Email channel. It is read on each send, so it is an
     /// edit like any other, and its password is stored the way the Rebex key is: encrypted.

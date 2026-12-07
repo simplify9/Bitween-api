@@ -267,11 +267,11 @@ Publishing a package, promoting, withdrawing, and publishing from a draft are re
 | `GET /api/apigateways`, `GET /api/apigateways/{id}` | `api-gateways.view` |
 | `GET /api/apigateways/{id}/rejections` | `api-gateways.view`. Calls to the gateway turned away since the answering node started, counted by reason (`not-authenticated`, `not-attached`, `gateway-off`, `no-subscription`, `rate-limited`, `unknown-gateway`), with the most recent: when, status and caller address. Kept in memory per node. |
 | `GET /api/apigateways/attachments?apiGatewayId=&search=&offset=&limit=` | `api-gateways.view` |
-| `POST /api/apigateways` | `api-gateways.create`. `{ name, urlName, inactive, authentication?, failureAnswer? }`. `authentication` is `{ method: "PartnerKey" \| "Jwt" \| "Signature", keyHeader, issuer, audience, partnerClaim, signatureHeader, signatureScheme, signatureSecretProperty, signatureToleranceSeconds }`, and defaults to partner keys. A `Signature` gateway needs `signatureHeader`, `signatureScheme` (`"TimestampedHmacSha256"` or `"HmacSha256"`) and `signatureSecretProperty`; see [Entry points](entry-points.md#authentication). An empty `keyHeader` uses the one in Settings. `failureAnswer` is `"Accurate"` (the default for a new gateway) or `"Legacy"`; see [Entry points](entry-points.md#async-and-sync). |
-| `POST /api/apigateways/{id}` | `api-gateways.edit`. Same body. Leaving `authentication` or `failureAnswer` out keeps what the gateway has. |
+| `POST /api/apigateways` | `api-gateways.create`. `{ name, urlName, inactive, authentication?, failureAnswer?, syncAnswers? }`. `authentication` is `{ method: "PartnerKey" \| "Jwt" \| "Signature", keyHeader, issuer, audience, partnerClaim, signatureHeader, signatureScheme, signatureSecretProperty, signatureToleranceSeconds }`, and defaults to partner keys. A `Signature` gateway needs `signatureHeader`, `signatureScheme` (`"TimestampedHmacSha256"` or `"HmacSha256"`) and `signatureSecretProperty`; see [Entry points](entry-points.md#authentication). An empty `keyHeader` uses the one in Settings. `failureAnswer` is `"Accurate"` (the default for a new gateway) or `"Legacy"`. `syncAnswers` is `{ errorDetail, longestWaitSeconds }`, with `errorDetail` `"None"`, `"DestinationAnswer"` or `"FullMessage"`, each `null` to follow Settings; see [Entry points](entry-points.md#async-and-sync). |
+| `POST /api/apigateways/{id}` | `api-gateways.edit`. Same body. Leaving `authentication`, `failureAnswer` or `syncAnswers` out keeps what the gateway has. |
 | `DELETE /api/apigateways/{id}` | `api-gateways.delete` |
-| `POST /api/apigateways/{id}/addpartner` | `api-gateways.edit`. `{ partnerId, subscriptionId }` or `{ partnerId, newIntegration }` |
-| `POST /api/apigateways/{id}/updatepartner` | `api-gateways.edit` |
+| `POST /api/apigateways/{id}/addpartner` | `api-gateways.edit`. `{ partnerId, subscriptionId }` or `{ partnerId, newIntegration }`, with optional `syncAnswers` for this partner on this gateway |
+| `POST /api/apigateways/{id}/updatepartner` | `api-gateways.edit`. `{ partnerId, subscriptionId, syncAnswers? }`. Leaving `syncAnswers` out keeps what the attachment has. |
 | `POST /api/apigateways/{id}/removepartner` | `api-gateways.edit` |
 | `GET /api/busgateways`, `GET /api/busgateways/{id}` | `bus-gateways.view` |
 | `POST /api/busgateways` | `bus-gateways.create`. `{ name, documentId, dataSourceId, endpoint }` |
@@ -312,7 +312,7 @@ See [Data sources](data-sources.md) and [Databases](databases.md).
 | `DELETE /api/documents/{id}` | `documents.delete` |
 | `GET /api/partners`, `GET /api/partners/{id}` | `partners.view`. Keys are masked. `{id}` also returns `keysLastUsedOn`: when a gateway last let a call through with each key, by name, to within five minutes. |
 | `POST /api/partners` | `partners.create` |
-| `POST /api/partners/{id}` | `partners.edit`. Replaces name, properties, login identity and API keys. |
+| `POST /api/partners/{id}` | `partners.edit`. Replaces name, properties, login identity and API keys. Leaving `portalAccess` or `syncAnswers` out keeps what the partner has. |
 | `DELETE /api/partners/{id}` | `partners.delete` |
 | `GET /api/partners/generatekey` | signed in, no permission checked. Returns a random key as text; nothing is stored. |
 | `GET /api/globaladaptervaluessets`, `GET /api/globaladaptervaluessets/{id}` | `global-values.view` |
