@@ -92,6 +92,20 @@ The value then passes through these optional steps, in order.
 2. `lookup` replaces the value from `table`, comparing as text. A value with no entry becomes `fallback`, which defaults to null.
 3. `type` converts the value to `string`, `number` or `boolean`.
 
+#### Conditions
+
+`when` writes the field only when a condition holds. It has a list filter's shape (`field`, `operator`, `value`, see [List rules](#list-rules)), and its `field` is read from the rule's own scope: the document, or the current entry inside a list.
+
+When the condition doesn't hold, the rule writes `otherwise`, a value source like `from`. It is converted to the rule's `type`, so a number field is a number either way, but the transform and lookup apply only to what `from` gives. Without `otherwise` the field is left out, so the partner never gets the key.
+
+```json
+{ "target": ["codAmount"], "from": { "kind": "path", "path": "shipment.cod" }, "type": "number",
+  "when": { "field": "shipment.paymentMethod", "operator": "equal", "value": "COD" },
+  "otherwise": { "kind": "fixed", "value": 0 } }
+```
+
+A condition that can't be compared, such as `greaterThan` against text, fails the rule. A rule inside a list whose condition doesn't hold leaves that field out of that entry, and a list of plain values leaves the entry out.
+
 ### Transforms
 
 | `fn` | Arguments | Result |
@@ -99,14 +113,29 @@ The value then passes through these optional steps, in order.
 | `upper`, `lower`, `trim` | | |
 | `substring` | `start`, optional `length` | |
 | `replace` | `find`, `with` | |
-| `concat` | `with` | Appends text |
+| `concat` | `with`, optional `separator` | Appends text, or another value |
 | `round` | `decimals`, 0 to 15 | Rounds halves away from zero |
-| `multiply` | `by` | |
-| `add` | `amount` | |
+| `multiply`, `divide` | `by` | Dividing by zero fails the rule |
+| `add`, `subtract` | `amount` | |
 | `formatDate` | `format` | Parses the value as a date and formats it |
 | `defaultIfEmpty` | `value` | Replaces null or empty text |
 
 Null passes through every transform except `defaultIfEmpty`.
+
+#### Combining two values
+
+The other value of `concat`, `multiply`, `divide`, `add` and `subtract` can be read instead of written: `withFrom`, `byFrom` or `amountFrom` holds a value source, as `from` does, in place of `with`, `by` or `amount`. Giving both fails the rule. This is how two fields meet, with no expression language:
+
+```json
+{ "target": ["name"], "from": { "kind": "path", "path": "consignee.firstName" },
+  "transform": { "fn": "concat", "withFrom": { "kind": "path", "path": "consignee.lastName" }, "separator": " " } }
+{ "target": ["lineTotal"], "from": { "kind": "path", "path": "qty" },
+  "transform": { "fn": "multiply", "byFrom": { "kind": "path", "path": "unitPrice" } } }
+```
+
+- `concat` puts `separator` between the two only when the other value isn't empty, so a missing last name gives `Mariam`, not `Mariam `.
+- For the maths functions, a missing other value gives null. One that isn't a number fails the rule.
+- A value read from a partner property or a global value isn't quoted in an error, as it may be secret.
 
 ### Numbers, booleans and dates
 
@@ -122,7 +151,7 @@ A list rule writes an array.
 |---|---|
 | `over` | What to walk. A path walks that list. An empty string walks the document itself. Leaving it out walks nothing, so the list holds only its fixed entries. |
 | `target` | Where the array is written. |
-| `where` | Optional filter with `field`, `operator` and `value`. `equal` and `notEqual` compare as text. `greaterThan`, `greaterThanOrEqual`, `lessThan` and `lessThanOrEqual` compare as numbers. Items without the field are skipped. |
+| `where` | Optional filter with `field`, `operator` and `value`. `equal` and `notEqual` compare as text. `greaterThan`, `greaterThanOrEqual`, `lessThan` and `lessThanOrEqual` compare as numbers, and items without the field are skipped. `isEmpty` matches a field that is missing, null or empty text, and `isNotEmpty` the rest; neither reads `value`. |
 | `fields`, `lists` | Rules applied to each item, with paths relative to the item. Lists can nest. |
 | `item` | One field rule that makes each entry a plain value rather than an object. |
 | `fixed` | Entries placed before the walked items, each with its own `item`, `fields` or `lists`, read from the enclosing scope. |
@@ -245,10 +274,22 @@ The reply holds `outputDocument`, `contentType`, `ruleErrors` with a `target` an
 The rules editor has three panels.
 
 - **Source.** Paste a sample, choose the date order, then click or drag a path onto a rule.
-- **Output.** A tree of target fields and lists. Each row picks a source kind and opens the transform, lookup and type steps. Lists have filters and fixed entries. A new list gets its content from **+ Value**, **+ Field** or **+ List**. Choosing + Value makes a list of plain values, whose value is a row of its own.
+- **Output.** A tree of target fields and lists. Each row picks a source kind and opens the transform, lookup and type steps, and **Only when**, for a [condition](#conditions). A row with a condition shows **if**. A transform that combines two values picks its other value the way a row does: typed in, or read as Source, Partner or Global. Lists have filters and fixed entries. A new list gets its content from **+ Value**, **+ Field** or **+ List**. Choosing + Value makes a list of plain values, whose value is a row of its own.
 - **Preview.** The server's output for the current rules, with failing rows marked.
 
 **Build from a sample** reads a target sample and adds rules for fields not yet mapped, filling in sources it can recognise. **Generate with AI** writes every rule from both samples; see below. **Preview as** chooses a partner for resolving partner values. Save with Ctrl+S or Cmd+S.
+
+### Check against exchanges
+
+**Check against exchanges** runs the rules as they are, unsaved, on exchanges the subscription already processed, and compares what they write with what each one sent. It's how to change a mapping without changing what partners receive, and how to move a subscription off the [legacy mapper](#legacy-json-mapper): its exchanges hold what the template made.
+
+- It offers the subscription's ten most recent exchanges, all ticked. Each one is mapped with its own partner's values and its own original-document values, as the pipeline mapped it.
+- Each gets **Same**, **Different** with the fields that differ, **Rules fail** with the failing rules, **Nothing to compare** when the exchange failed before it had an output, or **Can't read** when its input is gone.
+- Documents are compared as values, so key order, whitespace and `85.5` against `85.50` don't count. Unlike an AI check, a blank value is not a placeholder: a null the exchange sent is a null the rules must write.
+- A partner or global value edited since an exchange ran is a difference, and so is a secret value, which is masked as it is in the preview.
+- Nothing is saved or sent. A rule changed after a check marks the results as out of date.
+
+It needs `subscriptions.create` or `subscriptions.edit`, as the preview does, and `exchanges.view`. `POST /api/mappingchecks` does the work: `{ mappingRules, subscriptionId, xchangeIds }`, at most 20 exchanges, all of that subscription. It replies with `error`, for rules that can't be read, and `results`, each with `xchangeId`, `startedOn`, `outcome` (`same`, `different`, `rulesFailed`, `nothingToCompare` or `unavailable`), `differences`, `ruleErrors` and `error`.
 
 The toolbar's format chip, as **JSON → XML**, opens what the mapping reads and writes: each side's format, and its settings for [CSV](#csv) (separator, header, the byte-order mark Excel wants), [fixed-width text](#fixed-width-text) (a table of columns, lines to skip, trimming, and on the written side each column's alignment and padding) and [Excel](#excel) (the sheet and the header).
 
@@ -280,6 +321,8 @@ The template is compiled once per text and kept, and the payload is read from th
 ### Retirement
 
 The legacy mapper stays in the adapter picker only while at least one subscription uses it. Once the last subscription moves to the rules-based mapper, the option disappears for good. Existing subscriptions keep running and keep their editor.
+
+To move one, pick the rules-based mapper on its Transformation stage and open the editor. Build the rules with **Use a recent exchange as the sample** and **Generate with AI** or **Build from a sample**, then [check them against its exchanges](#check-against-exchanges): they hold what the template sent. Saving switches the mapper and stores the rules together. A difference is either a rule to fix or something the template got wrong, such as a floating-point amount like `49.589999999999996` that the rules write as `49.59`.
 
 ### Template semantics
 

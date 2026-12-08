@@ -89,4 +89,18 @@ public class DocumentDifferencesTests
 
         Assert.AreEqual(DocumentDifferences.Limit, Between(expected, "{}").Length);
     }
+
+    /// <summary>A fixed number in the rules is typed by the JSON reader, as a long; it is still the number.</summary>
+    [TestMethod]
+    public void A_fixed_whole_number_is_the_same_number()
+    {
+        var expected = Json.Read("""{ "codAmount": 0 }""");
+        var actual = SW.Bitween.NativeAdapters.Mapper.ValueNode.Object();
+        actual.Set("codAmount", SW.Bitween.NativeAdapters.Mapper.ValueNode.Value(0L));
+        Assert.AreEqual(0, DocumentDifferences.Between(expected, actual).Count);
+
+        actual.Set("codAmount", SW.Bitween.NativeAdapters.Mapper.ValueNode.Value(5L));
+        Assert.AreEqual("the output sample has the number 0, the rules write the number 5",
+            DocumentDifferences.Between(expected, actual).Single().Reason);
+    }
 }

@@ -127,7 +127,7 @@ export function EntryRow({
 
       {open && item && (
         <div className="px-1.5 pb-1.5">
-          <RuleDetail rule={item} onChange={updateItem} />
+          <RuleDetail rule={item} paths={paths} inList onChange={updateItem} />
         </div>
       )}
 

@@ -85,9 +85,9 @@ public static class PartnerMappingRules
         if (string.IsNullOrWhiteSpace(rulesJson)) return found;
         foreach (var key in StartupValuesFiller.ReferencesIn([rulesJson]).PartnerProperties)
             found.Add(key);
-        foreach (var field in AllFields(Parse(rulesJson)))
-            if (field.From?.Kind == ValueSourceKind.Partner && !string.IsNullOrEmpty(field.From.Key))
-                found.Add(field.From.Key);
+        foreach (var source in AllFields(Parse(rulesJson)).SelectMany(f => f.Sources()))
+            if (source.Kind == ValueSourceKind.Partner && !string.IsNullOrEmpty(source.Key))
+                found.Add(source.Key);
         return found;
     }
 
@@ -117,9 +117,9 @@ public static class PartnerMappingRules
             foreach (var key in reference.Keys)
                 found.Add($"{reference.SetId}.{key}");
 
-        foreach (var field in AllFields(Parse(rulesJson)))
-            if (field.From?.Kind == ValueSourceKind.Global)
-                found.Add($"{field.From.SetId}.{field.From.Key}");
+        foreach (var source in AllFields(Parse(rulesJson)).SelectMany(f => f.Sources()))
+            if (source.Kind == ValueSourceKind.Global)
+                found.Add($"{source.SetId}.{source.Key}");
         return found;
     }
 

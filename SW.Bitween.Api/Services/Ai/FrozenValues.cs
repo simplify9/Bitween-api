@@ -63,6 +63,9 @@ public static class FrozenValues
         if (field.From.Kind == ValueSourceKind.Fixed && Frozen(field.From.Value, data) is { } value)
             found.Add(new(target, $"the fixed value \"{value}\" is in the source sample, so it would be the same for every document; read it from the source"));
 
+        if (field.Otherwise is { Kind: ValueSourceKind.Fixed } otherwise && Frozen(otherwise.Value, data) is { } instead)
+            found.Add(new(target, $"the otherwise value \"{instead}\" is in the source sample, so it would be the same for every document; read it from the source"));
+
         if (field.Transform is { } transform
             && transform.Fn is "concat" or "replace" or "defaultIfEmpty"
             && transform.Args.TryGetValue(transform.Fn == "defaultIfEmpty" ? "value" : "with", out var arg)

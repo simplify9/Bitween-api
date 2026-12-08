@@ -144,6 +144,47 @@ public class FieldRule
     /// same rules produced different documents depending on what someone had pasted.
     /// </remarks>
     public ValueType? Type { get; set; }
+
+    /// <summary>
+    /// Optional condition on the scope the rule reads from. When it does not hold, the rule writes
+    /// <see cref="Otherwise"/>, or nothing at all.
+    /// </summary>
+    /// <remarks>
+    /// The same shape as a list's filter, so one condition reads the same wherever it sits. On the
+    /// rule rather than around a group of rules: a template's <c>if</c> around three fields is three
+    /// rules with the same condition, and each row then says for itself when it is written.
+    /// </remarks>
+    public FilterRule? When { get; set; }
+
+    /// <summary>
+    /// What the rule writes when <see cref="When"/> does not hold, converted to <see cref="Type"/> as the
+    /// field always is. No transform or lookup: those describe the value <see cref="From"/> gives. Null
+    /// leaves the field out.
+    /// </summary>
+    /// <remarks>
+    /// Leaving the field out is the default because that is what a template's <c>if</c> without an
+    /// <c>else</c> did, and a partner who never received the key is not the same as one who
+    /// received <c>null</c>.
+    /// </remarks>
+    public ValueSource? Otherwise { get; set; }
+
+    /// <summary>
+    /// Every value source the rule reads: its own, what it writes otherwise, and the other value its
+    /// transform combines it with.
+    /// </summary>
+    /// <remarks>
+    /// For whatever has to know what a mapping reads - which partner properties, which values of the
+    /// original document. Asking only <see cref="From"/> would miss a partner property read as a
+    /// multiplier, which is still a value the mapping can copy into a document.
+    /// </remarks>
+    public IEnumerable<ValueSource> Sources()
+    {
+        if (From is not null) yield return From;
+        if (Otherwise is not null) yield return Otherwise;
+        if (Transform is not null)
+            foreach (var operand in Transform.OperandSources())
+                yield return operand;
+    }
 }
 
 /// <summary>
@@ -257,9 +298,13 @@ public enum ValueType
 /// <remarks>
 /// Named rather than a free-text expression, so there is no expression language to parse, sandbox or
 /// generate. Each function is an ordinary method with its own test, and the editor can offer a list
-/// instead of a syntax. If arbitrary arithmetic across several fields is ever genuinely needed, it
-/// arrives as an explicit additional <see cref="ValueSourceKind"/> rather than by making this field
-/// free text again.
+/// instead of a syntax.
+/// <para>
+/// Two fields meet the same way rather than through an expression: the argument a function combines
+/// the value with - <c>with</c>, <c>by</c>, <c>amount</c> - can instead be read while mapping, from the
+/// value source in <c>withFrom</c>, <c>byFrom</c> or <c>amountFrom</c>. That is another field, a
+/// partner property or a global value, and it is still one named function with one other value.
+/// </para>
 /// </remarks>
 public class TransformRule
 {
@@ -269,6 +314,14 @@ public class TransformRule
     /// <summary>Arguments by name, e.g. <c>by</c> for multiply or <c>format</c> for formatDate.</summary>
     [JsonExtensionData]
     public Dictionary<string, Newtonsoft.Json.Linq.JToken> Args { get; set; } = new();
+
+    /// <summary>The value sources its operands are read from: each <c>…From</c> argument that names one.</summary>
+    public IEnumerable<ValueSource> OperandSources() =>
+        (Args ?? new())
+        .Where(a => a.Key.EndsWith("From", StringComparison.Ordinal) && a.Value is Newtonsoft.Json.Linq.JObject)
+        .Select(a => a.Value.ToObject<ValueSource>())
+        .Where(source => source is not null)
+        .Select(source => source!);
 }
 
 /// <summary>Replaces a value using a lookup table, with a fallback for anything not in it.</summary>
@@ -392,4 +445,10 @@ public enum FilterOperator
     GreaterThanOrEqual,
     LessThan,
     LessThanOrEqual,
+
+    /// <summary>The field is missing, null or empty text. The condition's value is not read.</summary>
+    IsEmpty,
+
+    /// <summary>The field has a value that is not empty text. The condition's value is not read.</summary>
+    IsNotEmpty,
 }

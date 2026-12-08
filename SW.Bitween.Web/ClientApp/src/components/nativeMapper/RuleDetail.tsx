@@ -2,11 +2,23 @@ import {
   TRANSFORMS,
   type TransformArg,
   VALUE_TYPES,
+  freshSource,
+  operandSourceKey,
+  sourceKindsFor,
   type EditorFieldRule,
   type TransformRule,
+  type ValueSource,
+  type ValueSourceKind,
 } from "../../lib/nativeMapper/types";
+import { useMapperReadOnly } from "../../lib/nativeMapper/rulesEditorHooks";
+import { Checkbox } from "../ui/forms";
+import { SegmentedControl } from "../ui/SegmentedControl";
+import { ConditionFields } from "./ConditionFields";
 import { RowInput, RowSelect, RowSuggestInput } from "./rowControls";
 import { LookupFields } from "./LookupFields";
+import { useMapperEditorServices } from "./editorServices";
+import { useSourceValues } from "./sourceValuesContext";
+import { ValueCell, type SourcePaths } from "./ValueCell";
 
 
 /**
@@ -31,9 +43,14 @@ function numericOrText(kind: TransformArg["kind"], text: string): string | numbe
 
 export function RuleDetail({
   rule,
+  paths,
+  inList,
   onChange,
 }: {
   rule: EditorFieldRule;
+  /** What a value read by this rule's operand or otherwise may be, as on the row. */
+  paths: SourcePaths;
+  inList: boolean;
   onChange: (changes: Partial<Omit<EditorFieldRule, "id">>) => void;
 }) {
   return (
@@ -41,6 +58,8 @@ export function RuleDetail({
       <Step n={2} label="Change it">
         <TransformFields
           transform={rule.transform}
+          paths={paths}
+          inList={inList}
           onChange={(transform) => onChange({ transform })}
         />
       </Step>
@@ -61,18 +80,143 @@ export function RuleDetail({
           options={VALUE_TYPES}
         />
       </Step>
+
+      <Step label="Only when">
+        <WhenFields rule={rule} paths={paths} inList={inList} onChange={onChange} />
+      </Step>
     </div>
   );
 }
 
-/** The step's place in the pipeline, numbered from the value on the row itself. */
-function Step({ n, label, children }: { n: number; label: string; children: React.ReactNode }) {
+/**
+ * The step's place in the pipeline, numbered from the value on the row itself. The condition is
+ * unnumbered: it is asked before anything else, and decides whether the steps run at all.
+ */
+function Step({ n, label, children }: { n?: number; label: string; children: React.ReactNode }) {
   return (
     <div>
       <p className="mb-1 text-[10px] font-semibold tracking-wide text-ink-500 uppercase">
-        {n}. {label}
+        {n !== undefined && `${n}. `}
+        {label}
       </p>
       {children}
+    </div>
+  );
+}
+
+/** The kinds a second value can be read from on this rule: as the row offers, without counting outside a list. */
+function useOperandKinds(inList: boolean) {
+  const original = useSourceValues() !== null;
+  const { globals } = useMapperEditorServices();
+  return sourceKindsFor(inList, original).filter((k) => globals || k.value !== "global");
+}
+
+/** A value source chosen the way a row chooses one: where from, then which. */
+function SourcePicker({
+  source,
+  paths,
+  inList,
+  numeric,
+  label,
+  onChange,
+}: {
+  source: ValueSource;
+  paths: SourcePaths;
+  inList: boolean;
+  numeric?: boolean;
+  label: string;
+  onChange: (source: ValueSource) => void;
+}) {
+  const readOnly = useMapperReadOnly();
+  const kinds = useOperandKinds(inList);
+  return (
+    <span className="flex flex-wrap items-center gap-1.5">
+      <SegmentedControl
+        size="sm"
+        label={label}
+        disabled={readOnly}
+        options={kinds}
+        value={source.kind === "rootPath" ? "path" : source.kind}
+        onChange={(kind) => onChange(freshSource(kind as ValueSourceKind))}
+      />
+      <ValueCell source={source} paths={paths} valueType={numeric ? "number" : undefined} onChange={onChange} />
+    </span>
+  );
+}
+
+/**
+ * Whether the rule writes at all, and what it writes when it doesn't hold.
+ *
+ * Read from the scope the rule reads from - the entry inside a list - like a list's filter. Leaving
+ * the field out is the default, as a template's `if` without an `else` did.
+ */
+function WhenFields({
+  rule,
+  paths,
+  inList,
+  onChange,
+}: {
+  rule: EditorFieldRule;
+  paths: SourcePaths;
+  inList: boolean;
+  onChange: (changes: Partial<Omit<EditorFieldRule, "id">>) => void;
+}) {
+  const readOnly = useMapperReadOnly();
+  const kinds = useOperandKinds(inList);
+  const fieldTitle = inList ? "A field of the entry, not of the whole document" : "A field of the document";
+
+  return (
+    <div className="space-y-1.5">
+      <Checkbox
+        label="Only write it when a field says so"
+        title="For a value a template wrote inside {{ if }}: a COD amount only when the payment is COD."
+        checked={rule.when !== undefined}
+        disabled={readOnly}
+        onChange={(e) =>
+          onChange(
+            e.target.checked
+              ? { when: { field: "", operator: "equal", value: "" } }
+              : { when: undefined, otherwise: undefined },
+          )
+        }
+      />
+      {rule.when && (
+        <>
+          <ConditionFields
+            label="Condition"
+            fieldTitle={fieldTitle}
+            condition={rule.when}
+            onChange={(when) => onChange({ when })}
+          />
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] text-ink-500">Otherwise</span>
+            <SegmentedControl
+              size="sm"
+              label="What is written otherwise"
+              disabled={readOnly}
+              options={[
+                { value: "none", label: "Leave out", title: "The field isn't written at all" },
+                ...kinds,
+              ]}
+              value={rule.otherwise ? (rule.otherwise.kind === "rootPath" ? "path" : rule.otherwise.kind) : "none"}
+              onChange={(kind) =>
+                onChange({ otherwise: kind === "none" ? undefined : freshSource(kind as ValueSourceKind) })
+              }
+            />
+            {rule.otherwise && (
+              <ValueCell
+                source={rule.otherwise}
+                paths={paths}
+                valueType={rule.type}
+                onChange={(otherwise) => onChange({ otherwise })}
+              />
+            )}
+          </div>
+          <p className="text-[10px] text-ink-500">
+            Written as the type in step 4. The transform and the table change only the value the row reads.
+          </p>
+        </>
+      )}
     </div>
   );
 }
@@ -88,9 +232,13 @@ function Step({ n, label, children }: { n: number; label: string; children: Reac
  */
 export function TransformFields({
   transform,
+  paths,
+  inList,
   onChange,
 }: {
   transform: TransformRule | undefined;
+  paths: SourcePaths;
+  inList: boolean;
   onChange: (transform: TransformRule | undefined) => void;
 }) {
   const chosen = TRANSFORMS.find((t) => t.fn === transform?.fn);
@@ -118,6 +266,34 @@ export function TransformFields({
           else changed[arg.name] = numericOrText(arg.kind, next);
           onChange(changed);
         };
+
+        // The other value: typed in, it is the argument itself; read, it is a value source under
+        // `…From`. One or the other, never both - the engine refuses both.
+        if (arg.kind === "operand") {
+          const fromKey = operandSourceKey(arg);
+          const read = transform?.[fromKey] as ValueSource | undefined;
+          const source: ValueSource = read ?? { kind: "fixed", value: transform?.[arg.name] ?? "" };
+          return (
+            <SourcePicker
+              key={arg.name}
+              label={label}
+              source={source}
+              paths={paths}
+              inList={inList}
+              numeric={arg.numeric}
+              onChange={(next) => {
+                const changed: TransformRule = { ...(transform ?? { fn: chosen.fn }) };
+                delete changed[arg.name];
+                delete changed[fromKey];
+                if (next.kind === "fixed") {
+                  if (next.value !== "" && next.value !== undefined)
+                    changed[arg.name] = arg.numeric ? numericOrText("number", String(next.value)) : next.value;
+                } else changed[fromKey] = next;
+                onChange(changed);
+              }}
+            />
+          );
+        }
 
         // A closed list, so there is no format string to look up and nothing to type.
         //
