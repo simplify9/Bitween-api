@@ -1,10 +1,13 @@
-# Builds the solution and runs the .NET unit tests on every pull request into a release branch.
+# Builds the solution and runs the .NET unit tests and the whole HTTP suite on every pull request
+# into a release branch.
 #
 # The deploy pipeline runs the .NET tests only after a merge, so a change that broke them was
 # found once it had already landed on a release branch. Bitween runs at customer sites that
 # upgrade in place, so this check runs before the merge instead. The unit tests need no
-# database or broker and take seconds. The integration tests (Testcontainers) still run in the
-# deploy pipeline.
+# database or broker and take seconds. The HTTP suite starts Bitween against real databases and
+# a real broker (Testcontainers) and takes several minutes; nothing else runs it in full, and
+# when only part of it ran here, features broke its other tests without anyone noticing. The
+# integration tests (Testcontainers) still run in the deploy pipeline.
 name: .NET checks
 
 on:
@@ -26,7 +29,8 @@ concurrency:
 jobs:
   build-and-unit-test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The HTTP suite takes about five minutes on a laptop; SQL Server's image adds its download here.
+    timeout-minutes: 40
     steps:
       # Pinned to commits, since a tag can be moved.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -43,16 +47,17 @@ jobs:
           --no-build --configuration Release
           --logger "trx;LogFileName=unit-tests.trx"
           --results-directory TestResults
-      # SimplyWorks.Bitween.Client against a real Bitween (Testcontainers): clients build their own
-      # screens on it, so a change that breaks it is stopped here rather than found after they upgrade.
+      # Bitween over HTTP against real PostgreSQL, MySQL, SQL Server and RabbitMQ (Testcontainers):
+      # the pipeline, permissions, every page's reads, and SimplyWorks.Bitween.Client, which clients
+      # build their own screens on, so a change that breaks any of it is stopped here rather than
+      # found after they upgrade. SQL Server's image runs on these x64 runners, not on Apple silicon.
       - run: >
           dotnet test SW.Bitween.HttpTests/SW.Bitween.HttpTests.csproj
           --no-build --configuration Release
-          --filter "FullyQualifiedName~BitweenClientTests"
-          --logger "trx;LogFileName=client-tests.trx"
+          --logger "trx;LogFileName=http-tests.trx"
           --results-directory TestResults
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
-          name: unit-test-results
+          name: test-results
           path: TestResults
