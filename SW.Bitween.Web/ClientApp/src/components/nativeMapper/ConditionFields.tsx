@@ -29,7 +29,7 @@ export function ConditionFields({
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       <RowInput
-        className="w-28 font-mono"
+        className="w-44 font-mono"
         aria-label={`${label} field`}
         placeholder="qty"
         title={fieldTitle}

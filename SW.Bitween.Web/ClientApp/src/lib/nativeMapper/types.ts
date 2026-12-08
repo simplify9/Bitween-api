@@ -176,7 +176,7 @@ export interface FieldRule {
    * writes `otherwise`, or leaves the field out.
    */
   when?: FilterRule;
-  /** What is written, as it is, when `when` does not hold. Absent leaves the field out. */
+  /** What is written, as `type`, when `when` does not hold. Absent leaves the field out. */
   otherwise?: ValueSource;
 }
 

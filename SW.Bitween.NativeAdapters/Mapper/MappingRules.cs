@@ -157,8 +157,9 @@ public class FieldRule
     public FilterRule? When { get; set; }
 
     /// <summary>
-    /// What the rule writes when <see cref="When"/> does not hold, as it is: no transform, lookup or
-    /// type, since those describe the value <see cref="From"/> gives. Null leaves the field out.
+    /// What the rule writes when <see cref="When"/> does not hold, converted to <see cref="Type"/> as the
+    /// field always is. No transform or lookup: those describe the value <see cref="From"/> gives. Null
+    /// leaves the field out.
     /// </summary>
     /// <remarks>
     /// Leaving the field out is the default because that is what a template's <c>if</c> without an

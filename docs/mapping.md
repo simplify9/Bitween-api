@@ -96,7 +96,7 @@ The value then passes through these optional steps, in order.
 
 `when` writes the field only when a condition holds. It has a list filter's shape (`field`, `operator`, `value`, see [List rules](#list-rules)), and its `field` is read from the rule's own scope: the document, or the current entry inside a list.
 
-When the condition doesn't hold, the rule writes `otherwise`, a value source like `from`, as it is: no transform, lookup or type. Without `otherwise` the field is left out, so the partner never gets the key.
+When the condition doesn't hold, the rule writes `otherwise`, a value source like `from`. It is converted to the rule's `type`, so a number field is a number either way, but the transform and lookup apply only to what `from` gives. Without `otherwise` the field is left out, so the partner never gets the key.
 
 ```json
 { "target": ["codAmount"], "from": { "kind": "path", "path": "shipment.cod" }, "type": "number",

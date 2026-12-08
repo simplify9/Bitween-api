@@ -102,7 +102,8 @@ function CheckDialog({
                 key={x.id}
                 label={
                   <span className="font-mono text-xs">
-                    {formatDateTime(x.startedOn)} <span className="text-ink-500">{x.name ?? x.id}</span>
+                    {formatDateTime(x.startedOn)} <span className="text-ink-500">{x.id.slice(0, 8)}</span>{" "}
+                    <span className="text-ink-500">{x.name ?? ""}</span>
                   </span>
                 }
                 checked={chosen.has(x.id)}

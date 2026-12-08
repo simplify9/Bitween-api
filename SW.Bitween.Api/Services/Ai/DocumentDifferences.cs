@@ -100,7 +100,7 @@ public static class DocumentDifferences
     static bool IsPlaceholder(ValueNode node) =>
         node is ScalarNode scalar && (scalar.Value is null || scalar.Value is string text && string.IsNullOrWhiteSpace(text));
 
-    static bool Same(object? expected, object? actual) => (expected, actual) switch
+    static bool Same(object? expected, object? actual) => (Number(expected) ?? expected, Number(actual) ?? actual) switch
     {
         (null, null) => true,
         (decimal e, decimal a) => e == a,
@@ -109,11 +109,24 @@ public static class DocumentDifferences
         _ => false,
     };
 
+    /// <summary>
+    /// A number of any type as a decimal. A document read from text has decimals, but a fixed value in
+    /// the rules arrives as the JSON reader typed it - a whole number as a long - and <c>0</c> is still
+    /// the number 0.
+    /// </summary>
+    static decimal? Number(object? value) => value switch
+    {
+        decimal d => d,
+        long or int or short or byte => Convert.ToDecimal(value, CultureInfo.InvariantCulture),
+        double or float => Convert.ToDecimal(value, CultureInfo.InvariantCulture),
+        _ => null,
+    };
+
     static string Describe(ValueNode node) => node switch
     {
         ScalarNode { Value: null } => "null",
         ScalarNode { Value: string s } => $"the text {Quote(s)}",
-        ScalarNode { Value: decimal d } => $"the number {d.ToString(CultureInfo.InvariantCulture)}",
+        ScalarNode { Value: var v } when Number(v) is { } d => $"the number {d.ToString(CultureInfo.InvariantCulture)}",
         ScalarNode { Value: bool b } => b ? "true" : "false",
         ObjectNode => "an object",
         ListNode l => $"a list of {l.Items.Count}",

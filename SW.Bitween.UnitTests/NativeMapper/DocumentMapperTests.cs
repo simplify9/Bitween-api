@@ -1055,16 +1055,22 @@ public class DocumentMapperTests
         Assert.IsNull(output["codAmount"]);
     }
 
+    /// <summary>
+    /// The field's type holds whichever way the condition goes - a number field is a number when the
+    /// editor stored "0" as text - but the transform belongs to the value the row reads.
+    /// </summary>
     [TestMethod]
-    public void When_DoesNotHold_OtherwiseIsWrittenAsItIs()
+    public void When_DoesNotHold_OtherwiseIsWrittenAsTheFieldsType_WithoutTheTransform()
     {
-        var rule = Field("codAmount", Path("cod"), ValueType.Number, Transform("multiply", ("by", 2)));
+        var rule = Field("codAmount", Path("cod"), ValueType.Number, Transform("add", ("amount", 1)));
         rule.When = When("pay", FilterOperator.Equal, "PREPAID");
-        rule.Otherwise = Fixed(0);
-        Assert.AreEqual(0m, Convert(Scalar(Map(new MappingRules { Fields = [rule] }, Payment), "codAmount")));
-    }
+        rule.Otherwise = Fixed("0");
+        Assert.AreEqual(0m, Scalar(Map(new MappingRules { Fields = [rule] }, Payment), "codAmount"));
 
-    private static decimal Convert(object? value) => System.Convert.ToDecimal(value);
+        rule.Otherwise = Fixed("N/A");
+        var ex = Assert.ThrowsException<MappingFailedException>(() => Map(new MappingRules { Fields = [rule] }, Payment));
+        StringAssert.Contains(ex.Message, "codAmount");
+    }
 
     [TestMethod]
     public void IsEmptyAndIsNotEmpty()

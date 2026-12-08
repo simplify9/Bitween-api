@@ -60,7 +60,7 @@ public static class MappingRulesPrompt
         - type converts the value to "string", "number" or "boolean". Use it whenever the output
           wants a different JSON type than the source has, e.g. "42" in the source and 42 in the output.
         - when (optional): a condition on the current scope, the same shape as a list's where. When it
-          doesn't hold, the rule writes otherwise (a ValueSource, written as it is), or leaves the field
+          doesn't hold, the rule writes otherwise (a ValueSource, converted to type but not transformed), or leaves the field
           out when there is no otherwise. Use it only when the output depends on another field, e.g. a
           COD amount written only when the payment method is COD.
 

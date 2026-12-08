@@ -308,8 +308,10 @@ public static class DocumentMapper
                 return true;
             }
 
-            // As it is: the transform, lookup and type describe what `from` gives.
-            return TryRead(field.Otherwise, scope, context, written, out value, out reason);
+            // Written as the field is written - a number field stays a number either way - but the
+            // transform and lookup describe what `from` gives, so they are not applied.
+            if (!TryRead(field.Otherwise, scope, context, written, out value, out reason)) return false;
+            return TryWriteAs(field, value, out value, out reason);
         }
 
         if (!TryRead(field.From, scope, context, written, out value, out reason)) return false;
@@ -323,16 +325,24 @@ public static class DocumentMapper
         if (field.Lookup is not null)
             value = ApplyLookup(field.Lookup, value);
 
+        return TryWriteAs(field, value, out value, out reason);
+    }
+
+    /// <summary>The value converted to the type the field is written as, or why it can't be.</summary>
+    private static bool TryWriteAs(FieldRule field, object? value, out object? result, out string? reason)
+    {
+        reason = null;
         // Into a separate variable: a failed conversion clears its output, so reading the message
         // off `value` would report "cannot convert 'null'" and hide what the value actually was.
         if (!Values.TryCoerce(value, field.Type, out var coerced))
         {
+            result = null;
             reason = $"cannot convert {DescribeValue(value, field.From.Kind)} to " +
                      field.Type.ToString()!.ToLowerInvariant();
             return false;
         }
 
-        value = coerced;
+        result = coerced;
         return true;
     }
 

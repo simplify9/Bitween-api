@@ -213,7 +213,7 @@ function WhenFields({
             )}
           </div>
           <p className="text-[10px] text-ink-500">
-            Written as it is: the steps above change only the value the row reads.
+            Written as the type in step 4. The transform and the table change only the value the row reads.
           </p>
         </>
       )}
