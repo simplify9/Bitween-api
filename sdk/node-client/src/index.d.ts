@@ -133,6 +133,15 @@ export interface ExportCheck {
   keptDays: number | null;
 }
 
+export interface FilesRemoved {
+  /** Files gone now, or gone already. */
+  removed: string[];
+  /** No such exchange here. */
+  notFound: string[];
+  /** Still running or waiting for a scheduled retry: left alone, ask again later. */
+  busy: string[];
+}
+
 export interface ScheduledRetryQuery {
   subscriptionId?: number;
   informationTypeId?: number;
@@ -172,6 +181,8 @@ export interface Exchanges {
   checkExport(selection: ExchangeSelection): Promise<ExportCheck>;
   /** The zip, read as it downloads. */
   export(selection: ExchangeSelection): Promise<ReadableStream<Uint8Array>>;
+  /** Deletes the exchanges' files from storage now; the exchanges stay. At most 500. */
+  removeFiles(ids: Iterable<string>): Promise<FilesRemoved>;
 }
 
 export interface ScheduledRetries {
@@ -344,6 +355,36 @@ export interface NotificationChannels extends Area<NotificationChannel & { id: n
   test(id: number): Promise<{ sent: boolean; error: string | null }>;
 }
 
+export interface ConnectionRow {
+  id: number;
+  name: string;
+  grant: "ClientCredentials" | "AuthorizationCode" | "Password";
+  /** `New`, `NeedsAuthorizing`, `Connected` or `Error`. */
+  status: string;
+  lastError: string | null;
+  accessTokenExpiresOn: string | null;
+  hasRefreshToken: boolean;
+  authorizedBy: string | null;
+  authorizedOn: string | null;
+  /** What settings write to use it, `{{connections.NAME.accessToken}}`. */
+  reference: string;
+  [more: string]: unknown;
+}
+
+export interface ConnectionApproval {
+  /** The provider's approval page to send the person's browser to. */
+  url: string;
+  /** When the approval can no longer be finished (UTC); after it, start another. */
+  expiresOn: string;
+}
+
+export interface Connections {
+  list(): Promise<ConnectionRow[]>;
+  get(id: number): Promise<ConnectionRow | null>;
+  find(name: string): Promise<ConnectionRow | null>;
+  approve(name: string, returnUrl: string, options?: { onBehalfOf?: string }): Promise<ConnectionApproval>;
+}
+
 export type GatewayOutcome = "delivered" | "badResponse" | "failed" | "retrying" | "held" | "stillRunning";
 
 export interface GatewayAccepted {
@@ -401,6 +442,7 @@ export declare class BitweenClient {
   readonly apiGateways: ApiGateways;
   readonly busGateways: BusGateways;
   readonly notificationChannels: NotificationChannels;
+  readonly connections: Connections;
   readonly adapters: Adapters;
 }
 

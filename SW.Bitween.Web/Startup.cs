@@ -1059,6 +1059,13 @@ namespace SW.Bitween.Web
                 // is only known once whatever handled the request has decided what it's sending.
                 context.Response.OnStarting(() =>
                 {
+                    // A response that already says no-store keeps it: whatever sent it decided that
+                    // nothing may keep a copy, and no rule below is stricter. The connection-approval
+                    // callback's pages rely on this (their address carries the provider's code).
+                    if (context.Response.Headers.CacheControl.ToString()
+                        .Contains("no-store", StringComparison.OrdinalIgnoreCase))
+                        return Task.CompletedTask;
+
                     var contentType = context.Response.ContentType ?? "";
                     var isJson = contentType.Contains("application/json", StringComparison.OrdinalIgnoreCase) ||
                                  contentType.Contains("+json", StringComparison.OrdinalIgnoreCase);
@@ -1114,6 +1121,11 @@ namespace SW.Bitween.Web
             // rather than against whatever address it shares with everyone else in the building.
             app.UseRateLimiter();
             app.UseAuthorization();
+
+            // An approval an app started through the API comes back to /oauth-callback like the UI's
+            // own, and is finished here, ahead of the UI's page, with no session to ask for. After the
+            // rate limiter, so an anonymous caller hammering it is limited by address like any other.
+            app.UseMiddleware<SW.Bitween.Services.Connections.ConnectionApprovalCallback>();
 
             // A signed-in caller who is refused gets 403, not 401. Handlers refuse with
             // SWUnauthorizedException, which CqApi renders as 401 - the answer for a missing or expired

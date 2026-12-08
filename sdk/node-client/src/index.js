@@ -184,6 +184,15 @@ class Exchanges {
   async export(selection) {
     return (await this.#request("POST", "api/xchanges/export", selectionBody(selection))).body;
   }
+
+  /**
+   * Deletes these exchanges' files (input, output, response) from storage now, rather than when the
+   * bucket's rule would. The exchanges stay, without files, so they can't be retried. One still running
+   * or waiting for a scheduled retry is left and listed as busy. At most 500. Needs exchanges.operate.
+   */
+  async removeFiles(ids) {
+    return (await this.#request("POST", "api/xchanges/removefiles", { ids: [...ids] })).json();
+  }
 }
 
 class ScheduledRetries {
@@ -401,6 +410,43 @@ class NotificationChannels extends Area {
   async test(id) { return (await this[POST](`${encodeURIComponent(id)}/test`, {})).json(); }
 }
 
+/**
+ * Connections: the OAuth clients whose tokens Bitween keeps fresh, referred to in adapter settings as
+ * `{{connections.NAME.accessToken}}`. Reading needs `global-values.view`, approving `global-values.edit`.
+ * Secrets and tokens never come back.
+ */
+class Connections {
+  #area;
+  constructor(request) { this.#area = new Area(request, "connections"); }
+
+  /** Every connection, with its status and when its token runs out. */
+  async list() { return (await this.#area.search({})).result; }
+
+  /** One connection and what uses it, or null when there is none by that id. */
+  get(id) { return this.#area.get(id); }
+
+  /** The connection named `name`, matched ignoring case as settings refer to it, or null. */
+  async find(name) {
+    if (!name?.trim()) throw new TypeError("name is required.");
+    const wanted = name.trim().toLowerCase();
+    return (await this.list()).find((c) => c.name.toLowerCase() === wanted) ?? null;
+  }
+
+  /**
+   * Starts approving an "approve once" connection for a person of your own: `{ url, expiresOn }`, the
+   * provider's page to send their browser to. Once they approve, Bitween keeps the tokens and sends them
+   * to `returnUrl` with `result=connected`, or `result=error` and an `error` code, and `connection`.
+   * `returnUrl` must be on the Bitween's return addresses (Settings, API behavior); put a value of your
+   * own in it, tied to the person's session. `onBehalfOf`, such as your user's email, is kept with this
+   * account's name as who authorized the connection.
+   */
+  async approve(name, returnUrl, { onBehalfOf } = {}) {
+    if (!name?.trim()) throw new TypeError("name is required.");
+    if (!returnUrl?.trim()) throw new TypeError("returnUrl is required.");
+    return (await this.#area[POST]("approve", { name: name.trim(), returnUrl, onBehalfOf })).json();
+  }
+}
+
 /** The body as an exchange id, which the gateway answers as plain text; null when it is anything else. */
 function bareId(body) {
   const text = body.trim();
@@ -585,6 +631,8 @@ class BitweenClient {
     this.busGateways = new BusGateways(request);
     /** Notification channels: where results and alerts are sent. */
     this.notificationChannels = new NotificationChannels(request);
+    /** Connections: the OAuth clients adapters sign in with, their status, and approving one for a person of yours. */
+    this.connections = new Connections(request);
     /** Adapters: an adapter version's manifest, as published. Read only. */
     this.adapters = new Adapters(request);
   }

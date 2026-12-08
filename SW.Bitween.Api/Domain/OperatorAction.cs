@@ -12,6 +12,9 @@ public class OperatorAction
     public const string Retry = "retry";
     public const string BulkRetry = "bulk-retry";
     public const string Export = "export";
+
+    /// <summary>Exchanges' files deleted from storage ahead of the bucket's rule (xchanges/removefiles).</summary>
+    public const string RemoveFiles = "remove-files";
     public const string RunRetryNow = "run-retry-now";
     public const string RequeueDeadLetters = "requeue-dead-letters";
     public const string DeleteQueues = "delete-queues";

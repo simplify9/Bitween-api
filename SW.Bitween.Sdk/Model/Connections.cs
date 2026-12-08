@@ -102,6 +102,38 @@ namespace SW.Bitween.Model
         public string Url { get; set; } = null!;
     }
 
+    /// <summary>
+    /// An app starting a connection's approval for a person of its own, who returns to the app afterwards
+    /// rather than to Bitween's pages.
+    /// </summary>
+    public class ConnectionApprove
+    {
+        /// <summary>The connection's name, as settings refer to it.</summary>
+        public string? Name { get; set; }
+
+        /// <summary>
+        /// Where the person is sent back to once the provider answered, with <c>result=connected</c>, or
+        /// <c>result=error</c> and an <c>error</c> code, and <c>connection</c>. Must be on this Bitween's
+        /// <c>ConnectionReturnUrls</c>.
+        /// </summary>
+        public string? ReturnUrl { get; set; }
+
+        /// <summary>
+        /// Optional: who the app is approving for, such as its user's email, kept with the app's name as
+        /// who authorized the connection.
+        /// </summary>
+        public string? OnBehalfOf { get; set; }
+    }
+
+    public class ConnectionApproveResult
+    {
+        /// <summary>The provider's approval page to send the person's browser to.</summary>
+        public string Url { get; set; } = null!;
+
+        /// <summary>When the approval can no longer be finished (UTC); after it, start another.</summary>
+        public DateTime ExpiresOn { get; set; }
+    }
+
     /// <summary>What the provider sent the browser back to <c>/oauth-callback</c> with.</summary>
     public class ConnectionComplete
     {

@@ -1,7 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Reflection;
+using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
 using Xunit.Abstractions;
@@ -31,14 +34,26 @@ public class ReadTests(HttpFixture fixture, ITestOutputHelper output)
 
     static string Resource(Type t) => t.Namespace!.Split('.').Last().ToLowerInvariant();
 
-    /// <summary>The paths an admin's pages read: each resource's list, and each named query with no key.</summary>
-    public static IEnumerable<object[]> Reads() =>
-        Handlers().Where(t => Implements(t, "ISearchyHandler")).Select(t => $"/api/{Resource(t)}")
+    /// <summary>Each resource's list, and each named query with no key.</summary>
+    static IEnumerable<string> AllReads() =>
+        // A search with a [HandlerName] is read at /api/{resource}/{name}, like any named query.
+        Handlers().Where(t => Implements(t, "ISearchyHandler"))
+            .Select(t => NameOf(t) is { } name ? $"/api/{Resource(t)}/{name.ToLowerInvariant()}" : $"/api/{Resource(t)}")
             .Concat(Handlers()
                 .Where(t => t.GetInterfaces().Any(i => i.Namespace == "SW.PrimitiveTypes" && i.Name == "IQueryHandler`1")
                             && NameOf(t) is not null)
                 .Select(t => $"/api/{Resource(t)}/{NameOf(t)!.ToLowerInvariant()}"))
-            .Distinct().OrderBy(p => p).Select(p => new object[] { p });
+            .Distinct().OrderBy(p => p);
+
+    static bool IsPortal(string path) => path == "/api/portal" || path.StartsWith("/api/portal/");
+
+    /// <summary>The paths an admin's pages read. The partner portal's are a partner's person's, below.</summary>
+    public static IEnumerable<object[]> Reads() =>
+        AllReads().Where(p => !IsPortal(p)).Select(p => new object[] { p });
+
+    /// <summary>The partner portal's reads.</summary>
+    public static IEnumerable<object[]> PortalReads() =>
+        AllReads().Where(IsPortal).Select(p => new object[] { p });
 
     [Theory]
     [MemberData(nameof(Reads))]
@@ -50,6 +65,68 @@ public class ReadTests(HttpFixture fixture, ITestOutputHelper output)
         output.WriteLine($"{(int)response.StatusCode} {path}");
         Assert.True((int)response.StatusCode < 500, $"{(int)response.StatusCode} {path}: {body[..Math.Min(body.Length, 600)]}");
         Assert.True(response.IsSuccessStatusCode, $"{(int)response.StatusCode} {path}: {body[..Math.Min(body.Length, 600)]}");
+    }
+
+    /// <summary>
+    /// The partner portal only ever shows one partner's data, the caller's own, so its reads answer a
+    /// partner's person and refuse our own administrator, who holds every key but has no partner.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(PortalReads))]
+    public async Task A_partner_s_person_opens_each_portal_read_and_an_administrator_is_refused(string path)
+    {
+        using (var admin = await fixture.AdminAsync())
+        using (var refused = await admin.GetAsync(path))
+        {
+            var body = await refused.Content.ReadAsStringAsync();
+            Assert.True((int)refused.StatusCode < 500, $"{(int)refused.StatusCode} {path}: {body[..Math.Min(body.Length, 600)]}");
+            Assert.False(refused.IsSuccessStatusCode, $"an administrator with no partner read {path}: {(int)refused.StatusCode}");
+        }
+
+        var person = await PartnerPersonAsync();
+        using var response = await person.GetAsync(path);
+        var answer = await response.Content.ReadAsStringAsync();
+        output.WriteLine($"{(int)response.StatusCode} {path}");
+        Assert.True(response.IsSuccessStatusCode, $"{(int)response.StatusCode} {path}: {answer[..Math.Min(answer.Length, 600)]}");
+    }
+
+    static readonly SemaphoreSlim PartnerPersonGate = new(1, 1);
+    static HttpClient? _partnerPerson;
+
+    /// <summary>One partner's person holding every portal permission, made once for these reads.</summary>
+    async Task<HttpClient> PartnerPersonAsync()
+    {
+        await PartnerPersonGate.WaitAsync();
+        try
+        {
+            if (_partnerPerson is not null) return _partnerPerson;
+
+            using var admin = await fixture.AdminAsync();
+            var partnerId = await Api.CreateAsync(admin, "/api/partners", new { name = Api.Unique("Portal partner") });
+            var roleId = await Api.CreateAsync(admin, "/api/roles", new
+            {
+                name = Api.Unique("Portal everything"),
+                forPartners = true,
+                permissions = typeof(Model.Permissions.Portal)
+                    .GetFields(BindingFlags.Public | BindingFlags.Static)
+                    .Select(f => (string)f.GetValue(null)!).ToArray()
+            });
+            var email = $"portal-{Guid.NewGuid():N}"[..20] + "@example.com";
+            const string password = "Portal-Pass-2026!";
+            await Api.CreateAsync(admin, "/api/accounts", new
+            {
+                name = "Portal Person", email, password, roleIds = new[] { roleId }, partnerId
+            });
+
+            var client = fixture.Client();
+            client.DefaultRequestHeaders.Authorization =
+                new AuthenticationHeaderValue("Bearer", await HttpFixture.SignInAsync(client, email, password));
+            return _partnerPerson = client;
+        }
+        finally
+        {
+            PartnerPersonGate.Release();
+        }
     }
 
     /// <summary>Named queries that take a request, opened with none: a bad request is a fair answer, a crash is not.</summary>

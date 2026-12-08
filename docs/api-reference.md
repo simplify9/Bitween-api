@@ -99,6 +99,8 @@ All need the global values permissions: `global-values.view` to read, `.create`,
 | `DELETE /api/connections/{id}` | delete | Refused while settings refer to it |
 | `POST /api/connections/{id}/authorize` | edit | Returns `{ url }`, the provider's approval page, and sets the cookie the approval is finished with |
 | `POST /api/connections/complete` | edit | `{ code, state }` from the provider's redirect to `/oauth-callback`. Returns `{ id, name }` |
+| `POST /api/connections/approve` | edit | For an app signed in as a service account, to have a person of its own approve: `{ name, returnUrl, onBehalfOf }`. Returns `{ url, expiresOn }`, the provider's page to send their browser to. No cookie. `returnUrl` must be on `Bitween.ConnectionReturnUrls`. See [Approving a connection from your own app](connection-approval.md) |
+| `GET /oauth-callback` (no `/api`) | none | Where providers send the browser back. An approval an app started (its `state` begins `a.`) is finished here, and the browser is sent on to the app's return address with `result`, `error` and `connection`. Any other approval goes on to the admin UI's page, which calls `complete` |
 | `POST /api/connections/{id}/test` | edit | Renews the token now and returns the connection, with `test`: `{ renewed, refreshTokenRotated }` |
 
 ## Exchanges

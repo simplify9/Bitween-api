@@ -433,6 +433,13 @@ namespace SW.Bitween
         public string[] CorsOrigins { get; set; } = Array.Empty<string>();
 
         /// <summary>
+        /// Where an app that starts a connection's approval through the API (<c>connections/approve</c>)
+        /// may have the person sent back to afterwards: origins, optionally with a path. Empty, the
+        /// default, allows none. See <see cref="Services.Connections.ReturnUrls"/>.
+        /// </summary>
+        public string[] ConnectionReturnUrls { get; set; } = Array.Empty<string>();
+
+        /// <summary>
         /// Quartz cron expression that controls how often <c>RetryJob</c> polls for due
         /// auto-retry records. Defaults to every minute.
         /// Format: <c>second minute hour dayOfMonth month dayOfWeek</c>
