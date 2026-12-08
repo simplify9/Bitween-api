@@ -112,9 +112,15 @@ public class BitweenClientTests(HttpFixture fixture)
         using var bitween = await ClientAsync("exchanges.view", "exchanges.operate");
         var partners = new ExchangeQuery { PartnerIds = [partnerId] };
         var ids = (await bitween.Exchanges.SearchAsync(partners)).Result.Select(x => x.Id).ToList();
-        // A bulk retry leaves out what succeeded, so these failed.
-        await fixture.InDbAsync(db => db.Set<Domain.XchangeResult>().Where(r => ids.Contains(r.Id))
+        Assert.Equal(3, ids.Count);
+        // A bulk retry leaves out what succeeded, so these failed. Written where a real failure is: on
+        // the result, and on the exchange's own status, which searches read once the startup backfill
+        // of that column is done (XchangeStateReadiness) - about a minute into a full run.
+        var updated = await fixture.InDbAsync(db => db.Set<Domain.XchangeResult>().Where(r => ids.Contains(r.Id))
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.Success, false).SetProperty(r => r.Exception, "Refused by the client test")));
+        Assert.Equal(3, updated);
+        Assert.Equal(3, await fixture.InDbAsync(db => db.Set<Domain.Xchange>().Where(x => ids.Contains(x.Id))
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, Domain.XchangeStatus.Failed))));
         var failed = new ExchangeQuery { PartnerIds = [partnerId], Status = ExchangeStatus.Failed, ErrorContains = "client TEST" };
         Assert.Equal(3, (await bitween.Exchanges.SearchAsync(failed)).TotalCount);
 
