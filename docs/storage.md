@@ -32,7 +32,7 @@ startup unless the library's `DisableAutoLifecycle` is set.
 
 | Key | Written by | Contents | Visibility | Removed by |
 |---|---|---|---|---|
-| `{prefix}/{exchangeId}/{input\|output\|response}` | `XchangeService` | exchange payloads, as text | provider default (private) | the bucket's lifecycle rule for the prefix |
+| `{prefix}/{exchangeId}/{input\|output\|response}` | `XchangeService` | exchange payloads, as text | provider default (private) | the bucket's lifecycle rule for the prefix, or sooner by `POST xchanges/removefiles` |
 | `{DocumentPrefix}/.access-check` | `StorageCheck`, `StorageAccess` | probe file | provider default | overwritten each start |
 | `archive/{DocumentPrefix without tempN/}/{subscription}/yyyy/MM/dd/{value}_{id}.json` | `ExchangeArchive` | archived exchange, JSON | provider default | never |
 | `background-requests/{id}` | `BackgroundRequests` | result of a background request (files, or bodies over 1 MB) | provider default | `BackgroundRequests` once expired |

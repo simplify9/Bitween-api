@@ -138,6 +138,7 @@ sent and read as the API's JSON, so a match expression is `{ type: "one_of", pat
 | `Exchanges.BulkRetryAsync(selection)` | `exchanges.bulkRetry(selection)` | Retries a selection, and says what it did |
 | `Exchanges.CheckExportAsync(selection)` | `exchanges.checkExport(selection)` | How many the export takes, and how many are older than storage keeps files |
 | `Exchanges.ExportAsync(selection)` | `exchanges.export(selection)` | The files as one zip, a folder for each exchange, as a stream |
+| `Exchanges.RemoveFilesAsync(ids)` | `exchanges.removeFiles(ids)` | Deletes the exchanges' files (input, output, response) from storage now, rather than when the bucket's rule would, for a client that keeps data for less time than Bitween's storage does. The exchanges stay, without files, so they can't be retried; one still running or waiting for a scheduled retry is left and listed as `busy`. At most 500; needs `exchanges.operate` |
 | `ScheduledRetries.SearchAsync(query, page, size)` | `scheduledRetries.search(query, { page, size })` | The automatic retries waiting to run, soonest first |
 | `ScheduledRetries.RunNowAsync(id)` | `scheduledRetries.runNow(id)` | Runs an exchange's booked automatic retry now |
 | `Adapters.GetManifestAsync(adapterId, version)` | `adapters.getManifest(adapterId, { version })` | An adapter version's manifest, whole, as a `JsonObject` (an object in JavaScript), sections Bitween does not read included; the current version's without one. Null when there is none, or the version is withdrawn. Needs `subscriptions.view`. |

@@ -113,6 +113,18 @@ public sealed class Exchanges
     public Task<Stream> ExportAsync(ExchangeSelection selection, CancellationToken cancellation = default) =>
         bitween.PostForStreamAsync("api/xchanges/export", Export(selection), cancellation);
 
+    /// <summary>
+    /// Deletes the files (input, output and response) of the exchanges <paramref name="ids"/> names from
+    /// storage now, rather than when the bucket's rule would: for a client that keeps what passed through
+    /// Bitween for less time than Bitween does. The exchanges stay, without their files, so they can't be
+    /// retried. One still running or waiting for a scheduled retry is left and listed as
+    /// <see cref="XchangeFilesRemoved.Busy"/>; ask again later. At most
+    /// <see cref="XchangeFilesRemoved.Limit"/> (500) at a time. Needs <c>exchanges.operate</c>.
+    /// </summary>
+    public Task<XchangeFilesRemoved> RemoveFilesAsync(IEnumerable<string> ids, CancellationToken cancellation = default) =>
+        bitween.PostAsync<XchangeFilesRemoved>("api/xchanges/removefiles",
+            new XchangeFilesRemoval { Ids = ids.ToList() }, cancellation);
+
     static XchangeBulkRetry BulkRetry(ExchangeSelection selection, string reason, bool reset) => new()
     {
         Ids = selection.Ids!,

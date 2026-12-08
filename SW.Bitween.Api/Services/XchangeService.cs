@@ -768,6 +768,16 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
                     $"{rule.Days} days, and this exchange started on {xchange.StartedOn:yyyy-MM-dd}.");
             }
 
+            var removal = await dbContext.Set<OperatorAction>().AsNoTracking()
+                .Where(a => a.Action == OperatorAction.RemoveFiles && a.Target == xchange.Id)
+                .OrderByDescending(a => a.OccurredOn)
+                .Select(a => (DateTime?)a.OccurredOn)
+                .FirstOrDefaultAsync();
+            if (removal != null)
+                throw new SWValidationException("FILE_REMOVED",
+                    $"This file was deleted on request on {removal:yyyy-MM-dd HH:mm} UTC, ahead of storage's own " +
+                    "retention (xchanges/removefiles; the audit trail says who asked).");
+
             logger.LogError(ex, "The {FileType} file of xchange {XchangeId} is missing from {Key}.", type, xchange.Id, key);
             throw new SWValidationException("FILE_MISSING", rules.Problem == null
                 ? "This file isn't in storage. No retention rule explains it, so it was removed some other way."

@@ -133,6 +133,15 @@ export interface ExportCheck {
   keptDays: number | null;
 }
 
+export interface FilesRemoved {
+  /** Files gone now, or gone already. */
+  removed: string[];
+  /** No such exchange here. */
+  notFound: string[];
+  /** Still running or waiting for a scheduled retry: left alone, ask again later. */
+  busy: string[];
+}
+
 export interface ScheduledRetryQuery {
   subscriptionId?: number;
   informationTypeId?: number;
@@ -172,6 +181,8 @@ export interface Exchanges {
   checkExport(selection: ExchangeSelection): Promise<ExportCheck>;
   /** The zip, read as it downloads. */
   export(selection: ExchangeSelection): Promise<ReadableStream<Uint8Array>>;
+  /** Deletes the exchanges' files from storage now; the exchanges stay. At most 500. */
+  removeFiles(ids: Iterable<string>): Promise<FilesRemoved>;
 }
 
 export interface ScheduledRetries {

@@ -150,6 +150,49 @@ public class BitweenClientTests(HttpFixture fixture)
     }
 
     [Fact]
+    public async Task Removes_exchanges_files_ahead_of_storage_and_keeps_the_exchanges()
+    {
+        var (partnerId, bodies) = await ExchangesAsync(2);
+        using var bitween = await ClientAsync("exchanges.view", "exchanges.operate");
+        var rows = (await bitween.Exchanges.SearchAsync(new ExchangeQuery { PartnerIds = [partnerId] })).Result;
+        Assert.Equal(2, rows.Count);
+        var (gone, waiting) = (rows[0], rows[1]);
+        // A retry booked for one of them would read its input again: that one is left.
+        await fixture.InDbAsync(db =>
+        {
+            db.Add(new Domain.DelayedRetry { Id = waiting.Id, On = DateTime.UtcNow.AddHours(1) });
+            return db.SaveChangesAsync();
+        });
+        var unknown = Guid.NewGuid().ToString("N");
+
+        var answer = await bitween.Exchanges.RemoveFilesAsync([gone.Id, waiting.Id, unknown, gone.Id]);
+        Assert.Equal([gone.Id], answer.Removed);
+        Assert.Equal([waiting.Id], answer.Busy);
+        Assert.Equal([unknown], answer.NotFound);
+
+        // The exchange stays; its files read as deleted on request, not as missing.
+        Assert.Equal(gone.Id, (await bitween.Exchanges.GetAsync(gone.Id))!.Id);
+        var read = await Assert.ThrowsAsync<BitweenClientException>(() => bitween.Exchanges.ReadFileAsync(gone.InputKey));
+        Assert.Equal("FILE_REMOVED", read.Code);
+        Assert.Contains(await bitween.Exchanges.ReadFileAsync(waiting.InputKey), bodies);
+        Assert.Equal(1, await fixture.InDbAsync(db => db.Set<Domain.OperatorAction>()
+            .CountAsync(a => a.Action == Domain.OperatorAction.RemoveFiles && a.Target == gone.Id)));
+
+        // Asking again is harmless.
+        Assert.Equal([gone.Id], (await bitween.Exchanges.RemoveFilesAsync([gone.Id])).Removed);
+
+        var none = await Assert.ThrowsAsync<BitweenClientException>(() => bitween.Exchanges.RemoveFilesAsync([" "]));
+        Assert.Equal("NO_EXCHANGES", none.Code);
+        var tooMany = await Assert.ThrowsAsync<BitweenClientException>(() =>
+            bitween.Exchanges.RemoveFilesAsync(Enumerable.Range(0, 501).Select(i => $"x{i}")));
+        Assert.Equal("TOO_MANY", tooMany.Code);
+
+        using var viewer = await ClientAsync("exchanges.view");
+        var forbidden = await Assert.ThrowsAsync<BitweenClientException>(() => viewer.Exchanges.RemoveFilesAsync([waiting.Id]));
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.Status);
+    }
+
+    [Fact]
     public async Task Runs_a_scheduled_retry_now()
     {
         var (partnerId, _) = await ExchangesAsync(1);
