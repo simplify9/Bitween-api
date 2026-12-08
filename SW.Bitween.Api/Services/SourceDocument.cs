@@ -53,8 +53,9 @@ public static class SourceDocument
             {
                 var rules = JsonConvert.DeserializeObject<MappingRules>(json);
                 paths.AddRange(rules?.EveryField()
-                    .Where(f => f.From.Kind == ValueSourceKind.Source && !string.IsNullOrWhiteSpace(f.From.Path))
-                    .Select(f => f.From.Path) ?? []);
+                    .SelectMany(f => f.Sources())
+                    .Where(source => source.Kind == ValueSourceKind.Source && !string.IsNullOrWhiteSpace(source.Path))
+                    .Select(source => source.Path) ?? []);
             }
             catch (JsonException)
             {

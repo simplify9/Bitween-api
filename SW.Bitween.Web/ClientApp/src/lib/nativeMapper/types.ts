@@ -119,7 +119,9 @@ export type FilterOperatorName =
   | "greaterThan"
   | "greaterThanOrEqual"
   | "lessThan"
-  | "lessThanOrEqual";
+  | "lessThanOrEqual"
+  | "isEmpty"
+  | "isNotEmpty";
 
 /** Where a field's value comes from. Exactly one shape, chosen by `kind`. */
 export interface ValueSource {
@@ -169,6 +171,13 @@ export interface FieldRule {
   lookup?: LookupRule;
   /** Absent leaves the value as the source produced it. */
   type?: ValueTypeName;
+  /**
+   * Written only when this holds, read from the scope the rule reads from. Otherwise the rule
+   * writes `otherwise`, or leaves the field out.
+   */
+  when?: FilterRule;
+  /** What is written, as it is, when `when` does not hold. Absent leaves the field out. */
+  otherwise?: ValueSource;
 }
 
 /** One entry of a list that no source list produced. */
@@ -440,7 +449,23 @@ export const FILTER_OPERATORS: { value: FilterOperatorName; label: string }[] = 
   { value: "greaterThanOrEqual", label: "≥" },
   { value: "lessThan", label: "<" },
   { value: "lessThanOrEqual", label: "≤" },
+  { value: "isEmpty", label: "is empty" },
+  { value: "isNotEmpty", label: "has a value" },
 ];
+
+/** Whether a condition compares with a value, rather than only asking whether the field has one. */
+export const operatorTakesValue = (operator: FilterOperatorName) =>
+  operator !== "isEmpty" && operator !== "isNotEmpty";
+
+/** A condition in a few words, for a row's badge: `pay = COD`, `email is empty`. */
+export const describeCondition = (condition: FilterRule) =>
+  [
+    condition.field || "?",
+    FILTER_OPERATORS.find((o) => o.value === condition.operator)?.label ?? condition.operator,
+    operatorTakesValue(condition.operator) ? String(condition.value ?? "") : "",
+  ]
+    .join(" ")
+    .trim();
 
 /**
  * The transform functions and the arguments each takes.
@@ -456,9 +481,17 @@ export interface TransformArg {
    * `choice` is a closed list; `suggest` is a box that offers `options` and still
    * takes anything typed, for an argument with common answers but no fixed set.
    */
-  kind: "text" | "number" | "choice" | "suggest";
+  kind: "text" | "number" | "choice" | "suggest" | "operand";
   options?: { value: string; label: string }[];
+  /**
+   * For an `operand`: the other value the function combines with. Typed in, it is stored under
+   * `name`; read from a field, a partner property or a global value, under `${name}From`.
+   */
+  numeric?: boolean;
 }
+
+/** Where an operand is read from, when it is read rather than typed: the `…From` argument. */
+export const operandSourceKey = (arg: TransformArg) => `${arg.name}From`;
 
 export const TRANSFORMS: {
   fn: string;
@@ -484,10 +517,19 @@ export const TRANSFORMS: {
       { name: "with", label: "Replace with", kind: "text" },
     ],
   },
-  { fn: "concat", label: "Append text", args: [{ name: "with", label: "Append", kind: "text" }] },
+  {
+    fn: "concat",
+    label: "Append text or a field",
+    args: [
+      { name: "with", label: "Append", kind: "operand" },
+      { name: "separator", label: "Separator", kind: "text" },
+    ],
+  },
   { fn: "round", label: "Round", args: [{ name: "decimals", label: "Decimals", kind: "number" }] },
-  { fn: "multiply", label: "Multiply", args: [{ name: "by", label: "By", kind: "number" }] },
-  { fn: "add", label: "Add", args: [{ name: "amount", label: "Amount", kind: "number" }] },
+  { fn: "multiply", label: "Multiply", args: [{ name: "by", label: "By", kind: "operand", numeric: true }] },
+  { fn: "divide", label: "Divide", args: [{ name: "by", label: "By", kind: "operand", numeric: true }] },
+  { fn: "add", label: "Add", args: [{ name: "amount", label: "Amount", kind: "operand", numeric: true }] },
+  { fn: "subtract", label: "Subtract", args: [{ name: "amount", label: "Amount", kind: "operand", numeric: true }] },
   {
     fn: "formatDate",
     label: "Format a date",

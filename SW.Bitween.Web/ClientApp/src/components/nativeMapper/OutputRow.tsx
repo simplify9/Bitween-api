@@ -3,7 +3,9 @@ import { ChevronDown, ChevronRight, Trash2 } from "lucide-react";
 import { useMapperReadOnly, useRules, useRulesDispatch } from "../../lib/nativeMapper/rulesEditorHooks";
 import { isAssigned, isItemAssigned } from "../../lib/nativeMapper/rulesReducer";
 import type { OutputRowNode } from "../../lib/nativeMapper/outputTree";
-import { TYPE_BADGES, freshSource, sourceKindsFor } from "../../lib/nativeMapper/types";
+import { TYPE_BADGES, freshSource, sourceKindsFor,
+  describeCondition,
+} from "../../lib/nativeMapper/types";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { RuleDetail } from "./RuleDetail";
 import { RowInput } from "./rowControls";
@@ -59,7 +61,7 @@ export function OutputRow({
   // Only a path read in this scope has a source row to draw a line to; one read
   // from the top of the document inside a list has no single row to point at.
   const sourcePath = rule.from.kind === "path" ? (rule.from.path ?? "") : "";
-  const extras = (rule.transform ? 1 : 0) + (rule.lookup ? 1 : 0);
+  const extras = (rule.transform ? 1 : 0) + (rule.lookup ? 1 : 0) + (rule.when ? 1 : 0);
   // A field's name, or the words standing in for the name a list's value has not
   // got. Used in every label on the row, so both kinds read the same way.
   const describe = node.kind === "item" ? "each entry" : node.name || "this field";
@@ -190,14 +192,24 @@ export function OutputRow({
           aria-label={`Details for ${describe}`}
           title={
             extras > 0
-              ? "Has a transform or a table"
-              : "Change it, substitute it, or set its type"
+              ? "Has a transform, a table or a condition"
+              : "Change it, substitute it, set its type, or write it only when a field says so"
           }
           className={`flex flex-shrink-0 items-center gap-0.5 rounded px-1 py-0.5 text-ink-500 hover:bg-ink-100 hover:text-ink-700 ${
             extras > 0 ? "text-crimson-600" : ""
           }`}
         >
           {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+          {rule.when && (
+            <span
+              className="rounded bg-warn-100 px-0.5 font-mono text-[9px] text-warn-700"
+              title={`Written only when ${describeCondition(rule.when)}; otherwise ${
+                rule.otherwise ? "it writes another value" : "the field is left out"
+              }`}
+            >
+              if
+            </span>
+          )}
           {rule.type && (
             <span className="font-mono text-[9px]">{TYPE_BADGES[rule.type]}</span>
           )}
@@ -221,7 +233,7 @@ export function OutputRow({
 
       {open && (
         <div className="px-1.5 pb-1.5">
-          <RuleDetail rule={rule} onChange={update} />
+          <RuleDetail rule={rule} paths={paths} inList={inList} onChange={update} />
         </div>
       )}
 

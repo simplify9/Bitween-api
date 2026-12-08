@@ -2993,3 +2993,13 @@ export interface UserPartnerAccess {
   roleId: string;
   roleName: string | null;
 }
+
+/** What unsaved rules make of one exchange, against what it sent. */
+export interface MappingCheckResult {
+  xchangeId: string;
+  startedOn: string;
+  outcome: "same" | "different" | "rulesFailed" | "nothingToCompare" | "unavailable";
+  differences: { target: string; reason: string }[];
+  ruleErrors: { target: string; reason: string }[];
+  error: string | null;
+}

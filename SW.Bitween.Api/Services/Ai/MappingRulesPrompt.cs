@@ -51,13 +51,18 @@ public static class MappingRulesPrompt
 
         ## FieldRule: writes one value
 
-        { "target": ["customer", "name"], "from": ValueSource, "transform": Transform, "lookup": Lookup, "type": "number" }
+        { "target": ["customer", "name"], "from": ValueSource, "transform": Transform, "lookup": Lookup, "type": "number",
+          "when": Filter, "otherwise": ValueSource }
 
         - target: the output path as segments, so a key containing a dot is one segment. Missing
           objects along the path are created.
         - from (required), then optionally transform, lookup and type, applied in that order.
         - type converts the value to "string", "number" or "boolean". Use it whenever the output
           wants a different JSON type than the source has, e.g. "42" in the source and 42 in the output.
+        - when (optional): a condition on the current scope, the same shape as a list's where. When it
+          doesn't hold, the rule writes otherwise (a ValueSource, written as it is), or leaves the field
+          out when there is no otherwise. Use it only when the output depends on another field, e.g. a
+          COD amount written only when the payment method is COD.
 
         ValueSource, by kind:
         - { "kind": "path", "path": "order.id" } - a dot path read from the current scope: the
@@ -81,10 +86,18 @@ public static class MappingRulesPrompt
         - { "fn": "replace", "find": "-", "with": "" }
         - { "fn": "concat", "with": " Ltd" } - appends text
         - { "fn": "round", "decimals": 2 } - halves away from zero
-        - { "fn": "multiply", "by": 100 }, { "fn": "add", "amount": -1 }
+        - { "fn": "multiply", "by": 100 }, { "fn": "divide", "by": 1000 },
+          { "fn": "add", "amount": -1 }, { "fn": "subtract", "amount": 5 }
         - { "fn": "formatDate", "format": "yyyy-MM-dd" } - reads a date, writes it with a .NET format string
         - { "fn": "defaultIfEmpty", "value": "N/A" } - replaces null or empty text
         Null passes through every transform except defaultIfEmpty. Numbers are exact decimals.
+
+        To combine two values, read the other one instead of writing it: "withFrom", "byFrom" or
+        "amountFrom" takes a ValueSource in place of "with", "by" or "amount" (never both). concat
+        then takes an optional "separator", put between the two only when the other value isn't empty:
+        - { "fn": "concat", "withFrom": { "kind": "path", "path": "lastName" }, "separator": " " } - joins two fields
+        - { "fn": "multiply", "byFrom": { "kind": "path", "path": "unitPrice" } } - qty times price
+        An other value that is missing gives null.
 
         Lookup: { "table": { "N": "New", "S": "Shipped" }, "fallback": "Unknown" } - replaces the value
         by comparing it as text; anything not in the table becomes fallback (null when left out). Use it
@@ -103,7 +116,8 @@ public static class MappingRulesPrompt
           object, for ["A1", "B7"] rather than [{ "sku": "A1" }].
         - where: { "field": "qty", "operator": "greaterThan", "value": 0 } skips entries that don't
           match. Operators: equal, notEqual (compare as text), greaterThan, greaterThanOrEqual,
-          lessThan, lessThanOrEqual (compare as numbers).
+          lessThan, lessThanOrEqual (compare as numbers), isEmpty, isNotEmpty (missing, null or empty
+          text; no value).
         - fixed and after: entries placed before or after the walked ones, each
           { "item": FieldRule } or { "fields": [...], "lists": [...] }, read from the scope the list sits
           in. For header and trailer records, or a list built from separate fields.
@@ -130,7 +144,7 @@ public static class MappingRulesPrompt
         - Never write a value that appears in the source sample as fixed text - not as a "fixed"
           value, and not as the text of a concat, replace or defaultIfEmpty. It is data that
           changes from one document to the next, and freezing it would match this sample only.
-          When the format can't build an output value from the source (it can't join two fields,
+          When the format can't build an output value from the source (it can't join three fields,
           for example), map what you can and leave that value different; it will be finished by
           hand.
         - The output sample may hold placeholder values. Match its shape and its value types, and

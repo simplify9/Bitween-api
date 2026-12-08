@@ -4,11 +4,11 @@ import { listPaths, type DocumentNode } from "../../lib/nativeMapper/documentTre
 import type { OutputListNode } from "../../lib/nativeMapper/outputTree";
 import { useMapperReadOnly, useRules, useRulesDispatch } from "../../lib/nativeMapper/rulesEditorHooks";
 import {
-  FILTER_OPERATORS,
-  type FilterOperatorName,
+  describeCondition,
 } from "../../lib/nativeMapper/types";
 import { Checkbox } from "../ui/forms";
 import { RowInput, RowSelect } from "./rowControls";
+import { ConditionFields } from "./ConditionFields";
 
 /**
  * The three states of a list's source, encoded for a select.
@@ -155,9 +155,7 @@ export function ListRow({
             className="flex-shrink-0 rounded bg-warn-100 px-1 font-mono text-[10px] text-warn-700"
             title="Only entries matching this condition are included"
           >
-            {list.where.field || "?"}{" "}
-            {FILTER_OPERATORS.find((o) => o.value === list.where!.operator)?.label}{" "}
-            {String(list.where.value ?? "")}
+            {describeCondition(list.where)}
           </span>
         )}
         {list.item && (
@@ -211,34 +209,12 @@ export function ListRow({
               }
             />
             {list.where && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                <RowInput
-                  className="w-28 font-mono"
-                  aria-label="Filter field"
-                  placeholder="qty"
-                  title="A field of the entry, not of the whole document"
-                  value={list.where.field}
-                  onChange={(e) => update({ where: { ...list.where!, field: e.target.value } })}
-                />
-                <RowSelect
-                  className="w-16"
-                  aria-label="Filter comparison"
-                  value={list.where.operator}
-                  onChange={(e) =>
-                    update({
-                      where: { ...list.where!, operator: e.target.value as FilterOperatorName },
-                    })
-                  }
-                  options={FILTER_OPERATORS.map((o) => ({ value: o.value, label: o.label }))}
-                />
-                <RowInput
-                  className="w-24"
-                  aria-label="Filter value"
-                  placeholder="0"
-                  value={String(list.where.value ?? "")}
-                  onChange={(e) => update({ where: { ...list.where!, value: e.target.value } })}
-                />
-              </div>
+              <ConditionFields
+                label="Filter"
+                fieldTitle="A field of the entry, not of the whole document"
+                condition={list.where}
+                onChange={(where) => update({ where })}
+              />
             )}
           </div>
         </div>

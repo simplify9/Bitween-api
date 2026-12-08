@@ -1027,4 +1027,113 @@ public class DocumentMapperTests
         StringAssert.Contains(ex.Message, "12 characters");
         StringAssert.Contains(ex.Message, "11 characters");
     }
+
+    // ── conditions on a field, and a second field ───────────────────────────────
+
+    private static FilterRule When(string field, FilterOperator op, object? value = null) =>
+        new() { Field = field, Operator = op, Value = value };
+
+    private const string Payment = """
+        { "pay": "COD", "cod": "85.50", "first": "Mariam", "last": "Haddad", "note": "" }
+        """;
+
+    [TestMethod]
+    public void When_Holds_TheRuleWritesItsValue()
+    {
+        var rule = Field("codAmount", Path("cod"), ValueType.Number);
+        rule.When = When("pay", FilterOperator.Equal, "COD");
+        Assert.AreEqual(85.50m, Scalar(Map(new MappingRules { Fields = [rule] }, Payment), "codAmount"));
+    }
+
+    /// <summary>A template's if without an else left the key out, and so does a rule with nothing otherwise.</summary>
+    [TestMethod]
+    public void When_DoesNotHold_TheFieldIsLeftOut()
+    {
+        var rule = Field("codAmount", Path("cod"), ValueType.Number);
+        rule.When = When("pay", FilterOperator.Equal, "PREPAID");
+        var output = Map(new MappingRules { Fields = [rule] }, Payment);
+        Assert.IsNull(output["codAmount"]);
+    }
+
+    [TestMethod]
+    public void When_DoesNotHold_OtherwiseIsWrittenAsItIs()
+    {
+        var rule = Field("codAmount", Path("cod"), ValueType.Number, Transform("multiply", ("by", 2)));
+        rule.When = When("pay", FilterOperator.Equal, "PREPAID");
+        rule.Otherwise = Fixed(0);
+        Assert.AreEqual(0m, Convert(Scalar(Map(new MappingRules { Fields = [rule] }, Payment), "codAmount")));
+    }
+
+    private static decimal Convert(object? value) => System.Convert.ToDecimal(value);
+
+    [TestMethod]
+    public void IsEmptyAndIsNotEmpty()
+    {
+        var present = Field("hasNote", Fixed("yes"));
+        present.When = When("note", FilterOperator.IsNotEmpty);
+        var missing = Field("noNote", Fixed("yes"));
+        missing.When = When("note", FilterOperator.IsEmpty);
+        var absent = Field("noEmail", Fixed("yes"));
+        absent.When = When("email", FilterOperator.IsEmpty);
+
+        var output = Map(new MappingRules { Fields = [present, missing, absent] }, Payment);
+        Assert.IsNull(output["hasNote"], "empty text is empty");
+        Assert.AreEqual("yes", Scalar(output, "noNote"));
+        Assert.AreEqual("yes", Scalar(output, "noEmail"));
+    }
+
+    [TestMethod]
+    public void When_InAList_ReadsTheEntry()
+    {
+        var weight = Field("kg", Path("qty"));
+        weight.When = When("qty", FilterOperator.GreaterThan, 1);
+        var rules = new MappingRules
+        {
+            Lists = [new ListRule { Over = "order.line", Target = ["lines"], Fields = [Field("sku", Path("sku")), weight] }],
+        };
+        var lines = (ListNode)Map(rules, Order)["lines"]!;
+        Assert.AreEqual(2m, Values.ResolveScalar(lines.Items[0], "kg"));
+        Assert.IsNull(Values.ResolveScalar(lines.Items[1], "kg"));
+        Assert.AreEqual("B7", Values.ResolveScalar(lines.Items[1], "sku"), "the entry is still written");
+    }
+
+    [TestMethod]
+    public void When_ThatCannotCompare_FailsTheRule()
+    {
+        var rule = Field("x", Fixed(1));
+        rule.When = When("first", FilterOperator.GreaterThan, 3);
+        var ex = Assert.ThrowsException<MappingFailedException>(() => Map(new MappingRules { Fields = [rule] }, Payment));
+        StringAssert.Contains(ex.Message, "x");
+    }
+
+    [TestMethod]
+    public void TwoFieldsJoined_AndMultiplied()
+    {
+        var name = Field("name", Path("first"),
+            transform: new TransformRule { Fn = "concat", Args = { ["withFrom"] = JObject.FromObject(new { kind = "path", path = "last" }), ["separator"] = " " } });
+        var lines = new ListRule
+        {
+            Over = "order.line", Target = ["lines"],
+            Fields = [Field("total", Path("qty"), transform: new TransformRule
+            {
+                Fn = "multiply", Args = { ["byFrom"] = JObject.FromObject(new { kind = "rootPath", path = "order.net" }) },
+            })],
+        };
+        Assert.AreEqual("Mariam Haddad", Scalar(Map(new MappingRules { Fields = [name] }, Payment), "name"));
+        var totals = (ListNode)Map(new MappingRules { Lists = [lines] }, Order)["lines"]!;
+        Assert.AreEqual(200m, Values.ResolveScalar(totals.Items[0], "total"));
+    }
+
+    [TestMethod]
+    public void Sources_ListsOtherwiseAndOperands()
+    {
+        var rule = Field("x", Path("a"), transform: new TransformRule
+        {
+            Fn = "multiply", Args = { ["byFrom"] = JObject.FromObject(new { kind = "partner", key = "rate" }) },
+        });
+        rule.Otherwise = new ValueSource { Kind = ValueSourceKind.Global, SetId = "s", Key = "k" };
+        CollectionAssert.AreEquivalent(
+            new[] { ValueSourceKind.Path, ValueSourceKind.Global, ValueSourceKind.Partner },
+            rule.Sources().Select(s => s.Kind).ToArray());
+    }
 }

@@ -28,14 +28,28 @@ public static class DocumentDifferences
     /// <summary>Enough to fix the rules from; a wholly wrong document would otherwise list every field.</summary>
     public const int Limit = 20;
 
-    public static List<MappingDifference> Between(ValueNode expected, ValueNode actual)
+    public static List<MappingDifference> Between(ValueNode expected, ValueNode actual) =>
+        Between(expected, actual, Against.OutputSample);
+
+    /// <param name="against">
+    /// What the expected document is: an output sample, whose blank values are placeholders, or what an
+    /// exchange actually sent, where a null is a null the rules must write too.
+    /// </param>
+    public static List<MappingDifference> Between(ValueNode expected, ValueNode actual, Against against)
     {
         var found = new List<MappingDifference>();
-        Compare(expected, actual, "", found);
+        Compare(expected, actual, "", against, found);
         return found;
     }
 
-    static void Compare(ValueNode? expected, ValueNode? actual, string path, List<MappingDifference> found)
+    /// <summary>What a mapped document is compared with, and how a difference names it.</summary>
+    public sealed record Against(string NotIn, string Has, bool BlankIsPlaceholder)
+    {
+        public static readonly Against OutputSample = new("not in the output sample", "the output sample has", true);
+        public static readonly Against Sent = new("not in what the exchange sent", "the exchange sent", false);
+    }
+
+    static void Compare(ValueNode? expected, ValueNode? actual, string path, Against against, List<MappingDifference> found)
     {
         if (found.Count >= Limit) return;
         // Named the way the mapper names a failing rule's document, so the editor reads both alike.
@@ -44,39 +58,39 @@ public static class DocumentDifferences
         if (expected is null && actual is null) return;
         if (expected is null)
         {
-            found.Add(new(at, $"not in the output sample, but the rules write {Describe(actual!)}"));
+            found.Add(new(at, $"{against.NotIn}, but the rules write {Describe(actual!)}"));
             return;
         }
         if (actual is null)
         {
-            found.Add(new(at, $"missing; the output sample has {Describe(expected)}"));
+            found.Add(new(at, $"missing; {against.Has} {Describe(expected)}"));
             return;
         }
-        if (IsPlaceholder(expected) && actual is ScalarNode) return;
+        if (against.BlankIsPlaceholder && IsPlaceholder(expected) && actual is ScalarNode) return;
         if (expected.Kind != actual.Kind)
         {
-            found.Add(new(at, $"the output sample has {Describe(expected)}, the rules write {Describe(actual)}"));
+            found.Add(new(at, $"{against.Has} {Describe(expected)}, the rules write {Describe(actual)}"));
             return;
         }
 
         switch (expected)
         {
             case ScalarNode e when !Same(e.Value, ((ScalarNode)actual).Value):
-                found.Add(new(at, $"the output sample has {Describe(e)}, the rules write {Describe(actual)}"));
+                found.Add(new(at, $"{against.Has} {Describe(e)}, the rules write {Describe(actual)}"));
                 break;
 
             case ObjectNode e:
                 var a = (ObjectNode)actual;
-                foreach (var key in e.Keys) Compare(e[key], a[key], Join(path, key), found);
-                foreach (var key in a.Keys.Where(k => e[k] is null)) Compare(null, a[key], Join(path, key), found);
+                foreach (var key in e.Keys) Compare(e[key], a[key], Join(path, key), against, found);
+                foreach (var key in a.Keys.Where(k => e[k] is null)) Compare(null, a[key], Join(path, key), against, found);
                 break;
 
             case ListNode e:
                 var items = ((ListNode)actual).Items;
                 if (e.Items.Count != items.Count)
-                    found.Add(new(at, $"the output sample has {e.Items.Count} entries, the rules write {items.Count}"));
+                    found.Add(new(at, $"{against.Has} {e.Items.Count} entries, the rules write {items.Count}"));
                 for (var i = 0; i < Math.Min(e.Items.Count, items.Count); i++)
-                    Compare(e.Items[i], items[i], $"{path}[{i}]", found);
+                    Compare(e.Items[i], items[i], $"{path}[{i}]", against, found);
                 break;
         }
     }

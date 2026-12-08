@@ -111,13 +111,13 @@ public static class DocumentMapper
                 continue;
             }
 
-            if (!TryResolveField(field, scope, context, traits, written, out var value, out var reason))
+            if (!TryResolveField(field, scope, context, traits, written, out var value, out var skip, out var reason))
             {
                 errors.Add(new MappingError(target, reason!));
                 continue;
             }
 
-            Values.PlaceAt(output, field.Target, ValueNode.Value(value));
+            if (!skip) Values.PlaceAt(output, field.Target, ValueNode.Value(value));
         }
 
         foreach (var rule in lists)
@@ -260,10 +260,11 @@ public static class DocumentMapper
     {
         if (item is not null)
         {
-            if (TryResolveField(item, scope, context, traits, written, out var value, out var reason))
-                list.Add(ValueNode.Value(value));
-            else
+            // An entry whose condition does not hold, with nothing to write instead, is not an entry.
+            if (!TryResolveField(item, scope, context, traits, written, out var value, out var skip, out var reason))
                 errors.Add(new MappingError(target, reason!));
+            else if (!skip)
+                list.Add(ValueNode.Value(value));
             return;
         }
 
@@ -272,6 +273,13 @@ public static class DocumentMapper
         list.Add(row);
     }
 
+    /// <summary>
+    /// The value a rule writes, or why it cannot be written.
+    /// </summary>
+    /// <param name="skip">
+    /// Set when the rule's condition does not hold and it has nothing to write instead: the field is
+    /// left out, which is not an error.
+    /// </param>
     private static bool TryResolveField(
         FieldRule field,
         Scope scope,
@@ -279,33 +287,37 @@ public static class DocumentMapper
         SourceTraits traits,
         int? written,
         out object? value,
+        out bool skip,
         out string? reason)
     {
         reason = null;
+        skip = false;
+        value = null;
 
-        // Outside a list there is nothing to count, and answering zero would be a number the
-        // partner would act on rather than a mistake anyone would notice.
-        if (field.From.Kind == ValueSourceKind.Count && written is null)
+        if (field.When is not null && !Matches(field.When, scope.Current, out var whenError))
         {
-            value = null;
-            reason = "counting entries only means something inside a list";
-            return false;
+            if (whenError is not null)
+            {
+                reason = whenError;
+                return false;
+            }
+
+            if (field.Otherwise is null)
+            {
+                skip = true;
+                return true;
+            }
+
+            // As it is: the transform, lookup and type describe what `from` gives.
+            return TryRead(field.Otherwise, scope, context, written, out value, out reason);
         }
 
-        value = field.From.Kind switch
-        {
-            ValueSourceKind.Fixed => field.From.Value,
-            ValueSourceKind.Path => Values.ResolveScalar(scope.Current, field.From.Path),
-            ValueSourceKind.RootPath => Values.ResolveScalar(scope.Root, field.From.Path),
-            ValueSourceKind.Partner => context.PartnerValue(field.From.Key),
-            ValueSourceKind.Global => context.GlobalValue(field.From.SetId, field.From.Key),
-            ValueSourceKind.Source => context.SourceValue(field.From.Path),
-            ValueSourceKind.Count => (decimal)(written ?? 0),
-            _ => null,
-        };
+        if (!TryRead(field.From, scope, context, written, out value, out reason)) return false;
 
         if (field.Transform is not null &&
-            !Transforms.TryApply(field.Transform, value, traits.DateOrder, out value, out reason))
+            !Transforms.TryApply(field.Transform, value, traits.DateOrder,
+                source => TryRead(source, scope, context, written, out var operand, out _) ? operand : null,
+                out value, out reason))
             return false;
 
         if (field.Lookup is not null)
@@ -321,6 +333,42 @@ public static class DocumentMapper
         }
 
         value = coerced;
+        return true;
+    }
+
+    /// <summary>
+    /// What a value source gives where a rule sits: the entry it is in, the document, the partner, the
+    /// values sets, or the number of entries around it.
+    /// </summary>
+    /// <remarks>
+    /// Shared by a rule's own value, the value it writes otherwise, and the other value a transform
+    /// combines it with, so the three can't read the same source differently.
+    /// </remarks>
+    private static bool TryRead(ValueSource source, Scope scope, MappingContext context, int? written,
+        out object? value, out string? reason)
+    {
+        reason = null;
+
+        // Outside a list there is nothing to count, and answering zero would be a number the
+        // partner would act on rather than a mistake anyone would notice.
+        if (source.Kind == ValueSourceKind.Count && written is null)
+        {
+            value = null;
+            reason = "counting entries only means something inside a list";
+            return false;
+        }
+
+        value = source.Kind switch
+        {
+            ValueSourceKind.Fixed => source.Value,
+            ValueSourceKind.Path => Values.ResolveScalar(scope.Current, source.Path),
+            ValueSourceKind.RootPath => Values.ResolveScalar(scope.Root, source.Path),
+            ValueSourceKind.Partner => context.PartnerValue(source.Key),
+            ValueSourceKind.Global => context.GlobalValue(source.SetId, source.Key),
+            ValueSourceKind.Source => context.SourceValue(source.Path),
+            ValueSourceKind.Count => (decimal)(written ?? 0),
+            _ => null,
+        };
         return true;
     }
 
@@ -358,18 +406,25 @@ public static class DocumentMapper
     }
 
     /// <summary>
-    /// Whether an item satisfies a list's condition.
+    /// Whether an item satisfies a list's condition, or a scope a rule's.
     /// </summary>
     /// <remarks>
     /// Returns false with a null <paramref name="error"/> for "does not match", and false with an
     /// error for "cannot be compared" - an ordering operator against a value that is not a number.
     /// A missing field does not match and is not an error, so filtering on an optional field skips
-    /// the items that lack it instead of failing the exchange.
+    /// the items that lack it instead of failing the exchange. Asking whether it is empty is how to
+    /// match the ones that lack it.
     /// </remarks>
-    private static bool Matches(FilterRule filter, ValueNode item, out string? error)
+    private static bool Matches(FilterRule filter, ValueNode? item, out string? error)
     {
         error = null;
         var actual = Values.ResolveScalar(item, filter.Field);
+
+        if (filter.Operator is FilterOperator.IsEmpty or FilterOperator.IsNotEmpty)
+        {
+            var empty = actual is null || actual is string { Length: 0 };
+            return filter.Operator == FilterOperator.IsEmpty ? empty : !empty;
+        }
 
         if (filter.Operator is FilterOperator.Equal or FilterOperator.NotEqual)
         {
