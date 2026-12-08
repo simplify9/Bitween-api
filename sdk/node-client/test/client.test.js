@@ -177,6 +177,14 @@ test("reads files, retry trees and scheduled retries, and streams an export", as
   assert.deepStrictEqual([runNow.method, runNow.path], ["POST", "/api/delayedretries/x/runnow"]);
 });
 
+test("removes exchanges' files", async () => {
+  const { seen, client } = await fakeBitween(() => [200, { removed: ["a"], notFound: ["b"], busy: [] }]);
+  const answer = await client().exchanges.removeFiles(new Set(["a", "b"]));
+  assert.deepStrictEqual(answer, { removed: ["a"], notFound: ["b"], busy: [] });
+  const [request] = seen.requests;
+  assert.deepStrictEqual([request.method, request.path, request.body], ["POST", "/api/xchanges/removefiles", { ids: ["a", "b"] }]);
+});
+
 test("lists, reads, creates, saves and deletes the configuration areas", async () => {
   const { seen, client, url } = await fakeBitween((r) =>
     r.path === "/api/partners/generatekey" ? [200, "abc123", "text/plain"]

@@ -184,6 +184,15 @@ class Exchanges {
   async export(selection) {
     return (await this.#request("POST", "api/xchanges/export", selectionBody(selection))).body;
   }
+
+  /**
+   * Deletes these exchanges' files (input, output, response) from storage now, rather than when the
+   * bucket's rule would. The exchanges stay, without files, so they can't be retried. One still running
+   * or waiting for a scheduled retry is left and listed as busy. At most 500. Needs exchanges.operate.
+   */
+  async removeFiles(ids) {
+    return (await this.#request("POST", "api/xchanges/removefiles", { ids: [...ids] })).json();
+  }
 }
 
 class ScheduledRetries {

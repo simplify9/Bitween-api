@@ -88,6 +88,35 @@ namespace SW.Bitween.Model
         public List<string>? ExcludeIds { get; set; }
     }
 
+    /// <summary>
+    /// Exchanges whose files (input, output and response) are to be deleted from storage now, rather than
+    /// when the bucket's rule would delete them.
+    /// </summary>
+    public class XchangeFilesRemoval
+    {
+        /// <summary>At most <see cref="XchangeFilesRemoved.Limit"/> exchange ids.</summary>
+        public List<string> Ids { get; set; } = [];
+    }
+
+    /// <summary>What a removal of exchange files did, by exchange id.</summary>
+    public class XchangeFilesRemoved
+    {
+        /// <summary>The most exchanges one removal takes.</summary>
+        public const int Limit = 500;
+
+        /// <summary>Exchanges whose files are gone now (or were gone already).</summary>
+        public List<string> Removed { get; set; } = [];
+
+        /// <summary>Ids that name no exchange here: never one, or removed by exchange retention since.</summary>
+        public List<string> NotFound { get; set; } = [];
+
+        /// <summary>
+        /// Exchanges still running, or waiting for a scheduled retry: both read the input again, so their
+        /// files were left. Ask again once they're done.
+        /// </summary>
+        public List<string> Busy { get; set; } = [];
+    }
+
     /// <summary>What an export would hold, shown before it's downloaded.</summary>
     public class XchangeFilesExportCheck
     {
