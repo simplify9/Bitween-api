@@ -22,18 +22,26 @@ public class PipelineTests(HttpFixture fixture)
 {
     /// <summary>
     /// The only handlers callable without a session. Each answers for itself: the client config is
-    /// public by design, sign-in and sign-out are how a session starts and ends, and the two older
-    /// partner endpoints authenticate the partner's key in the handler. A new entry here is a new
-    /// door into the API, so the list is pinned rather than discovered.
+    /// public by design, sign-in and sign-out are how a session starts and ends, a password link is
+    /// how someone without a password gets one, and the two older partner endpoints authenticate the
+    /// partner's key in the handler. A new entry here is a new door into the API, so the list is
+    /// pinned rather than discovered.
     /// </summary>
     static readonly string[] UnprotectedHandlers =
     [
         // Redeems a signed one-time code with the CLI's PKCE verifier: no session to have yet.
         "SW.Bitween.Resources.Accounts.CliToken",
+        // "Forgot password?": answers the same whether the address has an account or not, and emails
+        // a member at most once a minute. Under the sign-in rate limit.
+        "SW.Bitween.Resources.Accounts.ForgotPassword",
         "SW.Bitween.Resources.Accounts.Login",
         "SW.Bitween.Resources.Accounts.Logout",
         // Starts a single sign-on, which by definition comes before one.
         "SW.Bitween.Resources.Accounts.OidcStart",
+        // Reading and using an invite or reset link: the link's token (256 bits, stored hashed,
+        // works once, expires) is the credential. Under the sign-in rate limit.
+        "SW.Bitween.Resources.Accounts.PasswordLink",
+        "SW.Bitween.Resources.Accounts.UsePasswordLink",
         // Trades a service account's token for a session: the token is the credential.
         "SW.Bitween.Resources.Accounts.ServiceTokenSignIn",
         "SW.Bitween.Resources.Settings.Config",

@@ -82,8 +82,20 @@ public class AccountAndRoleTests(HttpFixture fixture)
 
         // A role somebody holds stays.
         Assert.Contains("ROLE_IN_USE", await RefusedAsync(await admin.DeleteAsync($"/api/roles/{roleId}")));
-        await Api.Json(await admin.PostAsJsonAsync($"/api/accounts/{accountId}/setRoles", new { roleIds = Array.Empty<int>() }));
+
+        // Every account holds exactly one role: none isn't a choice, another one is, and the member's
+        // session takes on what the new role allows and loses what only the old one did.
+        Assert.Contains("ONE_ROLE", await RefusedAsync(await admin.PostAsJsonAsync(
+            $"/api/accounts/{accountId}/setRoles", new { roleIds = Array.Empty<int>() })));
+        var otherRoleId = await Api.CreateAsync(admin, "/api/roles", new
+        {
+            name = Api.Unique("Partner reader"), permissions = new[] { "partners.view" }
+        });
+        await Api.Json(await admin.PostAsJsonAsync($"/api/accounts/{accountId}/setRoles", new { roleIds = new[] { otherRoleId } }));
         Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync("/api/documents")).StatusCode);
+        Assert.True((await member.GetAsync("/api/partners")).IsSuccessStatusCode);
+
+        // Nobody holds the first role now, so it can go.
         await Api.Json(await admin.DeleteAsync($"/api/roles/{roleId}"));
         Assert.False((await admin.GetAsync($"/api/roles/{roleId}")).IsSuccessStatusCode);
     }
