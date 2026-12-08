@@ -112,9 +112,15 @@ public class BitweenClientTests(HttpFixture fixture)
         using var bitween = await ClientAsync("exchanges.view", "exchanges.operate");
         var partners = new ExchangeQuery { PartnerIds = [partnerId] };
         var ids = (await bitween.Exchanges.SearchAsync(partners)).Result.Select(x => x.Id).ToList();
-        // A bulk retry leaves out what succeeded, so these failed.
-        await fixture.InDbAsync(db => db.Set<Domain.XchangeResult>().Where(r => ids.Contains(r.Id))
+        Assert.Equal(3, ids.Count);
+        // A bulk retry leaves out what succeeded, so these failed. Written where a real failure is: on
+        // the result, and on the exchange's own status, which searches read once the startup backfill
+        // of that column is done (XchangeStateReadiness) - about a minute into a full run.
+        var updated = await fixture.InDbAsync(db => db.Set<Domain.XchangeResult>().Where(r => ids.Contains(r.Id))
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.Success, false).SetProperty(r => r.Exception, "Refused by the client test")));
+        Assert.Equal(3, updated);
+        Assert.Equal(3, await fixture.InDbAsync(db => db.Set<Domain.Xchange>().Where(x => ids.Contains(x.Id))
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, Domain.XchangeStatus.Failed))));
         var failed = new ExchangeQuery { PartnerIds = [partnerId], Status = ExchangeStatus.Failed, ErrorContains = "client TEST" };
         Assert.Equal(3, (await bitween.Exchanges.SearchAsync(failed)).TotalCount);
 
@@ -141,6 +147,49 @@ public class BitweenClientTests(HttpFixture fixture)
         await zip.CopyToAsync(copy);
         using var archive = new ZipArchive(copy, ZipArchiveMode.Read);
         Assert.All(ids, id => Assert.Contains(archive.Entries, e => e.FullName.Contains(id)));
+    }
+
+    [Fact]
+    public async Task Removes_exchanges_files_ahead_of_storage_and_keeps_the_exchanges()
+    {
+        var (partnerId, bodies) = await ExchangesAsync(2);
+        using var bitween = await ClientAsync("exchanges.view", "exchanges.operate");
+        var rows = (await bitween.Exchanges.SearchAsync(new ExchangeQuery { PartnerIds = [partnerId] })).Result;
+        Assert.Equal(2, rows.Count);
+        var (gone, waiting) = (rows[0], rows[1]);
+        // A retry booked for one of them would read its input again: that one is left.
+        await fixture.InDbAsync(db =>
+        {
+            db.Add(new Domain.DelayedRetry { Id = waiting.Id, On = DateTime.UtcNow.AddHours(1) });
+            return db.SaveChangesAsync();
+        });
+        var unknown = Guid.NewGuid().ToString("N");
+
+        var answer = await bitween.Exchanges.RemoveFilesAsync([gone.Id, waiting.Id, unknown, gone.Id]);
+        Assert.Equal([gone.Id], answer.Removed);
+        Assert.Equal([waiting.Id], answer.Busy);
+        Assert.Equal([unknown], answer.NotFound);
+
+        // The exchange stays; its files read as deleted on request, not as missing.
+        Assert.Equal(gone.Id, (await bitween.Exchanges.GetAsync(gone.Id))!.Id);
+        var read = await Assert.ThrowsAsync<BitweenClientException>(() => bitween.Exchanges.ReadFileAsync(gone.InputKey));
+        Assert.Equal("FILE_REMOVED", read.Code);
+        Assert.Contains(await bitween.Exchanges.ReadFileAsync(waiting.InputKey), bodies);
+        Assert.Equal(1, await fixture.InDbAsync(db => db.Set<Domain.OperatorAction>()
+            .CountAsync(a => a.Action == Domain.OperatorAction.RemoveFiles && a.Target == gone.Id)));
+
+        // Asking again is harmless.
+        Assert.Equal([gone.Id], (await bitween.Exchanges.RemoveFilesAsync([gone.Id])).Removed);
+
+        var none = await Assert.ThrowsAsync<BitweenClientException>(() => bitween.Exchanges.RemoveFilesAsync([" "]));
+        Assert.Equal("NO_EXCHANGES", none.Code);
+        var tooMany = await Assert.ThrowsAsync<BitweenClientException>(() =>
+            bitween.Exchanges.RemoveFilesAsync(Enumerable.Range(0, 501).Select(i => $"x{i}")));
+        Assert.Equal("TOO_MANY", tooMany.Code);
+
+        using var viewer = await ClientAsync("exchanges.view");
+        var forbidden = await Assert.ThrowsAsync<BitweenClientException>(() => viewer.Exchanges.RemoveFilesAsync([waiting.Id]));
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.Status);
     }
 
     [Fact]
