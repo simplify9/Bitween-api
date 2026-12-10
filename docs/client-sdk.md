@@ -89,7 +89,7 @@ The rows, plans and configuration are the API's own types, from `SimplyWorks.Bit
 and `DelayedRetryRow`; `PartnerCreate`/`PartnerUpdate`, `SubscriptionCreate`/`SubscriptionUpdate`/`SubscriptionGet`,
 `ApiGatewayCreate`/`ApiGatewayRow`, `BusGatewayCreate`/`BusGatewayRow`/`BusGatewayRouteCreate`, and
 `NotificationChannelCreate`/`NotificationChannelGet`. Match expressions are `OneOfSpec`, `NotOneOfSpec`,
-`AndSpec` and `OrSpec`; the client writes and reads them as the API does.
+`ExistsSpec`, `NotExistsSpec`, `AndSpec` and `OrSpec`; the client writes and reads them as the API does.
 
 ## JavaScript and TypeScript
 
@@ -122,8 +122,8 @@ if (first) {
 ```
 
 Types come with it. Rows have the API's camelCase names, and times are ISO strings. Configuration is
-sent and read as the API's JSON, so a match expression is `{ type: "one_of", path, values }`, or `and`
-/ `or` with `left` and `right`.
+sent and read as the API's JSON, so a match expression is `{ type: "one_of", path, values }`, `{ type: "exists",
+path }` (or `not_exists`), or `and` / `or` with `left` and `right`.
 
 ## What it does
 

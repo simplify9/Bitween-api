@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -183,6 +184,86 @@ public class HttpHandlerBehaviourTests
         var sent = server.Requests[^1];
         Assert.IsNull(sent.Headers.Authorization);
         CollectionAssert.AreEqual(new[] { "tok" }, sent.Headers.GetValues("X-Auth-Token").ToList());
+    }
+
+    [DataTestMethod]
+    [DataRow("{\"success\":true,\"data\":{\"docId\":\"PR1\"}}", false)]
+    [DataRow("{\"success\":false,\"message\":\"Vendor does not exist.\"}", true)]
+    [DataRow("{\"data\":{\"docId\":\"PR1\"}}", true)]  // no success field at all
+    [DataRow("<html>not json</html>", true)]
+    public async Task A_200_reply_that_says_it_failed_is_a_bad_response(string reply, bool bad)
+    {
+        var server = new Scripted(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(reply) });
+        var result = await Handler(server, new() { ["SuccessPath"] = "success" }).Handle(new XchangeFile("{}"));
+        Assert.AreEqual(bad, result.BadData);
+    }
+
+    [TestMethod]
+    public async Task SuccessValue_names_what_success_looks_like()
+    {
+        var settings = new Dictionary<string, string> { ["SuccessPath"] = "code", ["SuccessValue"] = "200" };
+
+        var server = new Scripted(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"code\":500}") });
+        Assert.IsTrue((await Handler(server, settings).Handle(new XchangeFile("{}"))).BadData);
+
+        server = new Scripted(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"code\":200}") });
+        Assert.IsFalse((await Handler(server, settings).Handle(new XchangeFile("{}"))).BadData);
+    }
+
+    [TestMethod]
+    public async Task Without_SuccessPath_a_200_is_trusted_whatever_it_says()
+    {
+        var server = new Scripted(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"success\":false}") });
+        Assert.IsFalse((await Handler(server).Handle(new XchangeFile("{}"))).BadData);
+    }
+
+    [TestMethod]
+    public async Task A_post_redirected_to_a_page_and_fetched_as_a_get_fails_the_delivery()
+    {
+        // What .NET leaves behind after following a 302 for a POST: the reply belongs to a GET of the
+        // page it was sent to, here the partner's error page answering 200.
+        var server = new Scripted(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("<html>Error</html>"),
+            RequestMessage = new HttpRequestMessage(HttpMethod.Get, "https://partner.test/Error?httpStatusCode=403"),
+        });
+
+        var ex = await Assert.ThrowsExceptionAsync<Exception>(() => Handler(server).Handle(new XchangeFile("{}")));
+        StringAssert.Contains(ex.Message, "Redirected");
+        StringAssert.Contains(ex.Message, "https://partner.test/Error");
+        Assert.IsFalse(ex.Message.Contains('?'), "the query, which can hold keys, stays out of the error");
+    }
+
+    [TestMethod]
+    public async Task A_post_redirected_to_a_page_that_answers_503_keeps_the_status_and_its_retry_hint()
+    {
+        var server = new Scripted(_ =>
+        {
+            var reply = new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+            {
+                Content = new StringContent("down for maintenance"),
+                RequestMessage = new HttpRequestMessage(HttpMethod.Get, "https://partner.test/maintenance"),
+            };
+            reply.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(120));
+            return reply;
+        });
+
+        var ex = await Assert.ThrowsExceptionAsync<Exception>(() => Handler(server).Handle(new XchangeFile("{}")));
+        StringAssert.StartsWith(ex.Message, "503:");
+        Assert.IsInstanceOfType(ex.InnerException, typeof(RetryLaterException));
+    }
+
+    [TestMethod]
+    public async Task A_get_that_was_redirected_is_still_a_get_and_is_delivered()
+    {
+        var server = new Scripted(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("{}"),
+            RequestMessage = new HttpRequestMessage(HttpMethod.Get, "https://partner.test/moved/orders"),
+        });
+
+        var result = await Handler(server, new() { ["Verb"] = "get" }).Handle(new XchangeFile("{}"));
+        Assert.IsFalse(result.BadData);
     }
 
     private static NativeHttpHandler Handler(Scripted server, Dictionary<string, string>? extra = null)

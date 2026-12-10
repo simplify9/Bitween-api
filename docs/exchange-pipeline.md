@@ -81,6 +81,8 @@ A match expression is a tree of conditions, stored as JSON.
 |---|---|
 | `one_of` | The value at `path` equals one of `values`, ignoring case |
 | `not_one_of` | The value at `path` is missing or equals none of `values` |
+| `exists` | There is a value at `path`: not missing, null or blank. Takes `path` only |
+| `not_exists` | The value at `path` is missing, null or blank. Takes `path` only |
 | `and`, `or` | Both, or either, of `left` and `right` match |
 
 Paths are read from the payload with the same reader as promoted properties. Older subscriptions may have a *document filter* instead, keyed by promoted property name with comma-separated values. Bitween turns each entry into a `one_of` condition and joins them with `and` at run time.

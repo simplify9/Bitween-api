@@ -865,8 +865,9 @@ export interface AdapterSourceFile {
  * and/or tree converts losslessly both ways.
  */
 export type MatchCondition = {
-  op: "oneOf" | "notOneOf";
+  op: "oneOf" | "notOneOf" | "exists" | "notExists";
   path: string;
+  /** Unused (empty) for exists / notExists, which check only that the path has a value. */
   values: string[];
 };
 export type MatchGroup = {

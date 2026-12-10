@@ -97,6 +97,8 @@ Sends the payload to an HTTP endpoint.
 | `Headers` *(secret)* | | Extra headers as `Name:Value` pairs separated by commas. A value cannot contain a colon. |
 | `CorrelationId` | | Sent as the `request-context-correlation-id` request header. |
 | `DefaultRequest` | | Body to send when the payload is empty. |
+| `SuccessPath` | | For APIs that answer errors with 200 and say so in the body. The path in the reply that says whether the call worked, e.g. `success` or `data.ok`. When set, a 2xx reply whose value there isn't `SuccessValue`, or that isn't JSON, is a bad response, as a 4xx is. |
+| `SuccessValue` | `true` | The value at `SuccessPath` that means the call worked, compared as text ignoring case, e.g. `200` for `code`. |
 
 | `AuthType` | Behaviour |
 |---|---|
@@ -108,9 +110,10 @@ Sends the payload to an HTTP endpoint.
 
 | Reply status | Result |
 |---|---|
-| 2xx or 3xx | Success. The body becomes the response file. |
+| 2xx or 3xx | Success. The body becomes the response file. With `SuccessPath` set, a reply that doesn't say it worked is a bad response. |
 | 4xx other than 408 and 429 | Bad response. The body is kept and flagged, and retry policies see it as a `BadResult`. |
 | 5xx, 408, 429, or below 200 | The exchange fails with the status and body, so retry policies see it as an `Error`. A `Retry-After` the partner sent is in the error text, and Bitween's next retry waits at least that long ([details](retries-and-alerts.md#when-an-adapter-says-when-to-try-again)). |
+| A redirect that turned the POST, PUT, PATCH or DELETE into a GET | The exchange fails, naming the page it landed on. A partner that answers a refused call by redirecting to a sign-in or error page answering 200 would otherwise look delivered. |
 
 #### Login settings
 

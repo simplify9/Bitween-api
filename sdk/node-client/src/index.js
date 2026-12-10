@@ -388,7 +388,8 @@ class ApiGateways extends Area {
 
 /**
  * Bus gateways. A route sends the messages matching its `matchExpression` - `{ type: "one_of", path,
- * values }`, `not_one_of` the same, or `and` / `or` with `left` and `right` - to a subscription, as a partner.
+ * values }`, `not_one_of` the same, `exists` / `not_exists` with a path alone, or `and` / `or` with `left`
+ * and `right` - to a subscription, as a partner.
  */
 class BusGateways extends Area {
   constructor(request) { super(request, "busgateways"); }
