@@ -130,7 +130,15 @@ public static class DocumentMapper
                 continue;
             }
 
-            Values.PlaceAt(output, rule.Target, BuildList(rule, scope, context, traits, errors, path));
+            var list = BuildList(rule, scope, context, traits, errors, path);
+            if (rule.First)
+            {
+                // One value wanted rather than a list: the first entry as itself, or nothing.
+                if (list.Items.Count > 0) Values.PlaceAt(output, rule.Target, list.Items[0]);
+                continue;
+            }
+
+            Values.PlaceAt(output, rule.Target, list);
         }
     }
 

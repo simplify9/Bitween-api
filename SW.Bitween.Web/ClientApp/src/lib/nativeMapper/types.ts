@@ -194,6 +194,12 @@ export interface ListRule {
   where?: FilterRule;
   /** Set for a list of plain values instead of a list of records. */
   item?: FieldRule;
+  /**
+   * Write the first entry itself - an object, or a plain value with `item` - instead of a
+   * list; nothing matched leaves the target out. Not editable in the mapper UI yet, but kept
+   * on save, since the rules are copied through with a spread.
+   */
+  first?: boolean;
   fields: FieldRule[];
   lists: ListRule[];
   /**

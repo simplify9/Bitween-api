@@ -440,6 +440,75 @@ public class DocumentMapperTests
         }
     }
 
+    private const string SageItem = """
+        {
+          "ItemNumber": "HU01-001",
+          "ItemOptionalFields": [
+            { "OptionalField": "ITEMSENGDES", "Value": "CREW WAGE" },
+            { "OptionalField": "NOZZLEID", "Value": "0c67c170" }
+          ]
+        }
+        """;
+
+    /// <summary>One entry of a source list, picked by name, wanted as a plain field.</summary>
+    [TestMethod]
+    public void First_WritesTheFirstMatchingEntryAsAValue()
+    {
+        var rules = new MappingRules
+        {
+            Lists =
+            [
+                new ListRule
+                {
+                    Over = "ItemOptionalFields", Target = ["name"], First = true,
+                    Where = new FilterRule { Field = "OptionalField", Operator = FilterOperator.Equal, Value = "ITEMSENGDES" },
+                    Item = Field("", Path("Value")),
+                },
+            ],
+        };
+
+        Assert.AreEqual("CREW WAGE", Scalar(Map(rules, SageItem), "name"));
+    }
+
+    [TestMethod]
+    public void First_WritesAnObjectEntryAsAnObject()
+    {
+        var rules = new MappingRules
+        {
+            Lists =
+            [
+                new ListRule
+                {
+                    Over = "order.line", Target = ["firstLine"], First = true,
+                    Fields = [Field("code", Path("sku"))],
+                },
+            ],
+        };
+
+        var output = Map(rules, Order);
+        Assert.IsInstanceOfType(Values.Resolve(output, "firstLine"), typeof(ObjectNode));
+        Assert.AreEqual("A1", Scalar(output, "firstLine.code"));
+    }
+
+    [TestMethod]
+    public void First_WithNothingMatched_LeavesTheTargetOut()
+    {
+        var rules = new MappingRules
+        {
+            Lists =
+            [
+                new ListRule
+                {
+                    Over = "ItemOptionalFields", Target = ["name"], First = true,
+                    Where = new FilterRule { Field = "OptionalField", Operator = FilterOperator.Equal, Value = "NOPE" },
+                    Item = Field("", Path("Value")),
+                },
+            ],
+        };
+
+        Assert.IsFalse(Map(rules, SageItem).TryGet("name", out _));
+    }
+
     /// <summary>An order with no lines is ordinary, so an absent list is an empty list.</summary>
     [TestMethod]
     public void Loop_OverAMissingPath_IsAnEmptyList()
