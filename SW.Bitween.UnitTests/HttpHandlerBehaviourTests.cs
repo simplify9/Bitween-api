@@ -185,6 +185,37 @@ public class HttpHandlerBehaviourTests
         CollectionAssert.AreEqual(new[] { "tok" }, sent.Headers.GetValues("X-Auth-Token").ToList());
     }
 
+    [DataTestMethod]
+    [DataRow("{\"success\":true,\"data\":{\"docId\":\"PR1\"}}", false)]
+    [DataRow("{\"success\":false,\"message\":\"Vendor does not exist.\"}", true)]
+    [DataRow("{\"data\":{\"docId\":\"PR1\"}}", true)]  // no success field at all
+    [DataRow("<html>not json</html>", true)]
+    public async Task A_200_reply_that_says_it_failed_is_a_bad_response(string reply, bool bad)
+    {
+        var server = new Scripted(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(reply) });
+        var result = await Handler(server, new() { ["SuccessPath"] = "success" }).Handle(new XchangeFile("{}"));
+        Assert.AreEqual(bad, result.BadData);
+    }
+
+    [TestMethod]
+    public async Task SuccessValue_names_what_success_looks_like()
+    {
+        var settings = new Dictionary<string, string> { ["SuccessPath"] = "code", ["SuccessValue"] = "200" };
+
+        var server = new Scripted(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"code\":500}") });
+        Assert.IsTrue((await Handler(server, settings).Handle(new XchangeFile("{}"))).BadData);
+
+        server = new Scripted(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"code\":200}") });
+        Assert.IsFalse((await Handler(server, settings).Handle(new XchangeFile("{}"))).BadData);
+    }
+
+    [TestMethod]
+    public async Task Without_SuccessPath_a_200_is_trusted_whatever_it_says()
+    {
+        var server = new Scripted(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"success\":false}") });
+        Assert.IsFalse((await Handler(server).Handle(new XchangeFile("{}"))).BadData);
+    }
+
     private static NativeHttpHandler Handler(Scripted server, Dictionary<string, string>? extra = null)
     {
         var settings = new Dictionary<string, string> { ["Url"] = "https://partner.test/orders" };

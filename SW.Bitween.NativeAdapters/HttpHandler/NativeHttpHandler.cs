@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using DotLiquid;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using SW.PrimitiveTypes;
 
 namespace SW.Bitween.NativeAdapters;
@@ -191,10 +192,25 @@ public class NativeHttpHandler(IDynamicHttpProxy httpProxy, DestinationCircuits?
                 throw new Exception(message, new RetryLaterException(wait, $"The partner answered {(int)response.StatusCode} and asked to wait."));
             throw new Exception(message);
         }
-        XchangeFile xchangeFile1 = response.StatusCode < HttpStatusCode.BadRequest
+        XchangeFile xchangeFile1 = response.StatusCode < HttpStatusCode.BadRequest && ReplySaysItWorked(resp)
             ? new XchangeFile(resp)
             : new XchangeFile(resp, badData: true);
         return xchangeFile1;
+    }
+
+    /// <summary>
+    /// Whether a 2xx reply says the call worked, for partners that answer errors with 200 and say so
+    /// in the body (<c>{"success": false, "message": ...}</c>). Always true without a SuccessPath.
+    /// </summary>
+    private bool ReplySaysItWorked(string reply)
+    {
+        if (string.IsNullOrWhiteSpace(_options.SuccessPath)) return true;
+        JToken? json;
+        try { json = JToken.Parse(reply); }
+        catch (JsonReaderException) { return false; }
+        var value = json.SelectToken(_options.SuccessPath) is JValue v ? v.Value?.ToString() : null;
+        var expected = string.IsNullOrWhiteSpace(_options.SuccessValue) ? "true" : _options.SuccessValue.Trim();
+        return value is not null && value.Trim().Equals(expected, StringComparison.OrdinalIgnoreCase);
     }
 
 
