@@ -196,7 +196,7 @@ export interface ListRule {
   item?: FieldRule;
   /**
    * Write the first entry itself - an object, or a plain value with `item` - instead of a
-   * list; nothing matched leaves the target out. Not editable in the mapper UI yet, but kept
+   * list (a fixed entry comes first); an empty list leaves the target out. Not editable in the mapper UI yet, but kept
    * on save, since the rules are copied through with a spread.
    */
   first?: boolean;

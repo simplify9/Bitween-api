@@ -105,7 +105,7 @@ public static class MappingRulesPrompt
           match. Operators: equal, notEqual (compare as text), greaterThan, greaterThanOrEqual,
           lessThan, lessThanOrEqual (compare as numbers).
         - first: true writes the first entry itself (object, or plain value with item) instead of a
-          list, and leaves the target out when none matches. With where, it picks one entry by name,
+          list (a fixed entry comes first), and leaves the target out when the list would be empty. With where, it picks one entry by name,
           e.g. a custom field's value from a list of { "name", "value" } pairs.
         - fixed and after: entries placed before or after the walked ones, each
           { "item": FieldRule } or { "fields": [...], "lists": [...] }, read from the scope the list sits

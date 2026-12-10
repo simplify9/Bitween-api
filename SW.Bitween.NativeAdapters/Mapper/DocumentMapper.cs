@@ -170,21 +170,33 @@ public static class DocumentMapper
         var rows = Matching(rule, scope, traits, errors, target);
         var list = ValueNode.List();
 
+        // With `first` only one entry is kept, so building stops after it: an entry that would be
+        // thrown away must not fail the mapping.
+
         // Read against the scope the list sits in, since a written entry has no entry of its own.
         foreach (var entry in rule.Fixed)
+        {
             AddEntry(list, entry.Item, entry.Fields, entry.Lists, scope, context, traits, errors,
                 target, rows.Count);
+            if (rule.First) return list;
+        }
 
         foreach (var item in rows)
+        {
             AddEntry(list, rule.Item, rule.Fields, rule.Lists, scope.Enter(item), context, traits,
                 errors, target, rows.Count);
+            if (rule.First) return list;
+        }
 
         // A trailer belongs on the file whether the source list had a thousand entries, none, or
         // was never there at all - a partner expecting a record count still expects to be told
         // that it is zero.
         foreach (var entry in rule.After)
+        {
             AddEntry(list, entry.Item, entry.Fields, entry.Lists, scope, context, traits, errors,
                 target, rows.Count);
+            if (rule.First) return list;
+        }
 
         return list;
     }

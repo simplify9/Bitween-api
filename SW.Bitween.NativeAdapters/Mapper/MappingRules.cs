@@ -321,8 +321,8 @@ public class ListRule
 
     /// <summary>
     /// When set, the target gets the first entry the list would have, as itself - an object, or a
-    /// plain value with <see cref="Item"/> - instead of a list of one. Nothing matched leaves the
-    /// target out.
+    /// plain value with <see cref="Item"/> - instead of a list of one, a <see cref="Fixed"/> entry
+    /// first if there is one. An empty list leaves the target out.
     /// </summary>
     /// <remarks>
     /// For a value that sits in a list in the source and is wanted as a single field in the target:

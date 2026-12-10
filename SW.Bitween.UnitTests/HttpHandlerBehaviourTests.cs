@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -229,7 +230,27 @@ public class HttpHandlerBehaviourTests
 
         var ex = await Assert.ThrowsExceptionAsync<Exception>(() => Handler(server).Handle(new XchangeFile("{}")));
         StringAssert.Contains(ex.Message, "Redirected");
-        StringAssert.Contains(ex.Message, "https://partner.test/Error?httpStatusCode=403");
+        StringAssert.Contains(ex.Message, "https://partner.test/Error");
+        Assert.IsFalse(ex.Message.Contains('?'), "the query, which can hold keys, stays out of the error");
+    }
+
+    [TestMethod]
+    public async Task A_post_redirected_to_a_page_that_answers_503_keeps_the_status_and_its_retry_hint()
+    {
+        var server = new Scripted(_ =>
+        {
+            var reply = new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+            {
+                Content = new StringContent("down for maintenance"),
+                RequestMessage = new HttpRequestMessage(HttpMethod.Get, "https://partner.test/maintenance"),
+            };
+            reply.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(120));
+            return reply;
+        });
+
+        var ex = await Assert.ThrowsExceptionAsync<Exception>(() => Handler(server).Handle(new XchangeFile("{}")));
+        StringAssert.StartsWith(ex.Message, "503:");
+        Assert.IsInstanceOfType(ex.InnerException, typeof(RetryLaterException));
     }
 
     [TestMethod]

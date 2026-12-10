@@ -509,6 +509,25 @@ public class DocumentMapperTests
         Assert.IsFalse(Map(rules, SageItem).TryGet("name", out _));
     }
 
+    /// <summary>Entries after the first are never built, so one that can't be doesn't fail the mapping.</summary>
+    [TestMethod]
+    public void First_IgnoresABadEntryAfterTheFirst()
+    {
+        var rules = new MappingRules
+        {
+            Lists =
+            [
+                new ListRule
+                {
+                    Over = "codes", Target = ["code"], First = true,
+                    Item = Field("", Path("v"), ValueType.Number),
+                },
+            ],
+        };
+
+        Assert.AreEqual(12m, Scalar(Map(rules, """{ "codes": [ { "v": "12" }, { "v": "bad" } ] }"""), "code"));
+    }
+
     /// <summary>An order with no lines is ordinary, so an absent list is an empty list.</summary>
     [TestMethod]
     public void Loop_OverAMissingPath_IsAnEmptyList()

@@ -125,7 +125,7 @@ A list rule writes an array.
 | `where` | Optional filter with `field`, `operator` and `value`. `equal` and `notEqual` compare as text. `greaterThan`, `greaterThanOrEqual`, `lessThan` and `lessThanOrEqual` compare as numbers. Items without the field are skipped. |
 | `fields`, `lists` | Rules applied to each item, with paths relative to the item. Lists can nest. |
 | `item` | One field rule that makes each entry a plain value rather than an object. |
-| `first` | `true` writes the first entry itself, an object or with `item` a plain value, instead of a list, and leaves the target out when no entry matches. With `where`, it picks one entry by name, such as one custom field's value from a list of name and value pairs. Not for `root`. |
+| `first` | `true` writes the first entry itself, an object or with `item` a plain value, instead of a list, and leaves the target out when the list would be empty. A `fixed` entry, if any, is the first. With `where`, it picks one entry by name, such as one custom field's value from a list of name and value pairs. Not for `root`. |
 | `fixed` | Entries placed before the walked items, each with its own `item`, `fields` or `lists`, read from the enclosing scope. |
 
 A top-level `root` list rule makes the whole output an array. It cannot be combined with top-level `fields` or `lists`.
