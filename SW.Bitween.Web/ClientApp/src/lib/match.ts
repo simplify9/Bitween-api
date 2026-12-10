@@ -12,6 +12,8 @@ export const matchSummary = (expr: MatchGroup | null): string => {
 
 const nodeSummary = (node: MatchNode, topLevel = false): string => {
   if ("path" in node) {
+    if (node.op === "exists") return `${node.path} has a value`;
+    if (node.op === "notExists") return `${node.path} has no value`;
     const verb =
       node.values.length > 1 ? (node.op === "oneOf" ? "is one of" : "is none of") : node.op === "oneOf" ? "is" : "is not";
     return `${node.path} ${verb} ${node.values.join(", ")}`;

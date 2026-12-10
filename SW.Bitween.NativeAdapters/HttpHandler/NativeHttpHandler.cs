@@ -1,8 +1,10 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using DotLiquid;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using SW.PrimitiveTypes;
 
 namespace SW.Bitween.NativeAdapters;
@@ -191,10 +193,52 @@ public class NativeHttpHandler(IDynamicHttpProxy httpProxy, DestinationCircuits?
                 throw new Exception(message, new RetryLaterException(wait, $"The partner answered {(int)response.StatusCode} and asked to wait."));
             throw new Exception(message);
         }
-        XchangeFile xchangeFile1 = response.StatusCode < HttpStatusCode.BadRequest
+
+        // A POST, PUT, PATCH or DELETE answered with a redirect is followed as a GET, without its body.
+        // Whatever the GET then answers - often a sign-in or error page with 200 - is about that page,
+        // not the message, which never arrived: so the delivery fails, naming where it was sent.
+        // After the status check, so a redirect to a page that answers 503 keeps its retry hint.
+        if (Redirected(httpMethod, response) is { } landed)
+            throw new Exception(
+                $"Redirected: the {httpMethod.Method} to {Shown(uri)} was redirected to {Shown(landed.RequestUri)} and arrived there as a {landed.Method.Method}, so the message wasn't delivered.");
+
+        XchangeFile xchangeFile1 =response.StatusCode < HttpStatusCode.BadRequest && ReplySaysItWorked(resp)
             ? new XchangeFile(resp)
             : new XchangeFile(resp, badData: true);
         return xchangeFile1;
+    }
+
+    /// <summary>
+    /// The request the reply actually answers, when a redirect turned the sent method into another
+    /// one; <c>null</c> when the reply answers what was sent.
+    /// </summary>
+    /// <remarks>
+    /// .NET follows 301, 302 and 303 for a POST by sending a GET with no body. A GET or HEAD
+    /// redirected stays what it was, so following it is harmless and is left alone.
+    /// </remarks>
+    internal static HttpRequestMessage? Redirected(HttpMethod sent, HttpResponseMessage response) =>
+        sent != HttpMethod.Get && sent != HttpMethod.Head &&
+        response.RequestMessage is { } landed && landed.Method != sent
+            ? landed
+            : null;
+
+    /// <summary>An address for an error message: without its query or user info, which can hold keys.</summary>
+    private static string Shown(Uri? uri) =>
+        uri?.GetComponents(UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.UriEscaped) ?? "(unknown)";
+
+    /// <summary>
+    /// Whether a 2xx reply says the call worked, for partners that answer errors with 200 and say so
+    /// in the body (<c>{"success": false, "message": ...}</c>). Always true without a SuccessPath.
+    /// </summary>
+    private bool ReplySaysItWorked(string reply)
+    {
+        if (string.IsNullOrWhiteSpace(_options.SuccessPath)) return true;
+        JToken? json;
+        try { json = JToken.Parse(reply); }
+        catch (JsonReaderException) { return false; }
+        var value = json.SelectToken(_options.SuccessPath) is JValue v ? Convert.ToString(v.Value, CultureInfo.InvariantCulture) : null;
+        var expected = string.IsNullOrWhiteSpace(_options.SuccessValue) ? "true" : _options.SuccessValue.Trim();
+        return value is not null && value.Trim().Equals(expected, StringComparison.OrdinalIgnoreCase);
     }
 
 
