@@ -113,6 +113,7 @@ Sends the payload to an HTTP endpoint.
 | 2xx or 3xx | Success. The body becomes the response file. With `SuccessPath` set, a reply that doesn't say it worked is a bad response. |
 | 4xx other than 408 and 429 | Bad response. The body is kept and flagged, and retry policies see it as a `BadResult`. |
 | 5xx, 408, 429, or below 200 | The exchange fails with the status and body, so retry policies see it as an `Error`. A `Retry-After` the partner sent is in the error text, and Bitween's next retry waits at least that long ([details](retries-and-alerts.md#when-an-adapter-says-when-to-try-again)). |
+| A redirect that turned the POST, PUT, PATCH or DELETE into a GET | The exchange fails, naming the page it landed on. A partner that answers a refused call by redirecting to a sign-in or error page answering 200 would otherwise look delivered. |
 
 #### Login settings
 

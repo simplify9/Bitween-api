@@ -175,6 +175,13 @@ public class NativeHttpHandler(IDynamicHttpProxy httpProxy, DestinationCircuits?
         else
             pass.Succeeded();
 
+        // A POST, PUT, PATCH or DELETE answered with a redirect is followed as a GET, without its body.
+        // Whatever the GET then answers - often a sign-in or error page with 200 - is about that page,
+        // not the message, which never arrived: so the delivery fails, naming where it was sent.
+        if (Redirected(httpMethod, response) is { } landed)
+            throw new Exception(
+                $"Redirected: the {httpMethod.Method} to {uri} was redirected to {landed.RequestUri} and arrived there as a {landed.Method.Method}, so the message wasn't delivered.");
+
         // 408 and 429 mean "not now", not "this message is wrong": they fail the delivery, so a retry
         // policy can try again, instead of being recorded as a bad response nobody retries.
         if (response.StatusCode < HttpStatusCode.OK || response.StatusCode >= HttpStatusCode.InternalServerError ||
@@ -197,6 +204,20 @@ public class NativeHttpHandler(IDynamicHttpProxy httpProxy, DestinationCircuits?
             : new XchangeFile(resp, badData: true);
         return xchangeFile1;
     }
+
+    /// <summary>
+    /// The request the reply actually answers, when a redirect turned the sent method into another
+    /// one; <c>null</c> when the reply answers what was sent.
+    /// </summary>
+    /// <remarks>
+    /// .NET follows 301, 302 and 303 for a POST by sending a GET with no body. A GET or HEAD
+    /// redirected stays what it was, so following it is harmless and is left alone.
+    /// </remarks>
+    internal static HttpRequestMessage? Redirected(HttpMethod sent, HttpResponseMessage response) =>
+        sent != HttpMethod.Get && sent != HttpMethod.Head &&
+        response.RequestMessage is { } landed && landed.Method != sent
+            ? landed
+            : null;
 
     /// <summary>
     /// Whether a 2xx reply says the call worked, for partners that answer errors with 200 and say so

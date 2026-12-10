@@ -216,6 +216,35 @@ public class HttpHandlerBehaviourTests
         Assert.IsFalse((await Handler(server).Handle(new XchangeFile("{}"))).BadData);
     }
 
+    [TestMethod]
+    public async Task A_post_redirected_to_a_page_and_fetched_as_a_get_fails_the_delivery()
+    {
+        // What .NET leaves behind after following a 302 for a POST: the reply belongs to a GET of the
+        // page it was sent to, here the partner's error page answering 200.
+        var server = new Scripted(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("<html>Error</html>"),
+            RequestMessage = new HttpRequestMessage(HttpMethod.Get, "https://partner.test/Error?httpStatusCode=403"),
+        });
+
+        var ex = await Assert.ThrowsExceptionAsync<Exception>(() => Handler(server).Handle(new XchangeFile("{}")));
+        StringAssert.Contains(ex.Message, "Redirected");
+        StringAssert.Contains(ex.Message, "https://partner.test/Error?httpStatusCode=403");
+    }
+
+    [TestMethod]
+    public async Task A_get_that_was_redirected_is_still_a_get_and_is_delivered()
+    {
+        var server = new Scripted(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("{}"),
+            RequestMessage = new HttpRequestMessage(HttpMethod.Get, "https://partner.test/moved/orders"),
+        });
+
+        var result = await Handler(server, new() { ["Verb"] = "get" }).Handle(new XchangeFile("{}"));
+        Assert.IsFalse(result.BadData);
+    }
+
     private static NativeHttpHandler Handler(Scripted server, Dictionary<string, string>? extra = null)
     {
         var settings = new Dictionary<string, string> { ["Url"] = "https://partner.test/orders" };
