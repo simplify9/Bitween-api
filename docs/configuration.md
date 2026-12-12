@@ -32,8 +32,8 @@ Set these too when they apply:
 
 Whoever holds this key can mint a token for any identity, including one with no account behind
 it. The service **refuses to start** when it is missing, or when it is still the sample value
-`6547647654764764767657658658758765876532542`, which ships as the chart default and is published
-in this repository.
+that used to ship as the chart default and is published in this repository's history. The chart
+has no default any more: `helm install` fails until you set `global.token.key`.
 
 The check runs in every environment, including Development, so **a local checkout needs its own
 key too**: put one in your gitignored `appsettings.Development.json` (or `appsettings.Local.json`).
@@ -315,4 +315,4 @@ The chart in `charts/default` maps values to environment variables. Values marke
 
 The chart also sets `SwLogger__ApplicationName` to the release name and `BitweenClient__BaseUrl` to the in-cluster service address.
 
-The chart's default `global.token.key` is a fixed value committed to the repository. Always override it.
+`global.token.key` has no default: the chart refuses to render until you set it.
