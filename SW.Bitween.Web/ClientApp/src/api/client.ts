@@ -1,5 +1,6 @@
 import type { AddBusRouteInput, AttachPartnerInput } from "./http/gateways";
 import type {
+  MappingCheckResult,
   SyncAnswerSettings,
   SubscriptionPartnerMapping,
   PortalMapping,
@@ -958,6 +959,16 @@ export interface ApiClient {
     model: string | null;
   }>;
 
+  /**
+   * Runs unsaved rules on exchanges the subscription already processed, each with its own partner's
+   * values, and compares what they write with what each one sent. Nothing is saved or sent.
+   */
+  checkMappingRules(input: {
+    mappingRules: string;
+    subscriptionId: number;
+    xchangeIds: string[];
+  }): Promise<{ error: string | null; results: MappingCheckResult[] }>;
+
   // --- Partner portal: the signed-in partner's own data only ---
 
   /** The subscriptions that run for them, read-only. */
@@ -1030,3 +1041,4 @@ export interface ApiClient {
   /** The subscriptions a partner maps their own way, for their partner page. */
   listPartnerOwnMappings(partnerId: number): Promise<PartnerOwnMapping[]>;
 }
+

@@ -1,5 +1,6 @@
 #nullable enable
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using SW.Bitween.Domain;
 using SW.Bitween.NativeAdapters.Mapper;
@@ -52,4 +53,25 @@ public class MappingContextFactory(IInfolinkCache cache)
             XchangeId = xchangeId,
         };
     }
+
+    /// <summary>
+    /// The real values <c>maskSecrets</c> hides, longest first: what a document the pipeline already
+    /// sent may hold where a masked mapping writes the sentinel.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> SecretValues(int? partnerId)
+    {
+        var values = new List<string>();
+        var partner = partnerId.HasValue ? await cache.PartnerByIdAsync(partnerId.Value) : null;
+        if (partner?.AdapterProperties is { } properties)
+            values.AddRange(SecretsIn(properties, partner.SecretProperties));
+        foreach (var set in await cache.ListGlobalAdapterValuesSetsAsync())
+            if (set.Values is { } setValues)
+                values.AddRange(SecretsIn(setValues, set.SecretProperties));
+        return values.Distinct().OrderByDescending(v => v.Length).ToList();
+    }
+
+    private static IEnumerable<string> SecretsIn(IReadOnlyDictionary<string, string> values, IEnumerable<string>? declared) =>
+        AdapterSecretProperties.Mask(values, declared)
+            .Where(kv => kv.Value == AdapterSecretProperties.Sentinel && values[kv.Key] != AdapterSecretProperties.Sentinel)
+            .Select(kv => values[kv.Key]);
 }

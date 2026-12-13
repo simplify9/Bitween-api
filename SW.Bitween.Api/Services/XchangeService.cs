@@ -1566,7 +1566,7 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
     /// An exchange's input, for its source values, or null when it can't be read: the exchange isn't
     /// in this Bitween - another instance on the same bus published the message - or its file is gone.
     /// </summary>
-    private async Task<string> ReadSourceDocument(string xchangeId)
+    public async Task<string> ReadSourceDocument(string xchangeId)
     {
         var source = await dbContext.Set<Xchange>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == xchangeId);
         if (source == null)

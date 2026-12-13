@@ -105,6 +105,28 @@ describe("a partner's own mapping", () => {
     expect(JSON.parse(body.mapperProperties.MappingRules).fields[0].target).toEqual(["source"]);
   });
 
+  it("keeps a global second value ours reads selectable, though they can't choose one", async () => {
+    const ours = JSON.stringify({
+      version: 1, sourceFormat: "json", targetFormat: "json", lists: [],
+      fields: [{ target: ["total"], from: { kind: "path", path: "net" },
+        transform: { fn: "multiply", byFrom: { kind: "global", setId: "rates", key: "vat" } } }],
+    });
+    const fromOurs = http.get(apiPath("/portal/mapping"), () =>
+      HttpResponse.json({ subscriptionId: 3, subscriptionName: "Acme webhook", customizable: true, default: { MappingRules: ours },
+        theirs: null, setAside: false, needsApproval: false, waiting: null, rejected: null }),
+    );
+    const { user } = renderApp("/portal/subscriptions/3?stage=transformation", {
+      as: { partner: ACME, permissions: EDITOR },
+      handlers: [fromOurs, ...portal().handlers],
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Make your own version" }));
+    await screen.findByRole("button", { name: "Save" }, { timeout: 5000 });
+    await user.click(screen.getByRole("button", { name: "Details for total" }));
+    // Selected, so the group has a radio to tab to and can be changed from the keyboard.
+    expect(within(screen.getByRole("radiogroup", { name: "Multiply - By" })).getByRole("radio", { name: "Global" })).toBeChecked();
+  });
+
   it("tries the mapping on one of their recent exchanges, from inside the editor", async () => {
     const { user } = renderApp("/portal/subscriptions/3?stage=transformation", {
       as: { partner: ACME, permissions: EDITOR },
