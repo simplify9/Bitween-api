@@ -748,10 +748,12 @@ namespace SW.Bitween.Web
         /// never be shared between deployments is this one.
         /// </summary>
         /// <remarks>
-        /// The sample below ships as the default in our public deployment chart, which is exactly
-        /// why it has to be rejected: a deployment that never overrode it looked completely healthy
-        /// - tokens were issued, signatures verified - while anyone who had read the chart could
-        /// mint their own. A penetration test did precisely that.
+        /// The sample used to ship as the default in our public deployment chart, and it is still in
+        /// this repository's history, which is exactly why it has to be rejected: a deployment that
+        /// never overrode it looked completely healthy - tokens were issued, signatures verified -
+        /// while anyone who had read the chart could mint their own. A penetration test did
+        /// precisely that. The chart now has no default, and the check keeps protecting deployments
+        /// whose own values still carry the old sample.
         /// <para>
         /// Checked in every environment, deliberately. Exempting Development would have made this
         /// inert exactly where it is needed most: the chart also defaults ASPNETCORE_ENVIRONMENT to
@@ -763,8 +765,12 @@ namespace SW.Bitween.Web
         /// Refusing to start is the point. There is no degraded mode worth offering: running on a
         /// public key is indistinguishable, from the inside, from having no authentication at all.
         /// </para>
+        /// <para>
+        /// Only the SHA-256 of the sample is kept here (upper-case hex of its UTF-8 bytes), so the
+        /// source no longer hands the value to every reader.
+        /// </para>
         /// </remarks>
-        private const string SampleSigningKey = "6547647654764764767657658658758765876532542";
+        private const string SampleSigningKeySha256 = "4872B705FEEE42CF9DF316DD6504F2829467B8287DF7BD5B9FF12FD31FB43459";
 
         private const int MinimumSigningKeyLength = 32;
 
@@ -784,14 +790,20 @@ namespace SW.Bitween.Web
                     $"Token:Key is {key.Length} characters; it must be at least " +
                     $"{MinimumSigningKeyLength}. Generate a random secret rather than choosing one.");
 
-            if (key == SampleSigningKey)
+            if (IsSampleSigningKey(key))
                 throw new StartupProblemException(
-                    "Token:Key is still the sample value that ships as the default in the " +
-                    "deployment chart, and it is published in a public repository - anyone can " +
+                    "Token:Key is still the sample value that used to ship as the default in " +
+                    "the deployment chart, and it is published in a public repository - anyone can " +
                     "mint a valid token with it. Set Token:Key (env: Token__Key) to a random " +
                     "secret unique to this deployment. Doing so signs out everyone holding a " +
                     "token issued under the old key, which is the intended outcome.");
         }
+
+        private static bool IsSampleSigningKey(string key) =>
+            string.Equals(
+                Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(key))),
+                SampleSigningKeySha256,
+                StringComparison.Ordinal);
 
         /// <summary>
         /// One limit over the whole application, rather than an attribute remembered endpoint by
