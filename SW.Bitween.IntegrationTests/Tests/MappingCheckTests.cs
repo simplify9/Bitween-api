@@ -157,6 +157,23 @@ public class MappingCheckTests(BitweenFixture fixture)
         var same = Assert.Single((await CheckAsync(subscriptionId, ids, Rules())).Results);
         Assert.Equal("same", same.Outcome);
 
+        // The input can hold the secret too, and the rules copy it as the template did.
+        var (inInput, inputIds) = await SubscriptionWith("MC Secret In Input", "NativeJSONMapper", new() { ["ScribanTemplate"] = Template },
+            SubscriptionType.Internal, true, null, """{ "order": { "id": "ref-ACC-1", "cod": "10" } }""");
+        var copied = Assert.Single((await CheckAsync(inInput, inputIds, Rules())).Results);
+        Assert.Equal("same", copied.Outcome);
+        var suffixed = JsonConvert.SerializeObject(new
+        {
+            version = 1,
+            fields = new object[]
+            {
+                new { target = new[] { "reference" }, from = new { kind = "path", path = "order.id" }, transform = new { fn = "concat", with = "-X" } },
+            },
+        });
+        var changed = Assert.Single((await CheckAsync(inInput, inputIds, suffixed)).Results);
+        Assert.Contains(changed.Differences, d => d.Target == "reference");
+        Assert.DoesNotContain(changed.Differences, d => d.Reason.Contains("ACC-1"));
+
         // Written elsewhere, so the difference names the field without quoting the secret.
         var moved = JsonConvert.SerializeObject(new
         {

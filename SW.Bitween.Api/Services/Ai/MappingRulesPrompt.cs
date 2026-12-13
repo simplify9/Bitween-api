@@ -97,7 +97,7 @@ public static class MappingRulesPrompt
         then takes an optional "separator", put between the two only when the other value isn't empty:
         - { "fn": "concat", "withFrom": { "kind": "path", "path": "lastName" }, "separator": " " } - joins two fields
         - { "fn": "multiply", "byFrom": { "kind": "path", "path": "unitPrice" } } - qty times price
-        An other value that is missing gives null.
+        An other value that is missing gives null, except for concat, which keeps the first value as it is.
 
         Lookup: { "table": { "N": "New", "S": "Shipped" }, "fallback": "Unknown" } - replaces the value
         by comparing it as text; anything not in the table becomes fallback (null when left out). Use it
