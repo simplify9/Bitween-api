@@ -85,17 +85,22 @@ public static class PartnerMappingRules
         if (string.IsNullOrWhiteSpace(rulesJson)) return found;
         foreach (var key in StartupValuesFiller.ReferencesIn([rulesJson]).PartnerProperties)
             found.Add(key);
-        foreach (var field in AllFields(Parse(rulesJson)))
-            if (field.From?.Kind == ValueSourceKind.Partner && !string.IsNullOrEmpty(field.From.Key))
-                found.Add(field.From.Key);
+        foreach (var source in SourcesIn(rulesJson))
+            if (source.Kind == ValueSourceKind.Partner && !string.IsNullOrEmpty(source.Key))
+                found.Add(source.Key);
         return found;
     }
 
-    private static MappingRules Parse(string rulesJson)
+    /// <summary>
+    /// Every value source the rules read. Collected inside the try: a second value's source is read
+    /// out of the transform's arguments only as the list is walked, and can be unreadable too.
+    /// </summary>
+    private static List<ValueSource> SourcesIn(string rulesJson)
     {
         try
         {
-            return JsonConvert.DeserializeObject<MappingRules>(rulesJson) ?? new MappingRules();
+            var rules = JsonConvert.DeserializeObject<MappingRules>(rulesJson) ?? new MappingRules();
+            return AllFields(rules).SelectMany(f => f.Sources()).ToList();
         }
         catch (JsonException)
         {
@@ -117,9 +122,9 @@ public static class PartnerMappingRules
             foreach (var key in reference.Keys)
                 found.Add($"{reference.SetId}.{key}");
 
-        foreach (var field in AllFields(Parse(rulesJson)))
-            if (field.From?.Kind == ValueSourceKind.Global)
-                found.Add($"{field.From.SetId}.{field.From.Key}");
+        foreach (var source in SourcesIn(rulesJson))
+            if (source.Kind == ValueSourceKind.Global)
+                found.Add($"{source.SetId}.{source.Key}");
         return found;
     }
 

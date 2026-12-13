@@ -32,6 +32,7 @@ import { Popover } from "../ui/Popover";
 import { Select } from "../ui/forms";
 import { BuildFromSample } from "./BuildFromSample";
 import { GenerateWithAi } from "./GenerateWithAi";
+import { CheckExchanges } from "./CheckExchanges";
 import { OutputPanel } from "./OutputPanel";
 import { PreviewPanel } from "./PreviewPanel";
 import { SourcePanel } from "./SourcePanel";
@@ -247,6 +248,11 @@ function Editor({
 
               {match && <MatchNote tally={match} />}
             </>
+          )}
+
+          {/* Needs the preview's right and the exchanges' - the services offer samples only with the latter. */}
+          {preview && services.samples && resolved.kind === "subscription" && (
+            <CheckExchanges subscriptionId={resolved.subscriptionId} samples={services.samples} />
           )}
 
           <div className="ml-auto flex items-center gap-1.5">

@@ -23,8 +23,14 @@ public static class Transforms
     public static IReadOnlyList<string> Names { get; } =
     [
         "upper", "lower", "trim", "substring", "replace", "concat",
-        "round", "multiply", "add", "formatDate", "defaultIfEmpty",
+        "round", "multiply", "divide", "add", "subtract", "formatDate", "defaultIfEmpty",
     ];
+
+    /// <summary>
+    /// Reads the value source an operand names - another field, a partner property, a global value -
+    /// where the rule is being applied.
+    /// </summary>
+    public delegate object? OperandReader(ValueSource source);
 
     /// <summary>
     /// Applies a transform, or reports why it could not be applied.
@@ -35,6 +41,17 @@ public static class Transforms
     /// <c>defaultIfEmpty</c>, whose entire job is to replace one.
     /// </remarks>
     public static bool TryApply(TransformRule rule, object? value, DateOrder dateOrder,
+        out object? result, out string? error) =>
+        TryApply(rule, value, dateOrder, null, out result, out error);
+
+    /// <summary>
+    /// Applies a transform whose operand may be read while mapping, through <paramref name="read"/>.
+    /// </summary>
+    /// <param name="read">
+    /// Where a <c>withFrom</c>, <c>byFrom</c> or <c>amountFrom</c> operand is read from. Null where
+    /// there is nothing to read from, which such an operand then reports.
+    /// </param>
+    public static bool TryApply(TransformRule rule, object? value, DateOrder dateOrder, OperandReader? read,
         out object? result, out string? error)
     {
         // Every failure this class knows about is reported through `error`, and DocumentMapper
@@ -47,7 +64,7 @@ public static class Transforms
         // ordinary failures here.
         try
         {
-            return Apply(rule, value, dateOrder, out result, out error);
+            return Apply(rule, value, dateOrder, read, out result, out error);
         }
         catch (Exception ex) when (ex is OverflowException or FormatException or ArgumentException
                                        or InvalidCastException or Newtonsoft.Json.JsonException)
@@ -58,7 +75,7 @@ public static class Transforms
         }
     }
 
-    private static bool Apply(TransformRule rule, object? value, DateOrder dateOrder,
+    private static bool Apply(TransformRule rule, object? value, DateOrder dateOrder, OperandReader? read,
         out object? result, out string? error)
     {
         result = value;
@@ -131,8 +148,18 @@ public static class Transforms
             }
 
             case "concat":
-                result = AsString(value) + (ArgAsString(rule, "with") ?? "");
+            {
+                if (!TryOperand(rule, "with", read, out var with, out error)) return false;
+                // Nothing to append appends nothing, separator included: "Ali" with no last name
+                // is "Ali", not "Ali ".
+                var tail = with.Read
+                    ? with.Value is null ? "" : AsString(with.Value)
+                    : ArgAsString(rule, "with") ?? "";
+                result = tail.Length == 0
+                    ? AsString(value)
+                    : AsString(value) + (ArgAsString(rule, "separator") ?? "") + tail;
                 return true;
+            }
 
             case "round":
             {
@@ -152,21 +179,56 @@ public static class Transforms
             }
 
             case "multiply":
+            case "divide":
             case "add":
+            case "subtract":
             {
                 if (!Values.TryCoerce(value, ValueType.Number, out var number) || number is not decimal d)
                 {
                     error = $"{rule.Fn} needs a number, got '{value}'";
                     return false;
                 }
-                var operandName = rule.Fn == "multiply" ? "by" : "amount";
-                var operand = ArgAsDecimal(rule, operandName);
-                if (operand is null)
+                var operandName = rule.Fn is "multiply" or "divide" ? "by" : "amount";
+                if (!TryOperand(rule, operandName, read, out var operand, out error)) return false;
+
+                decimal other;
+                if (!operand.Read)
                 {
-                    error = $"{rule.Fn} needs '{operandName}'";
+                    var written = ArgAsDecimal(rule, operandName);
+                    if (written is null)
+                    {
+                        error = $"{rule.Fn} needs '{operandName}'";
+                        return false;
+                    }
+                    other = written.Value;
+                }
+                else if (operand.Value is null)
+                {
+                    // A field that is not there gives null here as it does everywhere else, rather
+                    // than a zero nobody wrote.
+                    result = null;
+                    return true;
+                }
+                else if (!Values.TryCoerce(operand.Value, ValueType.Number, out var read2) || read2 is not decimal r)
+                {
+                    error = $"{rule.Fn} needs a number in '{operandName}From', got {operand.Describe()}";
                     return false;
                 }
-                result = rule.Fn == "multiply" ? d * operand.Value : d + operand.Value;
+                else other = r;
+
+                if (rule.Fn == "divide" && other == 0)
+                {
+                    error = "divide by zero";
+                    return false;
+                }
+
+                result = rule.Fn switch
+                {
+                    "multiply" => d * other,
+                    "divide" => d / other,
+                    "add" => d + other,
+                    _ => d - other,
+                };
                 return true;
             }
 
@@ -262,6 +324,68 @@ public static class Transforms
               "first, say so under the source document."
             : $"formatDate could not read '{text}' as a date with the {order} order set";
         return false;
+    }
+
+    /// <summary>
+    /// A function's other value: written into the rule as <c>name</c>, or read while mapping from the
+    /// value source in <c>nameFrom</c>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// One or the other. Both set is refused rather than one quietly winning, since whoever reads the
+    /// rule would have to know which.
+    /// </para>
+    /// <para>
+    /// A value read from a partner property or a global value is configuration, and some of it is
+    /// secret, so an error describes it by length rather than quoting it - as a field's own value
+    /// is described.
+    /// </para>
+    /// </remarks>
+    private static bool TryOperand(TransformRule rule, string name, OperandReader? read,
+        out Operand operand, out string? error)
+    {
+        error = null;
+        var written = Arg(rule, name);
+        var from = Arg(rule, name + "From");
+        var hasWritten = written is not null && written.Type != JTokenType.Null;
+        var hasFrom = from is not null && from.Type != JTokenType.Null;
+
+        if (!hasFrom)
+        {
+            operand = new Operand(hasWritten ? written!.ToObject<object?>() : null, Read: false, Configured: false);
+            return true;
+        }
+
+        operand = default;
+        if (hasWritten)
+        {
+            error = $"{rule.Fn} takes '{name}' or '{name}From', not both";
+            return false;
+        }
+
+        if (from!.Type != JTokenType.Object || from.ToObject<ValueSource>() is not { } source)
+        {
+            error = $"{rule.Fn} '{name}From' must say where to read from";
+            return false;
+        }
+
+        if (read is null)
+        {
+            error = $"{rule.Fn} reads '{name}From' only while mapping a document";
+            return false;
+        }
+
+        operand = new Operand(read(source), Read: true,
+            Configured: source.Kind is ValueSourceKind.Partner or ValueSourceKind.Global);
+        return true;
+    }
+
+    /// <summary>The other value a function combines with: what it is, whether it was read, and from where.</summary>
+    private readonly record struct Operand(object? Value, bool Read, bool Configured)
+    {
+        public string Describe() => Configured && Value is not null
+            ? $"the configured value ({(Value.ToString() ?? "").Length} characters)"
+            : $"'{Value}'";
     }
 
     private static JToken? Arg(TransformRule rule, string name) =>

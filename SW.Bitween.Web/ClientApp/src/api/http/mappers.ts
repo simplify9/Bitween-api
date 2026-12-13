@@ -1,4 +1,5 @@
 import type { ApiClient } from "../client";
+import type { MappingCheckResult } from "../types";
 import { post, request } from "./request";
 
 interface RawMapperPreviewResponse {
@@ -75,6 +76,23 @@ export const mapperMethods = {
       differences: res.differences ?? [],
       matchesTarget: res.matchesTarget,
       model: res.model ?? null,
+    };
+  },
+
+  async checkMappingRules(input: {
+    mappingRules: string;
+    subscriptionId: number;
+    xchangeIds: string[];
+  }): Promise<{ error: string | null; results: MappingCheckResult[] }> {
+    const res = await post<{ error: string | null; results: MappingCheckResult[] | null }>("/mappingchecks", input);
+    return {
+      error: res.error ?? null,
+      results: (res.results ?? []).map((r) => ({
+        ...r,
+        differences: r.differences ?? [],
+        ruleErrors: r.ruleErrors ?? [],
+        error: r.error ?? null,
+      })),
     };
   },
 } satisfies Partial<ApiClient>;

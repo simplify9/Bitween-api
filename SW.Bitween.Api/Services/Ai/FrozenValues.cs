@@ -63,11 +63,20 @@ public static class FrozenValues
         if (field.From.Kind == ValueSourceKind.Fixed && Frozen(field.From.Value, data) is { } value)
             found.Add(new(target, $"the fixed value \"{value}\" is in the source sample, so it would be the same for every document; read it from the source"));
 
+        if (field.Otherwise is { Kind: ValueSourceKind.Fixed } otherwise && Frozen(otherwise.Value, data) is { } instead)
+            found.Add(new(target, $"the otherwise value \"{instead}\" is in the source sample, so it would be the same for every document; read it from the source"));
+
         if (field.Transform is { } transform
             && transform.Fn is "concat" or "replace" or "defaultIfEmpty"
             && transform.Args.TryGetValue(transform.Fn == "defaultIfEmpty" ? "value" : "with", out var arg)
             && Frozen(arg, data) is { } text)
             found.Add(new(target, $"the {transform.Fn} text \"{text}\" is in the source sample, so it would be the same for every document; read it from the source"));
+
+        // The same text as a second value's fixed source, `withFrom: { kind: fixed }`, is as frozen.
+        if (field.Transform is { } withSource)
+            foreach (var operand in withSource.OperandSources())
+                if (operand.Kind == ValueSourceKind.Fixed && Frozen(operand.Value, data) is { } operandText)
+                    found.Add(new(target, $"the {withSource.Fn} text \"{operandText}\" is in the source sample, so it would be the same for every document; read it from the source"));
     }
 
     static string? Frozen(object? value, HashSet<string> data)

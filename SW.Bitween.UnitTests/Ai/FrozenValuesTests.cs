@@ -34,6 +34,22 @@ public class FrozenValuesTests
     }
 
     [TestMethod]
+    public void Source_data_as_a_fixed_second_value_is_frozen()
+    {
+        CollectionAssert.AreEqual(new[]
+        {
+            "fullName: the concat text \"Haddad\" is in the source sample, so it would be the same for every document; read it from the source",
+        }, In("""
+            { "fields": [ { "target": ["fullName"], "from": { "kind": "path", "path": "o.first" },
+                            "transform": { "fn": "concat", "withFrom": { "kind": "fixed", "value": "Haddad" }, "separator": " " } } ] }
+            """));
+        CollectionAssert.AreEqual(new string[0], In("""
+            { "fields": [ { "target": ["fullName"], "from": { "kind": "path", "path": "o.first" },
+                            "transform": { "fn": "concat", "withFrom": { "kind": "path", "path": "o.last" } } } ] }
+            """), "read from the source, it is not frozen");
+    }
+
+    [TestMethod]
     public void A_fixed_value_the_source_holds_is_frozen_wherever_it_is_written()
     {
         CollectionAssert.AreEqual(new[]

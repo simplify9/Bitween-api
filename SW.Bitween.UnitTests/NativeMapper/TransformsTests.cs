@@ -343,4 +343,99 @@ public class TransformsTests
         Assert.IsFalse(Transforms.TryApply(rule, "2026-03-04", DateOrder.YearFirst, out _, out var error));
         StringAssert.Contains(error!, "formatDate");
     }
+
+    // ── a second value, read while mapping ──────────────────────────────────────
+
+    private static ValueSource At(string path) => new() { Kind = ValueSourceKind.Path, Path = path };
+
+    private static object? ApplyReading(TransformRule rule, object? value, Dictionary<string, object?> document)
+    {
+        Assert.IsTrue(Transforms.TryApply(rule, value, DateOrder.YearFirst, s => document.GetValueOrDefault(s.Path ?? ""),
+            out var result, out var error), $"expected '{rule.Fn}' to succeed, got: {error}");
+        return result;
+    }
+
+    private static string FailsReading(TransformRule rule, object? value, Dictionary<string, object?> document)
+    {
+        Assert.IsFalse(Transforms.TryApply(rule, value, DateOrder.YearFirst, s => document.GetValueOrDefault(s.Path ?? ""),
+            out _, out var error), $"expected '{rule.Fn}' to fail");
+        return error!;
+    }
+
+    [TestMethod]
+    public void Concat_JoinsAnotherField_WithASeparator() =>
+        Assert.AreEqual("Mariam Haddad", ApplyReading(Rule("concat", ("withFrom", At("last")), ("separator", " ")),
+            "Mariam", new() { ["last"] = "Haddad" }));
+
+    /// <summary>Nothing to join leaves the value alone: "Mariam", not "Mariam ".</summary>
+    [TestMethod]
+    public void Concat_WithAnEmptyOtherField_AddsNoSeparator()
+    {
+        Assert.AreEqual("Mariam", ApplyReading(Rule("concat", ("withFrom", At("last")), ("separator", " ")),
+            "Mariam", new() { ["last"] = null }));
+        Assert.AreEqual("Mariam", ApplyReading(Rule("concat", ("withFrom", At("last")), ("separator", " ")),
+            "Mariam", new() { ["last"] = "" }));
+    }
+
+    [TestMethod]
+    public void Concat_WrittenText_StillAppends() =>
+        Assert.AreEqual("Acme Ltd", Apply(Rule("concat", ("with", " Ltd")), "Acme"));
+
+    [TestMethod]
+    public void Multiply_ByAnotherField_IsExact() =>
+        Assert.AreEqual(37.2m, ApplyReading(Rule("multiply", ("byFrom", At("price"))), 3m, new() { ["price"] = "12.40" }));
+
+    [TestMethod]
+    public void AddSubtractDivide_ByAnotherField()
+    {
+        var document = new Dictionary<string, object?> { ["other"] = 4m };
+        Assert.AreEqual(14m, ApplyReading(Rule("add", ("amountFrom", At("other"))), 10m, document));
+        Assert.AreEqual(6m, ApplyReading(Rule("subtract", ("amountFrom", At("other"))), 10m, document));
+        Assert.AreEqual(2.5m, ApplyReading(Rule("divide", ("byFrom", At("other"))), 10m, document));
+    }
+
+    [TestMethod]
+    public void SubtractAndDivide_ByAWrittenNumber()
+    {
+        Assert.AreEqual(7m, Apply(Rule("subtract", ("amount", 3)), 10m));
+        Assert.AreEqual(1.25m, Apply(Rule("divide", ("by", 1000)), 1250m));
+    }
+
+    /// <summary>A missing field gives null, as it does everywhere, not a zero nobody wrote.</summary>
+    [TestMethod]
+    public void Maths_WithAMissingOtherField_GivesNull() =>
+        Assert.IsNull(ApplyReading(Rule("multiply", ("byFrom", At("price"))), 3m, new()));
+
+    [TestMethod]
+    public void Maths_WithTextInTheOtherField_Fails() =>
+        StringAssert.Contains(FailsReading(Rule("multiply", ("byFrom", At("price"))), 3m, new() { ["price"] = "N/A" }),
+            "'N/A'");
+
+    [TestMethod]
+    public void Divide_ByZero_Fails()
+    {
+        StringAssert.Contains(AssertFails(Rule("divide", ("by", 0)), 3m), "divide by zero");
+        StringAssert.Contains(FailsReading(Rule("divide", ("byFrom", At("n"))), 3m, new() { ["n"] = 0m }), "divide by zero");
+    }
+
+    /// <summary>Both set would leave whoever reads the rule guessing which one counts.</summary>
+    [TestMethod]
+    public void WrittenAndRead_TogetherAreRefused() =>
+        StringAssert.Contains(FailsReading(Rule("multiply", ("by", 2), ("byFrom", At("n"))), 3m, new() { ["n"] = 4m }),
+            "not both");
+
+    [TestMethod]
+    public void ReadOperand_WithoutADocument_Fails() =>
+        StringAssert.Contains(AssertFails(Rule("multiply", ("byFrom", At("n"))), 3m), "only while mapping");
+
+    /// <summary>A partner property can be secret, so a value read from one is described, not quoted.</summary>
+    [TestMethod]
+    public void ConfiguredOperand_IsNotQuotedInAnError()
+    {
+        var partner = new ValueSource { Kind = ValueSourceKind.Partner, Key = "rate" };
+        Assert.IsFalse(Transforms.TryApply(Rule("multiply", ("byFrom", partner)), 3m, DateOrder.YearFirst,
+            _ => "s3cret-value", out _, out var error));
+        Assert.IsFalse(error!.Contains("s3cret-value"), error);
+        StringAssert.Contains(error, "12 characters");
+    }
 }
