@@ -203,7 +203,10 @@ global:
   environment: Production
   
   token:
-    key: '6547647654764764767657658658758765876532542'
+    # Required, no default: the key every token is signed and verified with. Anyone who knows it
+    # can mint a valid token for any identity, so it must be a random secret unique to this
+    # installation (openssl rand -base64 48), passed as a secret value, never committed.
+    key: ''
     issuer: local
     audience: local
 
