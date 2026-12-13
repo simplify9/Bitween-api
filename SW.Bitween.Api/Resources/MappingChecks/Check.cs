@@ -251,7 +251,17 @@ public class Check(RequestContext requestContext, BitweenDbContext dbContext, Xc
             .ToList();
         if (added.Count == 0) return kept;
 
-        if (await xchangeService.ReadSourceDocument(xchange.SourceXchangeId) is not { } original) return null;
+        string? original;
+        try
+        {
+            original = await xchangeService.ReadSourceDocument(xchange.SourceXchangeId);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Storage failing for one exchange's original leaves the others to check.
+            return null;
+        }
+        if (original is null) return null;
 
         var values = new Dictionary<string, string>(kept);
         foreach (var (path, value) in SourceDocument.Read(original, added))
