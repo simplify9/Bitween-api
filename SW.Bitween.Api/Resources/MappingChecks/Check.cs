@@ -158,15 +158,25 @@ public class Check(RequestContext requestContext, BitweenDbContext dbContext, Xc
             return result;
         }
 
-        var context = await contextFactory.Build(xchange.PartnerId, xchange.Id, xchange.SourceValues, maskSecrets: true);
+        var sourceValues = await SourceValuesFor(rules, xchange);
+        if (sourceValues is null)
+        {
+            result.Outcome = "unavailable";
+            result.Error = $"The rules read values from the original document, the input of exchange " +
+                           $"{xchange.SourceXchangeId}, that this exchange didn't keep, and that document can't be read.";
+            return result;
+        }
+
+        var context = await contextFactory.Build(xchange.PartnerId, xchange.Id, sourceValues, maskSecrets: true);
 
         ValueNode written;
         try
         {
-            written = DocumentMapper.Map(rules, source.Read(input), context, source.SingleValueIsAList);
+            // Written and read back, as what was sent is read: XML, CSV and the rest have no numbers,
+            // so a number the rules produce is the same text that was sent.
             // The writer can refuse what the rules produced - XML has one root - and that is a failure
             // of this mapping on this message, as it would be in the pipeline.
-            target.Write(written);
+            written = target.Read(target.Write(DocumentMapper.Map(rules, source.Read(input), context, source.SingleValueIsAList)));
         }
         catch (MappingFailedException ex)
         {
@@ -206,9 +216,71 @@ public class Check(RequestContext requestContext, BitweenDbContext dbContext, Xc
             return result;
         }
 
+        // The rules ran with secrets masked, and the differences are shown in the editor: what was sent
+        // carries the same mask, so a copied secret compares as the same and is never quoted.
+        sent = Masked(sent, await contextFactory.SecretValues(xchange.PartnerId));
+
         var differences = DocumentDifferences.Between(sent, written, DocumentDifferences.Against.Sent);
         result.Outcome = differences.Count == 0 ? "same" : "different";
         result.Differences = differences.Select(d => new MappingPreviewError { Target = d.Target, Reason = d.Reason }).ToList();
         return result;
+    }
+
+    /// <summary>
+    /// The source values the rules read: those the exchange kept, plus any path only these rules read,
+    /// from the original document. Null when such a path can't be read because the document is gone.
+    /// </summary>
+    /// <remarks>
+    /// An exchange keeps only the paths the saved rules read when it was created. A path the unsaved
+    /// rules add would otherwise read as missing and could compare as the same as what was sent.
+    /// </remarks>
+    private async Task<IReadOnlyDictionary<string, string>?> SourceValuesFor(MappingRules rules, Xchange xchange)
+    {
+        var kept = xchange.SourceValues ?? new Dictionary<string, string>();
+        // No original document means no source values in the pipeline either: they read as missing there too.
+        if (xchange.SourceXchangeId is null) return kept;
+
+        var added = rules.EveryField()
+            .SelectMany(f => f.Sources())
+            .Where(s => s.Kind == ValueSourceKind.Source && !string.IsNullOrWhiteSpace(s.Path) && !kept.ContainsKey(s.Path!))
+            .Select(s => s.Path!)
+            .Distinct()
+            .ToList();
+        if (added.Count == 0) return kept;
+
+        if (await xchangeService.ReadSourceDocument(xchange.SourceXchangeId) is not { } original) return null;
+
+        var values = new Dictionary<string, string>(kept);
+        foreach (var (path, value) in SourceDocument.Read(original, added))
+            values[path] = value;
+        return values;
+    }
+
+    /// <summary>A copy with every secret value in its text replaced by the sentinel the masked rules write.</summary>
+    private static ValueNode Masked(ValueNode node, IReadOnlyList<string> secrets)
+    {
+        if (secrets.Count == 0) return node;
+        switch (node)
+        {
+            case ObjectNode obj:
+                var copy = ValueNode.Object();
+                foreach (var (key, child) in obj.Children())
+                    copy.Set(key, Masked(child, secrets));
+                return copy;
+            case ListNode list:
+                var items = ValueNode.List();
+                foreach (var item in list.Items)
+                    items.Add(Masked(item, secrets));
+                return items;
+            case ScalarNode { Value: string text }:
+                foreach (var secret in secrets)
+                    text = text.Replace(secret, AdapterSecretProperties.Sentinel, StringComparison.Ordinal);
+                return ValueNode.Value(text);
+            case ScalarNode { Value: decimal or bool } scalar
+                when secrets.Contains(Convert.ToString(scalar.Value, System.Globalization.CultureInfo.InvariantCulture)!):
+                return ValueNode.Value(AdapterSecretProperties.Sentinel);
+            default:
+                return node;
+        }
     }
 }

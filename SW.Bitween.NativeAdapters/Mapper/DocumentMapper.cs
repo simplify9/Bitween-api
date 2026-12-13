@@ -336,11 +336,24 @@ public static class DocumentMapper
 
         if (!TryRead(field.From, scope, context, written, out value, out reason)) return false;
 
-        if (field.Transform is not null &&
-            !Transforms.TryApply(field.Transform, value, traits.DateOrder,
-                source => TryRead(source, scope, context, written, out var operand, out _) ? operand : null,
-                out value, out reason))
+        // A second value that can't be read is the rule's error, not a missing value to compute with.
+        string? operandError = null;
+        var applied = field.Transform is null ||
+            Transforms.TryApply(field.Transform, value, traits.DateOrder,
+                source =>
+                {
+                    if (TryRead(source, scope, context, written, out var operand, out var why)) return operand;
+                    operandError ??= why;
+                    return null;
+                },
+                out value, out reason);
+        if (operandError is not null)
+        {
+            value = null;
+            reason = operandError;
             return false;
+        }
+        if (!applied) return false;
 
         if (field.Lookup is not null)
             value = ApplyLookup(field.Lookup, value);
@@ -452,7 +465,13 @@ public static class DocumentMapper
 
         if (filter.Operator is FilterOperator.IsEmpty or FilterOperator.IsNotEmpty)
         {
-            var empty = actual is null || actual is string { Length: 0 };
+            // Resolved as a node: a list or object that is there has a value, though it isn't a scalar.
+            var empty = Values.Resolve(item, filter.Field) switch
+            {
+                null => true,
+                ScalarNode scalar => scalar.Value is null || scalar.Value is string { Length: 0 },
+                _ => false,
+            };
             return filter.Operator == FilterOperator.IsEmpty ? empty : !empty;
         }
 

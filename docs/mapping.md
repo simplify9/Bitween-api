@@ -284,10 +284,10 @@ The rules editor has three panels.
 
 **Check against exchanges** runs the rules as they are, unsaved, on exchanges the subscription already processed, and compares what they write with what each one sent. It's how to change a mapping without changing what partners receive, and how to move a subscription off the [legacy mapper](#legacy-json-mapper): its exchanges hold what the template made.
 
-- It offers the subscription's ten most recent exchanges, all ticked. Each one is mapped with its own partner's values and its own original-document values, as the pipeline mapped it.
-- Each gets **Same**, **Different** with the fields that differ, **Rules fail** with the failing rules, **Nothing to compare** when the exchange failed before it had an output, or **Can't read** when its input is gone.
-- Documents are compared as values, so key order, whitespace and `85.5` against `85.50` don't count. Unlike an AI check, a blank value is not a placeholder: a null the exchange sent is a null the rules must write.
-- A partner or global value edited since an exchange ran is a difference, and so is a secret value, which is masked as it is in the preview.
+- It offers the subscription's ten most recent exchanges, all ticked. Each one is mapped with its own partner's values and its own original-document values, as the pipeline mapped it. An original-document path only the new rules read, which the exchange didn't keep, is read from the original document itself.
+- Each gets **Same**, **Different** with the fields that differ, **Rules fail** with the failing rules, **Nothing to compare** when the exchange failed before it had an output, or **Can't read** when its input is gone, or the original document a new original-document path needs is.
+- Documents are compared as values, so key order, whitespace and `85.5` against `85.50` don't count. What the rules write is written out and read back in the target format first, so a number written into XML or CSV is the same as the text that was sent. Unlike an AI check, a blank value is not a placeholder: a null the exchange sent is a null the rules must write.
+- A partner or global value edited since an exchange ran is a difference. A secret value is masked as it is in the preview, in what was sent too, so a secret the rules copy is the same and no difference quotes one.
 - Nothing is saved or sent. A rule changed after a check marks the results as out of date.
 
 It needs `subscriptions.create` or `subscriptions.edit`, as the preview does, and `exchanges.view`. `POST /api/mappingchecks` does the work: `{ mappingRules, subscriptionId, xchangeIds }`, at most 20 exchanges, all of that subscription. It replies with `error`, for rules that can't be read, and `results`, each with `xchangeId`, `startedOn`, `outcome` (`same`, `different`, `rulesFailed`, `nothingToCompare` or `unavailable`), `differences`, `ruleErrors` and `error`.

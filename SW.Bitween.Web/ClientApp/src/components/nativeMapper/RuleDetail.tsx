@@ -104,11 +104,14 @@ function Step({ n, label, children }: { n?: number; label: string; children: Rea
   );
 }
 
-/** The kinds a second value can be read from on this rule: as the row offers, without counting outside a list. */
-function useOperandKinds(inList: boolean) {
+/**
+ * The kinds a second value can be read from on this rule: as the row offers, without counting outside
+ * a list. Global stays while it is the current choice, so the control still has a selected option.
+ */
+function useOperandKinds(inList: boolean, current?: ValueSourceKind) {
   const original = useSourceValues() !== null;
   const { globals } = useMapperEditorServices();
-  return sourceKindsFor(inList, original).filter((k) => globals || k.value !== "global");
+  return sourceKindsFor(inList, original).filter((k) => globals || k.value !== "global" || current === "global");
 }
 
 /** A value source chosen the way a row chooses one: where from, then which. */
@@ -128,7 +131,7 @@ function SourcePicker({
   onChange: (source: ValueSource) => void;
 }) {
   const readOnly = useMapperReadOnly();
-  const kinds = useOperandKinds(inList);
+  const kinds = useOperandKinds(inList, source.kind);
   return (
     <span className="flex flex-wrap items-center gap-1.5">
       <SegmentedControl
@@ -162,7 +165,7 @@ function WhenFields({
   onChange: (changes: Partial<Omit<EditorFieldRule, "id">>) => void;
 }) {
   const readOnly = useMapperReadOnly();
-  const kinds = useOperandKinds(inList);
+  const kinds = useOperandKinds(inList, rule.otherwise?.kind);
   const fieldTitle = inList ? "A field of the entry, not of the whole document" : "A field of the document";
 
   return (

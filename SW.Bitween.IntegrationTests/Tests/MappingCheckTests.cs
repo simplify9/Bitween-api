@@ -43,25 +43,35 @@ public class MappingCheckTests(BitweenFixture fixture)
     });
 
     /// <summary>A Scriban subscription with a partner, and the ids of the exchanges it ran on <paramref name="payloads"/>.</summary>
-    private async Task<(int SubscriptionId, List<string> XchangeIds)> ScribanSubscription(string name, params string[] payloads)
+    private Task<(int SubscriptionId, List<string> XchangeIds)> ScribanSubscription(string name, params string[] payloads) =>
+        SubscriptionWith(name, "NativeJSONMapper", new() { ["ScribanTemplate"] = Template }, SubscriptionType.Internal,
+            false, null, payloads);
+
+    /// <param name="accountIsSecret">The partner's <c>account</c> declared secret, as the pipeline still sends it.</param>
+    /// <param name="source">The original document each exchange was started from, for a Response subscription.</param>
+    private async Task<(int SubscriptionId, List<string> XchangeIds)> SubscriptionWith(string name, string mapperId,
+        Dictionary<string, string> mapperProperties, SubscriptionType type, bool accountIsSecret, XchangeSource source,
+        params string[] payloads)
     {
         await using var scope = fixture.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
         var xchangeService = scope.ServiceProvider.GetRequiredService<XchangeService>();
 
         var partner = new Partner($"{name} Partner") { AdapterProperties = new Dictionary<string, string> { ["account"] = "ACC-1" } };
+        if (accountIsSecret) partner.SecretProperties = ["account"];
         db.Set<Partner>().Add(partner);
         var document = new Document(null, $"{name} Doc", DocumentFormat.Json);
         db.Set<Document>().Add(document);
         await db.SaveChangesAsync();
 
-        var subscription = new Subscription($"{name} Sub", document.Id, SubscriptionType.Internal, partner.Id)
-        {
-            Inactive = false,
-            MapperId = "NativeJSONMapper",
-        };
+        // A Response subscription runs as the partner of the delivery it answers, so it has none of its own.
+        var subscription = (type == SubscriptionType.Response
+            ? new Subscription($"{name} Sub", document.Id, type)
+            : new Subscription($"{name} Sub", document.Id, type, partner.Id));
+        subscription.Inactive = false;
+        subscription.MapperId = mapperId;
         subscription.SetDictionaries(new Dictionary<string, string>(),
-            new Dictionary<string, string> { ["ScribanTemplate"] = Template },
+            mapperProperties,
             new Dictionary<string, string>(), new Dictionary<string, string>(), new Dictionary<string, string>());
         db.Set<Subscription>().Add(subscription);
         await db.SaveChangesAsync();
@@ -70,7 +80,7 @@ public class MappingCheckTests(BitweenFixture fixture)
         var ids = new List<string>();
         foreach (var payload in payloads)
         {
-            var xchange = await xchangeService.CreateXchange(subscription, new XchangeFile(payload));
+            var xchange = await xchangeService.CreateXchange(subscription, new XchangeFile(payload), source: source);
             await db.SaveChangesAsync();
             await xchangeService.Process("MappingCheckTest", $"{{\"Id\":\"{xchange.Id}\"}}");
             ids.Add(xchange.Id);
@@ -135,6 +145,68 @@ public class MappingCheckTests(BitweenFixture fixture)
 
         Assert.Equal("rulesFailed", result.Outcome);
         Assert.Equal("codInclTax", Assert.Single(result.RuleErrors).Target);
+    }
+
+    [Fact]
+    public async Task A_secret_the_exchange_sent_is_the_same_and_never_shown()
+    {
+        var (subscriptionId, ids) = await SubscriptionWith("MC Secret", "NativeJSONMapper", new() { ["ScribanTemplate"] = Template },
+            SubscriptionType.Internal, true, null,
+            """{ "order": { "id": "S1", "cod": "10" } }""");
+
+        var same = Assert.Single((await CheckAsync(subscriptionId, ids, Rules())).Results);
+        Assert.Equal("same", same.Outcome);
+
+        // Written elsewhere, so the difference names the field without quoting the secret.
+        var moved = JsonConvert.SerializeObject(new
+        {
+            version = 1,
+            fields = new object[] { new { target = new[] { "reference" }, from = new { kind = "partner", key = "account" } } },
+        });
+        var different = Assert.Single((await CheckAsync(subscriptionId, ids, moved)).Results);
+        Assert.Equal("different", different.Outcome);
+        Assert.DoesNotContain(different.Differences, d => d.Reason.Contains("ACC-1"));
+    }
+
+    [Fact]
+    public async Task A_number_written_into_xml_is_the_same_as_the_text_sent()
+    {
+        string XmlRules(string type) => JsonConvert.SerializeObject(new
+        {
+            version = 1,
+            targetFormat = "xml",
+            fields = new object[] { new { target = new[] { "R", "Qty" }, from = new { kind = "path", path = "order.qty" }, type } },
+        });
+        // Sent as text, as everything in XML is.
+        var (subscriptionId, ids) = await SubscriptionWith("MC Xml", "NativeMapper", new() { ["MappingRules"] = XmlRules("string") },
+            SubscriptionType.Internal, false, null, """{ "order": { "qty": "2" } }""");
+
+        var result = Assert.Single((await CheckAsync(subscriptionId, ids, XmlRules("number"))).Results);
+
+        Assert.True(result.Outcome == "same", $"{result.Outcome}: {result.Error}");
+    }
+
+    [Fact]
+    public async Task A_source_path_only_the_new_rules_read_is_read_from_the_original()
+    {
+        var (_, originals) = await ScribanSubscription("MC Original", """{ "order": { "id": "O1", "cod": "1" } }""");
+        // Kept nothing: the saved mapping read no source path when the exchange was created.
+        var (subscriptionId, ids) = await SubscriptionWith("MC Response", "NativeJSONMapper",
+            new() { ["ScribanTemplate"] = """{ "reference": null }""" }, SubscriptionType.Response, false, new XchangeSource(originals[0], new Dictionary<string, string>()), "{}");
+        var (goneId, gone) = await SubscriptionWith("MC Gone", "NativeJSONMapper",
+            new() { ["ScribanTemplate"] = """{ "reference": null }""" }, SubscriptionType.Response, false, new XchangeSource("no-such-exchange", new Dictionary<string, string>()), "{}");
+        var rules = JsonConvert.SerializeObject(new
+        {
+            version = 1,
+            fields = new object[] { new { target = new[] { "reference" }, from = new { kind = "source", path = "order.id" } } },
+        });
+
+        var read = Assert.Single((await CheckAsync(subscriptionId, ids, rules)).Results);
+        Assert.Equal("different", read.Outcome);
+        Assert.Contains("O1", Assert.Single(read.Differences).Reason);
+
+        var unreadable = Assert.Single((await CheckAsync(goneId, gone, rules)).Results);
+        Assert.Equal("unavailable", unreadable.Outcome);
     }
 
     [Fact]

@@ -1177,6 +1177,30 @@ public class DocumentMapperTests
     }
 
     [TestMethod]
+    public void IsNotEmpty_AListOrObjectThatIsThere_HasAValue()
+    {
+        var lines = Field("hasLines", Fixed("yes"));
+        lines.When = When("order.line", FilterOperator.IsNotEmpty);
+        var order = Field("noOrder", Fixed("yes"));
+        order.When = When("order", FilterOperator.IsEmpty);
+
+        var output = Map(new MappingRules { Fields = [lines, order] }, Order);
+        Assert.AreEqual("yes", Scalar(output, "hasLines"));
+        Assert.IsNull(output["noOrder"]);
+    }
+
+    [TestMethod]
+    public void SecondValue_ThatCantBeRead_FailsTheRule()
+    {
+        var rule = Field("total", Path("cod"), ValueType.Number, new TransformRule
+        {
+            Fn = "multiply", Args = { ["byFrom"] = JObject.FromObject(new { kind = "count" }) },
+        });
+        var ex = Assert.ThrowsException<MappingFailedException>(() => Map(new MappingRules { Fields = [rule] }, Payment));
+        StringAssert.Contains(ex.Message, "counting entries only means something inside a list");
+    }
+
+    [TestMethod]
     public void When_InAList_ReadsTheEntry()
     {
         var weight = Field("kg", Path("qty"));
