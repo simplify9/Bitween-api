@@ -218,7 +218,10 @@ public class Check(RequestContext requestContext, BitweenDbContext dbContext, Xc
 
         // The rules ran with secrets masked, and the differences are shown in the editor: what was sent
         // carries the same mask, so a copied secret compares as the same and is never quoted.
-        sent = Masked(sent, await contextFactory.SecretValues(xchange.PartnerId));
+        // Both sides: the input can hold a secret too, which unchanged rules copy into what they write.
+        var secrets = await contextFactory.SecretValues(xchange.PartnerId);
+        sent = Masked(sent, secrets);
+        written = Masked(written, secrets);
 
         var differences = DocumentDifferences.Between(sent, written, DocumentDifferences.Against.Sent);
         result.Outcome = differences.Count == 0 ? "same" : "different";
