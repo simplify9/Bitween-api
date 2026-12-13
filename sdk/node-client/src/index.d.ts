@@ -215,6 +215,7 @@ export interface KeyAndValue {
 /** A match expression, as a subscription or a bus gateway route carries it. */
 export type MatchExpression =
   | { type: "one_of" | "not_one_of"; path: string; values: string[] }
+  | { type: "exists" | "not_exists"; path: string }
   | { type: "and" | "or"; left: MatchExpression; right: MatchExpression };
 
 /** A partner. Secret settings come back as `__private__`, keys masked; both survive being saved back. */

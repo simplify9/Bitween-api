@@ -6,7 +6,8 @@ namespace SW.Bitween.Client;
 
 /// <summary>
 /// A match expression - a subscription's or a bus gateway route's - as the API writes and reads it:
-/// <c>{ "type": "one_of", "path", "values" }</c>, <c>not_one_of</c> the same, and <c>and</c> / <c>or</c>
+/// <c>{ "type": "one_of", "path", "values" }</c>, <c>not_one_of</c> the same, <c>exists</c> /
+/// <c>not_exists</c> with a path alone, and <c>and</c> / <c>or</c>
 /// with <c>left</c> and <c>right</c>. The model's own converter is Newtonsoft's; without this one the
 /// client would send an expression as its interface, the name alone, and the server would drop it.
 /// </summary>
@@ -30,6 +31,10 @@ sealed class MatchSpecificationConverter : JsonConverter<IPropertyMatchSpecifica
                 return new OneOfSpec(Path(element), Values(element));
             case "not_one_of":
                 return new NotOneOfSpec(Path(element), Values(element));
+            case "exists":
+                return new ExistsSpec(Path(element));
+            case "not_exists":
+                return new NotExistsSpec(Path(element));
             case "and":
             case "or":
                 var left = Property(element, "left") is { } l ? Read(l) : null;
@@ -39,7 +44,7 @@ sealed class MatchSpecificationConverter : JsonConverter<IPropertyMatchSpecifica
                     return left ?? right ?? throw new JsonException($"An '{type}' expression needs a left or a right.");
                 return type == "and" ? new AndSpec(left, right) : new OrSpec(left, right);
             default:
-                throw new JsonException($"'{type}' isn't a match expression type: one_of, not_one_of, and or or.");
+                throw new JsonException($"'{type}' isn't a match expression type: one_of, not_one_of, exists, not_exists, and or or.");
         }
     }
 
@@ -70,6 +75,12 @@ sealed class MatchSpecificationConverter : JsonConverter<IPropertyMatchSpecifica
                 break;
             case NotOneOfSpec notOne:
                 WriteValues(writer, notOne.Path, notOne.Values);
+                break;
+            case ExistsSpec exists:
+                writer.WriteString("path", exists.Path);
+                break;
+            case NotExistsSpec notExists:
+                writer.WriteString("path", notExists.Path);
                 break;
             case AndSpec and:
                 WriteSides(writer, and.Left, and.Right, options);

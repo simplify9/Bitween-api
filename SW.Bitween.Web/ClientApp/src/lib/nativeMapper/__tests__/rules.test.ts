@@ -89,6 +89,27 @@ describe("saving and loading", () => {
     expect(back.sourceSample).toBe('{"x":1}');
   });
 
+  it("keeps a list's first flag, which the editor doesn't show yet", () => {
+    const wire = {
+      version: 1,
+      sourceFormat: "json",
+      targetFormat: "json",
+      fields: [],
+      lists: [
+        {
+          over: "ItemOptionalFields",
+          target: ["name"],
+          first: true,
+          where: { field: "OptionalField", operator: "equal", value: "ITEMSENGDES" },
+          item: { target: [], from: { kind: "path", path: "Value" } },
+          fields: [],
+          lists: [],
+        },
+      ],
+    } as unknown as Parameters<typeof fromWire>[0];
+    expect(toWire(fromWire(wire)).lists[0]).toMatchObject({ first: true });
+  });
+
   it("keeps a dotted key as one segment", () => {
     const stored = saveMapping(
       fromWire({

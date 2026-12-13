@@ -57,4 +57,8 @@ public class HttpHandlerInput
     public string? ClientSecret { get; set; }
     [Description("Default request body template used when the incoming document is empty.")]
     public string? DefaultRequest { get; set; }
+    [Description("For APIs that answer errors with 200: the path in the reply that says whether the call worked (e.g. success, data.ok). When set, a 2xx reply whose value there isn't SuccessValue, or that isn't JSON, is recorded as a bad response, as a 4xx is. Empty trusts the status code.")]
+    public string? SuccessPath { get; set; }
+    [Description("The value at SuccessPath that means the call worked, compared as text ignoring case. Default true.")]
+    public string? SuccessValue { get; set; }
 }

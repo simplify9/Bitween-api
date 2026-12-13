@@ -55,6 +55,16 @@ public class PropertyMatchSpecificationJsonConverter : JsonConverter<IPropertyMa
             writer.WritePropertyName("values");
             serializer.Serialize(writer, notOneOfSpec.Values);
         }
+        else if (value is ExistsSpec existsSpec)
+        {
+            writer.WritePropertyName("path");
+            writer.WriteValue(existsSpec.Path);
+        }
+        else if (value is NotExistsSpec notExistsSpec)
+        {
+            writer.WritePropertyName("path");
+            writer.WriteValue(notExistsSpec.Path);
+        }
 
         writer.WriteEndObject();
     }
@@ -133,6 +143,11 @@ public class PropertyMatchSpecificationJsonConverter : JsonConverter<IPropertyMa
         throw new JsonSerializationException("Invalid Match Specification Format");
     }
 
+    static string EvaluatePath(JObject jObj) =>
+        jObj.Property("path")?.Value is JValue { Type: JTokenType.String, Value: string path }
+            ? path
+            : throw new JsonSerializationException("Invalid Match Specification Format");
+
     IPropertyMatchSpecification Evaluate(JObject jObj)
     {
         var type = jObj.Property("type");
@@ -151,6 +166,12 @@ public class PropertyMatchSpecificationJsonConverter : JsonConverter<IPropertyMa
 
                 case "not_one_of":
                     return EvaluateNotOneOf(jObj);
+
+                case "exists":
+                    return new ExistsSpec(EvaluatePath(jObj));
+
+                case "not_exists":
+                    return new NotExistsSpec(EvaluatePath(jObj));
             }
         }
 

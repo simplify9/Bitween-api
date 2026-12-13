@@ -1,4 +1,4 @@
-import type { MatchGroup, MatchNode } from "../types";
+import type { MatchCondition, MatchGroup, MatchNode } from "../types";
 
 /**
  * The backend's match tree is strictly binary (and/or each take exactly two
@@ -8,6 +8,7 @@ import type { MatchGroup, MatchNode } from "../types";
  */
 export type RawMatchSpec =
   | { type: "one_of" | "not_one_of"; path: string; values: string[] | null }
+  | { type: "exists" | "not_exists"; path: string }
   | { type: "and" | "or"; left: RawMatchSpec; right: RawMatchSpec };
 
 /**
@@ -15,9 +16,16 @@ export type RawMatchSpec =
  * flattening runs of the same operator so a flat group round-trips back flat
  * instead of as a deeply right-nested tree.
  */
+const conditionOps = {
+  one_of: "oneOf",
+  not_one_of: "notOneOf",
+  exists: "exists",
+  not_exists: "notExists",
+} as const satisfies Record<string, MatchCondition["op"]>;
+
 function toMatchNode(spec: RawMatchSpec): MatchNode {
   if (!("left" in spec)) {
-    return { op: spec.type === "one_of" ? "oneOf" : "notOneOf", path: spec.path, values: spec.values ?? [] };
+    return { op: conditionOps[spec.type], path: spec.path, values: ("values" in spec && spec.values) || [] };
   }
   const op = spec.type;
   const children: MatchNode[] = [];
@@ -45,6 +53,8 @@ export const toMatchGroup = (spec: RawMatchSpec | null): MatchGroup | null => {
 /** Unfold an n-ary MatchGroup into the backend's binary tree, right-associatively. */
 function toBackendNode(node: MatchNode): RawMatchSpec | null {
   if ("path" in node) {
+    if (node.op === "exists") return { type: "exists", path: node.path };
+    if (node.op === "notExists") return { type: "not_exists", path: node.path };
     return { type: node.op === "oneOf" ? "one_of" : "not_one_of", path: node.path, values: node.values };
   }
   const parts = node.children.map(toBackendNode).filter((s): s is RawMatchSpec => s !== null);

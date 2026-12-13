@@ -84,6 +84,8 @@ namespace SW.Bitween.Resources.Subscriptions
             {
                 NotOneOfSpec notOneOfSpec => !string.IsNullOrEmpty(notOneOfSpec.Path) && notOneOfSpec.Values.Any(),
                 OneOfSpec oneOfSpec => !string.IsNullOrEmpty(oneOfSpec.Path) && oneOfSpec.Values.Any(),
+                ExistsSpec existsSpec => !string.IsNullOrEmpty(existsSpec.Path),
+                NotExistsSpec notExistsSpec => !string.IsNullOrEmpty(notExistsSpec.Path),
                 AndSpec andSpec => ValidateMatch(andSpec.Left) && ValidateMatch(andSpec.Right),
                 OrSpec orSpec => ValidateMatch(orSpec.Left) && ValidateMatch(orSpec.Right),
                 _ => false

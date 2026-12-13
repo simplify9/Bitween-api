@@ -22,6 +22,8 @@ function ConditionRow({
   onChange: (c: MatchCondition) => void;
   onRemove: () => void;
 }) {
+  // exists / notExists look at the path alone: no values to type.
+  const checksValues = condition.op === "oneOf" || condition.op === "notOneOf";
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Select
@@ -40,19 +42,24 @@ function ConditionRow({
         options={[
           { value: "oneOf", label: "is one of" },
           { value: "notOneOf", label: "is none of" },
+          { value: "exists", label: "has a value" },
+          { value: "notExists", label: "has no value" },
         ]}
+        title="Has no value: the property is missing, null or blank in the message. Has a value: the opposite."
         className="!w-32"
       />
-      <input
-        aria-label="Values"
-        value={condition.values.join(", ")}
-        disabled={disabled}
-        placeholder="values, comma separated"
-        onChange={(e) =>
-          onChange({ ...condition, values: e.target.value.split(",").map((v) => v.trim()).filter(Boolean) })
-        }
-        className="h-9.5 min-w-40 flex-1 rounded-lg border border-ink-200 bg-white px-3 font-mono text-xs text-ink-900 placeholder:font-sans placeholder:text-sm placeholder:text-ink-400 focus:border-focus-400 focus:ring-2 focus:ring-focus-100 focus:outline-none disabled:bg-ink-50"
-      />
+      {checksValues && (
+        <input
+          aria-label="Values"
+          value={condition.values.join(", ")}
+          disabled={disabled}
+          placeholder="values, comma separated"
+          onChange={(e) =>
+            onChange({ ...condition, values: e.target.value.split(",").map((v) => v.trim()).filter(Boolean) })
+          }
+          className="h-9.5 min-w-40 flex-1 rounded-lg border border-ink-200 bg-white px-3 font-mono text-xs text-ink-900 placeholder:font-sans placeholder:text-sm placeholder:text-ink-400 focus:border-focus-400 focus:ring-2 focus:ring-focus-100 focus:outline-none disabled:bg-ink-50"
+        />
+      )}
       {!disabled && (
         <button
           onClick={onRemove}
