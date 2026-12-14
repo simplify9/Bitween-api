@@ -25,7 +25,7 @@ These behaviours were found while documenting Bitween from its source code, and 
 | Exchanges created by fan-out do not carry the parent's references. | `XchangeService.CreateXchangesForHits` |
 | A retry without reset keeps the response message type name of the exchange it retries. Its Then steps are the subscription's current ones. | `Domain/Xchange/Xchange.cs` |
 | Mappers other than the rules-based mapper overwrite payload keys named `__partner__` or `__globals__`. | `XchangeService.RunMapper` |
-| An API gateway attached to an inactive subscription returns 404. | `Controllers/GatewayController.cs` |
+| An API gateway route whose subscription is inactive is skipped; with no other route, the call gets the no-route answer. | `Controllers/GatewayController.cs` |
 | Bulk retry includes exchanges that have no result yet, so work still in flight can run twice. Deliberate: after a broker outage those are the exchanges a bulk retry is for. | `Resources/Xchanges/BulkRetryPlanner.cs` |
 | An exchange's delivered time is never recorded. | `Domain/XchangeDelivery.cs` |
 | Exchanges, results and notifications are kept for ever by default (`ExchangeRetentionDays` 0), while their files expire from storage. The retention panel on the Settings page warns when exchanges outlive their files. | `Services/Retention/ExchangeRetentionJob.cs` |

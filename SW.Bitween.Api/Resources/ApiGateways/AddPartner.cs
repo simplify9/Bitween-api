@@ -1,17 +1,19 @@
 using SW.Bitween.Domain.Gateway;
 using SW.Bitween.Model;
 using SW.PrimitiveTypes;
-using System.Threading.Tasks;
-using Microsoft.EntityFrameworkCore;
 using System.Linq;
-using SW.Bitween.Domain;
+using System.Threading.Tasks;
 using SW.Bitween.Resources.Subscriptions;
 
 namespace SW.Bitween.Resources.ApiGateways
 {
+    /// <summary>
+    /// Attaches a partner to a subscription, as before routes: makes the partner a caller sending the
+    /// subscription's type, and adds a route for it alone. Its first route answers its /sync calls.
+    /// </summary>
     [HandlerName(nameof(AddPartner))]
     public class AddPartner(BitweenDbContext dbContext, RequestContext requestContext,
-        AdapterRequirements adapterRequirements, IInfolinkCache cache) : ICommandHandler<int, ApiGatewayPartnerCreate, object>
+        AdapterRequirements adapterRequirements) : ICommandHandler<int, ApiGatewayPartnerCreate, object>
     {
         public async Task<object> Handle(int gatewayId, ApiGatewayPartnerCreate model)
         {
@@ -20,66 +22,50 @@ namespace SW.Bitween.Resources.ApiGateways
             if (model.NewIntegration != null)
                 await requestContext.EnsurePermission(dbContext, Model.Permissions.Subscriptions.Create);
 
-            var gateway = await dbContext.Set<ApiGateway>()
-                .Include(ag => ag.Partners)
-                .FirstOrDefaultAsync(ag => ag.Id == gatewayId);
-
-            if (gateway == null)
-                throw new SWNotFoundException($"ApiGateway with Id {gatewayId} not found");
-
+            var gateway = await GatewayRouting.Load(dbContext, gatewayId);
             InlineIntegration.EnsureExactlyOne(model.SubscriptionId, model.NewIntegration);
+            await GatewayRouting.EnsurePartner(dbContext, model.PartnerId);
 
-            var partnerLink = new ApiGatewayPartner
-            {
-                ApiGatewayId = gatewayId,
-                PartnerId = model.PartnerId
-            };
-            SyncAnswerLevels.Apply(partnerLink, model.SyncAnswers);
-
+            var route = new Route { ApiGatewayId = gatewayId };
+            int documentId;
             if (model.NewIntegration != null)
             {
-                // Staged, not saved - the attachment takes its foreign key from the subscription EF
-                // is tracking, so the pair lands on the one SaveChangesAsync below or not at all.
-                // Nothing to check for a duplicate against: an integration that does not exist yet
-                // cannot already be attached.
-                // An API gateway is not bound to an information type the way a bus gateway is,
-                // so this one comes from the caller.
-                var integration = await InlineIntegration.Stage(
-                    dbContext, adapterRequirements, model.NewIntegration,
-                    model.NewIntegration.DocumentId, SubscriptionType.GatewayApiCall);
-                partnerLink.Subscription = integration;
+                // Staged, not saved: the route takes its foreign key from the subscription EF is
+                // tracking, so both land on the one save below or not at all. An API gateway is not
+                // bound to an information type, so this one comes from the caller.
+                documentId = model.NewIntegration.DocumentId;
+                route.Subscription = await InlineIntegration.Stage(dbContext, adapterRequirements,
+                    model.NewIntegration, documentId, SubscriptionType.GatewayApiCall);
             }
             else
             {
-                // Validate subscription exists and is of type GatewayApiCall
-                var subscription = await dbContext.Set<Subscription>()
-                    .FirstOrDefaultAsync(s => s.Id == model.SubscriptionId.Value);
-
-                if (subscription == null)
-                    throw new SWNotFoundException($"Subscription with Id {model.SubscriptionId} not found");
-
-                if (subscription.Type != SubscriptionType.GatewayApiCall)
-                    throw new SWException($"Subscription must be of type GatewayApiCall. Current type: {subscription.Type}");
-
-                // Check if partner already exists
-                var existingPartner = gateway.Partners != null
-                    ? gateway.Partners.FirstOrDefault(p => p.PartnerId == model.PartnerId && p.SubscriptionId == model.SubscriptionId)
-                    : null;
-
-                if (existingPartner != null)
+                var subscription = await GatewayRouting.RunnableSubscription(dbContext, model.SubscriptionId!.Value);
+                if (gateway.Routes.Any(r => r.SubscriptionId == subscription.Id
+                                            && r.Callers.Count == 1 && r.Callers.First().PartnerId == model.PartnerId))
                     throw new SWException("Partner already exists in this gateway");
-
-                partnerLink.SubscriptionId = model.SubscriptionId.Value;
+                documentId = subscription.DocumentId;
+                route.SubscriptionId = subscription.Id;
             }
 
-            dbContext.Add(partnerLink);
-            await dbContext.SaveChangesAsync();
-            // Attaching an existing integration changes nothing the cache holds, but staging a new
-            // one above creates a Subscription - and unconditional is what AddRoute does.
-            await cache.BroadcastRevoke();
+            var caller = gateway.Callers.FirstOrDefault(c => c.PartnerId == model.PartnerId);
+            if (caller == null)
+            {
+                caller = new ApiGatewayCaller { ApiGatewayId = gatewayId, PartnerId = model.PartnerId, DocumentId = documentId };
+                gateway.Callers.Add(caller);
+                dbContext.Add(caller);
+            }
+            SyncAnswerLevels.Apply(caller, model.SyncAnswers);
 
+            GatewayRouting.SetCallers(route, [model.PartnerId]);
+            // Its first route answers it; a later one runs beside it.
+            route.AnswersCaller = !gateway.Routes.Any(r => r.AnswersCaller && !r.Inactive
+                && GatewayRouting.Served(gateway, r, r.Subscription?.DocumentId ?? documentId).Any(c => c.PartnerId == model.PartnerId));
+            await GatewayRouting.Check(dbContext, gateway, route, documentId);
+            gateway.Routes.Add(route);
+            dbContext.Add(route);
+
+            await dbContext.SaveChangesAsync();
             return null;
         }
     }
 }
-

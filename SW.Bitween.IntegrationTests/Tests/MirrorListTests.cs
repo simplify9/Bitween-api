@@ -43,7 +43,7 @@ public class MirrorListTests(BitweenFixture fixture)
             var gateway = new ApiGateway
             {
                 Name = Name("gateway"), UrlName = $"mirror-list-{run}",
-                Partners = [new ApiGatewayPartner { PartnerId = partner.Id, SubscriptionId = subscriptions[0].Id }],
+                Callers = GatewayLinks.Callers((partner.Id, subscriptions[0])), Routes = GatewayLinks.Routes((partner.Id, subscriptions[0])),
             };
             var bus = new BusGateway
             {

@@ -55,13 +55,13 @@ public class Delete(BitweenDbContext dbContext, RequestContext requestContext, I
             if (routeGateways.Length > 0)
                 heldBy.Add($"a route on {Join(routeGateways)}");
 
-            var attachmentGateways = await dbContext.Set<ApiGatewayPartner>()
-                .Where(p => p.SubscriptionId == key)
-                .Select(p => p.ApiGateway.Name)
+            var attachmentGateways = await dbContext.Set<Route>()
+                .Where(r => r.SubscriptionId == key && r.ApiGatewayId != null)
+                .Select(r => r.ApiGateway.Name)
                 .Distinct()
                 .ToArrayAsync();
             if (attachmentGateways.Length > 0)
-                heldBy.Add($"a partner attached to {Join(attachmentGateways)}");
+                heldBy.Add($"a route on {Join(attachmentGateways)}");
 
             var fedBy = await dbContext.Set<Route>()
                 .Where(r => r.SubscriptionId == key && r.AfterSubscriptionId != null)

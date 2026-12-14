@@ -306,6 +306,27 @@ public sealed class ApiGateways
     public Task DetachPartnerAsync(int id, int partnerId, CancellationToken cancellation = default) =>
         bitween.PostAsync($"api/apigateways/{id}/removepartner", new PartnerRef(partnerId), cancellation);
 
+    /// <summary>Lets a partner call the gateway, sending <see cref="ApiGatewayCallerCreate.DocumentId"/>.</summary>
+    public Task AddCallerAsync(int id, ApiGatewayCallerCreate caller, CancellationToken cancellation = default) =>
+        bitween.PostAsync($"api/apigateways/{id}/addcaller", caller, cancellation);
+
+    public Task UpdateCallerAsync(int id, ApiGatewayCallerCreate caller, CancellationToken cancellation = default) =>
+        bitween.PostAsync($"api/apigateways/{id}/updatecaller", caller, cancellation);
+
+    /// <summary>Stops a partner calling the gateway, and takes it off the routes that name it.</summary>
+    public Task RemoveCallerAsync(int id, int partnerId, CancellationToken cancellation = default) =>
+        bitween.PostAsync($"api/apigateways/{id}/removecaller", new PartnerRef(partnerId), cancellation);
+
+    /// <summary>Adds a route: every route a call meets runs, under the call's one arrival. Returns its id.</summary>
+    public Task<int> AddRouteAsync(int id, ApiGatewayRouteCreate route, CancellationToken cancellation = default) =>
+        bitween.PostAsync<int>($"api/apigateways/{id}/addroute", route, cancellation);
+
+    public Task UpdateRouteAsync(int id, ApiGatewayRouteUpdate route, CancellationToken cancellation = default) =>
+        bitween.PostAsync($"api/apigateways/{id}/updateroute", route, cancellation);
+
+    public Task RemoveRouteAsync(int id, int routeId, CancellationToken cancellation = default) =>
+        bitween.PostAsync($"api/apigateways/{id}/removeroute", new RemoveRouteRequest { RouteId = routeId }, cancellation);
+
     sealed record PartnerRef(int PartnerId);
 }
 

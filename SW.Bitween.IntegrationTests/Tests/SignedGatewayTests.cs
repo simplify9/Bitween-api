@@ -64,11 +64,7 @@ public class SignedGatewayTests(BitweenFixture fixture)
             SignatureHeader = Header,
             SignatureScheme = scheme,
             SignatureSecretProperty = SecretProperty,
-            Partners =
-            [
-                new ApiGatewayPartner { PartnerId = partner.Id, SubscriptionId = subscription.Id },
-                new ApiGatewayPartner { PartnerId = other.Id, SubscriptionId = subscription.Id },
-            ],
+            Callers = GatewayLinks.Callers((partner.Id, subscription), (other.Id, subscription)), Routes = GatewayLinks.Routes((partner.Id, subscription), (other.Id, subscription)),
         });
         await db.SaveChangesAsync();
         return (urlName, secret, otherSecret, strangerSecret, partner.Name);
@@ -163,8 +159,8 @@ public class SignedGatewayTests(BitweenFixture fixture)
         await using (var scope = fixture.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
-            var gateway = await db.Set<ApiGateway>().Include(g => g.Partners).SingleAsync(g => g.UrlName == urlName);
-            var ids = gateway.Partners.Select(p => p.PartnerId).ToList();
+            var gateway = await db.Set<ApiGateway>().Include(g => g.Callers).SingleAsync(g => g.UrlName == urlName);
+            var ids = gateway.Callers.Select(p => p.PartnerId).ToList();
             foreach (var partner in await db.Set<Partner>().Where(p => ids.Contains(p.Id)).ToListAsync())
                 partner.AdapterProperties = new Dictionary<string, string> { [SecretProperty] = secret };
             await db.SaveChangesAsync();

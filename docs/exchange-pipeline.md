@@ -46,7 +46,7 @@ Because properties are copied onto the exchange, later edits to the subscription
 
 ## 2. Validation
 
-The validator runs only at two entry points: API gateways and the legacy `POST /api/xchanges/{informationType}` endpoint. It runs synchronously, before the exchange is created. A failed validation returns a validation error to the caller and stores nothing.
+The validator runs only at two entry points: API gateways and the legacy `POST /api/xchanges/{informationType}` endpoint. It runs synchronously, before the exchange is created. On an API gateway, the validator of every route a call runs checks it before any of them starts. A failed validation returns a validation error to the caller and stores nothing.
 
 Scheduled jobs, bus messages, aggregations and exchanges created by hand never run a validator.
 

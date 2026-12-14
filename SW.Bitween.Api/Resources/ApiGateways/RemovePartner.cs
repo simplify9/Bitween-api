@@ -1,35 +1,24 @@
-using SW.Bitween.Domain.Gateway;
+using SW.Bitween.Model;
 using SW.PrimitiveTypes;
-using System.Threading.Tasks;
-using Microsoft.EntityFrameworkCore;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace SW.Bitween.Resources.ApiGateways
 {
+    /// <summary>Detaches a partner, as before routes: the same as removing it as a caller.</summary>
     [HandlerName(nameof(RemovePartner))]
-public class RemovePartner(BitweenDbContext dbContext, RequestContext requestContext)
+    public class RemovePartner(BitweenDbContext dbContext, RequestContext requestContext)
         : ICommandHandler<int, RemovePartnerRequest, object>
     {
         public async Task<object> Handle(int gatewayId, RemovePartnerRequest request)
         {
             await requestContext.EnsurePermission(dbContext, Model.Permissions.ApiGateways.Edit);
 
-            var gateway = await dbContext.Set<ApiGateway>()
-                .Include(ag => ag.Partners)
-                .FirstOrDefaultAsync(ag => ag.Id == gatewayId);
-
-            if (gateway == null)
-                throw new SWNotFoundException($"ApiGateway with Id {gatewayId} not found");
-
-            var partnerLink = gateway.Partners?
-                .FirstOrDefault(p => p.PartnerId == request.PartnerId);
-
-            if (partnerLink == null)
-                throw new SWNotFoundException($"Partner with Id {request.PartnerId} not found in gateway {gatewayId}");
-
-            dbContext.Remove(partnerLink);
+            var gateway = await GatewayRouting.Load(dbContext, gatewayId);
+            var caller = gateway.Callers.FirstOrDefault(c => c.PartnerId == request.PartnerId)
+                         ?? throw new SWNotFoundException($"Partner with Id {request.PartnerId} not found in gateway {gatewayId}");
+            GatewayRouting.RemoveCaller(dbContext, gateway, caller);
             await dbContext.SaveChangesAsync();
-
             return null;
         }
     }
@@ -39,4 +28,3 @@ public class RemovePartner(BitweenDbContext dbContext, RequestContext requestCon
         public int PartnerId { get; set; }
     }
 }
-

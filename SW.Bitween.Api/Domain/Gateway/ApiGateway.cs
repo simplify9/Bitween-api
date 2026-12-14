@@ -5,7 +5,7 @@ using SW.PrimitiveTypes;
 
 namespace SW.Bitween.Domain.Gateway;
 
-public class ApiGateway : BaseEntity, IAudited, ISyncAnswerLevel
+public class ApiGateway : BaseEntity, IAudited, ISyncAnswerLevel, IGatewayAnswers
 {
     public string Name { get; set; }
     public string UrlName { get; set; }
@@ -52,7 +52,17 @@ public class ApiGateway : BaseEntity, IAudited, ISyncAnswerLevel
     /// <summary>Null follows the level above; see <see cref="SyncAnswerLevels"/>.</summary>
     public int? LongestSyncWaitSeconds { get; set; }
 
-    public ICollection<ApiGatewayPartner> Partners { get; set; }
+    /// <summary>Null answers the default; see <see cref="GatewayAnswers"/>.</summary>
+    public int? NoRouteStatus { get; set; }
+    public string NoRouteBody { get; set; }
+    public int? UnansweredStatus { get; set; }
+    public string UnansweredBody { get; set; }
+
+    /// <summary>The partners allowed to call it.</summary>
+    public ICollection<ApiGatewayCaller> Callers { get; set; }
+
+    /// <summary>What a call runs: every route for its caller whose condition it meets.</summary>
+    public ICollection<Route> Routes { get; set; }
     public DateTime CreatedOn { get; set; }
     public string CreatedBy { get; set; }
     public DateTime? ModifiedOn { get; set; }

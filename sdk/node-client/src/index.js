@@ -385,6 +385,24 @@ class ApiGateways extends Area {
   }
 
   async detachPartner(id, partnerId) { await this[POST](`${encodeURIComponent(id)}/removepartner`, { partnerId }); }
+
+  /** Lets a partner call the gateway: `{ partnerId, documentId, syncAnswers?, answers? }`. */
+  async addCaller(id, caller) { await this[POST](`${encodeURIComponent(id)}/addcaller`, caller); }
+
+  async updateCaller(id, caller) { await this[POST](`${encodeURIComponent(id)}/updatecaller`, caller); }
+
+  /** Stops a partner calling the gateway, and takes it off the routes that name it. */
+  async removeCaller(id, partnerId) { await this[POST](`${encodeURIComponent(id)}/removecaller`, { partnerId }); }
+
+  /**
+   * Adds a route: `{ subscriptionId | newIntegration, callers: [partnerId…] (empty: every caller),
+   * answersCaller, inactive, partnerId (runs as), matchExpression, name }`. Returns its id.
+   */
+  async addRoute(id, route) { return (await this[POST](`${encodeURIComponent(id)}/addroute`, route)).json(); }
+
+  async updateRoute(id, route) { await this[POST](`${encodeURIComponent(id)}/updateroute`, route); }
+
+  async removeRoute(id, routeId) { await this[POST](`${encodeURIComponent(id)}/removeroute`, { routeId }); }
 }
 
 /**

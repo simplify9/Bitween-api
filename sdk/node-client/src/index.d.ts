@@ -339,8 +339,49 @@ export interface ApiGateway {
   urlName: string;
   inactive?: boolean;
   authentication?: ApiGatewayAuthentication;
+  /** One row per caller, naming the subscription whose result answers it. See `routes` for everything a call runs. */
   partners?: { partnerId: number; subscriptionId: number; partnerName: string; subscriptionName: string }[];
+  /** What a call is answered when it runs no route, or none that answers its caller. Empty answers the default. */
+  answers?: GatewayAnswerSettings | null;
+  callers?: (ApiGatewayCaller & { partnerName: string; documentName: string })[];
+  routes?: (ApiGatewayRoute & { id: number; subscriptionName: string; partnerName: string | null })[];
   [more: string]: unknown;
+}
+
+export interface GatewayAnswer {
+  /** 200 to 599. */
+  status: number;
+  body?: string | null;
+}
+
+export interface GatewayAnswerSettings {
+  /** No route ran. Default 422 `{"error":"NO_ROUTE"}`. */
+  noRoute?: GatewayAnswer | null;
+  /** Routes ran, none answers this caller. Default 202 with the exchange id. */
+  unanswered?: GatewayAnswer | null;
+}
+
+export interface ApiGatewayCaller {
+  partnerId: number;
+  /** The information type its calls carry; routes for it run subscriptions of this type. */
+  documentId: number;
+  syncAnswers?: { errorDetail?: string | null; longestWaitSeconds?: number | null } | null;
+  answers?: GatewayAnswerSettings | null;
+}
+
+export interface ApiGatewayRoute {
+  /** Optional label. On an update, leaving it out keeps the current one and "" clears it. */
+  name?: string | null;
+  subscriptionId?: number;
+  newIntegration?: unknown;
+  /** Partner ids it is for. Empty: every caller. */
+  callers?: number[];
+  /** Its result answers a /sync call from its callers; at most one per caller. */
+  answersCaller?: boolean;
+  inactive?: boolean;
+  /** Whose {{partner.…}} values it runs with; null runs as the caller. */
+  partnerId?: number | null;
+  matchExpression?: MatchExpression | null;
 }
 
 export interface ApiGateways extends Area<ApiGateway & { id: number }, ApiGateway & { id: number }, ApiGateway> {
@@ -349,6 +390,12 @@ export interface ApiGateways extends Area<ApiGateway & { id: number }, ApiGatewa
   attachPartner(id: number, attachment: { partnerId: number; subscriptionId?: number; newIntegration?: unknown }): Promise<void>;
   updatePartner(id: number, partnerId: number, subscriptionId: number): Promise<void>;
   detachPartner(id: number, partnerId: number): Promise<void>;
+  addCaller(id: number, caller: ApiGatewayCaller): Promise<void>;
+  updateCaller(id: number, caller: ApiGatewayCaller): Promise<void>;
+  removeCaller(id: number, partnerId: number): Promise<void>;
+  addRoute(id: number, route: ApiGatewayRoute): Promise<number>;
+  updateRoute(id: number, route: ApiGatewayRoute & { routeId: number }): Promise<void>;
+  removeRoute(id: number, routeId: number): Promise<void>;
 }
 
 export interface BusGatewayRoute {
