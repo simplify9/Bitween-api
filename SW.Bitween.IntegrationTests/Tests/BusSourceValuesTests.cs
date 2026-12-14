@@ -121,7 +121,7 @@ public class BusSourceValuesTests(BitweenFixture fixture)
         var gateway = new BusGateway { Name = Unique("Acks"), DocumentId = doc.Id };
         db.Add(gateway);
         await db.SaveChangesAsync();
-        db.Add(new BusGatewayRoute { BusGatewayId = gateway.Id, SubscriptionId = subscription.Id });
+        db.Add(new Route { BusGatewayId = gateway.Id, SubscriptionId = subscription.Id });
         await db.SaveChangesAsync();
 
         scope.ServiceProvider.GetRequiredService<IInfolinkCache>().Revoke();

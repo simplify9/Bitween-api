@@ -38,6 +38,10 @@ public class NativeTestResponder : INativeInfolinkHandler
         if (_settings.TryGetValue("Fail", out var fail) && bool.Parse(fail))
             throw new InvalidOperationException("the partner refused the delivery");
 
+        // Delivers and answers nothing, as a file upload does.
+        if (_settings.TryGetValue("Silent", out var silent) && bool.Parse(silent))
+            return Task.FromResult<XchangeFile>(null);
+
         return Task.FromResult(new XchangeFile(
             hasBody ? body : xchangeFile.Data,
             badData: _settings.TryGetValue("Bad", out var bad) && bool.Parse(bad)));

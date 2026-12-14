@@ -58,7 +58,6 @@ namespace SW.Bitween.Domain
             // The pinned version travels with the exchange, so a retry runs the same package.
             MapperId = MapperRefFor(subscription, partnerMapping);
             HandlerId = subscription.HandlerRef;
-            ResponseSubscriptionId = subscription.ResponseSubscriptionId;
             ResponseMessageTypeName = subscription.ResponseMessageTypeName;
             PartnerId = gatewayPartner?.Id ?? subscription.PartnerId;
             MapperProperties = MapperPropertiesFor(subscription, partnerMapping)
@@ -120,7 +119,6 @@ namespace SW.Bitween.Domain
                 .WithDataSource(subscription.DataSourceId);
             SourceXchangeId = xchange.SourceXchangeId;
             SourceValues = xchange.SourceValues;
-            ResponseSubscriptionId = subscription.ResponseSubscriptionId;
             ResponseMessageTypeName = subscription.ResponseMessageTypeName;
             RetryFor = xchange.Id;
             CorrelationId = xchange.CorrelationId;
@@ -140,6 +138,10 @@ namespace SW.Bitween.Domain
         public int InputSize { get; private set; }
         public string InputHash { get; private set; }
         public string InputContentType { get; private set; }
+        /// <summary>
+        /// Where the response went, on exchanges made before Then steps. No longer set or read to
+        /// hand anything on: a delivery now runs its subscription's Then steps as they are.
+        /// </summary>
         public int? ResponseSubscriptionId { get; private set; }
         public string ResponseMessageTypeName { get; private set; }
 

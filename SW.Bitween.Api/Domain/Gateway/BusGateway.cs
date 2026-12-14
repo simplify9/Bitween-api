@@ -43,7 +43,7 @@ public class BusGateway : BaseEntity, IAudited
     /// </summary>
     public Dictionary<string, string> EndpointProperties { get; set; } = new();
 
-    public ICollection<BusGatewayRoute> Routes { get; set; }
+    public ICollection<Route> Routes { get; set; }
     public DateTime CreatedOn { get; set; }
     public string CreatedBy { get; set; }
     public DateTime? ModifiedOn { get; set; }

@@ -61,13 +61,13 @@ namespace SW.Bitween.Resources.BusGateways
             // so hydrate it with one grouped query instead of Get.cs's per-row
             // Include (gateways are few, so this stays a single round trip).
             var ids = result.Select(r => r.Id).ToList();
-            var routesByGateway = (await dbContext.Set<BusGatewayRoute>()
+            var routesByGateway = (await dbContext.Set<Route>()
                 .AsNoTracking()
-                .Where(r => ids.Contains(r.BusGatewayId))
+                .Where(r => r.BusGatewayId != null && ids.Contains(r.BusGatewayId.Value))
                 .Include(r => r.Subscription)
                 .Include(r => r.Partner)
                 .ToListAsync())
-                .ToLookup(r => r.BusGatewayId);
+                .ToLookup(r => r.BusGatewayId!.Value);
             foreach (var row in result)
             {
                 row.Routes = routesByGateway[row.Id].Select(r => new BusGatewayRouteDto

@@ -153,7 +153,7 @@ public class SubscriptionLifecycleTests(BitweenFixture fixture)
             db.Set<BusGateway>().Add(gateway);
             await db.SaveChangesAsync();
 
-            db.Set<BusGatewayRoute>().Add(new BusGatewayRoute { BusGatewayId = gateway.Id, SubscriptionId = id });
+            db.Set<Route>().Add(new Route { BusGatewayId = gateway.Id, SubscriptionId = id });
             await db.SaveChangesAsync();
         }
 
@@ -204,12 +204,12 @@ public class SubscriptionLifecycleTests(BitweenFixture fixture)
             var gateway = new BusGateway { Name = "First bus", DocumentId = documentId };
             db.Set<BusGateway>().Add(gateway);
             await db.SaveChangesAsync();
-            db.Set<BusGatewayRoute>().Add(new BusGatewayRoute { BusGatewayId = gateway.Id, SubscriptionId = id });
+            db.Set<Route>().Add(new Route { BusGatewayId = gateway.Id, SubscriptionId = id });
 
             var second = new BusGateway { Name = "Second bus", DocumentId = documentId };
             db.Set<BusGateway>().Add(second);
             await db.SaveChangesAsync();
-            db.Set<BusGatewayRoute>().Add(new BusGatewayRoute { BusGatewayId = second.Id, SubscriptionId = id });
+            db.Set<Route>().Add(new Route { BusGatewayId = second.Id, SubscriptionId = id });
 
             await db.SaveChangesAsync();
         }

@@ -20,7 +20,7 @@ public class UpdateRoute(BitweenDbContext dbContext, RequestContext requestConte
             if (gateway == null)
                 throw new SWNotFoundException($"BusGateway with Id {gatewayId} not found");
 
-            var route = await dbContext.Set<BusGatewayRoute>()
+            var route = await dbContext.Set<Route>()
                 .FirstOrDefaultAsync(r => r.Id == model.RouteId && r.BusGatewayId == gatewayId);
 
             if (route == null)

@@ -102,6 +102,13 @@ namespace SW.Bitween.Resources.Subscriptions
                         context.AddFailure(nameof(SubscriptionCreate.ResponseSubscriptionId), failure);
                 });
 
+                RuleFor(i => i.Then).CustomAsync(async (_, context, _) =>
+                {
+                    var model = (SubscriptionCreate)context.InstanceToValidate;
+                    var failure = await ThenSteps.Check(dbContext, model, null, model.DocumentId, mirrorCopy.RecreatingProd);
+                    if (failure != null) context.AddFailure(nameof(SubscriptionCreate.Then), failure);
+                });
+
                 RuleFor(i => i.Name).NotEmpty();
                 RuleFor(i => i.DocumentId).NotEmpty().When(i => i.Type != SubscriptionType.Aggregation);
                 RuleFor(i => i.PartnerId).NotEqual(Partner.SystemId);

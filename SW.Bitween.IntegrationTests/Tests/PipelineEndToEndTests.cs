@@ -288,7 +288,7 @@ public class PipelineEndToEndTests(BitweenFixture fixture)
         db.Add(gateway);
         await db.SaveChangesAsync();
 
-        db.Add(new BusGatewayRoute
+        db.Add(new Route
         {
             BusGatewayId = gateway.Id,
             SubscriptionId = subscription.Id,
@@ -317,7 +317,7 @@ public class PipelineEndToEndTests(BitweenFixture fixture)
         db.Add(subscription);
         await db.SaveChangesAsync();
 
-        db.Add(new BusGatewayRoute
+        db.Add(new Route
         {
             BusGatewayId = gatewayId,
             SubscriptionId = subscription.Id,

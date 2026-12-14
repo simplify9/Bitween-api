@@ -102,7 +102,6 @@ namespace SW.Bitween.Resources.Subscriptions
                     CategoryDescription = subscriber.Category.Description,
                     CategoryCode = subscriber.Category.Code,
                     CustomRetryPolicy = subscriber.CustomRetryPolicy,
-                    ResponseSubscriptionId = subscriber.ResponseSubscriptionId,
                     ResponseMessageTypeName = subscriber.ResponseMessageTypeName,
                     RunOnBadResponses = subscriber.RunOnBadResponses,
                 };
@@ -193,6 +192,15 @@ namespace SW.Bitween.Resources.Subscriptions
         /// </remarks>
         private async Task AttachSchedules(List<SubscriptionSearch> rows)
         {
+            // Then steps, and the one response link they read as for clients made before them.
+            var then = await ThenSteps.OfAsync(_dbContext, rows.Select(r => r.Id).ToList());
+            foreach (var row in rows)
+            {
+                var steps = then.GetValueOrDefault(row.Id) ?? [];
+                row.Then = steps.Select(ThenSteps.ToModel).ToList();
+                row.ResponseSubscriptionId = ThenSteps.PlainReplyTarget(steps);
+            }
+
             // Only the two scheduled types have any; asking for the rest is a wasted round trip.
             var ids = rows
                 .Where(r => r.Type is SubscriptionType.Receiving or SubscriptionType.Aggregation)

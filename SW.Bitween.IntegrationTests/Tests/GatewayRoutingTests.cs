@@ -77,7 +77,7 @@ public class GatewayRoutingTests(BitweenFixture fixture)
             await db.SaveChangesAsync();
 
             // No MatchExpression at all - the "send me everything on this type" route.
-            db.Set<BusGatewayRoute>().Add(new BusGatewayRoute
+            db.Set<Route>().Add(new Route
             {
                 BusGatewayId = gateway.Id,
                 SubscriptionId = integration.Id,
@@ -112,14 +112,14 @@ public class GatewayRoutingTests(BitweenFixture fixture)
             jordan = jordanIntegration.Id;
             emirates = emiratesIntegration.Id;
 
-            db.Set<BusGatewayRoute>().AddRange(
-                new BusGatewayRoute
+            db.Set<Route>().AddRange(
+                new Route
                 {
                     BusGatewayId = gateway.Id,
                     SubscriptionId = jordan,
                     MatchExpression = new OneOfSpec("country", ["JO"]),
                 },
-                new BusGatewayRoute
+                new Route
                 {
                     BusGatewayId = gateway.Id,
                     SubscriptionId = emirates,
@@ -158,7 +158,7 @@ public class GatewayRoutingTests(BitweenFixture fixture)
             integrationId = integration.Id;
             partnerId = partner.Id;
 
-            db.Set<BusGatewayRoute>().Add(new BusGatewayRoute
+            db.Set<Route>().Add(new Route
             {
                 BusGatewayId = gateway.Id,
                 SubscriptionId = integrationId,
@@ -195,7 +195,7 @@ public class GatewayRoutingTests(BitweenFixture fixture)
             integrationId = integration.Id;
             gatewayId = gateway.Id;
 
-            db.Set<BusGatewayRoute>().Add(new BusGatewayRoute
+            db.Set<Route>().Add(new Route
             {
                 BusGatewayId = gatewayId,
                 SubscriptionId = integrationId,

@@ -153,7 +153,7 @@ public sealed partial class MirrorService
                 continue;
             }
             if (!string.IsNullOrEmpty((string)subscription.File["responseMessageTypeName"]) ||
-                (string)subscription.File["responseSubscription"] is { } target && TypeOf(taking, target) == "Response")
+                ThenTargets(subscription.File).Any(target => TypeOf(taking, target) == "Response"))
                 foreach (var next in await NearAsync(taking.Prod, $"SourceXchangeId:1:{Id(row)}", around))
                     frontier.Enqueue(next);
             else if ((string)subscription.File["responseSubscription"] is { } legacy && !string.IsNullOrEmpty(correlation) &&

@@ -314,14 +314,17 @@ public class BitweenDbContext(DbContextOptions options, RequestContext requestCo
                     .OnDelete(DeleteBehavior.Restrict);
             });
 
-            modelBuilder.Entity<BusGatewayRoute>(bgr =>
+            modelBuilder.Entity<Route>(bgr =>
             {
-                bgr.ToTable("bus_gateway_route");
+                bgr.ToTable("route");
                 bgr.HasKey(i => i.Id);
                 bgr.Property(i => i.Id).ValueGeneratedOnAdd();
                 bgr.Property(i => i.Name).HasMaxLength(BusGatewayRouteCreate.NameMaxLength);
                 bgr.HasOne(p => p.BusGateway).WithMany(p => p.Routes).HasForeignKey(p => p.BusGatewayId)
-                    .OnDelete(DeleteBehavior.Restrict);
+                    .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+                // A subscription's Then steps. Restrict: deleting it removes them first, by hand.
+                bgr.HasOne(p => p.AfterSubscription).WithMany().HasForeignKey(p => p.AfterSubscriptionId)
+                    .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
                 bgr.HasOne(p => p.Subscription).WithMany().HasForeignKey(p => p.SubscriptionId)
                     .OnDelete(DeleteBehavior.Restrict);
                 bgr.HasOne(p => p.Partner).WithMany().HasForeignKey(p => p.PartnerId)
@@ -376,9 +379,6 @@ public class BitweenDbContext(DbContextOptions options, RequestContext requestCo
                 // through must fail loudly rather than quietly unhooking them.
                 b.HasOne<DataSource>().WithMany().HasForeignKey(p => p.DataSourceId).IsRequired(false)
                     .OnDelete(DeleteBehavior.Restrict);
-
-                b.HasOne(p => p.ResponseSubscription).WithMany().HasForeignKey(p => p.ResponseSubscriptionId).IsRequired(false)
-                    .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_subscription_response_subscriber");
 
                 b.HasOne<Subscription>().WithMany().HasForeignKey(p => p.AggregationForId).IsRequired(false)
                     .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_subscription_aggregation_for");

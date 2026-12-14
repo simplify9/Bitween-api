@@ -362,6 +362,15 @@ public class ApplyTests(HttpFixture fixture) : IDisposable
               - name: Stock from bus {s}
                 type: BusGateway
                 informationType: Stock update {s}
+                then:
+                  - subscription: Shop answers {s}
+                    name: " Ack "
+                  - subscription: Shop answers {s}
+                    passOn: original
+                    matchExpression:
+                      type: one_of
+                      path: $.warehouse
+                      values: [north]
             busGateways:
               - name: Stock bus {s}
                 informationType: Stock update {s}
@@ -393,6 +402,9 @@ public class ApplyTests(HttpFixture fixture) : IDisposable
             var stock = rows.Single(r => (string)r!["name"]! == $"Stock to shop {s}")!;
             Assert.NotNull((string?)stock["pausedOn"]);
             Assert.Equal("0.1.0", (string)stock["handlerVersion"]!);
+            var steps = rows.Single(r => (string)r!["name"]! == $"Stock from bus {s}")!["then"]!.AsArray();
+            Assert.Equal(["Reply", "Original"], steps.Select(t => (string)t!["passOn"]!));
+            Assert.Equal("Ack", (string?)steps[0]!["name"]);
 
             (exit, output) = await Bitween(profiles, null, "apply", "-f", Write(Config(paused: false)));
             Assert.True(exit == 0, output);

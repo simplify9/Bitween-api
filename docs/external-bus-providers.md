@@ -117,7 +117,7 @@ test uses, for the same reason.
 
 A subscription has **one** `dataSourceId`, applied to every slot. So a single subscription cannot
 read from a database and publish to a broker - both slots would resolve to the same connection.
-Chain two subscriptions with `ResponseSubscriptionId` for that shape.
+Chain two subscriptions with a Then step for that shape.
 
 ## The two providers
 

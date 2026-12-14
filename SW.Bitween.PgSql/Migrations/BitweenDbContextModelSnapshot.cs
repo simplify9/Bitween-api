@@ -1729,7 +1729,7 @@ namespace SW.Bitween.PgSql.Migrations
                     b.ToTable("bus_gateway", "infolink");
                 });
 
-            modelBuilder.Entity("SW.Bitween.Domain.Gateway.BusGatewayRoute", b =>
+            modelBuilder.Entity("SW.Bitween.Domain.Gateway.Route", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -1738,7 +1738,11 @@ namespace SW.Bitween.PgSql.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<int>("BusGatewayId")
+                    b.Property<int?>("AfterSubscriptionId")
+                        .HasColumnType("integer")
+                        .HasColumnName("after_subscription_id");
+
+                    b.Property<int?>("BusGatewayId")
                         .HasColumnType("integer")
                         .HasColumnName("bus_gateway_id");
 
@@ -1771,23 +1775,30 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("partner_id");
 
+                    b.Property<int>("PassOn")
+                        .HasColumnType("integer")
+                        .HasColumnName("pass_on");
+
                     b.Property<int>("SubscriptionId")
                         .HasColumnType("integer")
                         .HasColumnName("subscription_id");
 
                     b.HasKey("Id")
-                        .HasName("pk_bus_gateway_route");
+                        .HasName("pk_route");
+
+                    b.HasIndex("AfterSubscriptionId")
+                        .HasDatabaseName("ix_route_after_subscription_id");
 
                     b.HasIndex("BusGatewayId")
-                        .HasDatabaseName("ix_bus_gateway_route_bus_gateway_id");
+                        .HasDatabaseName("ix_route_bus_gateway_id");
 
                     b.HasIndex("PartnerId")
-                        .HasDatabaseName("ix_bus_gateway_route_partner_id");
+                        .HasDatabaseName("ix_route_partner_id");
 
                     b.HasIndex("SubscriptionId")
-                        .HasDatabaseName("ix_bus_gateway_route_subscription_id");
+                        .HasDatabaseName("ix_route_subscription_id");
 
-                    b.ToTable("bus_gateway_route", "infolink");
+                    b.ToTable("route", "infolink");
                 });
 
             modelBuilder.Entity("SW.Bitween.Domain.GlobalAdapterValuesSet", b =>
@@ -3007,10 +3018,6 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("response_message_type_name");
 
-                    b.Property<int?>("ResponseSubscriptionId")
-                        .HasColumnType("integer")
-                        .HasColumnName("response_subscription_id");
-
                     b.Property<int?>("RetryPolicyId")
                         .HasColumnType("integer")
                         .HasColumnName("retry_policy_id");
@@ -3066,9 +3073,6 @@ namespace SW.Bitween.PgSql.Migrations
 
                     b.HasIndex("PartnerId")
                         .HasDatabaseName("ix_subscription_partner_id");
-
-                    b.HasIndex("ResponseSubscriptionId")
-                        .HasDatabaseName("ix_subscription_response_subscription_id");
 
                     b.HasIndex("RetryPolicyId")
                         .HasDatabaseName("ix_subscription_retry_policy_id");
@@ -4321,27 +4325,34 @@ namespace SW.Bitween.PgSql.Migrations
                     b.Navigation("DataSource");
                 });
 
-            modelBuilder.Entity("SW.Bitween.Domain.Gateway.BusGatewayRoute", b =>
+            modelBuilder.Entity("SW.Bitween.Domain.Gateway.Route", b =>
                 {
+                    b.HasOne("SW.Bitween.Domain.Subscription", "AfterSubscription")
+                        .WithMany()
+                        .HasForeignKey("AfterSubscriptionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_route_subscription_after_subscription_id");
+
                     b.HasOne("SW.Bitween.Domain.Gateway.BusGateway", "BusGateway")
                         .WithMany("Routes")
                         .HasForeignKey("BusGatewayId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_bus_gateway_route_bus_gateway_bus_gateway_id");
+                        .HasConstraintName("fk_route_bus_gateway_bus_gateway_id");
 
                     b.HasOne("SW.Bitween.Domain.Partner", "Partner")
                         .WithMany()
                         .HasForeignKey("PartnerId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("fk_bus_gateway_route_partner_partner_id");
+                        .HasConstraintName("fk_route_partner_partner_id");
 
                     b.HasOne("SW.Bitween.Domain.Subscription", "Subscription")
                         .WithMany()
                         .HasForeignKey("SubscriptionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
-                        .HasConstraintName("fk_bus_gateway_route_subscription_subscription_id");
+                        .HasConstraintName("fk_route_subscription_subscription_id");
+
+                    b.Navigation("AfterSubscription");
 
                     b.Navigation("BusGateway");
 
@@ -4484,12 +4495,6 @@ namespace SW.Bitween.PgSql.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_subscription_partner_partner_id");
 
-                    b.HasOne("SW.Bitween.Domain.Subscription", "ResponseSubscription")
-                        .WithMany()
-                        .HasForeignKey("ResponseSubscriptionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("fk_subscription_response_subscriber");
-
                     b.HasOne("SW.Bitween.Domain.RetryPolicy", "RetryPolicy")
                         .WithMany()
                         .HasForeignKey("RetryPolicyId")
@@ -4537,8 +4542,6 @@ namespace SW.Bitween.PgSql.Migrations
                         });
 
                     b.Navigation("Category");
-
-                    b.Navigation("ResponseSubscription");
 
                     b.Navigation("RetryPolicy");
 

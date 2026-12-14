@@ -14,7 +14,7 @@ public class RemoveRoute(BitweenDbContext dbContext, RequestContext requestConte
         {
             await requestContext.EnsurePermission(dbContext, Model.Permissions.BusGateways.Edit);
 
-            var route = await dbContext.Set<BusGatewayRoute>()
+            var route = await dbContext.Set<Route>()
                 .FirstOrDefaultAsync(r => r.Id == request.RouteId && r.BusGatewayId == gatewayId);
 
             if (route == null)

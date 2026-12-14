@@ -24,9 +24,11 @@ internal static class PortalPlaces
         var gateways = await db.Set<ApiGatewayPartner>().AsNoTracking()
             .Where(g => g.PartnerId == partnerId)
             .Select(g => new Place(g.SubscriptionId, "API gateway " + g.ApiGateway.Name)).ToListAsync();
-        var routes = await db.Set<BusGatewayRoute>().AsNoTracking()
+        var routes = await db.Set<Route>().AsNoTracking()
             .Where(r => r.PartnerId == partnerId)
-            .Select(r => new Place(r.SubscriptionId, "Bus gateway " + r.BusGateway.Name)).ToListAsync();
+            .Select(r => new Place(r.SubscriptionId, r.BusGatewayId != null
+                ? "Bus gateway " + r.BusGateway.Name
+                : "After " + r.AfterSubscription.Name)).ToListAsync();
 
         // One subscription reached two ways is still one mapping.
         return own.Concat(gateways).Concat(routes)

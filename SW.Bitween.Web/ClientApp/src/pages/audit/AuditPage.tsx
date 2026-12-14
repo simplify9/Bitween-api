@@ -31,7 +31,7 @@ const ENTITY_NAMES = [
   "ApiGateway",
   "ApiGatewayPartner",
   "BusGateway",
-  "BusGatewayRoute",
+  "Route",
   "WorkGroup",
   "RetryPolicy",
   "RetryAlertOverride",

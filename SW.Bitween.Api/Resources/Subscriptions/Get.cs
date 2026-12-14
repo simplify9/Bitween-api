@@ -38,6 +38,7 @@ namespace SW.Bitween.Resources.Subscriptions
             var subscriber =
                 await dbContext.Set<Subscription>().AsNoTracking().Search("Id", key).SingleOrDefaultAsync()
                 ?? throw new SWNotFoundException(key.ToString());
+            var then = await ThenSteps.OfAsync(dbContext, key);
 
             var response =
                 new SubscriptionGet
@@ -67,7 +68,8 @@ namespace SW.Bitween.Resources.Subscriptions
                     ValidatorProperties = subscriber.ValidatorProperties.ToKeyAndValueCollection(),
                     Type = subscriber.Type,
                     Temporary = subscriber.Temporary,
-                    ResponseSubscriptionId = subscriber.ResponseSubscriptionId,
+                    Then = then.Select(ThenSteps.ToModel).ToList(),
+                    ResponseSubscriptionId = ThenSteps.PlainReplyTarget(then),
                     ResponseMessageTypeName = subscriber.ResponseMessageTypeName,
                     RunOnBadResponses = subscriber.RunOnBadResponses,
                     ReceiveOn = subscriber.ReceiveOn,
