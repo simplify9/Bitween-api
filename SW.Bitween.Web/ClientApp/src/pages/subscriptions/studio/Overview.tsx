@@ -180,6 +180,8 @@ export function Overview({
   scheduled,
   onNewChannel,
   onEditChannel,
+  onRestored,
+  unsaved,
 }: {
   s: SubscriptionDetail;
   draft: Draft;
@@ -191,6 +193,9 @@ export function Overview({
   /** Leave for a channel's page, keeping the draft - see NotificationsPanel. */
   onNewChannel?: (index: number) => void;
   onEditChannel?: (channelId: number) => void;
+  /** See VersionsPanel. */
+  onRestored?: () => void;
+  unsaved?: boolean;
 }) {
   // Both scheduled types keep their own attempt history and show it in one table
   // (ReceiveAttemptsPanel) instead of the scheduler's run history beside a separate exchange
@@ -342,7 +347,7 @@ export function Overview({
             </Panel>
           )}
 
-          <VersionsPanel subscriptionId={s.id} />
+          <VersionsPanel subscriptionId={s.id} onRestored={onRestored} unsaved={unsaved} />
 
           <HistoryCard entityName="Subscription" entityKey={s.id} />
         </div>

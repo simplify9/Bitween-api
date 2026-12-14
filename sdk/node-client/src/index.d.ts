@@ -328,6 +328,8 @@ export interface ApiGateways extends Area<ApiGateway & { id: number }, ApiGatewa
 }
 
 export interface BusGatewayRoute {
+  /** Optional label. On an update, leaving it out keeps the current one and "" clears it. */
+  name?: string | null;
   subscriptionId?: number;
   newIntegration?: unknown;
   partnerId?: number | null;

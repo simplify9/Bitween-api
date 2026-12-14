@@ -76,12 +76,18 @@ const toSyncAnswers = (raw: RawSyncAnswers | null | undefined): SyncAnswerSettin
 });
 interface RawBusGatewayRoute {
   id: number;
+  name?: string | null;
   subscriptionId: number;
   subscriptionName: string | null;
   partnerId: number | null;
   partnerName: string | null;
   matchExpression: RawMatchSpec | null;
   ownMapping?: boolean;
+  mapperId?: string | null;
+  handlerId?: string | null;
+  responseSubscriptionId?: number | null;
+  responseSubscriptionName?: string | null;
+  responseMessageTypeName?: string | null;
 }
 interface RawBusGateway {
   id: number;
@@ -150,12 +156,18 @@ const toApiGatewayDetail = (raw: RawApiGateway): ApiGatewayDetail => ({
 
 const toBusGatewayRoute = (r: RawBusGatewayRoute): BusGatewayRoute => ({
   id: r.id,
+  name: r.name ?? null,
   subscriptionId: r.subscriptionId,
   subscriptionName: r.subscriptionName ?? "",
   partnerId: r.partnerId,
   partnerName: r.partnerName,
   matchExpression: toMatchGroup(r.matchExpression),
   ownMapping: r.ownMapping ?? false,
+  mapperId: r.mapperId ?? null,
+  handlerId: r.handlerId ?? null,
+  responseSubscriptionId: r.responseSubscriptionId ?? null,
+  responseSubscriptionName: r.responseSubscriptionName ?? null,
+  responseMessageTypeName: r.responseMessageTypeName ?? null,
 });
 
 /** Where the gateway reads from, shared by the row and the detail shapes. */
@@ -201,6 +213,7 @@ export type AttachPartnerInput = { partnerId: number; subscriptionId: number };
  * merely wrong.
  */
 export type AddBusRouteInput = {
+  name: string | null;
   partnerId: number | null;
   matchExpression: MatchGroup | null;
 } & ({ subscriptionId: number } | { newSubscription: InlineSubscriptionDraft });
@@ -438,6 +451,7 @@ export const gatewayMethods = {
       ...("newSubscription" in input
         ? { newIntegration: inlineSubscriptionBody(input.newSubscription) }
         : { subscriptionId: input.subscriptionId }),
+      name: input.name,
       partnerId: input.partnerId,
       matchExpression: toRawMatchExpression(input.matchExpression),
     });
@@ -446,10 +460,12 @@ export const gatewayMethods = {
   async updateBusRoute(
     id: number,
     routeId: number,
-    input: { subscriptionId: number; partnerId: number | null; matchExpression: MatchGroup | null },
+    input: { name: string | null; subscriptionId: number; partnerId: number | null; matchExpression: MatchGroup | null },
   ): Promise<void> {
     await post(`/busgateways/${id}/updateroute`, {
       routeId,
+      // Empty clears it: the endpoint reads a missing name as "keep".
+      name: input.name ?? "",
       subscriptionId: input.subscriptionId,
       partnerId: input.partnerId,
       matchExpression: toRawMatchExpression(input.matchExpression),

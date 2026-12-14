@@ -575,8 +575,8 @@ export const subscriptionMethods = {
     await request(`/subscriptions/${id}`, { method: "DELETE" });
   },
 
-  async pauseSubscription(id: number): Promise<Subscription> {
-    await post(`/subscriptions/${id}/pause`, {});
+  async pauseSubscription(id: number, paused: boolean): Promise<Subscription> {
+    await post(`/subscriptions/${id}/pause`, { paused });
     return toSubscription(await fetchRaw(id), id);
   },
 

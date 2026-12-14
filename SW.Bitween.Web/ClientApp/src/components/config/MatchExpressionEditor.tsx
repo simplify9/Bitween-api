@@ -24,6 +24,9 @@ function ConditionRow({
 }) {
   // exists / notExists look at the path alone: no values to type.
   const checksValues = condition.op === "oneOf" || condition.op === "notOneOf";
+  // A condition can test a path no promoted property carries - an array path, say, set from a
+  // config file. Left out of the options, the select showed an empty box over a working filter.
+  const unlisted = !properties.some((p) => p.path === condition.path);
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Select
@@ -31,7 +34,11 @@ function ConditionRow({
         value={condition.path}
         disabled={disabled}
         onChange={(e) => onChange({ ...condition, path: e.target.value })}
-        options={properties.map((p) => ({ value: p.path, label: p.key }))}
+        options={[
+          ...(unlisted ? [{ value: condition.path, label: condition.path.replace(/^\$\.?/, "") }] : []),
+          ...properties.map((p) => ({ value: p.path, label: p.key })),
+        ]}
+        title={unlisted ? `${condition.path} - a path, not one of this type's promoted properties` : condition.path}
         className="!w-40"
       />
       <Select
