@@ -87,6 +87,8 @@ internal static class XchangeFilters
                         // costs nothing to the selections that do not use it.
                         Exception = result.Exception,
                         RetryFor = xchange.RetryFor,
+                        // What the arrival grouping selects arrivals by.
+                        ArrivalId = xchange.ArrivalId,
                         AggregationXchangeId = agg.AggregationXchangeId,
                         PromotedPropertiesRaw = promoted.PropertiesRaw,
                         // Same fallback the search makes for exchanges written before the column

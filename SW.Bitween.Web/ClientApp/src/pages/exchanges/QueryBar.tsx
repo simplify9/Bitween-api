@@ -508,6 +508,18 @@ function FilterEditor({
           />
         </EditorShell>
       );
+    case "arrival":
+      return (
+        <EditorShell title="Arrival">
+          <TextFilterForm
+            label="Arrival is"
+            initial={searchParams.get("arrivalId") ?? ""}
+            mono
+            hint="Every exchange one call, message or file led to: its deliveries, their retries and the responses after them."
+            onApply={(v) => onApply({ arrivalId: v.trim() || null })}
+          />
+        </EditorShell>
+      );
     case "receiveAttempt":
       return (
         <EditorShell title="Created by a run">

@@ -207,6 +207,9 @@ export const keys = {
     all: ["exchanges"] as const,
     search: (params: string) => ["exchanges", "search", params] as const,
     breakdown: (params: string) => ["exchanges", "breakdown", params] as const,
+    /** Under exchanges, so whatever refreshes the list refreshes the grouped one too. */
+    arrivals: (params: string) => ["exchanges", "arrivals", params] as const,
+    arrival: (id: string) => ["exchanges", "arrival", id] as const,
     newSince: (params: string) => ["exchanges", "newSince", params] as const,
     document: (key: string | null) => ["exchanges", "document", key] as const,
     /**

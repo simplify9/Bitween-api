@@ -58,9 +58,9 @@ Each tool needs the permission the same screen needs.
 
 | Tool | What it does | Permission |
 |---|---|---|
-| `search_exchanges` | Exchanges by status, time, partner, subscription, information type, id, correlation id, error text, promoted properties, retries | `exchanges.view` or `dashboard.view` |
+| `search_exchanges` | Exchanges by status, time, partner, subscription, information type, id, correlation id, arrival, error text, promoted properties, retries | `exchanges.view` or `dashboard.view` |
 | `summarize_exchanges` | How many match, by status | `exchanges.view` or `dashboard.view` |
-| `get_exchange` | One exchange and its retry chain | `exchanges.view` |
+| `get_exchange` | One exchange, its retry chain, and the arrival it came from with how all its deliveries went | `exchanges.view` |
 | `read_exchange_file` | An exchange's input, output or response, up to 200,000 characters | `exchanges.view` |
 | `retry_exchange` | Retries one exchange and answers with the new attempt | `exchanges.operate` |
 | `preview_retry_exchanges`, `retry_exchanges` | Retries what filters match, at most 500, at least one filter | `exchanges.operate` |

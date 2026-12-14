@@ -337,6 +337,13 @@ namespace SW.Bitween.Model
         /// <summary>What it read from the input of <see cref="SourceXchangeId"/>, by path.</summary>
         public IReadOnlyDictionary<string, string> SourceValues { get; set; }
         public string RetryFor { get; set; }
+
+        /// <summary>
+        /// What this exchange came from: the call, message or file whose arrival it belongs to, with
+        /// the other deliveries of the same arrival. <c>null</c> on exchanges from before arrivals were
+        /// recorded, and on aggregations. See <c>GET /api/arrivals/{id}</c>.
+        /// </summary>
+        public string ArrivalId { get; set; }
         public string AggregationXchangeId { get; set; }
         public bool? OutputBad { get; set; }
         public bool? ResponseBad { get; set; }

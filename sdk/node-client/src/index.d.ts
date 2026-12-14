@@ -17,6 +17,8 @@ export interface ExchangeQuery {
   /** The retry of this exchange: an exchange has at most one. */
   retryFor?: string;
   correlationId?: string;
+  /** The exchanges of one arrival: every delivery, retry and response one call, message or file led to. */
+  arrivalId?: string;
   /** Only the newest attempt of each retry chain. */
   latestOnly?: boolean;
   /** The error contains this text, ignoring case. */
@@ -73,6 +75,8 @@ export interface ExchangeRow {
   correlationId: string | null;
   /** The exchange this one retries. */
   retryFor: string | null;
+  /** The arrival this exchange came from, shared by its arrival's other exchanges. Null on older exchanges. */
+  arrivalId: string | null;
   /** Something has been retried from this exchange already, so it can't be retried again. */
   hasRetry: boolean;
   aggregationXchangeId: string | null;

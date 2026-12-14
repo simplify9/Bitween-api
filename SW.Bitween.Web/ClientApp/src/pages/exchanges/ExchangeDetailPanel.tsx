@@ -7,6 +7,7 @@ import { PromotedProps } from "../../components/config/shared";
 import { timeUntil } from "../../lib/dates";
 import { ExchangeDrawer } from "./ExchangeDrawer";
 import { StatusBadge, WarningBadge } from "./shared";
+import { ROUTING_TITLE, routeName } from "./routing";
 
 /**
  * The open exchange, beside the list rather than inside it. Opening a row used to push every
@@ -62,7 +63,7 @@ export function ExchangeDetailPanel({
                     {x.subscriptionName}
                   </OurPageLink>
                 ) : (
-                  <span>No subscription</span>
+                  <span title={x.arrivalId ? ROUTING_TITLE : undefined}>{routeName(x)}</span>
                 )}
                 {x.partnerName && (
                   <>

@@ -17,6 +17,7 @@ public static class XchangeFilter
     /// <param name="promotedProperties">By key: the value contains the text, or with no text, the key was promoted at all.</param>
     /// <param name="isRetry">True for retries only, false for first attempts only.</param>
     /// <param name="hasScheduledRetry">True for those with an automatic retry waiting, false for those without.</param>
+    /// <param name="arrivalId">The exchanges of this arrival: every delivery, retry and response it led to.</param>
     public static List<string> Build(
         int? status = null,
         DateTimeOffset? from = null,
@@ -31,7 +32,8 @@ public static class XchangeFilter
         string? errorContains = null,
         IEnumerable<KeyValuePair<string, string?>>? promotedProperties = null,
         bool? isRetry = null,
-        bool? hasScheduledRetry = null)
+        bool? hasScheduledRetry = null,
+        string? arrivalId = null)
     {
         var filters = new List<string>();
         // Rule 1 is "is"; 9 is "is any of", with its values typed and joined.
@@ -54,6 +56,7 @@ public static class XchangeFilter
         if (ids is { Count: > 0 }) filters.Add($"Id:4:text|{string.Join("|", ids)}");
         if (!string.IsNullOrWhiteSpace(retryFor)) filters.Add($"RetryFor:1:{retryFor.Trim()}");
         if (!string.IsNullOrWhiteSpace(correlationId)) filters.Add($"CorrelationId:1:{correlationId.Trim()}");
+        if (!string.IsNullOrWhiteSpace(arrivalId)) filters.Add($"ArrivalId:1:{arrivalId.Trim()}");
         if (latestOnly) filters.Add("LatestOnly:1:true");
         Flag("IsRetry", isRetry);
         Flag("HasScheduledRetry", hasScheduledRetry);
