@@ -67,7 +67,7 @@ namespace SW.Bitween.Resources.Xchanges
             if (par.Partner.Id == Partner.SystemId && sub is null)
             {
                 await xchangeService.SubmitFilterXchange(document.Id, new XchangeFile(request.ToString()),
-                    arrivalKind: ArrivalKind.PartnerEndpoint);
+                    arrivalKind: ArrivalKind.PartnerEndpoint, partnerId: par.Partner.Id);
                 return (null, null, 0);
             }
 

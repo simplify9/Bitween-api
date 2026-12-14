@@ -72,6 +72,10 @@ namespace SW.Bitween.MsSql.Migrations
                 name: "IX_OnHoldXchanges_ArrivalId",
                 table: "OnHoldXchanges");
 
+            // Built by a background job, not by this migration, so EF doesn't know about it - and SQL
+            // Server won't drop a column an index still uses. Postgres and MySQL drop it with the column.
+            migrationBuilder.Sql("DROP INDEX IF EXISTS [ix_xchange_arrival] ON [Xchanges];");
+
             migrationBuilder.DropColumn(
                 name: "ArrivalId",
                 table: "Xchanges");

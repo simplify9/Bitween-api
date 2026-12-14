@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
 
 /**
@@ -119,5 +119,43 @@ describe("grouping by arrival", () => {
     expect(await screen.findByText("Grouping by arrival isn't ready yet")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Show the flat list" }));
     expect(await screen.findByRole("button", { name: "Group by arrival", pressed: false })).toBeTruthy();
+  });
+
+  it("refreshes the arrivals, not the hidden flat list, when Refresh is pressed", async () => {
+    let arrivalsAsked = 0;
+    let flatAsked = 0;
+    const { user } = renderApp("/exchanges?group=arrival", {
+      handlers: [
+        ...around,
+        http.get(apiPath("/arrivals"), () => {
+          arrivalsAsked++;
+          return HttpResponse.json({ result: [arrival("a-1")], totalCount: 0 });
+        }),
+        http.get(/\/api\/xchanges(\?|$)/, () => {
+          flatAsked++;
+          return HttpResponse.json({ result: [], totalCount: 0 });
+        }),
+      ],
+    });
+    await screen.findByText("orders.json");
+    const before = arrivalsAsked;
+
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+
+    await vi.waitFor(() => expect(arrivalsAsked).toBeGreaterThan(before));
+    expect(flatAsked).toBe(0);
+  });
+
+  it("opens an editor from the Arrival filter chip", async () => {
+    const { user } = renderApp("/exchanges?group=arrival&arrivalId=a-1", {
+      handlers: [
+        ...around,
+        http.get(apiPath("/arrivals"), () => HttpResponse.json({ result: [arrival("a-1")], totalCount: 0 })),
+        http.get(/\/api\/xchanges(\?|$)/, () => HttpResponse.json({ result: [], totalCount: 0 })),
+      ],
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Edit filter: Arrival is a-1" }));
+    expect(await screen.findByDisplayValue("a-1")).toBeTruthy();
   });
 });

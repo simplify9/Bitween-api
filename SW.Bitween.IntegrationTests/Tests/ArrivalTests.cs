@@ -189,6 +189,36 @@ public class ArrivalTests(BitweenFixture fixture)
         Assert.Equal([clean.Id], success);
     }
 
+    [Fact]
+    public async Task An_arrival_whose_only_delivery_is_held_is_still_listed()
+    {
+        // Every route paused, on a type that keeps no routing exchange: all the arrival has is a hold.
+        var (docId, subs) = await Routes(1, paused: 0);
+        await using (var scope = fixture.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+            (await db.Set<Document>().SingleAsync(d => d.Id == docId)).DisregardsUnfilteredMessages = true;
+            await db.SaveChangesAsync();
+            scope.ServiceProvider.GetRequiredService<IInfolinkCache>().Revoke();
+            await scope.ServiceProvider.GetRequiredService<XchangeService>()
+                .SubmitFilterXchange(docId, new XchangeFile(Payload));
+        }
+
+        string arrivalId;
+        await using (var scope = fixture.CreateScope())
+        {
+            arrivalId = await scope.ServiceProvider.GetRequiredService<BitweenDbContext>().Set<Arrival>()
+                .Where(a => a.DocumentId == docId).Select(a => a.Id).SingleAsync();
+        }
+        Assert.Empty(await ExchangesOf(arrivalId));
+
+        Assert.Equal([arrivalId], await Grouped($"DocumentId:1:{docId}"));
+        Assert.Equal([arrivalId], await Grouped($"SubscriptionId:1:{subs[0]}"));
+        // A filter only exchanges can match leaves it out.
+        Assert.Empty(await Grouped("StatusFilter:1:3", $"DocumentId:1:{docId}"));
+        Assert.Equal(1, (await Row(arrivalId)).OnHold);
+    }
+
     // --- arrange and run ---
 
     /// <summary>

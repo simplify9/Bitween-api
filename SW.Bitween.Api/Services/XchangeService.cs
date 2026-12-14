@@ -61,7 +61,7 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
 
     public async Task SubmitFilterXchange(int documentId, XchangeFile file, string[] references = null,
         string correlationId = null, XchangeSource source = null,
-        ArrivalKind arrivalKind = ArrivalKind.InternalBus, int? entryId = null)
+        ArrivalKind arrivalKind = ArrivalKind.InternalBus, int? entryId = null, int? partnerId = null)
     {
         var document = await BitweenCache.DocumentByIdAsync(documentId);
         Xchange xchange;
@@ -76,7 +76,7 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
             return;
         }
         references = WithDuplicateReference(references, duplicate);
-        var arrival = RecordArrival(arrivalKind, entryId, documentId, null, file, correlationId);
+        var arrival = RecordArrival(arrivalKind, entryId, documentId, partnerId, file, correlationId);
 
         if (document?.DisregardsUnfilteredMessages ?? false)
         {

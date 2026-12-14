@@ -130,12 +130,13 @@ export function ExchangesPage() {
     placeholderData: keepPreviousData,
     enabled: !grouped,
   });
-  // The same filters, as arrivals. Refreshed like the flat list; a refusal (not ready yet) isn't asked again.
+  // The same filters, as arrivals. Refreshed like the flat list: a failure with nothing to show, such
+  // as the refusal while the index is still being built, isn't asked again until Try again.
   const arrivals = useQuery({
     queryKey: keys.exchanges.arrivals(viewSearch(searchParams) + `&offset=${query.offset}`),
     queryFn: () => api.searchArrivals(readQuery(searchParams)),
     enabled: grouped,
-    refetchInterval: (q) => (q.state.status === "error" ? false : refreshMs || false),
+    refetchInterval: (q) => (q.state.status === "error" && q.state.data === undefined ? false : refreshMs || false),
     placeholderData: keepPreviousData,
   });
   const arrivalsNotReady = (arrivals.error as ApiRequestError | null)?.code === "ARRIVALS_NOT_READY";
@@ -192,7 +193,8 @@ export function ExchangesPage() {
   // refetch would run it anyway, against no parameters.
   const refresh = () => {
     setRefreshing(true);
-    void Promise.all([refetch(), breakdown.refetch(), chartParams ? chartBreakdown.refetch() : null]).finally(() =>
+    // The list on screen: the flat one's query is off while grouped, but refetch would run it anyway.
+    void Promise.all([grouped ? arrivals.refetch() : refetch(), breakdown.refetch(), chartParams ? chartBreakdown.refetch() : null]).finally(() =>
       setRefreshing(false),
     );
   };
@@ -273,7 +275,9 @@ export function ExchangesPage() {
   };
 
   const filterCount = activeFilterCount(searchParams);
-  const rows = data?.result ?? [];
+  // None while grouped: the flat query is off then, and its cached rows are another view's - j and k
+  // walked them, opening exchanges that weren't on screen.
+  const rows = grouped ? [] : (data?.result ?? []);
   // How many match: the selected status's count, or every status's together - none while they're
   // still being counted, still the last filter's, or the rows on screen are still the last view's.
   const counts = breakdown.isPlaceholderData || isPlaceholderData ? undefined : breakdown.data?.counts;
@@ -486,9 +490,9 @@ export function ExchangesPage() {
             <LiveControl
               refreshMs={refreshMs}
               onChange={setRefreshMs}
-              updatedAt={dataUpdatedAt}
+              updatedAt={grouped ? arrivals.dataUpdatedAt : dataUpdatedAt}
               onRefresh={refresh}
-              fetching={isFetching}
+              fetching={grouped ? arrivals.isFetching : isFetching}
             />
             <Can permission="exchanges.operate">
               <Link to="/exchanges/new">
@@ -510,7 +514,16 @@ export function ExchangesPage() {
           latest={!!query.latest}
           onToggleLatest={() => apply({ latest: query.latest ? null : "1" })}
           grouped={grouped}
-          onToggleGrouped={partner ? undefined : () => apply({ group: grouped ? null : "arrival" })}
+          onToggleGrouped={
+            partner
+              ? undefined
+              : () => {
+                  // "All matching" is a filter over exchanges, and an opened arrival shows ones
+                  // outside it: carried across, they read as selected.
+                  clearSelection();
+                  apply({ group: grouped ? null : "arrival" });
+                }
+          }
         />
 
         <QueryBar searchParams={searchParams} apply={apply} options={filterOptions} lookups={lookups} onAsked={setAsked} />
@@ -569,7 +582,11 @@ export function ExchangesPage() {
                   allOnPage: false,
                   toggleAllOnPage: () => undefined,
                 }}
-                onFlat={() => apply({ group: null })}
+                onFlat={() => {
+                  clearSelection();
+                  apply({ group: null });
+                }}
+                refreshMs={refreshMs}
                 onPage={(offset) => apply({ offset: String(offset) }, { resetOffset: false })}
               />
             ) : isLoading ? (
@@ -938,6 +955,7 @@ function GroupedList({
   selection,
   onFlat,
   onPage,
+  refreshMs,
 }: {
   arrivals: { data?: Paged<ArrivalRow>; isLoading: boolean; isError: boolean; error: Error | null; isPlaceholderData: boolean; refetch: () => unknown };
   notReady: boolean;
@@ -950,6 +968,8 @@ function GroupedList({
   selection: ListSelection;
   onFlat: () => void;
   onPage: (offset: number) => void;
+  /** The page's live refresh, for the opened arrivals' exchanges. 0 is paused. */
+  refreshMs: number;
 }) {
   if (arrivals.isLoading) return <LoadingBlock />;
   if (arrivals.isError && !arrivals.data)
@@ -982,7 +1002,7 @@ function GroupedList({
     <div className="relative rounded-xl border border-ink-200 bg-white" aria-busy={arrivals.isPlaceholderData}>
       {arrivals.isPlaceholderData && <div className="absolute inset-x-0 top-0 z-10 h-0.5 animate-pulse bg-crimson-500" title="Loading…" />}
       <div className={`transition-opacity ${arrivals.isPlaceholderData ? "opacity-50" : ""}`}>
-        <ArrivalList rows={rows} expanded={expanded} onToggle={onToggle} openId={openId} onOpen={onOpen} selection={selection} />
+        <ArrivalList rows={rows} expanded={expanded} onToggle={onToggle} openId={openId} onOpen={onOpen} selection={selection} refreshMs={refreshMs} />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-100 px-4 py-2.5 text-[13px] text-ink-500">
         <span title="Exchanges from before arrivals were recorded aren't here: switch grouping off to see them.">

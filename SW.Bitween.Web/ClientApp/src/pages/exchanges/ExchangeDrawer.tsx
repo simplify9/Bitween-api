@@ -530,7 +530,12 @@ export function ExchangeDrawer({ x }: { x: ExchangeRow }) {
  * link to the list of them. Our team's only.
  */
 function ArrivalMeta({ arrivalId, listPath }: { arrivalId: string; listPath: string }) {
-  const { data } = useQuery({ queryKey: keys.exchanges.arrival(arrivalId), queryFn: () => api.getArrival(arrivalId) });
+  const { data, isError } = useQuery({
+    queryKey: keys.exchanges.arrival(arrivalId),
+    queryFn: () => api.getArrival(arrivalId),
+    // Asked again while a delivery can still change how it went; settled ones stay as they are.
+    refetchInterval: (q) => (q.state.data?.status === "Processing" || q.state.data?.status === "OnHold" ? 15_000 : false),
+  });
   return (
     <MetaItem label="Arrival">
       {data ? (
@@ -550,6 +555,14 @@ function ArrivalMeta({ arrivalId, listPath }: { arrivalId: string; listPath: str
             All its exchanges
           </Link>
         </span>
+      ) : isError ? (
+        <Link
+          to={`${listPath}?arrivalId=${encodeURIComponent(arrivalId)}`}
+          title="Its summary couldn't be loaded; the list of its exchanges may still open"
+          className="text-[13px] font-medium text-ink-700 hover:link"
+        >
+          Couldn't load it - see its exchanges
+        </Link>
       ) : (
         <span className="text-ink-500">Loading…</span>
       )}

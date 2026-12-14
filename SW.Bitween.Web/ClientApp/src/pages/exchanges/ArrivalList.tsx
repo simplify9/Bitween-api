@@ -78,6 +78,7 @@ export function ArrivalList({
   openId,
   onOpen,
   selection,
+  refreshMs,
 }: {
   rows: ArrivalRow[];
   expanded: ReadonlySet<string>;
@@ -85,6 +86,8 @@ export function ArrivalList({
   openId: string | null;
   onOpen: (id: string) => void;
   selection: ListSelection;
+  /** The page's live refresh, so an opened arrival's exchanges keep up with its header. 0 is paused. */
+  refreshMs: number;
 }) {
   const head = "px-3 py-2 font-medium";
   const cell = "px-3 py-2.5 align-top";
@@ -126,6 +129,7 @@ export function ArrivalList({
                 openId={openId}
                 onOpen={onOpen}
                 selection={selection}
+                refreshMs={refreshMs}
               />
             );
           })}
@@ -144,6 +148,7 @@ function ArrivalRowView({
   openId,
   onOpen,
   selection,
+  refreshMs,
 }: {
   a: ArrivalRow;
   isOpen: boolean;
@@ -153,6 +158,7 @@ function ArrivalRowView({
   openId: string | null;
   onOpen: (id: string) => void;
   selection: ListSelection;
+  refreshMs: number;
 }) {
   return (
     <>
@@ -231,7 +237,7 @@ function ArrivalRowView({
         <tr className="border-b border-ink-100 bg-ink-50/40">
           <td />
           <td colSpan={5} className="py-2 pr-4">
-            <Deliveries arrival={a} openId={openId} onOpen={onOpen} selection={selection} />
+            <Deliveries arrival={a} openId={openId} onOpen={onOpen} selection={selection} refreshMs={refreshMs} />
           </td>
         </tr>
       )}
@@ -245,15 +251,19 @@ function Deliveries({
   openId,
   onOpen,
   selection,
+  refreshMs,
 }: {
   arrival: ArrivalRow;
   openId: string | null;
   onOpen: (id: string) => void;
   selection: ListSelection;
+  refreshMs: number;
 }) {
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: keys.exchanges.search(`arrivalId=${arrival.id}`),
     queryFn: () => api.searchExchanges({ arrivalId: arrival.id, offset: 0, limit: DELIVERIES_SHOWN }, { count: false }),
+    // With the page, so a delivery that finishes shows here as it does in the header above.
+    refetchInterval: (q) => (q.state.status === "error" && q.state.data === undefined ? false : refreshMs || false),
   });
   if (isLoading) return <p className="px-3 py-2 text-[13px] text-ink-500">Loading its exchanges…</p>;
   if (isError) return <LoadError error={error} what="its exchanges" onRetry={() => void refetch()} />;

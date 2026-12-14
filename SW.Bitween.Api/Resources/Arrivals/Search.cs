@@ -4,6 +4,7 @@ using System.Data;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
+using SW.EfCoreExtensions;
 using SW.Bitween.Domain;
 using SW.Bitween.Domain.Gateway;
 using SW.Bitween.Model;
@@ -42,12 +43,16 @@ public class Search(BitweenDbContext dbContext, BitweenOptions options, RequestC
                 "Grouping by arrival is available once its index is built, a few minutes after an upgrade.");
 
         var successOnly = TakeSuccessFilter(searchyRequest);
+        // Read before the exchange filters are applied: applying them takes the special ones out.
+        var heldCanMatch = !successOnly && (searchyRequest.Conditions ?? [])
+            .All(c => c.Filters.All(f => HeldFields.Contains(f.Field)));
         var rows = await XchangeFilters.FilteredRowsAsync(dbContext, searchyRequest);
+        var held = heldCanMatch ? HeldRows(searchyRequest) : null;
         var pageSize = searchyRequest.PageSize > 0 ? searchyRequest.PageSize : 20;
         var wanted = Math.Max(0, searchyRequest.PageIndex) * pageSize + pageSize;
 
         await using var _ = await dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadUncommitted);
-        var ids = await NewestArrivalIdsAsync(rows, wanted, successOnly);
+        var ids = await NewestArrivalIdsAsync(rows, held, wanted, successOnly);
         var pageIds = ids.Skip(wanted - pageSize).ToList();
         var arrivals = await dbContext.Set<Arrival>().AsNoTracking().Where(a => pageIds.Contains(a.Id)).ToListAsync();
         var ordered = pageIds.Select(id => arrivals.FirstOrDefault(a => a.Id == id)).Where(a => a != null).ToList();
@@ -57,7 +62,7 @@ public class Search(BitweenDbContext dbContext, BitweenOptions options, RequestC
             Result = await ArrivalRows.FromAsync(dbContext, ordered),
             // Capped like the exchange search's: "10,000+" past it.
             TotalCount = searchyRequest.CountRows
-                ? (await NewestArrivalIdsAsync(rows, Xchanges.Search.CountCap + 1, successOnly)).Count
+                ? (await NewestArrivalIdsAsync(rows, held, Xchanges.Search.CountCap + 1, successOnly)).Count
                 : 0,
         };
     }
@@ -72,9 +77,10 @@ public class Search(BitweenDbContext dbContext, BitweenOptions options, RequestC
     /// exchanges match: a second on 400,000 arrivals for a partner with one call. An arrival is placed
     /// by its newest matching exchange, which is when it came in unless a later retry matched.
     /// </remarks>
-    private async Task<List<string>> NewestArrivalIdsAsync(IQueryable<XchangeRow> rows, int wanted, bool successOnly)
+    private async Task<List<string>> NewestArrivalIdsAsync(IQueryable<XchangeRow> rows, IQueryable<XchangeRow> held,
+        int wanted, bool successOnly)
     {
-        var found = new List<string>();
+        var found = new List<(string Id, DateTime On)>();
         var seen = new HashSet<string>();
         var read = 0;
         var batch = Math.Max(wanted * 4, 100);
@@ -82,17 +88,49 @@ public class Search(BitweenDbContext dbContext, BitweenOptions options, RequestC
         {
             var next = await rows.Where(r => r.ArrivalId != null)
                 .OrderByDescending(r => r.StartedOn).ThenByDescending(r => r.Id)
-                .Skip(read).Take(batch).Select(r => r.ArrivalId).ToListAsync();
+                .Skip(read).Take(batch).Select(r => new { r.ArrivalId, r.StartedOn }).ToListAsync();
             read += next.Count;
-            var fresh = next.Where(seen.Add).ToList();
-            if (successOnly) fresh = await AllDeliveredAsync(fresh);
-            found.AddRange(fresh);
+            var fresh = next.Where(r => seen.Add(r.ArrivalId)).ToList();
+            var kept = successOnly ? (await AllDeliveredAsync(fresh.Select(r => r.ArrivalId).ToList())).ToHashSet() : null;
+            found.AddRange(fresh.Where(r => kept == null || kept.Contains(r.ArrivalId)).Select(r => (r.ArrivalId, r.StartedOn)));
             if (next.Count < batch) break;
             batch = Math.Min(batch * 2, 20_000);
         }
 
-        return found.Take(wanted).ToList();
+        if (held != null)
+        {
+            // An arrival whose matching deliveries are all on hold has no exchange to be found by.
+            // The newest `wanted` of these and of the above are enough for the newest `wanted` of both.
+            var holds = await held.OrderByDescending(r => r.StartedOn)
+                .Take(wanted * 4).Select(r => new { r.ArrivalId, r.StartedOn }).ToListAsync();
+            found.AddRange(holds.Where(h => seen.Add(h.ArrivalId)).Select(h => (h.ArrivalId, h.StartedOn)));
+        }
+
+        return found.OrderByDescending(f => f.On).Select(f => f.Id).Take(wanted).ToList();
     }
+
+    /// <summary>The filters a held delivery can be tested against. Status, error and promoted values are exchanges' only.</summary>
+    private static readonly HashSet<string> HeldFields =
+        ["SubscriptionId", "PartnerId", "DocumentId", "StartedOn", "CorrelationId", "ArrivalId", "LatestOnly"];
+
+    /// <summary>
+    /// Held deliveries, shaped as exchange rows so the list's own filters apply to them as they are:
+    /// placed at the time their arrival came in.
+    /// </summary>
+    private IQueryable<XchangeRow> HeldRows(SearchyRequest searchyRequest) =>
+        (from hold in dbContext.Set<OnHoldXchange>()
+         where hold.ArrivalId != null
+         join arrival in dbContext.Set<Arrival>() on hold.ArrivalId equals arrival.Id
+         select new XchangeRow
+         {
+             Id = hold.ArrivalId,
+             SubscriptionId = hold.SubscriptionId,
+             DocumentId = arrival.DocumentId,
+             StartedOn = arrival.ReceivedOn,
+             CorrelationId = hold.CorrelationId,
+             ArrivalId = hold.ArrivalId,
+             PartnerId = hold.PartnerId ?? arrival.PartnerId,
+         }).AsNoTracking().Search(searchyRequest.Conditions);
 
     /// <summary>Of these arrivals, those whose every delivery succeeded, in the same order.</summary>
     private async Task<List<string>> AllDeliveredAsync(List<string> ids)
