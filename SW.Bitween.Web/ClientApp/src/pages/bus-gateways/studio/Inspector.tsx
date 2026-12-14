@@ -522,6 +522,8 @@ export function SubscriptionPanels({
   entryPoints,
   onEnabledChanged,
   response,
+  onRestored,
+  unsaved,
 }: {
   s: SubscriptionDetail;
   draft: SubscriptionDraft;
@@ -531,6 +533,10 @@ export function SubscriptionPanels({
   onEnabledChanged: (enabled: boolean) => void;
   /** A response subscription also says whether it runs on a bad response. */
   response: boolean;
+  /** A version was restored: the page's copy of this subscription is now out of date. */
+  onRestored: () => void;
+  /** This page holds unsaved changes to it, which a restore drops. */
+  unsaved: boolean;
 }) {
   return (
     <div className="space-y-5">
@@ -573,6 +579,8 @@ export function SubscriptionPanels({
         canEdit={!disabled}
         entryPoints={entryPoints}
         scheduled={false}
+        onRestored={onRestored}
+        unsaved={unsaved}
       />
     </div>
   );

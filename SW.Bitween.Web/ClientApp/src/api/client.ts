@@ -420,7 +420,8 @@ export interface ApiClient {
   ): Promise<Subscription>;
   deleteSubscription(id: number): Promise<void>;
   /** Toggles paused: paused subscriptions accept work but hold it. */
-  pauseSubscription(id: number): Promise<Subscription>;
+  /** Sets the paused state - never a toggle, so a stale click can't undo an auto-pause. */
+  pauseSubscription(id: number, paused: boolean): Promise<Subscription>;
   receiveNow(id: number): Promise<Subscription>;
   clearRunning(id: number): Promise<{ cleared: boolean }>;
   /** Runs an aggregation's roll-up now instead of waiting for its schedule. */

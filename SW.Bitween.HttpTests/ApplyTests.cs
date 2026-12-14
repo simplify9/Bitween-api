@@ -366,7 +366,7 @@ public class ApplyTests(HttpFixture fixture) : IDisposable
               - name: Stock bus {s}
                 informationType: Stock update {s}
                 routes:
-                  - name: North warehouse only
+                  - name: " North warehouse only "
                     subscription: Stock from bus {s}
                     partner: Shop {s}
                     matchExpression:

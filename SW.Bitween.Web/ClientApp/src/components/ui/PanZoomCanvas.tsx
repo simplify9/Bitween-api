@@ -45,11 +45,13 @@ export function PanZoomCanvas({
   const viewport = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
+  /** Height of the room left for the overlay (`h-16`). It sits outside the zoom, so it never scales. */
+  const spacer = overlay ? 64 : 0;
   /**
    * The point to keep still while zooming, in viewport pixels, and where it was on the content.
    * Applied after the zoom has reflowed the content, which is when the new scroll extents exist.
    */
-  const anchor = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null);
+  const anchor = useRef<{ x: number; y: number; cx: number; cy: number; spacer: number } | null>(null);
 
   // A new subject means a new diagram: start it at the beginning rather than
   // wherever the last one happened to be scrolled to.
@@ -63,7 +65,7 @@ export function PanZoomCanvas({
     if (!box || !a) return;
     anchor.current = null;
     box.scrollLeft = a.cx * zoom - a.x;
-    box.scrollTop = a.cy * zoom - a.y;
+    box.scrollTop = a.cy * zoom + a.spacer - a.y;
   }, [zoom]);
 
   /** Zoom to `next`, keeping the content under (x, y) - the viewport's centre by default - where it is. */
@@ -74,7 +76,8 @@ export function PanZoomCanvas({
     if (z === zoom) return;
     const px = x ?? box.clientWidth / 2;
     const py = y ?? box.clientHeight / 2;
-    anchor.current = { x: px, y: py, cx: (box.scrollLeft + px) / zoom, cy: (box.scrollTop + py) / zoom };
+    // The overlay's spacer sits outside the zoom, so it is taken off before scaling and put back after.
+    anchor.current = { x: px, y: py, cx: (box.scrollLeft + px) / zoom, cy: (box.scrollTop + py - spacer) / zoom, spacer };
     setZoom(z);
   };
 
@@ -85,9 +88,9 @@ export function PanZoomCanvas({
     if (!box || !inner) return;
     // Divided by the current zoom because scroll sizes are already scaled by it.
     const width = inner.scrollWidth / zoom;
-    const height = inner.scrollHeight / zoom + (overlay ? 64 : 0);
+    const height = inner.scrollHeight / zoom;
     anchor.current = null;
-    setZoom(clamp(Math.min(1, box.clientWidth / width, box.clientHeight / height)));
+    setZoom(clamp(Math.min(1, box.clientWidth / width, (box.clientHeight - spacer) / height)));
     box.scrollTo({ left: 0, top: 0 });
   };
 

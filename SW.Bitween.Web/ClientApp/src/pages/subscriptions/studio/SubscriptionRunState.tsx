@@ -55,7 +55,7 @@ export function SubscriptionRunState({
   const invalidate = () => queryClient.invalidateQueries({ queryKey: keys.subscriptions.all });
 
   const pause = useMutation({
-    mutationFn: () => api.pauseSubscription(s.id),
+    mutationFn: (paused: boolean) => api.pauseSubscription(s.id, paused),
     onSuccess: invalidate,
   });
 
@@ -101,7 +101,7 @@ export function SubscriptionRunState({
           confirmLabel={moving === "running" ? "Resume" : "Pause"}
           confirmDisabled={!canOperate}
           onConfirm={async () => {
-            await pause.mutateAsync();
+            await pause.mutateAsync(moving === "paused");
           }}
           onClose={() => setMoving(null)}
         />
@@ -142,9 +142,9 @@ export function SubscriptionRunState({
               await setEnabled.mutateAsync(false);
               return;
             }
-            if (moving === "paused" && !paused) await pause.mutateAsync();
+            if (moving === "paused" && !paused) await pause.mutateAsync(true);
             await setEnabled.mutateAsync(true);
-            if (moving === "running" && paused) await pause.mutateAsync();
+            if (moving === "running" && paused) await pause.mutateAsync(false);
           }}
           onClose={() => setMoving(null)}
         />

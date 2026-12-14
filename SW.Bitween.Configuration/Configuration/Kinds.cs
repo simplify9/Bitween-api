@@ -657,7 +657,11 @@ public class BusGateways : Kind
     /// <summary>A file without a name leaves the route's name alone, as files made before route names did.</summary>
     static bool RouteDiffers(JsonObject want, JsonObject had) =>
         !Values.Same(want["matchExpression"], had["matchExpression"])
-        || (want.ContainsKey("name") && (string)want["name"] != (string)had["name"]);
+        || (want.ContainsKey("name") && RouteName(want["name"]) != RouteName(had["name"]));
+
+    /// <summary>The name as the server stores it: trimmed, and blank as none.</summary>
+    static string RouteName(JsonNode name) =>
+        string.IsNullOrWhiteSpace((string)name) ? null : ((string)name).Trim();
 
     static Dictionary<string, JsonObject> Routes(JsonNode list) =>
         (list as JsonArray ?? []).OfType<JsonObject>().GroupBy(RouteKey).ToDictionary(g => g.Key, g => g.First());

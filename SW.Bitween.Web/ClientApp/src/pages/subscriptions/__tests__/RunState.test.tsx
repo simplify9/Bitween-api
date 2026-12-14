@@ -23,8 +23,10 @@ function withPause(subject: ReturnType<typeof sub>) {
     writes,
     saves,
     handlers: [
-      http.post(apiPath(`/subscriptions/${subject.id}/pause`), () => {
-        writes.push("pause");
+      // The wanted state is always sent: an empty body would toggle, undoing an auto-pause.
+      http.post(apiPath(`/subscriptions/${subject.id}/pause`), async ({ request }) => {
+        const body = (await request.json()) as { paused?: boolean };
+        writes.push(body.paused === true ? "pause" : `pause:${String(body.paused)}`);
         return HttpResponse.json(null);
       }),
       http.post(apiPath(`/subscriptions/${subject.id}`), async ({ request }) => {

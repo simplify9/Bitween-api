@@ -184,7 +184,9 @@ function BusGatewayStudio() {
   const activeHop = Math.min(2, Math.max(0, Number(params.get("hop") ?? 0)));
   // How many Then steps are open on the canvas. At least as deep as the hop being edited, so a
   // node is never selected out of sight.
-  const openDepth = Math.max(activeHop, Math.min(2, Math.max(0, Number(params.get("then") ?? 0))));
+  // Up to 3: the third hop (index 2) opens onto what follows it - its bus destination, or a
+  // link to the next subscription - which the canvas draws but doesn't load.
+  const openDepth = Math.max(activeHop, Math.min(3, Math.max(0, Number(params.get("then") ?? 0))));
 
   const setQuery = (patch: Record<string, string | null>) =>
     setParams(
@@ -759,6 +761,15 @@ function BusGatewayStudio() {
               }
               onEnabledChanged={(enabled) => enabledChanged(activeData.id, enabled)}
               response={isResponseHop}
+              unsaved={editDirty(edit)}
+              // Drop this page's copy: it is seeded again from the restored version, so a later
+              // save can't write the old configuration back over it.
+              onRestored={() =>
+                setEdits((all) => {
+                  const { [activeData.id]: _restored, ...rest } = all;
+                  return rest;
+                })
+              }
             />
           );
         return (
