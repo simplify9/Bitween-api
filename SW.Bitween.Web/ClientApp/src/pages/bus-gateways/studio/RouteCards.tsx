@@ -5,7 +5,7 @@ import { ExceptionLine } from "../../../components/ui/Exception";
 import { CardList } from "../../../components/ui/RowCard";
 import { WiderScreenNote } from "../../../components/ui/WiderScreenNote";
 import { subscriptionPath } from "../../../lib/subscriptionPaths";
-import { conditionText } from "./model";
+import { routeTitle } from "./model";
 
 /**
  * The gateway on a phone: each route as a card, in place of the canvas.
@@ -35,14 +35,14 @@ export function RouteCards({
           card={(r) => {
             const row = rowsById.get(r.subscriptionId);
             return {
-              title: r.subscriptionName || `#${r.subscriptionId}`,
+              title: r.name?.trim() || r.subscriptionName || `#${r.subscriptionId}`,
               status: row && (
                 <>
                   <SubscriptionStatusBadges enabled={row.enabled} paused={row.paused} />
                   <HealthBadge isRunning={row.isRunning} consecutiveFailures={row.consecutiveFailures} />
                 </>
               ),
-              subtitle: `${conditionText(r.matchExpression)} · ${r.partnerName ?? "Any partner"}${r.ownMapping ? " · own mapping" : ""}`,
+              subtitle: `${r.name?.trim() ? `${r.subscriptionName} · ` : ""}${routeTitle({ ...r, name: null })} · ${r.partnerName ?? "Any partner"}${r.ownMapping ? " · own mapping" : ""}`,
               footer: (
                 <div className="flex flex-col gap-2">
                   {row?.lastException && (

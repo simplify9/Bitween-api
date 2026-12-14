@@ -622,7 +622,7 @@ public class ApiGateways : Kind
     }
 }
 
-/// <summary>Bus gateways, with their routes: routes: [{ subscription, partner, matchExpression }].</summary>
+/// <summary>Bus gateways, with their routes: routes: [{ name, subscription, partner, matchExpression }].</summary>
 public class BusGateways : Kind
 {
     public override string Section => "busGateways";
@@ -644,6 +644,7 @@ public class BusGateways : Kind
         var file = base.ToFile(ctx, api);
         file["routes"] = new JsonArray((api["routes"] as JsonArray ?? []).OfType<JsonObject>().Select(r => (JsonNode)Values.Tidy(new JsonObject
         {
+            ["name"] = r["name"]?.DeepClone(),
             ["subscription"] = ctx.KeyOf("subscriptions", r["subscriptionId"]),
             ["partner"] = ctx.KeyOf("partners", r["partnerId"]),
             ["matchExpression"] = r["matchExpression"]?.DeepClone(),
@@ -652,6 +653,11 @@ public class BusGateways : Kind
     }
 
     static string RouteKey(JsonObject route) => $"{route["subscription"]}|{route["partner"]}";
+
+    /// <summary>A file without a name leaves the route's name alone, as files made before route names did.</summary>
+    static bool RouteDiffers(JsonObject want, JsonObject had) =>
+        !Values.Same(want["matchExpression"], had["matchExpression"])
+        || (want.ContainsKey("name") && (string)want["name"] != (string)had["name"]);
 
     static Dictionary<string, JsonObject> Routes(JsonNode list) =>
         (list as JsonArray ?? []).OfType<JsonObject>().GroupBy(RouteKey).ToDictionary(g => g.Key, g => g.First());
@@ -663,7 +669,7 @@ public class BusGateways : Kind
         {
             var w = Routes(want["routes"]);
             var h = Routes(have.File["routes"]);
-            if (w.Count != h.Count || w.Any(r => !h.TryGetValue(r.Key, out var had) || !Values.Same(r.Value["matchExpression"], had["matchExpression"])))
+            if (w.Count != h.Count || w.Any(r => !h.TryGetValue(r.Key, out var had) || RouteDiffers(r.Value, had)))
                 differ.Add("routes");
         }
         return differ;
@@ -721,8 +727,9 @@ public class BusGateways : Kind
                 ["partnerId"] = partner == null ? null : int.Parse(ctx.IdOf("partners", partner)),
                 ["matchExpression"] = route["matchExpression"]?.DeepClone(),
             };
+            if (route.ContainsKey("name")) body["name"] = (string)route["name"] ?? "";
             if (!current.TryGetValue(key, out var had)) await ctx.Api.PostAsync($"api/busgateways/{id}/addroute", body);
-            else if (!Values.Same(route["matchExpression"], had["matchExpression"]))
+            else if (RouteDiffers(route, had))
             {
                 body["routeId"] = routeIds[key];
                 await ctx.Api.PostAsync($"api/busgateways/{id}/updateroute", body);

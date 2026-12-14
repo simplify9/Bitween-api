@@ -38,6 +38,8 @@ public class UpdateRoute(BitweenDbContext dbContext, RequestContext requestConte
             route.SubscriptionId = model.SubscriptionId.Value;
             route.PartnerId = model.PartnerId;
             route.MatchExpression = model.MatchExpression;
+            // Null keeps the name: callers made before route names existed never send one.
+            if (model.Name != null) route.Name = AddRoute.RouteName(model.Name);
 
             await dbContext.SaveChangesAsync();
             await cache.BroadcastRevoke();

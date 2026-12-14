@@ -319,6 +319,7 @@ public class BitweenDbContext(DbContextOptions options, RequestContext requestCo
                 bgr.ToTable("bus_gateway_route");
                 bgr.HasKey(i => i.Id);
                 bgr.Property(i => i.Id).ValueGeneratedOnAdd();
+                bgr.Property(i => i.Name).HasMaxLength(BusGatewayRouteCreate.NameMaxLength);
                 bgr.HasOne(p => p.BusGateway).WithMany(p => p.Routes).HasForeignKey(p => p.BusGatewayId)
                     .OnDelete(DeleteBehavior.Restrict);
                 bgr.HasOne(p => p.Subscription).WithMany().HasForeignKey(p => p.SubscriptionId)

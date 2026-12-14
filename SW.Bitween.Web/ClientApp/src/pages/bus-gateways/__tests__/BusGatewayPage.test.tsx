@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
@@ -32,7 +33,7 @@ const handlers = (routes: unknown[] = []) => [
   ),
   http.get(apiPath("/busgateways/2"), () => HttpResponse.json(gateway(2, "Tracking fan-out"))),
   ...["/adapters/Catalog", "/datasources/Providers"].map((p) => http.get(apiPath(p), () => HttpResponse.json([]))),
-  ...["/busgateways", "/documents", "/partners", "/subscriptions"].map((p) =>
+  ...["/busgateways", "/documents", "/partners", "/subscriptions", "/audit"].map((p) =>
     http.get(apiPath(p), () => HttpResponse.json(noRows)),
   ),
 ];
@@ -68,6 +69,70 @@ describe("a bus gateway's page", () => {
     expect(await screen.findByDisplayValue("Tracking fan-out")).toBeVisible();
     await waitFor(() => expect(screen.queryByDisplayValue("Label distribution")).not.toBeInTheDocument());
     expect(screen.queryByText(/^Unsaved/)).not.toBeInTheDocument();
+  });
+});
+
+describe("a bus gateway's canvas", () => {
+  /** RawBusGatewayRoute: a named route on an array path, and one with no name. */
+  const routes = [
+    {
+      id: 5,
+      name: "Item has no Nozzle ID yet",
+      subscriptionId: 9,
+      subscriptionName: "Nozzle sync",
+      partnerId: null,
+      partnerName: null,
+      matchExpression: { type: "not_exists", path: "$.items[*].nozzleId" },
+      handlerId: null,
+    },
+    {
+      id: 6,
+      name: null,
+      subscriptionId: 10,
+      subscriptionName: "Label print",
+      partnerId: 7,
+      partnerName: "Aramex",
+      matchExpression: { type: "one_of", path: "$.status", values: ["DELIVERED"] },
+      handlerId: null,
+    },
+  ];
+  const withRoutes = () => [
+    ...handlers(routes),
+    ...[9, 10].map((id) => http.get(apiPath(`/subscriptions/${id}`), () => new HttpResponse(null, { status: 404 }))),
+    ...["/apigateways", "/xchanges"].map((p) => http.get(apiPath(p), () => HttpResponse.json(noRows))),
+  ];
+
+  it("draws every route at once, by its name or its filter in words", async () => {
+    renderApp("/bus-gateways/1", { handlers: withRoutes() });
+
+    const named = await screen.findByRole("button", { name: "Route: Item has no Nozzle ID yet" });
+    // The path without its "$.", under the name rather than in its place.
+    expect(within(named).getByText("items[*].nozzleId has no value")).toBeVisible();
+    expect(within(named).getByText("No partner")).toBeVisible();
+
+    const unnamed = screen.getByRole("button", { name: "Route: status is DELIVERED" });
+    expect(within(unnamed).getByText("Aramex")).toBeVisible();
+    // Nothing selected: the gateway's own panels.
+    expect(screen.getByText(/The gateway itself\. Pick a route or a step/)).toBeVisible();
+  });
+
+  it("fades the routes a search leaves out, and counts the rest", async () => {
+    renderApp("/bus-gateways/1", { handlers: withRoutes() });
+    await screen.findByRole("button", { name: "Route: Item has no Nozzle ID yet" });
+
+    await userEvent.type(screen.getByRole("textbox", { name: "Search routes" }), "aramex");
+
+    expect(screen.getByText("1 of 2 routes")).toBeVisible();
+    expect(document.getElementById("route-5")).toHaveClass("opacity-35");
+    expect(document.getElementById("route-6")).not.toHaveClass("opacity-35");
+  });
+
+  it("shows a filter's path in the condition builder when no property carries it", async () => {
+    renderApp("/bus-gateways/1?route=5&node=route", { handlers: withRoutes() });
+
+    // It was an empty box over a filter that worked.
+    expect(await screen.findByRole("combobox", { name: "Property" })).toHaveDisplayValue("items[*].nozzleId");
+    expect(screen.getByDisplayValue("Item has no Nozzle ID yet")).toHaveAttribute("id", "bs-route-name");
   });
 });
 

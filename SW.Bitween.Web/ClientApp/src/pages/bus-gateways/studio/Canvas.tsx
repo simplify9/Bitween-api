@@ -1,9 +1,9 @@
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
-import { ArrowUpRight, Radio, Workflow } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, ChevronRight, Filter, Plus, Radio, Radar, Workflow } from "lucide-react";
 import type { SubscriptionRow } from "../../../api";
 import { PanZoomCanvas } from "../../../components/ui/PanZoomCanvas";
-import { Connector, StageNode, type StageFace } from "../../subscriptions/studio/StageRail";
+import { Connector, StageNode } from "../../subscriptions/studio/StageRail";
 import { faceOf, type AdapterCatalogs } from "../../subscriptions/studio/faces";
 import {
   BUS_NODES,
@@ -15,13 +15,13 @@ import {
   type BusDestination,
   type BusListener,
   type BusNodeId,
+  type RouteHealth,
   type SubscriptionDraft,
 } from "./model";
 
 /**
- * One subscription in the response chain. Only `active` is expanded into editable
- * nodes; the rest are summaries - three hops fully expanded is fifteen nodes, and
- * nobody reads fifteen nodes.
+ * One subscription in the selected route's chain: the route's own, then each one its
+ * response hands on to.
  */
 export interface Hop {
   subscriptionId: number;
@@ -34,129 +34,335 @@ export interface Hop {
   destination: BusDestination | null;
 }
 
+/** A route as the canvas draws it. The selected one also gets its `hops`. */
+export interface RouteView {
+  /** A saved route's id, or "new" for the one being added. */
+  id: number | "new";
+  /** Its name, or its filter in words when it has none. */
+  title: string;
+  /** The filter in words, shown under a name. Absent when the title already is the filter. */
+  condition?: string;
+  partnerName: string | null;
+  ownMapping: boolean;
+  health: RouteHealth;
+  dirty: boolean;
+  /** False when the search or filters leave it out: drawn faded, still clickable. */
+  matches: boolean;
+  /** Its subscription's steps as saved, for a route that isn't selected. */
+  steps: Pick<SubscriptionDraft, "mapperId" | "handlerId" | "responseSubscriptionId" | "responseMessageTypeName"> | null;
+  subscriptionName: string;
+}
+
 /**
- * The gateway's data path for one route, left to right.
+ * The gateway as one diagram: where its messages come from on the left, every route
+ * branching off it, and each route's steps to the right.
+ *
+ * Every route at once, because they run side by side - one message is offered to all of them,
+ * and a canvas that showed one route at a time never showed the fan-out the gateway exists
+ * for. The selected route draws its live draft and can open its Then steps in place; the
+ * others draw what is saved.
  *
  * Pan and zoom live in `PanZoomCanvas`, shared with the flow map - the two diagrams
  * have to behave identically to feel like one tool.
  */
 export function Canvas({
-  routeFace,
-  informationTypeId,
+  source,
+  routes,
+  selectedRoute,
   hops,
+  openDepth,
+  onOpenDepth,
   activeHop,
-  onSelectHop,
   selectedNode,
-  onSelectNode,
+  onSelect,
+  onAddRoute,
   catalogs,
   subscriptionNames,
   onOpenListener,
-  routeChosen,
-  /** Room reserved on the left for the floating route panel, in rem. */
-  gutterRem,
-  /** Changes when the route changes - the view resets to the start of the path. */
+  overlay,
   resetKey,
+  routeChosen,
 }: {
-  routeFace: Omit<StageFace, "id">;
-  informationTypeId: number;
+  source: { title: string; detail: string; selected: boolean; onSelect: () => void };
+  routes: RouteView[];
+  selectedRoute: number | "new" | null;
   hops: Hop[];
+  /** How many Then steps of the selected route are open on the canvas. */
+  openDepth: number;
+  onOpenDepth: (depth: number) => void;
   activeHop: number;
-  onSelectHop: (index: number) => void;
   selectedNode: BusNodeId | null;
-  onSelectNode: (node: BusNodeId | null) => void;
+  /** A node of any route: selecting one on another route moves to that route. */
+  onSelect: (route: number | "new", node: BusNodeId, hop: number) => void;
+  onAddRoute?: () => void;
   catalogs: AdapterCatalogs;
   subscriptionNames: { id: number; name: string }[];
   onOpenListener: (listener: BusListener) => void;
+  overlay?: ReactNode;
+  resetKey: string;
   /** False while a new route still has no subscription - there is no chain to draw yet. */
   routeChosen: boolean;
-  gutterRem: number;
-  resetKey: string;
 }) {
-  const pick = (node: BusNodeId) => onSelectNode(selectedNode === node ? null : node);
-
   return (
-    <PanZoomCanvas
-      resetKey={resetKey}
-      fitLabel="Fit the whole path"
-      contentClassName="flex min-h-full min-w-max flex-col"
-    >
-        <div
-          className="flex flex-1 items-center py-7 pr-6"
-          // Reserved so the floating route panel never covers the start of the path.
-          style={{ paddingLeft: `${gutterRem + 1.5}rem` }}
-        >
-        <StageNode
-          face={routeFace}
-          label={BUS_NODES.route.label}
-          icon={BUS_NODES.route.icon}
-          selected={selectedNode === "route"}
-          onSelect={() => pick("route")}
-          className="w-64"
-        />
-
-        {!routeChosen ? (
-          <>
-            <Connector />
-            <div className="flex w-64 shrink-0 items-center rounded-xl border border-dashed border-ink-300 bg-ink-50/60 px-4 py-3.5">
-              <p className="text-[13px] text-ink-500">
-                Pick the subscription this route runs - it appears here, with its whole pipeline.
-              </p>
+    <PanZoomCanvas resetKey={resetKey} fitLabel="Fit every route" contentClassName="min-h-full min-w-max" overlay={overlay}>
+      <div className="flex items-center px-6 pt-4 pb-24">
+        <SourceNode {...source} />
+        <Connector />
+        <div className="flex flex-col">
+          {routes.map((r, i) => (
+            <div
+              key={r.id}
+              id={`route-${r.id}`}
+              className={`relative flex items-center py-2 transition-opacity ${r.matches ? "" : "opacity-35"}`}
+            >
+              <Branch first={i === 0} last={i === routes.length - 1 && !onAddRoute} />
+              <RouteNode
+                route={r}
+                selected={selectedRoute === r.id && selectedNode === "route"}
+                onSelect={() => onSelect(r.id, "route", 0)}
+              />
+              {selectedRoute === r.id ? (
+                !routeChosen ? (
+                  <>
+                    <Connector />
+                    <div className="flex w-64 shrink-0 items-center rounded-xl border border-dashed border-ink-300 bg-ink-50/60 px-4 py-3.5">
+                      <p className="text-[13px] text-ink-500">
+                        Pick the subscription this route runs - it appears here, with its whole pipeline.
+                      </p>
+                    </div>
+                  </>
+                ) : (
+                  <HopChain
+                    hops={hops}
+                    index={0}
+                    openDepth={openDepth}
+                    onOpenDepth={onOpenDepth}
+                    activeHop={activeHop}
+                    selectedNode={selectedNode}
+                    onSelect={(node, hop) => onSelect(r.id, node, hop)}
+                    catalogs={catalogs}
+                    subscriptionNames={subscriptionNames}
+                    onOpenListener={onOpenListener}
+                  />
+                )
+              ) : (
+                <SavedSteps
+                  route={r}
+                  catalogs={catalogs}
+                  subscriptionNames={subscriptionNames}
+                  onSelect={(node) => onSelect(r.id, node, 0)}
+                />
+              )}
             </div>
-          </>
-        ) : (
-          <HopChain
-            hops={hops}
-            index={0}
-            activeHop={activeHop}
-            onSelectHop={onSelectHop}
-            selectedNode={selectedNode}
-            onSelectNode={pick}
-            catalogs={catalogs}
-            subscriptionNames={subscriptionNames}
-            onOpenListener={onOpenListener}
-          />
-        )}
+          ))}
+          {onAddRoute && (
+            <div className="relative flex items-center py-2">
+              <Branch first={routes.length === 0} last />
+              <button
+                type="button"
+                onClick={onAddRoute}
+                title="Add a route: which messages it picks up, whose values it runs with, and what it runs."
+                className="flex w-64 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-dashed border-ink-300 bg-white/60 px-4 py-3 text-[13px] font-medium text-ink-600 hover:border-ink-400 hover:bg-white hover:text-ink-800"
+              >
+                <Plus className="size-4" /> Add route
+              </button>
+            </div>
+          )}
+          {routes.length === 0 && !onAddRoute && (
+            <p className="py-2 pl-6 text-[13px] text-ink-500">No routes - every message reaching this gateway is ignored.</p>
+          )}
         </div>
-
-        <p
-          className="shrink-0 pr-6 pb-5 text-[12px] text-ink-500"
-          style={{ paddingLeft: `${gutterRem + 1.5}rem` }}
-        >
-          Every message of this type is offered to all of this gateway's routes -{" "}
-          <Link to={`/information-types/${informationTypeId}`} className="hover:text-ink-600 hover:underline">
-            see the information type
-          </Link>{" "}
-          for the properties a filter can test.
-        </p>
+      </div>
     </PanZoomCanvas>
   );
 }
 
 /**
- * One hop and everything downstream of it.
+ * The fork: a line down the left of the routes column, with a stub into each row. Drawn per row,
+ * so each half only exists where there is a row on that side of it. Reaches into the row's own
+ * padding, or the line breaks between rows.
+ */
+function Branch({ first, last }: { first: boolean; last: boolean }) {
+  return (
+    <span className="relative -my-2 w-6 shrink-0 self-stretch" aria-hidden>
+      {!first && <span className="absolute top-0 left-0 h-1/2 w-0.5 bg-ink-300" />}
+      {!last && <span className="absolute bottom-0 left-0 h-1/2 w-0.5 bg-ink-300" />}
+      <span className="absolute top-1/2 left-0 h-0.5 w-full -translate-y-1/2 bg-ink-300" />
+    </span>
+  );
+}
+
+/** Where the gateway's messages come from. Selecting it shows the gateway's own panels. */
+function SourceNode({
+  title,
+  detail,
+  selected,
+  onSelect,
+}: {
+  title: string;
+  detail: string;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <StageNode
+      face={{ title, detail, state: "set", dirty: false }}
+      label="Source"
+      icon={Radar}
+      selected={selected}
+      onSelect={onSelect}
+      className="w-60"
+    />
+  );
+}
+
+/**
+ * A route: its name (or filter), whose values it runs with, and its health.
  *
- * Recursive, and forked rather than flattened into a single row: a Response can
- * both chain into another subscription *and* publish on the bus, and those two are
- * siblings. Drawn one after the other, the bus card read as if it fed the chained
- * subscription, which is a different - and wrong - story about the data path.
+ * Its own card rather than a `StageNode`: a node has one detail line, and a route has two facts
+ * under its title. The partner line has no tooltip of its own - it used to repeat "no partner"
+ * in a tooltip that sat over the text it repeated.
+ */
+function RouteNode({ route, selected, onSelect }: { route: RouteView; selected: boolean; onSelect: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-current={selected ? "true" : undefined}
+      aria-label={`Route: ${route.title}`}
+      className={`w-64 shrink-0 cursor-pointer rounded-xl border bg-white px-4 py-3 text-left transition-shadow ${
+        selected
+          ? "border-crimson-400 shadow-md ring-2 ring-crimson-200"
+          : "border-ink-200 shadow-sm hover:border-ink-300 hover:shadow-md"
+      }`}
+    >
+      <div className="flex items-center gap-2">
+        <span
+          className={`grid size-7 shrink-0 place-items-center rounded-lg ${
+            selected ? "bg-crimson-600 text-white" : "bg-ink-100 text-ink-500"
+          }`}
+        >
+          <Filter className="size-4" aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1 truncate text-[11px] font-semibold tracking-wide text-ink-500 uppercase">
+          {route.id === "new" ? "New route" : "Route"}
+        </span>
+        {route.dirty && (
+          <span className="size-2 shrink-0 rounded-full bg-warn-700" title="Unsaved changes" aria-label="Unsaved changes" />
+        )}
+        {route.id !== "new" && (
+          <span
+            className={`size-2 shrink-0 rounded-full ${HEALTH_DOT[route.health]}`}
+            title={HEALTH_TITLE[route.health]}
+            aria-label={HEALTH_LABEL[route.health]}
+          />
+        )}
+      </div>
+      <p className="mt-2 truncate text-[14px] font-semibold text-ink-800" title={route.title}>
+        {route.title}
+      </p>
+      {route.condition && (
+        <p className="mt-0.5 truncate text-[12px] text-ink-500" title={route.condition}>
+          {route.condition}
+        </p>
+      )}
+      <p className="mt-1 flex items-center gap-1.5 text-[12px] text-ink-500">
+        <span className="min-w-0 truncate">
+          {route.partnerName ? <>Runs as <span className="text-ink-700">{route.partnerName}</span></> : "No partner"}
+        </span>
+        {route.ownMapping && (
+          <span
+            className="shrink-0 rounded bg-ink-100 px-1 text-[11px] font-medium text-ink-700"
+            title="They map this subscription their own way, made in the partner portal. The subscription's Transformation panel has their rules and history."
+          >
+            Own mapping
+          </span>
+        )}
+      </p>
+    </button>
+  );
+}
+
+/** A route that isn't selected: its steps as saved, each opening that route on that step. */
+function SavedSteps({
+  route,
+  catalogs,
+  subscriptionNames,
+  onSelect,
+}: {
+  route: RouteView;
+  catalogs: AdapterCatalogs;
+  subscriptionNames: { id: number; name: string }[];
+  onSelect: (node: BusNodeId) => void;
+}) {
+  if (!route.steps) return null;
+  const draft = { ...EMPTY_STEPS, ...route.steps } as SubscriptionDraft;
+  const stages = ["transformation", "delivery", "response"] as const;
+  return (
+    <>
+      <Connector />
+      <div className="flex shrink-0 items-stretch rounded-2xl border border-ink-200 bg-white/50 p-2">
+        <button
+          type="button"
+          onClick={() => onSelect("subscription")}
+          title={`${route.subscriptionName} - open its panels`}
+          className="mr-2 flex w-8 shrink-0 items-center justify-center rounded-lg text-ink-500 hover:bg-ink-100 hover:text-ink-700"
+          aria-label={`Subscription ${route.subscriptionName}`}
+        >
+          <Workflow className="size-4" aria-hidden />
+        </button>
+        {stages.map((node, i) => (
+          <Fragment key={node}>
+            {i > 0 && <Connector />}
+            <StageNode
+              face={faceOf(node, { type: "BusGateway", draft, catalogs, subscriptionNames })}
+              label={BUS_NODES[node].label}
+              icon={BUS_NODES[node].icon}
+              selected={false}
+              onSelect={() => onSelect(node)}
+              className="w-48"
+            />
+          </Fragment>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/** What `faceOf` needs beyond the four saved steps a route carries. Empty, so nothing reads as set. */
+const EMPTY_STEPS: Partial<SubscriptionDraft> = {
+  mapperProperties: {},
+  handlerProperties: {},
+  receiverProperties: {},
+  validatorProperties: {},
+};
+
+/**
+ * One hop and everything downstream of it that is open.
+ *
+ * Forked rather than flattened into a single row: a Response can both chain into another
+ * subscription *and* publish on the bus, and those two are siblings. Drawn one after the
+ * other, the bus card read as if it fed the chained subscription.
  */
 function HopChain({
   hops,
   index,
+  openDepth,
+  onOpenDepth,
   activeHop,
-  onSelectHop,
   selectedNode,
-  onSelectNode,
+  onSelect,
   catalogs,
   subscriptionNames,
   onOpenListener,
 }: {
   hops: Hop[];
   index: number;
+  openDepth: number;
+  onOpenDepth: (depth: number) => void;
   activeHop: number;
-  onSelectHop: (index: number) => void;
   selectedNode: BusNodeId | null;
-  onSelectNode: (node: BusNodeId) => void;
+  onSelect: (node: BusNodeId, hop: number) => void;
   catalogs: AdapterCatalogs;
   subscriptionNames: { id: number; name: string }[];
   onOpenListener: (listener: BusListener) => void;
@@ -164,43 +370,54 @@ function HopChain({
   const hop = hops[index];
   if (!hop) return null;
   const hasNext = index + 1 < hops.length;
-  // Depth cap: three hops is already more chain than a real gateway has, and a
-  // fourth would push the route itself off the screen.
+  // The canvas draws three hops; a fourth would push the route itself off the screen.
   const cappedAt = !hasNext && hop.draft?.responseSubscriptionId != null;
-  const forks = hasNext || cappedAt || !!hop.destination;
+  const canOpen = hasNext || cappedAt || !!hop.destination;
+  const open = canOpen && openDepth > index;
 
   return (
     <>
       <Connector />
-      {index === activeHop ? (
-        <ExpandedHop
-          hop={hop}
-          selectedNode={selectedNode}
-          onSelectNode={onSelectNode}
-          catalogs={catalogs}
-          subscriptionNames={subscriptionNames}
-        />
-      ) : (
-        <CollapsedHop
-          hop={hop}
-          // "Then" only ever means downstream of a response. The route's own
-          // subscription is not a "then", however it happens to be drawn.
-          label={index === 0 ? BUS_NODES.subscription.label : "Then"}
-          onOpen={() => onSelectHop(index)}
-        />
+      <ExpandedHop
+        hop={hop}
+        label={index === 0 ? BUS_NODES.subscription.label : "Then"}
+        selectedNode={activeHop === index ? selectedNode : null}
+        onSelect={(node) => onSelect(node, index)}
+        catalogs={catalogs}
+        subscriptionNames={subscriptionNames}
+      />
+      {canOpen && (
+        <button
+          type="button"
+          onClick={() => onOpenDepth(open ? index : index + 1)}
+          aria-expanded={open}
+          title={open ? "Close what happens after this delivery" : "Open what happens after this delivery, here on the canvas"}
+          className="ml-2 flex shrink-0 items-center gap-0.5 self-center rounded-full border border-ink-200 bg-white px-2 py-1 text-[12px] font-medium text-ink-600 shadow-sm hover:border-ink-300 hover:text-ink-800"
+        >
+          {open ? (
+            <>
+              <ChevronLeft className="size-3.5" /> Close
+            </>
+          ) : (
+            <>
+              Open <ChevronRight className="size-3.5" />
+            </>
+          )}
+        </button>
       )}
 
-      {forks && (
+      {open && (
         <div className="flex shrink-0 flex-col justify-center gap-3 self-center">
           {hasNext && (
-            <div className="flex items-stretch">
+            <div className="flex items-center" id={`hop-${index + 1}`}>
               <HopChain
                 hops={hops}
                 index={index + 1}
+                openDepth={openDepth}
+                onOpenDepth={onOpenDepth}
                 activeHop={activeHop}
-                onSelectHop={onSelectHop}
                 selectedNode={selectedNode}
-                onSelectNode={onSelectNode}
+                onSelect={onSelect}
                 catalogs={catalogs}
                 subscriptionNames={subscriptionNames}
                 onOpenListener={onOpenListener}
@@ -208,7 +425,7 @@ function HopChain({
             </div>
           )}
           {cappedAt && (
-            <div className="flex items-stretch">
+            <div className="flex items-center">
               <Connector />
               <Link
                 to={`/subscriptions/${hop.draft!.responseSubscriptionId}`}
@@ -222,7 +439,7 @@ function HopChain({
             </div>
           )}
           {hop.destination && (
-            <div className="flex items-stretch">
+            <div className="flex items-center">
               <Connector />
               <BusDestinationCard
                 messageTypeName={hop.draft?.responseMessageTypeName ?? ""}
@@ -237,17 +454,19 @@ function HopChain({
   );
 }
 
-/** The active subscription: its own pipeline, editable, inside one labelled frame. */
+/** A subscription of the selected route: its own pipeline, editable, inside one labelled frame. */
 function ExpandedHop({
   hop,
+  label,
   selectedNode,
-  onSelectNode,
+  onSelect,
   catalogs,
   subscriptionNames,
 }: {
   hop: Hop;
+  label: string;
   selectedNode: BusNodeId | null;
-  onSelectNode: (node: BusNodeId) => void;
+  onSelect: (node: BusNodeId) => void;
   catalogs: AdapterCatalogs;
   subscriptionNames: { id: number; name: string }[];
 }) {
@@ -263,31 +482,31 @@ function ExpandedHop({
       </div>
     );
 
-  // Typed as the subscription studio's own stage ids: these three nodes *are* its
-  // stages, and `faceOf` is what describes them.
   const stages = ["transformation", "delivery", "response"] as const;
+  const disabled = hop.row ? !hop.row.enabled : false;
 
   return (
     <div className="shrink-0 rounded-2xl border-2 border-ink-200 bg-white/70 p-3">
       <button
         type="button"
-        onClick={() => onSelectNode("subscription")}
+        onClick={() => onSelect("subscription")}
         aria-current={selectedNode === "subscription" ? "true" : undefined}
+        title="Its name, running state, health, versions, history and notifications"
         className={`mb-3 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left ${
           selectedNode === "subscription" ? "bg-crimson-50 ring-2 ring-crimson-200" : "hover:bg-ink-50"
         }`}
       >
         <Workflow className="size-4 shrink-0 text-ink-500" aria-hidden />
+        <span className="shrink-0 text-[11px] font-semibold tracking-wide text-ink-500 uppercase">{label}</span>
         <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink-900" title={hop.name}>
           {hop.draft.name.trim() || hop.name}
         </span>
-        {headerDirty && (
-          <span className="size-2 shrink-0 rounded-full bg-warn-700" title="Unsaved changes" />
+        {headerDirty && <span className="size-2 shrink-0 rounded-full bg-warn-700" title="Unsaved changes" />}
+        {disabled && (
+          <span className="shrink-0 rounded-md bg-ink-100 px-1.5 py-0.5 text-[11px] font-medium text-ink-700">Off</span>
         )}
-        {!hop.draft.enabled && (
-          <span className="shrink-0 rounded-md bg-ink-100 px-1.5 py-0.5 text-[11px] font-medium text-ink-700">
-            Disabled
-          </span>
+        {hop.row?.paused && hop.row.enabled && (
+          <span className="shrink-0 rounded-md bg-warn-100 px-1.5 py-0.5 text-[11px] font-medium text-warn-700">Paused</span>
         )}
         {/* Nothing has run yet, so there is no health to report. */}
         {!isNew && (
@@ -315,66 +534,13 @@ function ExpandedHop({
               label={BUS_NODES[node].label}
               icon={BUS_NODES[node].icon}
               selected={selectedNode === node}
-              onSelect={() => onSelectNode(node)}
+              onSelect={() => onSelect(node)}
               className="w-56"
             />
           </Fragment>
         ))}
       </div>
     </div>
-  );
-}
-
-/** A subscription in the chain, rolled up. Click to make it the editable one. */
-function CollapsedHop({ hop, label, onOpen }: { hop: Hop; label: string; onOpen: () => void }) {
-  const health = routeHealth(hop.row);
-  const d = hop.draft;
-  const strip: { key: string; label: string; set: boolean }[] = [
-    { key: "t", label: "Transformation", set: !!d?.mapperId },
-    { key: "d", label: "Delivery", set: !!d?.handlerId },
-    {
-      key: "r",
-      label: "Response",
-      set: !!(d && (d.responseSubscriptionId !== null || d.responseMessageTypeName)),
-    },
-  ];
-
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      title={`Configure ${hop.name}`}
-      className="w-60 shrink-0 cursor-pointer rounded-xl border border-ink-200 bg-white px-4 py-3.5 text-left shadow-sm hover:shadow-md"
-    >
-      <div className="flex items-center gap-2">
-        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-ink-100 text-ink-500">
-          <Workflow className="size-4" aria-hidden />
-        </span>
-        <span className="min-w-0 flex-1 truncate text-[11px] font-semibold tracking-wide text-ink-500 uppercase">
-          {label}
-        </span>
-        <span
-          className={`size-1.5 shrink-0 rounded-full ${HEALTH_DOT[health]}`}
-          title={HEALTH_TITLE[health]}
-          aria-label={HEALTH_LABEL[health]}
-        />
-      </div>
-      <p className="mt-2.5 truncate text-[15px] font-semibold text-ink-800" title={hop.name}>
-        {hop.name}
-      </p>
-      {/* Filled means configured, not healthy: per-step health is something we
-          don't have, and colouring these by outcome would be inventing it. */}
-      <span className="mt-2 flex items-center gap-1.5">
-        {strip.map((s) => (
-          <span
-            key={s.key}
-            title={`${s.label}: ${s.set ? "configured" : "not set"}`}
-            className={`h-1 w-7 rounded-full ${s.set ? "bg-ink-500" : "bg-ink-200"}`}
-          />
-        ))}
-        <span className="ml-1 text-[11px] link">Configure</span>
-      </span>
-    </button>
   );
 }
 
@@ -430,9 +596,7 @@ function BusDestinationCard({
                   onClick={() => onOpenListener(l)}
                   className="block w-full rounded-lg px-2 py-1 text-left hover:bg-ink-50"
                 >
-                  <span className="block truncate text-[12px] font-medium text-ink-800">
-                    {l.subscriptionName}
-                  </span>
+                  <span className="block truncate text-[12px] font-medium text-ink-800">{l.subscriptionName}</span>
                   <span className="block truncate text-[11px] text-ink-500" title={l.condition}>
                     {l.gatewayName} · {l.condition}
                   </span>

@@ -247,4 +247,44 @@ public class BusGatewayRouteTests(BitweenFixture fixture)
         Assert.False(await db.Set<BusGatewayRoute>().AnyAsync(r => r.Id == first));
         Assert.True(await db.Set<BusGatewayRoute>().AnyAsync(r => r.Id == second));
     }
+    [Fact]
+    public async Task A_route_name_is_kept_when_an_update_sends_none_and_cleared_by_an_empty_one()
+    {
+        var documentId = await CreateDocument();
+        var gatewayId = await CreateGateway(documentId);
+        var subscriptionId = await CreateBusIntegration(documentId);
+
+        var routeId = await AddRoute(gatewayId, new BusGatewayRouteCreate
+            { SubscriptionId = subscriptionId, Name = "  Item has no Nozzle ID yet  " });
+
+        async Task Update(string name)
+        {
+            await using var scope = fixture.CreateScope();
+            scope.Superuser();
+            var handler = ActivatorUtilities.CreateInstance<Resources.BusGateways.UpdateRoute>(scope.ServiceProvider);
+            await handler.Handle(gatewayId, new BusGatewayRouteUpdate
+                { RouteId = routeId, SubscriptionId = subscriptionId, Name = name });
+        }
+
+        async Task<string> NameNow()
+        {
+            await using var scope = fixture.CreateScope();
+            scope.Superuser();
+            var get = ActivatorUtilities.CreateInstance<Resources.BusGateways.Get>(scope.ServiceProvider);
+            var detail = (BusGatewayRow)await get.Handle(gatewayId);
+            return detail.Routes.Single(r => r.Id == routeId).Name;
+        }
+
+        Assert.Equal("Item has no Nozzle ID yet", await NameNow());
+
+        // Config files and SDK callers made before route names never send one.
+        await Update(null);
+        Assert.Equal("Item has no Nozzle ID yet", await NameNow());
+
+        await Update("");
+        Assert.Null(await NameNow());
+
+        await Assert.ThrowsAsync<SWValidationException>(() =>
+            Update(new string('x', BusGatewayRouteCreate.NameMaxLength + 1)));
+    }
 }

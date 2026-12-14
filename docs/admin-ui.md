@@ -25,7 +25,7 @@ Four things can take long, and carry on in the background once they take more th
 | Page | What it does |
 |---|---|
 | **API gateways** | Create gateways, copy their sync and async URLs, attach partners with their subscriptions, deactivate or delete. |
-| **Bus gateways** | A canvas per gateway showing each route, its subscription's stages and where the response lands on the bus. Edit routes, filters, partners and subscriptions in a side inspector and save them together. Choose whether the gateway reads the internal bus or a queue on a customer's broker. |
+| **Bus gateways** | A canvas per gateway: its source on the left and every route branching off it, each with its subscription's Transformation, Delivery and Then. Open a Then step to see the next subscription in place. Pan by scrolling or dragging, zoom by pinching or Ctrl + scroll, and search or filter routes by partner and state. The panels under the canvas edit the selected route (name, filter, partner, subscription, history) or step, and show the subscription's full panels: running state, health, versions, history and notifications. Running, Paused and Off apply at once; everything else saves together from the save bar. Drag the divider to resize the panels, or hide them. Choose whether the gateway reads the internal bus or a queue on a customer's broker. |
 | **Scheduled jobs** | Receiving subscriptions with last run, reliability, next run and schedule health. Create a job with its source, schedule, transformation, delivery and response in one form, or receive now. |
 | **Aggregations** | Aggregation subscriptions and their sources. Create one, or roll up now. |
 | **Flow map** | A read-only map of gateways, bus message types and subscriptions, with warnings for loops, gateways without partners or routes, and messages nobody listens to. |
@@ -43,7 +43,7 @@ Opening a subscription shows its pipeline as a row of stages, which depend on it
 | Scheduled job | Source, Schedule, Transformation, Delivery, Response |
 | Aggregation | Rolls up, Schedule, Transformation, Delivery, Response |
 | API gateway and API call | Trigger, Validation, Transformation, Delivery, Response |
-| Bus gateway | Trigger, Transformation, Delivery, Response |
+| Bus gateway | Trigger, Transformation, Delivery, Response (Then on the gateway's canvas) |
 | Internal | Trigger, Transformation, Delivery, Response |
 
 Selecting a stage opens its editor. Adapter stages pick an adapter and fill in its properties, with a menu for inserting partner and global tokens and a hint showing what each token resolves to. The Transformation stage opens the visual mapping editor.

@@ -366,7 +366,8 @@ public class ApplyTests(HttpFixture fixture) : IDisposable
               - name: Stock bus {s}
                 informationType: Stock update {s}
                 routes:
-                  - subscription: Stock from bus {s}
+                  - name: North warehouse only
+                    subscription: Stock from bus {s}
                     partner: Shop {s}
                     matchExpression:
                       type: one_of

@@ -666,7 +666,7 @@ export interface ApiClient {
   updateBusRoute(
     id: number,
     routeId: number,
-    input: { subscriptionId: number; partnerId: number | null; matchExpression: MatchGroup | null },
+    input: { name: string | null; subscriptionId: number; partnerId: number | null; matchExpression: MatchGroup | null },
   ): Promise<void>;
   removeBusRoute(id: number, routeId: number): Promise<void>;
 
