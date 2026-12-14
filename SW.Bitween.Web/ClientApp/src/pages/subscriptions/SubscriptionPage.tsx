@@ -30,7 +30,7 @@ import { faceOf } from "./studio/faces";
 import { EntryPointsTable, Overview } from "./studio/Overview";
 import { ResponseFields } from "./studio/ResponseFields";
 import { ResponseTrigger } from "./studio/ResponseTrigger";
-import { draftOf, entryPointsOf, feedersOf, stageDirty, type Draft } from "./studio/model";
+import { draftOf, entryPointsOf, feedersOf, newThenStep, stageDirty, type Draft } from "./studio/model";
 import { BackLink } from "../../components/ui/BackLink";
 import { keys } from "../../api/queryKeys";
 import { useDetour } from "../../lib/detour";
@@ -127,7 +127,8 @@ function SubscriptionStudio() {
       const { kept, picked, pickedChannel, slot } = returning.current;
       returning.current = { kept: null, picked: null, pickedChannel: null, slot: null };
       let next = kept ?? draftOf(subscription.data);
-      if (picked !== null) next = { ...next, responseSubscriptionId: picked };
+      // Back from creating a response subscription: a step that runs it.
+      if (picked !== null) next = { ...next, then: [...next.then, newThenStep(picked)] };
       // Back from making a channel in one of the notification rows: that row gets it.
       if (pickedChannel !== null)
         next = { ...next, notifications: withPickedChannel(next.notifications, slot, pickedChannel) };
@@ -540,11 +541,12 @@ function SubscriptionStudio() {
           <Panel title={label} description={description}>
             <ResponseFields
               handlerId={draft.handlerId}
-              responseSubscriptionId={draft.responseSubscriptionId}
+              then={draft.then}
               responseMessageTypeName={draft.responseMessageTypeName}
               onChange={(patch) => setDraft((d) => (d ? { ...d, ...patch } : d))}
               disabled={!canEdit}
               candidates={(allSubscriptions.data ?? []).filter((x) => x.id !== subscriptionId)}
+              informationTypeId={subscription.data?.informationTypeId}
               idPrefix="in-resp"
               onNewResponseSubscription={() => leave(() => detour.leave(draft, subscriptionId))}
               onOpenResponseSubscription={(target) =>

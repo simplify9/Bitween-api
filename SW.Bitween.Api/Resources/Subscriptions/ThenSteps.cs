@@ -135,6 +135,8 @@ internal static class ThenSteps
         foreach (var step in model.Then)
         {
             if (step == null) return "A Then step is empty.";
+            if (step.NewSubscription == null && step.SubscriptionId <= 0)
+                return "Pick the response subscription each Then step runs.";
             if (step.Name?.Trim().Length > ThenStep.NameMaxLength)
                 return $"A Then step's name can be at most {ThenStep.NameMaxLength} characters.";
             if (step.PartnerId is { } partnerId && !await dbContext.Set<Partner>().AnyAsync(p => p.Id == partnerId))

@@ -18,7 +18,7 @@ import { STAGES, type StageId } from "../subscriptions/studio/stages";
 import { StageRail } from "../subscriptions/studio/StageRail";
 import { adapterIncomplete, faceOf } from "../subscriptions/studio/faces";
 import { ResponseFields } from "../subscriptions/studio/ResponseFields";
-import type { Draft as StudioDraft } from "../subscriptions/studio/model";
+import { newThenStep, type Draft as StudioDraft } from "../subscriptions/studio/model";
 import { BackLink } from "../../components/ui/BackLink";
 import { FieldProblem, StillNeeds, useFormCheck } from "../../components/ui/formCheck";
 import { DataSourceBinding } from "../subscriptions/studio/DataSourceBinding";
@@ -50,7 +50,7 @@ type Draft = Pick<
   | "mapperProperties"
   | "handlerId"
   | "handlerProperties"
-  | "responseSubscriptionId"
+  | "then"
   | "responseMessageTypeName"
   | "workGroupId"
   | "retryPolicyId"
@@ -81,7 +81,7 @@ const EMPTY: Draft = {
   mapperProperties: {},
   handlerId: null,
   handlerProperties: {},
-  responseSubscriptionId: null,
+  then: [],
   responseMessageTypeName: null,
   workGroupId: null,
   retryPolicyId: null,
@@ -124,7 +124,8 @@ export function NewAggregationPage() {
   const kept = { ...EMPTY, ...(detour.kept ?? { aggregationForId: fixedSourceId }) };
   const [draft, update] = useDraft<Draft>({
     ...kept,
-    ...(detour.pickedResponse !== null ? { responseSubscriptionId: detour.pickedResponse } : {}),
+    // Back from creating a response subscription: a step that runs it.
+    ...(detour.pickedResponse !== null ? { then: [...(kept.then ?? []), newThenStep(detour.pickedResponse)] } : {}),
     ...(detour.pickedChannel !== null
       ? { notifications: withPickedChannel(kept.notifications, detour.slot, detour.pickedChannel) }
       : {}),
@@ -157,7 +158,7 @@ export function NewAggregationPage() {
         mapperProperties: draft.mapperProperties,
         handlerId: draft.handlerId,
         handlerProperties: draft.handlerProperties,
-        responseSubscriptionId: draft.responseSubscriptionId,
+        then: draft.then,
         responseMessageTypeName: draft.responseMessageTypeName,
         workGroupId: draft.workGroupId,
         retryPolicyId: draft.retryPolicyId,
@@ -376,7 +377,8 @@ export function NewAggregationPage() {
           <Panel title={label} description={description}>
             <ResponseFields
               handlerId={draft.handlerId}
-              responseSubscriptionId={draft.responseSubscriptionId}
+              then={draft.then}
+              informationTypeId={null}
               responseMessageTypeName={draft.responseMessageTypeName}
               onChange={update}
               disabled={false}

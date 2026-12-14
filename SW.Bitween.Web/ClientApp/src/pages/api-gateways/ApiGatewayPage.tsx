@@ -424,9 +424,9 @@ export function ApiGatewayPage() {
                   ),
                 },
                 {
-                  header: "Response",
+                  header: "Then",
                   headerTitle:
-                    "What happens to what the delivery hands back: the response subscription it goes to, the bus message it is published as, or nothing.",
+                    "What runs after the delivery: the response subscriptions its Then steps run, the bus message its reply is published as, or nothing.",
                   wrap: true,
                   cell: (a) => {
                     const s = setupById.get(a.subscriptionId);
@@ -437,19 +437,20 @@ export function ApiGatewayPage() {
                           Nothing delivered
                         </span>
                       );
-                    const target = setups.find((x) => x.id === s.responseSubscriptionId);
-                    if (!target && !s.responseMessageTypeName)
+                    if (s.then.length === 0 && !s.responseMessageTypeName)
                       return <span className="text-[13px] text-ink-500">Recorded only</span>;
                     return (
                       <span className="block space-y-0.5">
-                        {s.responseSubscriptionId !== null && (
+                        {s.then.map((t, i) => (
                           <Link
-                            to={`/subscriptions/${s.responseSubscriptionId}`}
+                            key={i}
+                            to={`/subscriptions/${t.subscriptionId}`}
                             className="block text-[13px] text-ink-700 hover:link"
+                            title={t.passOn === "Original" ? "Runs on the original file" : "Runs on the reply"}
                           >
-                            {target?.name ?? `Subscription ${s.responseSubscriptionId}`}
+                            {setups.find((x) => x.id === t.subscriptionId)?.name ?? `Subscription ${t.subscriptionId}`}
                           </Link>
-                        )}
+                        ))}
                         {s.responseMessageTypeName && (
                           <code
                             className="block font-mono text-[11px] text-ink-500"

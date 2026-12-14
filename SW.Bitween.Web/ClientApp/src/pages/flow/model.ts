@@ -158,7 +158,7 @@ export function buildFlowGraph({
   };
 
   for (const i of subscriptions) {
-    if (i.responseMessageTypeName === null && i.responseSubscriptionId === null) continue;
+    if (i.responseMessageTypeName === null && i.then.length === 0) continue;
     const from = runBy.get(i.id) ?? standalone(i.id);
     if (from === null) continue;
 
@@ -181,11 +181,13 @@ export function buildFlowGraph({
       else warn(from, `${i.name} publishes “${i.responseMessageTypeName}”, which no information type carries.`);
     }
 
-    if (i.responseSubscriptionId !== null) {
-      const to = runBy.get(i.responseSubscriptionId) ?? standalone(i.responseSubscriptionId);
+    for (const step of i.then) {
+      const to = runBy.get(step.subscriptionId) ?? standalone(step.subscriptionId);
       // Same node on both ends means one of a gateway's routes hands off to another
       // of its own - real, but a loop drawn onto itself; its studio shows the chain.
-      if (to !== null && to !== from) edges.push({ id: `hand:${i.id}`, from, to, kind: "handsOff" });
+      // One edge per node pair: two steps into the same place draw as one hand-off.
+      const id = `hand:${i.id}:${to}`;
+      if (to !== null && to !== from && !edges.some((e) => e.id === id)) edges.push({ id, from, to, kind: "handsOff" });
     }
   }
 

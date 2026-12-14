@@ -1,4 +1,4 @@
-import type { Subscription, SubscriptionDetail, SubscriptionInfo } from "../../../api";
+import type { Subscription, SubscriptionDetail, SubscriptionInfo, ThenStep } from "../../../api";
 import type { StageId } from "./stages";
 
 /** The editable slice of a subscription. One draft covers the whole rail. */
@@ -20,7 +20,7 @@ export type Draft = Pick<
   | "dataSourceId"
   | "matchExpression"
   | "schedules"
-  | "responseSubscriptionId"
+  | "then"
   | "responseMessageTypeName"
   | "runOnBadResponses"
   | "notifications"
@@ -50,7 +50,7 @@ export const draftOf = (d: SubscriptionDetail): Draft => ({
   dataSourceId: d.dataSourceId,
   matchExpression: structuredClone(d.matchExpression),
   schedules: structuredClone(d.schedules),
-  responseSubscriptionId: d.responseSubscriptionId,
+  then: structuredClone(d.then),
   responseMessageTypeName: d.responseMessageTypeName,
   runOnBadResponses: d.runOnBadResponses,
   notifications: structuredClone(d.notifications),
@@ -88,7 +88,7 @@ export const EMPTY_SUBSCRIPTION: Draft = {
   dataSourceId: null,
   matchExpression: null,
   schedules: [],
-  responseSubscriptionId: null,
+  then: [],
   responseMessageTypeName: null,
   runOnBadResponses: false,
   notifications: [],
@@ -101,6 +101,16 @@ export const EMPTY_SUBSCRIPTION: Draft = {
   handlerVersion: null,
 };
 
+/** A new Then step handing the reply to this response subscription, every time. 0: not picked yet. */
+export const newThenStep = (subscriptionId = 0): ThenStep => ({
+  id: null,
+  name: null,
+  subscriptionId,
+  passOn: "Reply",
+  matchExpression: null,
+  partnerId: null,
+});
+
 /**
  * Stands in for "the subscription being defined right here" wherever an id is
  * expected. Negative so it can never collide with a real one, and never sent to
@@ -111,7 +121,7 @@ export const NEW_SUBSCRIPTION_ID = -1;
 /**
  * Stands in for a response subscription being defined on a bus gateway's canvas - one per hop,
  * so a new one handing on to another new one can't collide. Never sent either: the save nests
- * it under the hop that feeds it, as that one's `newResponseSubscription`.
+ * it under the hop that feeds it, as its Then step's `newSubscription`.
  */
 export const newResponseSubscriptionId = (hop: number) => -10 - hop;
 export const isNewResponseSubscriptionId = (id: number | null | undefined) =>
@@ -130,7 +140,7 @@ const STAGE_FIELDS: Record<StageId, (keyof Draft)[]> = {
   validation: ["validatorId", "validatorProperties", "validatorVersion"],
   transformation: ["mapperId", "mapperProperties", "mapperVersion", "dataSourceId"],
   delivery: ["handlerId", "handlerProperties", "handlerVersion", "dataSourceId"],
-  response: ["responseSubscriptionId", "responseMessageTypeName"],
+  response: ["then", "responseMessageTypeName"],
 };
 
 /** Whether this stage is what's making the save bar show. */
@@ -210,12 +220,11 @@ export const entryPointsOf = (s: SubscriptionDetail): EntryPoint[] => [
 ];
 
 /**
- * A response subscription's entry points: the subscriptions that hand it their delivery's
- * response. Nothing else ever runs one, so these are what its Trigger node lists.
+ * A response subscription's entry points: the subscriptions with a Then step that runs it. Nothing else ever runs one, so these are what its Trigger node lists.
  */
 export const feedersOf = (id: number, subscriptions: SubscriptionInfo[] | undefined): EntryPoint[] =>
   (subscriptions ?? [])
-    .filter((x) => x.responseSubscriptionId === id)
+    .filter((x) => x.then.some((t) => t.subscriptionId === id))
     .map((x) => ({
       key: `rs-${x.id}`,
       name: x.name,

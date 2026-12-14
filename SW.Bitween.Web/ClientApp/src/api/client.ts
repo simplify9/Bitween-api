@@ -81,7 +81,7 @@ import type {
   SubscriptionRun,
   SubscriptionType,
   MatchGroup,
-  NewResponseSubscriptionDraft,
+  ThenStep,
   Notifier,
   NotifierDetail,
   NotificationChannelDetail,
@@ -374,7 +374,7 @@ export interface ApiClient {
     /** The connection its adapters go through, when one of them needs a data source. */
     dataSourceId?: number | null;
     retryPolicyId?: number | null;
-    responseSubscriptionId?: number | null;
+    then?: ThenStep[];
     responseMessageTypeName?: string | null;
     /** Response type only: also run when the delivery that fed it came back bad. */
     runOnBadResponses?: boolean;
@@ -401,7 +401,7 @@ export interface ApiClient {
         | "handlerProperties"
         | "matchExpression"
         | "schedules"
-        | "responseSubscriptionId"
+        | "then"
         | "responseMessageTypeName"
         | "runOnBadResponses"
         | "notifications"
@@ -413,10 +413,7 @@ export interface ApiClient {
         | "mapperVersion"
         | "handlerVersion"
       >
-    > & {
-      /** Create this response subscription in the same save and hand the response to it. */
-      newResponseSubscription?: NewResponseSubscriptionDraft | null;
-    },
+    >,
   ): Promise<Subscription>;
   deleteSubscription(id: number): Promise<void>;
   /** Toggles paused: paused subscriptions accept work but hold it. */
