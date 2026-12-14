@@ -7,7 +7,7 @@ namespace SW.Bitween.Domain
     {
         private OnHoldXchange(){}
         public OnHoldXchange(Subscription subscription, string data, string fileName = null, bool badData = false, string[] references = null,
-            int? partnerId = null, string correlationId = null, XchangeSource source = null)
+            int? partnerId = null, string correlationId = null, XchangeSource source = null, string arrivalId = null)
         {
             References = references ?? new string[] { };
             SubscriptionId = subscription.Id;
@@ -18,6 +18,7 @@ namespace SW.Bitween.Domain
             CorrelationId = correlationId;
             SourceXchangeId = source?.XchangeId;
             SourceValues = source?.Values;
+            ArrivalId = arrivalId;
         }
         public int SubscriptionId { get; private set; }
         
@@ -41,6 +42,9 @@ namespace SW.Bitween.Domain
 
         /// <summary>The source values to run with once released. See <see cref="Xchange.SourceValues"/>.</summary>
         public IReadOnlyDictionary<string, string> SourceValues { get; private set; }
+
+        /// <summary>The arrival the exchange it becomes belongs to. See <see cref="Xchange.ArrivalId"/>.</summary>
+        public string ArrivalId { get; private set; }
 
         /// <summary>What the exchange it becomes is handed, once released.</summary>
         public XchangeSource Source => SourceXchangeId == null ? null : new(SourceXchangeId, SourceValues);

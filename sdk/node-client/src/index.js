@@ -76,6 +76,7 @@ function exchangeFilters(query = {}) {
   if (query.ids?.length) filters.push(`Id:4:text|${query.ids.join("|")}`);
   if (query.retryFor?.trim()) filters.push(`RetryFor:1:${query.retryFor.trim()}`);
   if (query.correlationId?.trim()) filters.push(`CorrelationId:1:${query.correlationId.trim()}`);
+  if (query.arrivalId?.trim()) filters.push(`ArrivalId:1:${query.arrivalId.trim()}`);
   if (query.latestOnly) filters.push("LatestOnly:1:true");
   if (query.errorContains?.trim()) filters.push(`ErrorContains:4:${query.errorContains.trim()}`);
   for (const [key, text] of Object.entries(query.promotedProperties ?? {}))

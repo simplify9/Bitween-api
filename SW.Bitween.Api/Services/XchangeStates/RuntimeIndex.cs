@@ -125,6 +125,46 @@ public record RuntimeIndex(string Name, long BuildLock, string[] Columns, string
     }
 
     /// <summary>
+    /// Whether it is there and usable, without building it: a catalog lookup, for the nodes that don't
+    /// run the job that builds it.
+    /// </summary>
+    /// <remarks>
+    /// By the database it is connected to rather than the configured type, and false whenever the
+    /// lookup fails: a caller asking this only skips what it would have used the index for.
+    /// </remarks>
+    public async Task<bool> IsUsableAsync(BitweenDbContext db, CancellationToken cancellation = default)
+    {
+        var entity = db.Model.FindEntityType(typeof(Xchange))!;
+        var tableName = entity.GetTableName()!;
+        var schema = entity.GetSchema();
+        var provider = db.Database.ProviderName ?? "";
+        try
+        {
+            if (provider.Contains("Npgsql", StringComparison.OrdinalIgnoreCase))
+                return await db.Database.SqlQueryRaw<int>(
+                    $@"SELECT COUNT(*)::int AS ""Value""
+                       FROM pg_index i
+                       JOIN pg_class c ON c.oid = i.indexrelid
+                       JOIN pg_namespace n ON n.oid = c.relnamespace
+                       WHERE n.nspname = '{schema}' AND c.relname = '{Name}' AND i.indisvalid").SingleAsync(cancellation) > 0;
+            if (provider.Contains("MySql", StringComparison.OrdinalIgnoreCase))
+                return await db.Database.SqlQueryRaw<int>(
+                    $@"SELECT COUNT(*) AS Value FROM information_schema.statistics
+                       WHERE table_schema = DATABASE() AND table_name = '{tableName}' AND index_name = '{Name}'")
+                    .SingleAsync(cancellation) > 0;
+            if (provider.Contains("SqlServer", StringComparison.OrdinalIgnoreCase))
+                return await db.Database.SqlQueryRaw<int>(
+                        $"SELECT COUNT(*) AS Value FROM sys.indexes WHERE name = '{Name}' AND object_id = OBJECT_ID('{db.GetService<ISqlGenerationHelper>().DelimitIdentifier(tableName, schema)}')")
+                    .SingleAsync(cancellation) > 0;
+            return false;
+        }
+        catch (System.Data.Common.DbException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Creates it, and when that fails, asks whether it is there after all. MySQL and SQL Server have
     /// no lock held across the check and the build the way Postgres's advisory one is, so another
     /// node's run can build it in between; its "already exists" is then this run's success too.

@@ -580,6 +580,8 @@ namespace SW.Bitween
                 b.Property(p => p.InputContentType).IsUnicode(false).HasMaxLength(200);
                 b.Property(p => p.ResponseMessageTypeName).IsUnicode(false).HasMaxLength(500);
                 b.Property(p => p.FilesPrefix).HasMaxLength(200);
+                b.Property(p => p.ArrivalId).IsUnicode(false).HasMaxLength(50);
+                // ArrivalId's index is built by a job, never by a migration: see XchangeArrivalIndex.
 
 
                 b.HasIndex(i => i.InputHash);
@@ -606,7 +608,22 @@ namespace SW.Bitween
                 b.Property(p => p.References).IsSeparatorDelimited().HasMaxLength(1024);
                 b.Property(p => p.SourceValues).StoreAsJson();
                 b.Property(p => p.SourceXchangeId).IsUnicode(false).HasMaxLength(50);
+                b.Property(p => p.ArrivalId).IsUnicode(false).HasMaxLength(50);
                 b.HasIndex(i => i.SubscriptionId);
+                b.HasIndex(i => i.ArrivalId);
+            });
+
+            modelBuilder.Entity<Arrival>(b =>
+            {
+                b.ToTable("Arrivals");
+                b.Property(p => p.Id).IsUnicode(false).HasMaxLength(50);
+                b.Property(p => p.Kind).HasConversion<byte>();
+                b.Property(p => p.InputName).HasMaxLength(200);
+                b.Property(p => p.CorrelationId).IsUnicode(false).HasMaxLength(100);
+                b.Ignore(p => p.Events);
+                // Newest first, and an entry point's newest first.
+                b.HasIndex(i => i.ReceivedOn);
+                b.HasIndex(i => new { i.Kind, i.EntryId, i.ReceivedOn });
             });
 
 

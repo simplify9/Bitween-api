@@ -59,6 +59,35 @@ public class ExchangeRetentionJob(BitweenDbContext dbContext, BitweenOptions opt
         if (removed > 0)
             logger.LogInformation("Exchange retention removed {Removed} exchange(s) that started before {Cutoff:u}.",
                 removed, cutoff);
+
+        await RemoveArrivals(cutoff);
+    }
+
+    /// <summary>
+    /// Arrivals older than the cutoff with nothing left of them: no exchange, and nothing on hold. One
+    /// with an exchange retention kept - waiting for a retry - stays with it. Only once the index over
+    /// <see cref="Xchange.ArrivalId"/> is built, as without it every arrival would read the whole table.
+    /// </summary>
+    private async Task RemoveArrivals(DateTime cutoff)
+    {
+        if (!await Services.XchangeStates.XchangeArrivalIndex.IsReadyAsync(dbContext, options)) return;
+
+        var removed = 0;
+        while (true)
+        {
+            var ids = await dbContext.Set<Arrival>()
+                .Where(a => a.ReceivedOn < cutoff
+                            && !dbContext.Set<Xchange>().Any(x => x.ArrivalId == a.Id)
+                            && !dbContext.Set<OnHoldXchange>().Any(x => x.ArrivalId == a.Id))
+                .OrderBy(a => a.ReceivedOn).Select(a => a.Id).Take(BatchSize).ToListAsync();
+            if (ids.Count == 0) break;
+            await dbContext.Set<Arrival>().Where(a => ids.Contains(a.Id)).ExecuteDeleteAsync();
+            removed += ids.Count;
+        }
+
+        if (removed > 0)
+            logger.LogInformation("Exchange retention removed {Removed} arrival(s) received before {Cutoff:u}.",
+                removed, cutoff);
     }
 
     /// <summary>

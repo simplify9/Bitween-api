@@ -66,7 +66,8 @@ namespace SW.Bitween.Resources.Xchanges
 
             if (par.Partner.Id == Partner.SystemId && sub is null)
             {
-                await xchangeService.SubmitFilterXchange(document.Id,new XchangeFile(request.ToString()));
+                await xchangeService.SubmitFilterXchange(document.Id, new XchangeFile(request.ToString()),
+                    arrivalKind: ArrivalKind.PartnerEndpoint);
                 return (null, null, 0);
             }
 
@@ -122,8 +123,11 @@ namespace SW.Bitween.Resources.Xchanges
             {
                 if (duplicate != null && duplicate.FitsWith(xchangeReferences)) xchangeReferences.Add(duplicate.Reference);
                 var subscription = await cache.SubscriptionByIdAsync(sub.Id);
+                var correlationId = rehearsal ?? Guid.NewGuid().ToString("N");
+                var arrival = xchangeService.RecordArrival(ArrivalKind.PartnerEndpoint, null, document.Id,
+                    par.Partner.Id, xchangeFile, correlationId);
                 var xchange = await xchangeService.CreateXchange(subscription, xchangeFile,
-                    xchangeReferences.ToArray(), rehearsal ?? Guid.NewGuid().ToString("N"));
+                    xchangeReferences.ToArray(), correlationId, arrivalId: arrival.Id);
                 if (string.IsNullOrEmpty(idempotencyKey))
                 {
                     await dbContext.SaveChangesAsync();

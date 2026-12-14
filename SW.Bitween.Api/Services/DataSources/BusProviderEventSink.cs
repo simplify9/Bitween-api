@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using SW.Bitween.Domain;
 using SW.Bitween.Domain.DataSources;
 using SW.Bitween.Domain.Gateway;
 using SW.EfCoreExtensions;
@@ -93,7 +94,8 @@ public class BusProviderEventSink(IServiceProvider serviceProvider, ILogger<BusP
                 references: string.IsNullOrEmpty(inboundEvent.DedupeKey)
                     ? null
                     : new[] { inboundEvent.DedupeKey },
-                correlationId: inboundEvent.Traceparent);
+                correlationId: inboundEvent.Traceparent,
+                arrivalKind: ArrivalKind.Broker, entryId: gateway.Id);
 
             return EventOutcome.Ok(inboundEvent.DedupeKey);
         }

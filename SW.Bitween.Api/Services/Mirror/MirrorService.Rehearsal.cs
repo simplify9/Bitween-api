@@ -165,7 +165,8 @@ public sealed partial class MirrorService
             {
                 var type = await db.Set<Document>().AsNoTracking().FirstOrDefaultAsync(d => d.Name == family.Door, cancellation);
                 if (type == null) return new Entered(null, NotRun: $"Staging doesn't have the information type “{family.Door}”: bring it from prod.");
-                await scope.ServiceProvider.GetRequiredService<XchangeService>().SubmitFilterXchange(type.Id, file, ["rehearsal"], correlation);
+                await scope.ServiceProvider.GetRequiredService<XchangeService>().SubmitFilterXchange(type.Id, file, ["rehearsal"], correlation,
+                    arrivalKind: ArrivalKind.Rehearsal);
                 return new Entered(new MirrorDiff("entry", "How it came in", Same, $"A document of “{family.Door}”", "The same document, routed by staging"));
             }
             case "gateway":
@@ -200,7 +201,9 @@ public sealed partial class MirrorService
                 Partner partner = null;
                 if (partnerName != null && (partner = await db.Set<Partner>().FirstOrDefaultAsync(p => p.Name == partnerName, cancellation)) == null)
                     return new Entered(null, NotRun: $"Staging doesn't have the partner “{partnerName}”: bring it from prod.");
-                await scope.ServiceProvider.GetRequiredService<XchangeService>().CreateXchange(subscription, file, ["rehearsal"], correlation, partner);
+                var rehearsalService = scope.ServiceProvider.GetRequiredService<XchangeService>();
+                var arrival = rehearsalService.RecordArrival(ArrivalKind.Rehearsal, null, subscription.DocumentId, partner?.Id, file, correlation);
+                await rehearsalService.CreateXchange(subscription, file, ["rehearsal"], correlation, partner, arrivalId: arrival.Id);
                 await db.SaveChangesAsync(cancellation);
                 return new Entered(family.Entry == "receiver"
                     ? new MirrorDiff("entry", "How it came in", Info, "A file its receiver read", "The same file, handed straight to it",

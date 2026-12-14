@@ -165,7 +165,7 @@ Publish the raw document as the message body under the bus message type name thr
 
 ### What happens to the message
 
-The message becomes a document-level exchange. The filter then creates one exchange per matching route and per matching internal subscription. When the information type has **Disregard unfiltered messages** on, the filter runs straight away instead, and only the matching exchanges are stored.
+The message becomes an [arrival](concepts.md#arrivals) and a document-level exchange. The filter then creates one exchange per matching route and per matching internal subscription, all under the same arrival. When the information type has **Disregard unfiltered messages** on, the filter runs straight away instead, and only the matching exchanges are stored.
 
 ### Chaining
 
