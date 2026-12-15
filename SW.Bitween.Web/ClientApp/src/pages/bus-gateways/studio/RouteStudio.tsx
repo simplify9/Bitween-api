@@ -56,6 +56,8 @@ import {
   routeDraftOf,
   routeHealth,
   routeTitle,
+  otherFallback,
+  OTHERWISE,
   NO_FILTERS,
   type RouteFilters,
   type BusNodeId,
@@ -639,18 +641,20 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
     // A route switched off is held too, however healthy its subscription.
     if (filters.state === "held" && !v.off && v.health !== "paused" && v.health !== "disabled") return false;
     if (!needle) return true;
-    return [v.title, v.condition ?? "", v.partnerName ?? "", v.subscriptionName, ...(row?.then.map((t) => t.name || t.subscriptionName) ?? []), row?.responseMessageTypeName ?? ""]
+    return [v.title, v.condition ?? "", v.fallback ? "fallback otherwise" : "", v.partnerName ?? "", v.subscriptionName, ...(row?.then.map((t) => t.name || t.subscriptionName) ?? []), row?.responseMessageTypeName ?? ""]
       .some((f) => f.toLowerCase().includes(needle));
   };
   const routeViews: RouteView[] = [
-    ...g.routes.map((r) => {
+    // A fallback runs after the others had their turn, so it is drawn after them too.
+    ...[...g.routes].sort((a, b) => Number(a.fallback) - Number(b.fallback)).map((r) => {
       // The open route reads from its draft, so a rename or a new filter shows as it is typed.
       const draft = routeEdit?.routeId === r.id ? routeEdit.draft : routeDraftOf(r);
       const named = draft.name.trim() !== "";
       const v = {
         id: r.id,
-        title: routeTitle({ name: draft.name, matchExpression: draft.matchExpression }, properties, every),
-        condition: named ? conditionText(draft.matchExpression, properties, every) : undefined,
+        title: routeTitle(draft, properties, every),
+        condition: named ? (draft.fallback ? OTHERWISE : conditionText(draft.matchExpression, properties, every)) : undefined,
+        fallback: draft.fallback,
         partnerName: partnerNameOf(draft.partner, draft.partner === r.partnerId ? r.partnerName : null),
         noPartner: kind.noPartner.card,
         ...kind.routeFacts?.(g, draft),
@@ -672,8 +676,13 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
       ? [
           {
             id: "new" as const,
-            title: routeTitle({ name: routeEdit.draft.name, matchExpression: routeEdit.draft.matchExpression }, properties, every),
-            condition: routeEdit.draft.name.trim() ? conditionText(routeEdit.draft.matchExpression, properties, every) : undefined,
+            title: routeTitle(routeEdit.draft, properties, every),
+            condition: routeEdit.draft.name.trim()
+              ? routeEdit.draft.fallback
+                ? OTHERWISE
+                : conditionText(routeEdit.draft.matchExpression, properties, every)
+              : undefined,
+            fallback: routeEdit.draft.fallback,
             partnerName: partnerNameOf(routeEdit.draft.partner),
             noPartner: kind.noPartner.card,
             ...kind.routeFacts?.(g, routeEdit.draft),
@@ -752,6 +761,10 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
             partnerTokenSlots={kind.subscriptionType === "BusGateway" ? partnerTokenSlots : []}
             onNewPartner={() => setPartnerDialog(null)}
             onEditPartner={(id) => setPartnerDialog(id)}
+            fallbackTakenBy={(() => {
+              const taken = otherFallback(g.routes, routeEdit.routeId, routeEdit.draft.callers);
+              return taken && routeTitle(taken);
+            })()}
             // Only a new route: updating one takes an existing subscription, never a new one.
             onNewSubscription={
               isNewRoute

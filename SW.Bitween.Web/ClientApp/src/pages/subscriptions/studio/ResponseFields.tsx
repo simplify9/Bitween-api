@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Plus, X } from "lucide-react";
 import { api, type SubscriptionType, type ThenPassOn, type ThenStep } from "../../../api";
 import { useSessionCan } from "../../../auth/useSessionCan";
-import { Field, TextInput } from "../../../components/ui/forms";
+import { Checkbox, Field, TextInput } from "../../../components/ui/forms";
 import { SegmentedControl } from "../../../components/ui/SegmentedControl";
 import { MatchExpressionEditor } from "../../../components/config/MatchExpressionEditor";
 import { Button } from "../../../components/ui/basics";
@@ -98,6 +98,7 @@ export function ResponseFields({
               disabled={disabled}
               idPrefix={`${idPrefix}-${i}`}
               open={openStep === i}
+              fallbackTaken={then.some((s, j) => j !== i && s.fallback)}
               onChange={(patch) => setStep(i, patch)}
               onRemove={() => onChange({ then: then.filter((_, j) => j !== i) })}
               onOpen={onOpenResponseSubscription ? (id) => onOpenResponseSubscription(id, i) : undefined}
@@ -152,12 +153,15 @@ function ThenStepCard({
   disabled,
   idPrefix,
   open,
+  fallbackTaken,
   onChange,
   onRemove,
   onOpen,
 }: {
   index: number;
   step: ThenStep;
+  /** Another step is already the fallback - only one can be. */
+  fallbackTaken: boolean;
   candidates: ThenCandidate[];
   informationTypeId: number | null;
   disabled: boolean;
@@ -296,17 +300,30 @@ function ThenStepCard({
             options={(partners.data ?? []).map((p) => ({ value: String(p.id), label: p.name }))}
           />
         </Field>
-        <div className="sm:col-span-2">
-          <Field label="When" hint="Read from what it hands on. No condition runs it every time.">
-            <MatchExpressionEditor
-              value={step.matchExpression}
-              onChange={(matchExpression) => onChange({ matchExpression })}
-              properties={properties?.promotedProperties ?? []}
-              disabled={disabled || step.subscriptionId === 0}
-              informationTypeId={targetType ?? null}
-              format={properties?.format}
+        <div className="space-y-3 sm:col-span-2">
+          <div title={fallbackTaken && !step.fallback ? "Another step is already the fallback. Only one can be." : undefined}>
+            <Checkbox
+              label="Fallback"
+              description="Runs only when none of the other steps ran. It has no condition of its own."
+              title="A fallback step catches what the other steps' conditions left, e.g. to alert someone. One per delivery."
+              checked={step.fallback}
+              disabled={disabled || (!step.fallback && fallbackTaken)}
+              // A fallback has no condition of its own: the server refuses one that does.
+              onChange={(e) => onChange(e.target.checked ? { fallback: true, matchExpression: null } : { fallback: false })}
             />
-          </Field>
+          </div>
+          {!step.fallback && (
+            <Field label="When" hint="Read from what it hands on. No condition runs it every time.">
+              <MatchExpressionEditor
+                value={step.matchExpression}
+                onChange={(matchExpression) => onChange({ matchExpression })}
+                properties={properties?.promotedProperties ?? []}
+                disabled={disabled || step.subscriptionId === 0}
+                informationTypeId={targetType ?? null}
+                format={properties?.format}
+              />
+            </Field>
+          )}
         </div>
         <Field label="Step name" htmlFor={`${idPrefix}-name`} hint="Optional. Shown instead of the response subscription's name.">
           <TextInput

@@ -128,6 +128,46 @@ describe("a bus gateway's canvas", () => {
     expect(document.getElementById("route-6")).not.toHaveClass("opacity-35");
   });
 
+  it("makes a route the fallback: no filter, drawn last, and saved so", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const { user } = renderApp("/bus-gateways/1?route=5&node=route", {
+      handlers: [
+        ...withRoutes(),
+        http.post(apiPath("/busgateways/1/updateroute"), async ({ request }) => {
+          bodies.push((await request.json()) as Record<string, unknown>);
+          return new HttpResponse(null, { status: 204 });
+        }),
+      ],
+    });
+    await screen.findByRole("combobox", { name: "Property" });
+
+    await user.click(screen.getByRole("checkbox", { name: /Fallback/ }));
+
+    expect(screen.queryByRole("combobox", { name: "Property" })).not.toBeInTheDocument();
+    const card = screen.getByRole("button", { name: "Route: Item has no Nozzle ID yet" });
+    expect(within(card).getByText("Fallback")).toBeVisible();
+    expect(within(card).getByText("Otherwise")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({ routeId: 5, fallback: true, matchExpression: null });
+  });
+
+  it("draws a saved fallback after the other routes, and lets no other route be one", async () => {
+    const fallbackFirst = [{ ...routes[0], name: null, matchExpression: null, fallback: true }, routes[1]];
+    renderApp("/bus-gateways/1?route=6&node=route", {
+      handlers: [
+        ...handlers(fallbackFirst),
+        ...[9, 10].map((id) => http.get(apiPath(`/subscriptions/${id}`), () => new HttpResponse(null, { status: 404 }))),
+        ...["/apigateways", "/xchanges"].map((p) => http.get(apiPath(p), () => HttpResponse.json(noRows))),
+      ],
+    });
+
+    const cards = await screen.findAllByRole("button", { name: /^Route: / });
+    expect(cards.map((c) => c.getAttribute("aria-label"))).toEqual(["Route: status is DELIVERED", "Route: Otherwise"]);
+    expect(screen.getByRole("checkbox", { name: /Fallback/ })).toBeDisabled();
+  });
+
   it("shows a filter's path in the condition builder when no property carries it", async () => {
     renderApp("/bus-gateways/1?route=5&node=route", { handlers: withRoutes() });
 

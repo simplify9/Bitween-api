@@ -107,6 +107,8 @@ export interface RouteDraft {
   inactive: boolean;
   /** API gateway only: what its subscription carries - what a new one is made for, and its filter reads. */
   informationTypeId: number | null;
+  /** Takes what no other route took; its filter is then empty. */
+  fallback: boolean;
 }
 
 export const routeDraftOf = (r: StudioRoute): RouteDraft => ({
@@ -118,6 +120,7 @@ export const routeDraftOf = (r: StudioRoute): RouteDraft => ({
   answersCaller: r.answersCaller ?? false,
   inactive: r.inactive ?? false,
   informationTypeId: r.informationTypeId ?? null,
+  fallback: r.fallback,
 });
 
 /**
@@ -134,6 +137,7 @@ export const NEW_ROUTE: RouteDraft = {
   answersCaller: false,
   inactive: false,
   informationTypeId: null,
+  fallback: false,
 };
 
 export const routeDirty = (draft: RouteDraft, saved: RouteDraft): boolean =>
@@ -162,12 +166,32 @@ export const conditionText = (
   return matchSummary(rename(expr) as MatchGroup);
 };
 
+/** What a fallback route says instead of a filter: it has none of its own. */
+export const OTHERWISE = "Otherwise";
+
 /** What a route card leads with: its name, or its filter when it has none. */
 export const routeTitle = (
-  route: { name: string | null; matchExpression: MatchGroup | null },
+  route: { name: string | null; matchExpression: MatchGroup | null; fallback?: boolean },
   properties: { key: string; path: string }[] = [],
   every = "Every message",
-): string => route.name?.trim() || conditionText(route.matchExpression, properties, every);
+): string =>
+  route.name?.trim() || (route.fallback ? OTHERWISE : conditionText(route.matchExpression, properties, every));
+
+/**
+ * The route that is already the fallback for any of the same callers - only one may be. Routes with
+ * no callers list (every caller, or a kind without callers) share their scope with every route.
+ */
+export const otherFallback = <R extends { id: number; fallback: boolean; callers?: number[]; name: string | null; matchExpression: MatchGroup | null }>(
+  routes: R[],
+  routeId: number | "new",
+  callers: number[],
+): R | undefined =>
+  routes.find(
+    (r) =>
+      r.id !== routeId &&
+      r.fallback &&
+      ((r.callers ?? []).length === 0 || callers.length === 0 || r.callers!.some((c) => callers.includes(c))),
+  );
 
 /**
  * Who picks up a response published on the bus.

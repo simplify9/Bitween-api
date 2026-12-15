@@ -252,6 +252,7 @@ function routeInput(draft: Parameters<StudioKind<ApiGatewayDetail>["updateRoute"
     answersCaller: draft.answersCaller,
     inactive: draft.inactive,
     partnerId: draft.partner === "none" ? null : draft.partner,
-    matchExpression: draft.matchExpression,
+    matchExpression: draft.fallback ? null : draft.matchExpression,
+    fallback: draft.fallback,
   };
 }

@@ -114,6 +114,7 @@ interface RawBusGatewayRoute {
   partnerId: number | null;
   partnerName: string | null;
   matchExpression: RawMatchSpec | null;
+  fallback?: boolean | null;
   ownMapping?: boolean;
   validatorId?: string | null;
   mapperId?: string | null;
@@ -146,6 +147,7 @@ const apiRouteBody = (r: ApiGatewayRouteInput) => ({
   callers: r.callers,
   answersCaller: r.answersCaller,
   inactive: r.inactive,
+  fallback: r.fallback,
   partnerId: r.partnerId,
   matchExpression: toRawMatchExpression(r.matchExpression),
 });
@@ -195,6 +197,7 @@ const toApiGatewayDetail = (raw: RawApiGateway): ApiGatewayDetail => ({
     callers: r.callers ?? [],
     answersCaller: r.answersCaller ?? false,
     inactive: r.inactive ?? false,
+    fallback: r.fallback ?? false,
     partnerId: r.partnerId,
     partnerName: r.partnerName,
     matchExpression: toMatchGroup(r.matchExpression),
@@ -235,6 +238,7 @@ const toBusGatewayRoute = (r: RawBusGatewayRoute): BusGatewayRoute => ({
   partnerId: r.partnerId,
   partnerName: r.partnerName,
   matchExpression: toMatchGroup(r.matchExpression),
+  fallback: r.fallback ?? false,
   ownMapping: r.ownMapping ?? false,
   mapperId: r.mapperId ?? null,
   handlerId: r.handlerId ?? null,
@@ -288,6 +292,7 @@ export type AddBusRouteInput = {
   name: string | null;
   partnerId: number | null;
   matchExpression: MatchGroup | null;
+  fallback: boolean;
 } & ({ subscriptionId: number } | { newSubscription: InlineSubscriptionDraft });
 
 export const gatewayMethods = {
@@ -553,13 +558,14 @@ export const gatewayMethods = {
       name: input.name,
       partnerId: input.partnerId,
       matchExpression: toRawMatchExpression(input.matchExpression),
+      fallback: input.fallback,
     });
   },
 
   async updateBusRoute(
     id: number,
     routeId: number,
-    input: { name: string | null; subscriptionId: number; partnerId: number | null; matchExpression: MatchGroup | null },
+    input: { name: string | null; subscriptionId: number; partnerId: number | null; matchExpression: MatchGroup | null; fallback: boolean },
   ): Promise<void> {
     await post(`/busgateways/${id}/updateroute`, {
       routeId,
@@ -568,6 +574,7 @@ export const gatewayMethods = {
       subscriptionId: input.subscriptionId,
       partnerId: input.partnerId,
       matchExpression: toRawMatchExpression(input.matchExpression),
+      fallback: input.fallback,
     });
   },
 

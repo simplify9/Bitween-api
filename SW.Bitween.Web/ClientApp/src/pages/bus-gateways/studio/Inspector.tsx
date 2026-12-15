@@ -16,7 +16,7 @@ import { ResponseFields, type ThenCandidate } from "../../subscriptions/studio/R
 import { keys } from "../../../api/queryKeys";
 import { workGroupQueueName } from "../../../lib/busMessageName";
 import { ExceptionBlock } from "../../../components/ui/Exception";
-import { conditionText, type SubscriptionDraft, type RouteDraft } from "./model";
+import { conditionText, OTHERWISE, type SubscriptionDraft, type RouteDraft } from "./model";
 import { HistoryCard } from "../../../components/config/HistoryCard";
 import { Overview } from "../../subscriptions/studio/Overview";
 import { Fact } from "../../subscriptions/studio/Fact";
@@ -139,6 +139,7 @@ export function RouteBody({
   onNewPartner,
   onEditPartner,
   onNewSubscription,
+  fallbackTakenBy,
 }: {
   draft: RouteDraft;
   onChange: (patch: Partial<RouteDraft>) => void;
@@ -164,6 +165,8 @@ export function RouteBody({
   onEditPartner: (partnerId: number) => void;
   /** Absent on a saved route: only a new one can bring its own subscription with it. */
   onNewSubscription?: () => void;
+  /** The route that is already the fallback here, which stops this one being one too. */
+  fallbackTakenBy?: string;
 }) {
   const partners = useQuery({ queryKey: keys.partners.list, queryFn: () => api.listPartners() });
   const subscriptions = useQuery({
@@ -189,24 +192,37 @@ export function RouteBody({
           value={draft.name}
           disabled={disabled}
           maxLength={200}
-          placeholder={conditionText(draft.matchExpression, promotedProperties)}
+          placeholder={draft.fallback ? OTHERWISE : conditionText(draft.matchExpression, promotedProperties)}
           onChange={(e) => onChange({ name: e.target.value })}
           className="max-w-xl"
         />
       </Field>
-      <Field
-        label="Filter"
-        hint={`Which ${informationTypeCode} ${arrivals} this route picks up. No filter picks up every one of them.`}
-      >
-        <MatchExpressionEditor
-          value={draft.matchExpression}
-          onChange={(matchExpression) => onChange({ matchExpression })}
-          properties={promotedProperties}
-          disabled={disabled}
-          informationTypeId={informationTypeId}
-          format={informationTypeFormat}
+      <div title={fallbackTakenBy && !draft.fallback ? `"${fallbackTakenBy}" is already the fallback. Only one route can be.` : undefined}>
+        <Checkbox
+          label="Fallback"
+          description={`Takes the ${arrivals} no other route picked up, so nothing goes unhandled. It has no filter of its own.`}
+          title={`A fallback route runs only when none of the other routes' filters matched. One per ${arrivals === "calls" ? "caller" : "gateway"}.`}
+          checked={draft.fallback}
+          disabled={disabled || (!draft.fallback && !!fallbackTakenBy)}
+          // A fallback has no filter of its own: the server refuses one that does.
+          onChange={(e) => onChange(e.target.checked ? { fallback: true, matchExpression: null } : { fallback: false })}
         />
-      </Field>
+      </div>
+      {!draft.fallback && (
+        <Field
+          label="Filter"
+          hint={`Which ${informationTypeCode} ${arrivals} this route picks up. No filter picks up every one of them.`}
+        >
+          <MatchExpressionEditor
+            value={draft.matchExpression}
+            onChange={(matchExpression) => onChange({ matchExpression })}
+            properties={promotedProperties}
+            disabled={disabled}
+            informationTypeId={informationTypeId}
+            format={informationTypeFormat}
+          />
+        </Field>
+      )}
 
       <div className="grid max-w-4xl gap-5 sm:grid-cols-2">
         <Field
