@@ -50,6 +50,40 @@ namespace SW.Bitween
                     .SetProperty(s => s.RunningSince, (DateTime?)null));
         }
 
+        /// <summary>Claims a scheduled job for one run, the same way as <see cref="MarkAsRunning"/>.</summary>
+        /// <returns>False when another run holds it.</returns>
+        public async Task<bool> MarkJobAsRunning(int id)
+        {
+            var now = DateTime.UtcNow;
+            var staleBefore = now.AddMinutes(-options.StaleRunAfterMinutes);
+            var jobs = dbContext.Set<Domain.ScheduledJobs.ScheduledJob>();
+
+            var abandoned = await jobs.AsNoTracking()
+                .AnyAsync(j => j.Id == id && j.IsRunning && (j.RunningSince == null || j.RunningSince < staleBefore));
+
+            var claimed = await jobs
+                .Where(j => j.Id == id && (!j.IsRunning || j.RunningSince == null || j.RunningSince < staleBefore))
+                .ExecuteUpdateAsync(u => u
+                    .SetProperty(j => j.IsRunning, true)
+                    .SetProperty(j => j.RunningSince, now));
+
+            if (claimed == 1 && abandoned)
+                logger.LogWarning(
+                    "Scheduled job {JobId} was still marked running from an earlier run that never finished; taking it over.",
+                    id);
+
+            return claimed == 1;
+        }
+
+        public async Task MarkJobAsIdle(int id)
+        {
+            await dbContext.Set<Domain.ScheduledJobs.ScheduledJob>()
+                .Where(j => j.Id == id)
+                .ExecuteUpdateAsync(u => u
+                    .SetProperty(j => j.IsRunning, false)
+                    .SetProperty(j => j.RunningSince, (DateTime?)null));
+        }
+
         /// <summary>
         /// No longer queried. Kept because it is part of the model: removing it would change every
         /// provider's snapshot, and the PostgreSQL one with a migration.

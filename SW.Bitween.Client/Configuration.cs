@@ -371,6 +371,49 @@ public sealed class BusGateways
 }
 
 /// <summary>
+/// A Bitween's scheduled jobs: a receiver run on a schedule, and the routes what it picks up goes to.
+/// Receiver secrets come back as <c>__private__</c>, and sending that back keeps the stored value.
+/// </summary>
+public sealed class ScheduledJobs
+{
+    readonly BitweenClient bitween;
+
+    internal ScheduledJobs(BitweenClient bitween) => this.bitween = bitween;
+
+    /// <summary>Every job with its routes; receiver settings are left out.</summary>
+    public Task<List<ScheduledJobRow>> ListAsync(CancellationToken cancellation = default) =>
+        bitween.GetAsync<List<ScheduledJobRow>>("api/scheduledjobs", cancellation);
+
+    public Task<ScheduledJobRow?> GetAsync(int id, CancellationToken cancellation = default) =>
+        bitween.GetOrNullAsync<ScheduledJobRow>($"api/scheduledjobs/{id}", cancellation);
+
+    public Task<int> CreateAsync(ScheduledJobCreate job, CancellationToken cancellation = default) =>
+        bitween.PostAsync<int>("api/scheduledjobs", job, cancellation);
+
+    /// <summary>Saves the job's own settings. Its routes are added and removed on their own.</summary>
+    public Task UpdateAsync(int id, ScheduledJobUpdate job, CancellationToken cancellation = default) =>
+        bitween.PostAsync($"api/scheduledjobs/{id}", job, cancellation);
+
+    /// <summary>The job and its routes; the subscriptions they ran stay.</summary>
+    public Task DeleteAsync(int id, CancellationToken cancellation = default) =>
+        bitween.DeleteAsync($"api/scheduledjobs/{id}", cancellation);
+
+    /// <summary>Runs the job now, outside its schedule.</summary>
+    public Task ReceiveNowAsync(int id, CancellationToken cancellation = default) =>
+        bitween.PostAsync($"api/scheduledjobs/{id}/receivenow", new { }, cancellation);
+
+    /// <summary>Adds a route and returns its id.</summary>
+    public Task<int> AddRouteAsync(int id, ScheduledJobRouteCreate route, CancellationToken cancellation = default) =>
+        bitween.PostAsync<int>($"api/scheduledjobs/{id}/addroute", route, cancellation);
+
+    public Task UpdateRouteAsync(int id, ScheduledJobRouteUpdate route, CancellationToken cancellation = default) =>
+        bitween.PostAsync($"api/scheduledjobs/{id}/updateroute", route, cancellation);
+
+    public Task RemoveRouteAsync(int id, int routeId, CancellationToken cancellation = default) =>
+        bitween.PostAsync($"api/scheduledjobs/{id}/removeroute", new RemoveScheduledJobRoute { RouteId = routeId }, cancellation);
+}
+
+/// <summary>
 /// A Bitween's notification channels: an adapter and its settings that a subscription's
 /// <see cref="SubscriptionConfiguration.Notifications"/> send through. Secret settings come back as
 /// <c>__private__</c>, and sending that back keeps the stored value while the adapter and where it

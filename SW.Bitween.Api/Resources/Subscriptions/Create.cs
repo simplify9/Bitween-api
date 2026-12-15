@@ -62,12 +62,26 @@ namespace SW.Bitween.Resources.Subscriptions
 
             _dbContext.Add(entity);
 
+            // A scheduled job asked for the old way: the job, with this subscription as its first
+            // route. The receiver, data source and schedules sent go onto the job.
+            Domain.ScheduledJobs.ScheduledJob job = null;
+            if (model.Type == SubscriptionType.Receiving)
+            {
+                job = new Domain.ScheduledJobs.ScheduledJob(model.Name, model.DocumentId);
+                job.Routes.Add(new Domain.Gateway.Route { Subscription = entity, PartnerId = model.PartnerId });
+                _dbContext.Add(job);
+            }
+
             // Same code the update handler applies, so a field can't work on one and not the other.
-            await SubscriptionConfigurationApplier.Apply(_dbContext, adapterRequirements, entity, model);
+            await SubscriptionConfigurationApplier.Apply(_dbContext, adapterRequirements, entity, model, job: job);
 
             // Every constructor starts it inactive. Only an explicit false turns that around, so a
             // caller that doesn't mention it keeps the behaviour it has always had.
-            if (model.Inactive.HasValue) entity.Inactive = model.Inactive.Value;
+            if (model.Inactive.HasValue)
+            {
+                entity.Inactive = model.Inactive.Value;
+                if (job != null) job.Inactive = model.Inactive.Value;
+            }
 
             await _dbContext.SaveChangesAsync();
 
@@ -76,6 +90,7 @@ namespace SW.Bitween.Resources.Subscriptions
             // configured and never runs: stale in the consumers' cache, absent from the scheduler.
             await BitweenCache.BroadcastRevoke();
             await subScheduler.Sync(entity, Array.Empty<Schedule>());
+            if (job != null) await subScheduler.Sync(job, Array.Empty<Schedule>());
 
             await revisions.RecordAsync(entity.Id);
             return entity.Id;

@@ -87,9 +87,18 @@ public class SchedulerTests(HttpFixture fixture)
         });
     }
 
-    Task<ReceiveAttempt[]> AttemptsAsync(int subscriptionId) =>
-        fixture.InDbAsync(db => db.Set<ReceiveAttempt>().AsNoTracking()
-            .Where(a => a.SubscriptionId == subscriptionId).OrderBy(a => a.StartedOn).ToArrayAsync());
+    /// <summary>The scheduled job a subscription created the old way became the first route of.</summary>
+    Task<int> JobOfAsync(int subscriptionId) =>
+        fixture.InDbAsync(db => db.Set<SW.Bitween.Domain.Gateway.Route>().AsNoTracking()
+            .Where(r => r.SubscriptionId == subscriptionId && r.ScheduledJobId != null)
+            .Select(r => r.ScheduledJobId!.Value).SingleAsync());
+
+    async Task<ReceiveAttempt[]> AttemptsAsync(int subscriptionId)
+    {
+        var jobId = await JobOfAsync(subscriptionId);
+        return await fixture.InDbAsync(db => db.Set<ReceiveAttempt>().AsNoTracking()
+            .Where(a => a.ScheduledJobId == jobId).OrderBy(a => a.StartedOn).ToArrayAsync());
+    }
 
     /// <summary>
     /// A run killed mid-way leaves the flag set, and every later run is skipped as already running
@@ -102,21 +111,22 @@ public class SchedulerTests(HttpFixture fixture)
         await using var feed = await Feed.StartAsync();
         var id = await CreateReceiverAsync(admin, feed.Url, (DateTime.UtcNow.Minute + 30) % 60);
 
-        // As a run that died with its process leaves it.
-        await fixture.InDbAsync(db => db.Set<Subscription>().Where(s => s.Id == id)
-            .ExecuteUpdateAsync(u => u.SetProperty(s => s.IsRunning, true).SetProperty(s => s.RunningSince, DateTime.UtcNow)));
+        // As a run that died with its process leaves it - on the job, asked for by its subscription.
+        var jobId = await JobOfAsync(id);
+        await fixture.InDbAsync(db => db.Set<SW.Bitween.Domain.ScheduledJobs.ScheduledJob>().Where(j => j.Id == jobId)
+            .ExecuteUpdateAsync(u => u.SetProperty(j => j.IsRunning, true).SetProperty(j => j.RunningSince, DateTime.UtcNow)));
         var health = await Api.Json(await admin.GetAsync("/api/subscriptions/schedulehealth"));
         Assert.True((bool)health.AsArray().Single(h => (int)h!["subscriptionId"]! == id)!["stuck"]!);
 
         var cleared = await Api.Json(await admin.PostAsJsonAsync($"/api/subscriptions/{id}/clearrunning", new { }));
         Assert.True((bool)cleared["cleared"]!);
-        Assert.False(await fixture.InDbAsync(db => db.Set<Subscription>().Where(s => s.Id == id).Select(s => s.IsRunning).SingleAsync()));
+        Assert.False(await fixture.InDbAsync(db => db.Set<SW.Bitween.Domain.ScheduledJobs.ScheduledJob>().Where(j => j.Id == jobId).Select(j => j.IsRunning).SingleAsync()));
 
         health = await Api.Json(await admin.GetAsync("/api/subscriptions/schedulehealth"));
         Assert.False((bool)health.AsArray().Single(h => (int)h!["subscriptionId"]! == id)!["stuck"]!);
 
         // Cleared through the context, so the trail has it.
-        var trail = await Api.Json(await admin.GetAsync($"/api/audit?entityName=Subscription&entityKey={id}&limit=20"));
+        var trail = await Api.Json(await admin.GetAsync($"/api/audit?entityName=ScheduledJob&entityKey={jobId}&limit=20"));
         Assert.Contains(trail["result"]!.AsArray(), r => r!["changes"]?["IsRunning"] != null);
     }
 

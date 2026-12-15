@@ -51,10 +51,14 @@ public class AdapterDetail(BitweenDbContext db, RequestContext requestContext, I
                 .Select(e => new { e.Fingerprint, e.Sample, e.LastSeenOn }).ToListAsync())
             .GroupBy(e => e.Fingerprint).ToDictionary(g => g.Key, g => g.OrderByDescending(e => e.LastSeenOn).First().Sample);
 
-        // The subscriptions configured with it now, and what went through them in the window.
+        // The subscriptions configured with it now, and what went through them in the window. A
+        // receiver is a scheduled job's: the subscriptions its routes run are what went through it.
+        var receivedThrough = db.Set<Domain.Gateway.Route>()
+            .Where(r => r.ScheduledJobId != null && r.ScheduledJob.ReceiverId.ToLower() == id)
+            .Select(r => r.SubscriptionId);
         var users = await db.Set<Subscription>().AsNoTracking()
             .Where(s => s.HandlerId.ToLower() == id || s.MapperId.ToLower() == id ||
-                        s.ReceiverId.ToLower() == id || s.ValidatorId.ToLower() == id)
+                        receivedThrough.Contains(s.Id) || s.ValidatorId.ToLower() == id)
             .Select(s => new { s.Id, s.Name, s.Type, s.HandlerVersion, s.MapperVersion })
             .ToListAsync();
         var userIds = users.Select(u => u.Id).ToList();

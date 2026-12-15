@@ -53,8 +53,10 @@ Bitween checks each call in this order.
 | That partner is a caller of this gateway | 401 |
 | The gateway is active | 503, saying the gateway is deactivated |
 | The body matches its information type's schema | 400 `SCHEMA_MISMATCH` |
-| Some route runs: active, for this caller, of its type, its condition met | The gateway's no-route answer, 422 `{"error":"NO_ROUTE"}` by default |
+| Some route runs: active, for this caller, of its type, its condition met, or else the caller's fallback route | The gateway's no-route answer, 422 `{"error":"NO_ROUTE"}` by default |
 | The validator of every route that runs accepts the body, before any of them starts | Validation error |
+
+A **fallback route** takes only the calls no other route of their caller took. A caller has at most one, and it has no condition of its own; it can be the route that answers the caller.
 
 A call no route takes is still kept as an arrival, with nothing under it, so it shows in Exchanges. It counts as turned away (`no-route`) only when the answer is an error code.
 
@@ -189,7 +191,7 @@ Publish the raw document as the message body under the bus message type name thr
 
 ### What happens to the message
 
-The message becomes an [arrival](concepts.md#arrivals) and a document-level exchange. The filter then creates one exchange per matching route and per matching internal subscription, all under the same arrival. When the information type has **Disregard unfiltered messages** on, the filter runs straight away instead, and only the matching exchanges are stored.
+The message becomes an [arrival](concepts.md#arrivals) and a document-level exchange. The filter then creates one exchange per matching route and per matching internal subscription, all under the same arrival. A gateway's **fallback route** takes the message only when none of the gateway's other routes did; a gateway has at most one, with no filter of its own. When the information type has **Disregard unfiltered messages** on, the filter runs straight away instead, and only the matching exchanges are stored.
 
 ### Chaining
 
@@ -199,20 +201,41 @@ The route's subscription can read values from the original document, the input o
 
 ## Scheduled jobs
 
-A scheduled job, a `Receiving` subscription, pulls data with a receiver adapter on a schedule. To poll a database, see [Databases](databases.md#receiving-rows). Each run does the following.
+A scheduled job pulls data with a receiver adapter on a schedule, and sends each item it picks up to its **routes**. To poll a database, see [Databases](databases.md#receiving-rows). Each run does the following.
 
-1. Skips the run if the job is already running on any instance.
+1. Skips the run if the job is off, or already running on any instance.
 2. Moves the next run time forward, whatever happens next.
-3. Starts the receiver with its properties, after resolving `{{globals...}}` tokens. Partner tokens are not resolved in the receiver's own properties, even when the job has a partner.
-4. Lists the available items. For each item it reads the item, creates an exchange, then deletes or moves the item at the source.
-5. Records a receive attempt: *Received*, *No new data* or *Failed*, with the ids of the exchanges created.
-6. Resets or increments the subscription's consecutive failure count.
+3. Starts the receiver with its properties, after resolving `{{globals...}}` tokens. Partner tokens are not resolved in the receiver's own properties.
+4. Lists the available items. For each item, it finds the routes that take it, records one arrival, creates one exchange per route, and only then deletes or moves the item at the source.
+5. Records a receive attempt: *Received*, *No new data* or *Failed*, with the ids of the exchanges created and the names of items no route took.
+6. Resets or increments the job's consecutive failure count.
 
-A scheduled job can have a partner. It is optional, set when the job is created (`partnerId`, or `partner:` in a `bitween apply` file) and fixed after. The job's exchanges then run as that partner, as an API gateway partner's do: each exchange belongs to the partner, `{{partner.KEY}}` tokens in the mapper's and handler's properties are filled from its properties, and a mapping's `partner` rules read them. Without one, the exchanges have no partner.
+A job reads one information type. Each route runs a scheduled job's (`Receiving`) subscription of that type, and takes an item when it meets both of these:
 
-If one item fails, the run stops and is recorded as failed, together with the exchanges it had already created. An item is deleted only after its exchange exists, so a failure never loses an item. An item can be received twice if deleting it at the source fails.
+| Condition | Reads | Example |
+|---|---|---|
+| **Name pattern** | The item's name: the file name for SFTP, FTP, S3 and Azure Blob, the subject for email. `*` is any run of characters, `?` one; case is ignored. HTTP and database items have no useful name. | `returns_*` |
+| **Condition** | The item's promoted properties. CSV information types have none. | `status = DELIVERED` |
 
-**Receive now** runs the job once, immediately, without changing its schedule. See [Scheduling](scheduling.md) for schedules, run history and schedule health.
+An item goes to every route it meets, side by side. A route can run as a partner (**Runs as**): its exchanges then belong to that partner, `{{partner.KEY}}` tokens in the mapper's and handler's properties are filled from its properties, and the partner's own mapping is used.
+
+**Fallback route.** A route marked as the fallback takes only the items no other route took. A job has at most one, and it has no conditions of its own.
+
+**When no route matches.** Without a fallback, the job's setting decides what happens to an item no route takes:
+
+| Setting | Files | Database, HTTP, email |
+|---|---|---|
+| **Leave** (default) | Stays at the source; the run shows it | Skipped; the run shows it |
+| **Drop** | Deleted at the source, recorded as an arrival with no route | Skipped, recorded the same |
+| **Fail the run** | Stays at the source; the run fails | Skipped; the run fails |
+
+Receivers that read forward, such as database cursors and email bookmarks, can't leave an item behind: they move past it either way.
+
+If one item can't be read or submitted, it is left at the source and the run is recorded as failed, while the other items go through. An item is deleted only after its exchanges exist, so a failure never loses an item. An item can be received twice if deleting it at the source fails.
+
+A job has no pause: it is on or off. **Receive now** runs it once, immediately, without changing its schedule. See [Scheduling](scheduling.md) for schedules, run history and schedule health.
+
+**Jobs made before routes.** Each was a `Receiving` subscription. It became a job under the same id, with that subscription as its first route and its partner, if it had one, as that route's Runs as. The subscription endpoints still create, read, update and delete a job through its subscription: its receiver, data source and schedules go to and come from the job. Deleting the subscription deletes a job that runs only it. The jobs' own endpoints are under `/api/scheduledjobs`; see [API reference](api-reference.md).
 
 ## Aggregations
 

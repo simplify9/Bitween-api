@@ -124,7 +124,9 @@ internal static class ConnectionRows
         }
 
         foreach (var s in db.Set<Domain.Subscription>().AsEnumerable())
-            Add(Use("subscription", s.Id, s.Name), Names(s.HandlerProperties, s.MapperProperties, s.ReceiverProperties, s.ValidatorProperties));
+            Add(Use("subscription", s.Id, s.Name), Names(s.HandlerProperties, s.MapperProperties, s.ValidatorProperties));
+        foreach (var j in db.Set<Domain.ScheduledJobs.ScheduledJob>().AsEnumerable())
+            Add(Use("scheduled job", j.Id, j.Name), Names(j.ReceiverProperties));
         foreach (var c in db.Set<Domain.NotificationChannel>().AsEnumerable())
             Add(Use("notification channel", c.Id, c.Name), Names(c.HandlerProperties));
         foreach (var n in db.Set<Domain.Notifier>().AsEnumerable())

@@ -1,3 +1,4 @@
+using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using SW.Bitween.Domain.Gateway;
 using SW.Bitween.Model;
@@ -38,6 +39,9 @@ public class UpdateRoute(BitweenDbContext dbContext, RequestContext requestConte
             route.SubscriptionId = model.SubscriptionId.Value;
             route.PartnerId = model.PartnerId;
             route.MatchExpression = model.MatchExpression;
+            route.Fallback = model.Fallback;
+            RouteFallbacks.Check(route,
+                await dbContext.Set<Route>().Where(r => r.BusGatewayId == gatewayId).ToListAsync(), "This gateway");
             // Null keeps the name: callers made before route names existed never send one.
             if (model.Name != null) route.Name = AddRoute.RouteName(model.Name);
 

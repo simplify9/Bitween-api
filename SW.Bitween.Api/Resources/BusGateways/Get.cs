@@ -76,6 +76,7 @@ namespace SW.Bitween.Resources.BusGateways
                     PartnerId = r.PartnerId,
                     PartnerName = r.Partner != null ? r.Partner.Name : null,
                     MatchExpression = r.MatchExpression,
+                    Fallback = r.Fallback,
                     OwnMapping = r.PartnerId != null && own.Contains((r.SubscriptionId, r.PartnerId)),
                     MapperId = r.Subscription?.MapperId,
                     HandlerId = r.Subscription?.HandlerId,

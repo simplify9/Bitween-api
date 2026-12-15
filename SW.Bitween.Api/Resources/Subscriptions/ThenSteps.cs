@@ -49,6 +49,7 @@ internal static class ThenSteps
         PassOn = route.PassOn,
         MatchExpression = route.MatchExpression,
         PartnerId = route.PartnerId,
+        Fallback = route.Fallback,
     };
 
     /// <summary>
@@ -108,6 +109,7 @@ internal static class ThenSteps
             && step.SubscriptionId == p.Second.SubscriptionId
             && step.PassOn == p.Second.PassOn
             && step.PartnerId == p.Second.PartnerId
+            && step.Fallback == p.Second.Fallback
             && (string.IsNullOrWhiteSpace(step.Name) ? null : step.Name.Trim()) == p.Second.Name
             && Condition(step.MatchExpression) == Condition(p.Second.MatchExpression));
 
@@ -132,6 +134,9 @@ internal static class ThenSteps
             : await dbContext.Set<Route>().AsNoTracking().Where(r => r.AfterSubscriptionId == selfId)
                 .Select(r => r.SubscriptionId).ToListAsync();
 
+        if (model.Then.Count(s => s?.Fallback == true) > 1)
+            return "Only one Then step can be the fallback.";
+
         foreach (var step in model.Then)
         {
             if (step == null) return "A Then step is empty.";
@@ -141,6 +146,8 @@ internal static class ThenSteps
                 return $"A Then step's name can be at most {ThenStep.NameMaxLength} characters.";
             if (step.PartnerId is { } partnerId && !await dbContext.Set<Partner>().AnyAsync(p => p.Id == partnerId))
                 return $"Partner {partnerId} was not found.";
+            if (step.Fallback && step.MatchExpression != null)
+                return "A fallback Then step runs when no other step's condition matched, so it has no condition of its own.";
 
             int targetDocument;
             if (step.NewSubscription != null)
@@ -213,6 +220,7 @@ internal static class ThenSteps
             route.PassOn = step.PassOn;
             route.MatchExpression = step.MatchExpression;
             route.PartnerId = step.PartnerId;
+            route.Fallback = step.Fallback;
             if (step.NewSubscription != null)
                 // Staged, not saved: EF inserts it first and fills the step's SubscriptionId from it on
                 // the caller's one save, so a step running one that was never committed can't happen.

@@ -98,7 +98,6 @@ public class MapperEnrichmentBaselineTests
             new Dictionary<string, string>(),
             new Dictionary<string, string> { ["ScribanTemplate"] = scribanTemplate },
             new Dictionary<string, string>(),
-            new Dictionary<string, string>(),
             new Dictionary<string, string>());
         db.Set<Subscription>().Add(subscription);
         await db.SaveChangesAsync();

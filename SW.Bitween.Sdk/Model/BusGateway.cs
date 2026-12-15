@@ -68,6 +68,9 @@ namespace SW.Bitween.Model
         /// <summary>Null routes everything on the gateway to this integration.</summary>
         public IPropertyMatchSpecification? MatchExpression { get; set; }
 
+        /// <summary>Runs only when no other route took it. One per gateway; no condition of its own.</summary>
+        public bool Fallback { get; set; }
+
         /// <summary>The route's partner maps its subscription their own way, made in the partner portal.</summary>
         public bool OwnMapping { get; set; }
 
@@ -101,6 +104,9 @@ namespace SW.Bitween.Model
 
         public int? PartnerId { get; set; }
         public IPropertyMatchSpecification? MatchExpression { get; set; }
+
+        /// <summary>Runs only when no other route took it. One per gateway; no condition of its own.</summary>
+        public bool Fallback { get; set; }
     }
 
     public class BusGatewayRouteUpdate : BusGatewayRouteCreate

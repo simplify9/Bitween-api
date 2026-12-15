@@ -26,9 +26,20 @@ public class Delete(BitweenDbContext dbContext, RequestContext requestContext, I
             // Its own Then steps go with it, in the same save: what runs after a delivery that can no
             // longer happen is nothing to keep.
             dbContext.RemoveRange(await dbContext.Set<Route>().Where(r => r.AfterSubscriptionId == key).ToListAsync());
+            // A scheduled job that runs only this goes with it: deleting a job's subscription is how
+            // a job was deleted before jobs were their own. One that runs others too refused above.
+            var jobs = await dbContext.Set<Domain.ScheduledJobs.ScheduledJob>().Include(j => j.Routes)
+                .Where(j => j.Routes.Any(r => r.SubscriptionId == key)).ToListAsync();
+            foreach (var job in jobs)
+            {
+                dbContext.RemoveRange(job.Routes);
+                dbContext.Remove(job);
+            }
             await dbContext.DeleteByKeyAsync<Subscription>(key);
             if (subscription != null)
                 await scheduler.UnscheduleAll(subscription);
+            foreach (var job in jobs)
+                await scheduler.UnscheduleAll(job);
             await cache.BroadcastRevoke();
             return null;
         }
@@ -62,6 +73,13 @@ public class Delete(BitweenDbContext dbContext, RequestContext requestContext, I
                 .ToArrayAsync();
             if (attachmentGateways.Length > 0)
                 heldBy.Add($"a route on {Join(attachmentGateways)}");
+
+            var sharedJobs = await dbContext.Set<Domain.ScheduledJobs.ScheduledJob>()
+                .Where(j => j.Routes.Any(r => r.SubscriptionId == key) && j.Routes.Any(r => r.SubscriptionId != key))
+                .Select(j => j.Name)
+                .ToArrayAsync();
+            if (sharedJobs.Length > 0)
+                heldBy.Add($"a route on the scheduled job {Join(sharedJobs)}");
 
             var fedBy = await dbContext.Set<Route>()
                 .Where(r => r.SubscriptionId == key && r.AfterSubscriptionId != null)

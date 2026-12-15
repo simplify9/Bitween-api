@@ -65,6 +65,9 @@ namespace SW.Bitween.Model
 
         /// <summary>The partner it runs as. Null: the partner of the delivery it follows.</summary>
         public int? PartnerId { get; set; }
+
+        /// <summary>Runs only when none of the other steps' conditions matched. One per delivery; no condition of its own.</summary>
+        public bool Fallback { get; set; }
     }
 
     public class SubscriptionReceiveNow
@@ -149,6 +152,10 @@ namespace SW.Bitween.Model
         public bool? ResponseBad { get; set; }
         /// <summary>Null when the document type promotes nothing.</summary>
         public IDictionary<string, string>? PromotedProperties { get; set; }
+
+        /// <summary>The subscription it ran through: on a scheduled job, the route the item went to.</summary>
+        public int? SubscriptionId { get; set; }
+        public string? SubscriptionName { get; set; }
     }
 
     public class ReceiveAttemptModel
@@ -161,11 +168,18 @@ namespace SW.Bitween.Model
         /// <summary>Null unless the attempt failed.</summary>
         public string? ErrorMessage { get; set; }
         public ICollection<ReceiveAttemptExchangeRef> Exchanges { get; set; } = [];
+
+        /// <summary>A scheduled job's run: the items no route took, by name, whatever the job then did with them.</summary>
+        public ICollection<string> Unrouted { get; set; } = [];
     }
 
     public class SearchReceiveAttemptsModel
     {
+        /// <summary>An aggregation, or a scheduled job by its subscription as before. Ignored when <see cref="ScheduledJobId"/> is set.</summary>
         public int SubscriptionId { get; set; }
+
+        /// <summary>A scheduled job's runs.</summary>
+        public int? ScheduledJobId { get; set; }
         public ReceiveOutcome? Outcome { get; set; }
         public int? Offset { get; set; }
         public int? Limit { get; set; }

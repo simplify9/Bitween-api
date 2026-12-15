@@ -69,7 +69,6 @@ public class Subscription : BaseEntity
         _Schedules = new HashSet<Schedule>();
         HandlerProperties = new Dictionary<string, string>();
         MapperProperties = new Dictionary<string, string>();
-        ReceiverProperties = new Dictionary<string, string>();
         ValidatorProperties = new Dictionary<string, string>();
         DocumentFilter = new Dictionary<string, string>();
         Temporary = temporary;
@@ -139,7 +138,6 @@ public class Subscription : BaseEntity
 
     public string ValidatorId { get; set; }
     public string HandlerId { get; set; }
-    public string ReceiverId { get; set; }
 
     public string MapperId { get; set; }
 
@@ -147,20 +145,17 @@ public class Subscription : BaseEntity
     /// Published versions this subscription is pinned to, one per adapter slot; null follows
     /// whatever version is current - which is how every subscription behaved before versions.
     /// </summary>
-    public string ReceiverVersion { get; set; }
     public string ValidatorVersion { get; set; }
     public string MapperVersion { get; set; }
     public string HandlerVersion { get; set; }
 
     /// <summary>What actually runs for a slot: the adapter id, or <c>{id}/{version}</c> when pinned.</summary>
-    public string ReceiverRef => SW.Serverless.Contract.Catalog.AdapterCatalogPaths.Ref(ReceiverId, ReceiverVersion);
     public string ValidatorRef => SW.Serverless.Contract.Catalog.AdapterCatalogPaths.Ref(ValidatorId, ValidatorVersion);
     public string MapperRef => SW.Serverless.Contract.Catalog.AdapterCatalogPaths.Ref(MapperId, MapperVersion);
     public string HandlerRef => SW.Serverless.Contract.Catalog.AdapterCatalogPaths.Ref(HandlerId, HandlerVersion);
     public IReadOnlyDictionary<string, string> ValidatorProperties { get; private set; }
     public IReadOnlyDictionary<string, string> HandlerProperties { get; private set; }
     public IReadOnlyDictionary<string, string> MapperProperties { get; private set; }
-    public IReadOnlyDictionary<string, string> ReceiverProperties { get; private set; }
     public IReadOnlyDictionary<string, string> DocumentFilter { get; private set; }
 
     public IPropertyMatchSpecification MatchExpression { get; private set; }
@@ -190,7 +185,6 @@ public class Subscription : BaseEntity
 
     readonly HashSet<Schedule> _Schedules;
     public IReadOnlyCollection<Schedule> Schedules => _Schedules;
-    public DateTime? ReceiveOn { get; private set; }
 
 
     public void SetAggregateNow()
@@ -202,36 +196,26 @@ public class Subscription : BaseEntity
     public void SetDictionaries(
         IReadOnlyDictionary<string, string> handler,
         IReadOnlyDictionary<string, string> mapper,
-        IReadOnlyDictionary<string, string> receiver,
         IReadOnlyDictionary<string, string> document,
         IReadOnlyDictionary<string, string> validator
     )
     {
         HandlerProperties = handler;
         MapperProperties = mapper;
-        ReceiverProperties = receiver;
         ValidatorProperties = validator;
         DocumentFilter = document;
     }
 
     public void SetSchedules(IEnumerable<Schedule> schedules = null)
     {
-        if (Type == SubscriptionType.Receiving)
-        {
-            if (schedules != null) _Schedules.Update(schedules);
-            ReceiveOn = _Schedules.Next() ?? throw new BitweenException("Invalid schedule.");
-        }
-        else if (Type == SubscriptionType.Aggregation)
+        // A scheduled job's schedules are the job's own now - see ScheduledJob.
+        if (Type == SubscriptionType.Aggregation)
         {
             if (schedules != null) _Schedules.Update(schedules);
             AggregateOn = _Schedules.Next() ?? throw new BitweenException("Invalid schedule.");
         }
     }
 
-    public void SetReceiveNow()
-    {
-        ReceiveOn = DateTime.UtcNow.AddMinutes(-1);
-    }
 
     public void SetHealth(string exception = null)
     {

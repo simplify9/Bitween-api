@@ -291,6 +291,8 @@ interface ThenStepFields {
   matchExpression?: MatchExpression | null;
   /** The partner it runs as; null runs it as the delivery's partner. */
   partnerId?: number | null;
+  /** Runs only when no other step's condition matched. One per delivery; no condition of its own. */
+  fallback?: boolean;
 }
 
 export interface Area<TRow, TDetail, TCreate = TDetail, TUpdate = TDetail, TQuery = ListQuery> {
@@ -382,6 +384,8 @@ export interface ApiGatewayRoute {
   /** Whose {{partner.…}} values it runs with; null runs as the caller. */
   partnerId?: number | null;
   matchExpression?: MatchExpression | null;
+  /** Runs only when no other route of the caller took the call. One per caller; no condition of its own. */
+  fallback?: boolean;
 }
 
 export interface ApiGateways extends Area<ApiGateway & { id: number }, ApiGateway & { id: number }, ApiGateway> {
@@ -405,6 +409,8 @@ export interface BusGatewayRoute {
   newIntegration?: unknown;
   partnerId?: number | null;
   matchExpression?: MatchExpression | null;
+  /** Runs only when no other route took the message. One per gateway; no condition of its own. */
+  fallback?: boolean;
 }
 
 export interface BusGateway {
@@ -424,6 +430,56 @@ export interface BusGateway {
 export interface BusGateways extends Area<BusGateway & { id: number }, BusGateway & { id: number }, BusGateway> {
   addRoute(id: number, route: BusGatewayRoute): Promise<number>;
   updateRoute(id: number, route: BusGatewayRoute & { routeId: number }): Promise<void>;
+  removeRoute(id: number, routeId: number): Promise<void>;
+}
+
+/** What a job does with an item no route takes: leaves it, drops it, or fails the run. */
+export type NoRouteAction = "Leave" | "Drop" | "Fail";
+
+export interface ScheduledJobRoute {
+  /** Optional label. On an update, leaving it out keeps the current one and "" clears it. */
+  name?: string | null;
+  /** A Receiving subscription of the job's information type. */
+  subscriptionId?: number;
+  newIntegration?: unknown;
+  /** The item names it takes, such as `returns_*`: the file name, or an email's subject. Null takes every name. */
+  namePattern?: string | null;
+  matchExpression?: MatchExpression | null;
+  /** Whose {{partner.…}} values it runs with; null runs with none. */
+  partnerId?: number | null;
+  /** Runs only when no other route took the item. One per job; no conditions of its own. */
+  fallback?: boolean;
+  inactive?: boolean;
+}
+
+export interface ScheduledJob {
+  name: string;
+  documentId: number;
+  receiverId?: string | null;
+  receiverVersion?: string | null;
+  /** Private ones come back as `__private__`; sending that back keeps them. */
+  receiverProperties?: { key: string; value: string }[];
+  dataSourceId?: number | null;
+  schedules?: { recurrence: unknown; days: number; hours: number; minutes: number; backwards: boolean }[];
+  /** Off: never scheduled. A job has no pause. */
+  inactive?: boolean;
+  whenNoRoute?: NoRouteAction;
+  [more: string]: unknown;
+}
+
+export interface ScheduledJobRow extends ScheduledJob {
+  id: number;
+  receiveOn: string | null;
+  isRunning: boolean;
+  routes: (ScheduledJobRoute & { id: number; subscriptionName: string; partnerName: string | null })[];
+}
+
+export interface ScheduledJobs extends Area<ScheduledJobRow, ScheduledJobRow, ScheduledJob> {
+  /** Every job with its routes; receiver settings are left out. */
+  list(): Promise<ScheduledJobRow[]>;
+  receiveNow(id: number): Promise<void>;
+  addRoute(id: number, route: ScheduledJobRoute): Promise<number>;
+  updateRoute(id: number, route: ScheduledJobRoute & { routeId: number }): Promise<void>;
   removeRoute(id: number, routeId: number): Promise<void>;
 }
 
@@ -525,6 +581,7 @@ export declare class BitweenClient {
   readonly informationTypes: InformationTypes;
   readonly apiGateways: ApiGateways;
   readonly busGateways: BusGateways;
+  readonly scheduledJobs: ScheduledJobs;
   readonly notificationChannels: NotificationChannels;
   readonly connections: Connections;
   readonly adapters: Adapters;

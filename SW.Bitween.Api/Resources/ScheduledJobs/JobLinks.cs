@@ -1,0 +1,28 @@
+using System.Linq;
+using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
+using SW.Bitween.Domain.Gateway;
+using SW.Bitween.Domain.ScheduledJobs;
+
+namespace SW.Bitween.Resources.ScheduledJobs;
+
+/// <summary>
+/// The scheduled job a Receiving subscription runs for: the job of its first job route. Old endpoints,
+/// config files and clients still name a job by its subscription, and a job moved out of one kept
+/// that subscription's id - so for those the two are the same number either way.
+/// </summary>
+internal static class JobLinks
+{
+    public static Task<int?> JobIdOf(BitweenDbContext dbContext, int subscriptionId) =>
+        dbContext.Set<Route>().AsNoTracking()
+            .Where(r => r.ScheduledJobId != null && r.SubscriptionId == subscriptionId)
+            .OrderBy(r => r.ScheduledJobId)
+            .Select(r => r.ScheduledJobId)
+            .FirstOrDefaultAsync();
+
+    public static async Task<ScheduledJob> JobOf(BitweenDbContext dbContext, int subscriptionId)
+    {
+        var id = await JobIdOf(dbContext, subscriptionId);
+        return id == null ? null : await dbContext.Set<ScheduledJob>().FirstOrDefaultAsync(j => j.Id == id);
+    }
+}

@@ -27,7 +27,10 @@ public class ReceiverBookmarkTests(BitweenFixture fixture)
 {
     static int _seq;
 
-    async Task<int> Subscription(string receiver, Dictionary<string, string> settings)
+    /// <summary>A scheduled job, and the subscription its one route runs - which is what the old endpoints name it by.</summary>
+    record Ids(int Job, int Sub);
+
+    async Task<Ids> Subscription(string receiver, Dictionary<string, string> settings)
     {
         await using var scope = fixture.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
@@ -35,40 +38,38 @@ public class ReceiverBookmarkTests(BitweenFixture fixture)
         var document = new Document(null, name, DocumentFormat.Json);
         db.Add(document);
         await db.SaveChangesAsync();
-        var subscription = new Subscription(name, document.Id) { ReceiverId = receiver, Inactive = false };
-        subscription.SetSchedules([new Schedule(Recurrence.Hourly, TimeSpan.FromMinutes(30))]);
-        subscription.SetDictionaries(new Dictionary<string, string>(), new Dictionary<string, string>(), settings, new Dictionary<string, string>(), new Dictionary<string, string>());
-        db.Add(subscription);
+        var (job, subscription) = await JobSetup.AddAsync(db, document.Id, receiver);
+        job.SetReceiverProperties(settings);
         await db.SaveChangesAsync();
         fixture.App.Services.GetRequiredService<IInfolinkCache>().Revoke();
-        return subscription.Id;
+        return new Ids(job.Id, subscription.Id);
     }
 
-    async Task<int> Run(int subscriptionId)
+    async Task<int> Run(Ids id)
     {
         await using var scope = fixture.CreateScope();
-        await scope.ServiceProvider.GetRequiredService<ReceivingJob>().Execute(new ReceivingJobParams(subscriptionId, null));
-        return await scope.ServiceProvider.GetRequiredService<BitweenDbContext>().Set<Xchange>().CountAsync(x => x.SubscriptionId == subscriptionId);
+        await scope.ServiceProvider.GetRequiredService<ReceivingJob>().Execute(new ReceivingJobParams(id.Job, null));
+        return await scope.ServiceProvider.GetRequiredService<BitweenDbContext>().Set<Xchange>().CountAsync(x => x.SubscriptionId == id.Sub);
     }
 
-    async Task Items(int subscriptionId, string items, string failOn = null)
+    async Task Items(Ids id, string items, string failOn = null)
     {
         await using var scope = fixture.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
-        var s = await db.Set<Subscription>().SingleAsync(x => x.Id == subscriptionId);
+        var job = await db.Set<Domain.ScheduledJobs.ScheduledJob>().SingleAsync(x => x.Id == id.Job);
         var settings = new Dictionary<string, string> { ["Items"] = items };
         if (failOn != null) settings["FailOn"] = failOn;
-        s.SetDictionaries(new Dictionary<string, string>(), new Dictionary<string, string>(), settings, new Dictionary<string, string>(), new Dictionary<string, string>());
+        job.SetReceiverProperties(settings);
         await db.SaveChangesAsync();
         fixture.App.Services.GetRequiredService<IInfolinkCache>().Revoke();
     }
 
-    async Task<string> Saved(int subscriptionId)
+    async Task<string> Saved(Ids id)
     {
         await using var scope = fixture.CreateScope();
         scope.Superuser();
         var answer = await ActivatorUtilities.CreateInstance<Resources.Subscriptions.Bookmark>(scope.ServiceProvider)
-            .Handle(new Resources.Subscriptions.SubscriptionBookmarkRequest { SubscriptionId = subscriptionId });
+            .Handle(new Resources.Subscriptions.SubscriptionBookmarkRequest { SubscriptionId = id.Sub });
         return (string)JObject.FromObject(answer)["Value"];
     }
 
@@ -117,9 +118,9 @@ public class ReceiverBookmarkTests(BitweenFixture fixture)
         {
             scope.Superuser();
             await ActivatorUtilities.CreateInstance<Resources.Subscriptions.ForgetBookmark>(scope.ServiceProvider)
-                .Handle(id, new Resources.Subscriptions.ForgetSubscriptionBookmark());
+                .Handle(id.Sub, new Resources.Subscriptions.ForgetSubscriptionBookmark());
             Assert.True(await scope.ServiceProvider.GetRequiredService<BitweenDbContext>().Set<OperatorAction>()
-                .AnyAsync(a => a.Action == OperatorAction.ForgetBookmark && a.Target == $"subscription {id}"));
+                .AnyAsync(a => a.Action == OperatorAction.ForgetBookmark && a.Target == $"subscription {id.Sub}"));
         }
         Assert.Null(await Saved(id));
 
@@ -135,7 +136,7 @@ public class ReceiverBookmarkTests(BitweenFixture fixture)
         Assert.Null(await Saved(id));
         await using var scope = fixture.CreateScope();
         Assert.False(await scope.ServiceProvider.GetRequiredService<BitweenDbContext>().Set<AdapterState>()
-            .AnyAsync(s => s.InstanceKey == $"subscription:{id}"));
+            .AnyAsync(s => s.InstanceKey == $"subscription:{id.Job}"));
     }
 
     static byte[] Package(string id, Dictionary<string, int> contracts)

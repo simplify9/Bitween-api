@@ -69,7 +69,9 @@ public class SecretColumnEncryptionPass(IServiceScopeFactory scopes, ILogger<Sec
         total += await RewriteAsync<DataSource>(cancellationToken, nameof(DataSource.Properties));
         total += await RewriteAsync<Subscription>(cancellationToken,
             nameof(Subscription.HandlerProperties), nameof(Subscription.MapperProperties),
-            nameof(Subscription.ReceiverProperties), nameof(Subscription.ValidatorProperties));
+            nameof(Subscription.ValidatorProperties));
+        total += await RewriteAsync<Domain.ScheduledJobs.ScheduledJob>(cancellationToken,
+            nameof(Domain.ScheduledJobs.ScheduledJob.ReceiverProperties));
         total += await RewriteAsync<Notifier>(cancellationToken, nameof(Notifier.HandlerProperties));
         total += await RewriteAsync<NotificationChannel>(cancellationToken, nameof(NotificationChannel.HandlerProperties));
         total += await RewriteAsync<RetryPolicy>(cancellationToken, "AlertHandlerProperties");

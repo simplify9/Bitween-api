@@ -149,7 +149,7 @@ public class ExchangeCommandCountTests(BitweenFixture fixture, ITestOutputHelper
         var subscription = new Subscription($"Commands sub {Guid.NewGuid():N}", document.Id,
             SubscriptionType.GatewayApiCall) { Inactive = false, HandlerId = nameof(NativeTestResponder) };
         subscription.SetDictionaries(
-            new Dictionary<string, string>(), new Dictionary<string, string>(), new Dictionary<string, string>(),
+            new Dictionary<string, string>(), new Dictionary<string, string>(),
             new Dictionary<string, string>(), new Dictionary<string, string>());
         db.Add(subscription);
         await db.SaveChangesAsync();

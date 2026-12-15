@@ -25,13 +25,25 @@ namespace SW.Bitween.Resources.Subscriptions
                 await requestContext.EnsurePermission(_dbContext, Model.Permissions.Subscriptions.Create);
             var entity = await _dbContext.FindAsync<Subscription>(key);
 
+            // A scheduled job's subscription: its receiver and schedules are the job's.
+            var job = entity.Type == SubscriptionType.Receiving
+                ? await ScheduledJobs.JobLinks.JobOf(_dbContext, key)
+                : null;
+
             // Capture before SetSchedules replaces the collection.
             var oldSchedules = entity.Schedules.ToList();
+            var oldJobSchedules = job?.Schedules.ToList();
             // And before SetProperties copies the model's adapter ids over the stored ones.
-            var storedAdapters = SubscriptionConfigurationApplier.StoredAdapters.Of(entity);
+            var storedAdapters = SubscriptionConfigurationApplier.StoredAdapters.Of(entity, job);
 
             // Name and the runtime-state fields, which only an update may set.
             _dbContext.Entry(entity).SetProperties(model);
+            if (job != null)
+            {
+                // Saved the old way, the subscription stands for its job: on and off, and named, together.
+                job.Name = model.Name;
+                job.Inactive = model.Inactive;
+            }
 
             if (model.CustomRetryPolicy == null && model.RetryPolicyId != null &&
                 !await _dbContext.Set<RetryPolicy>().AnyAsync(p => p.Id == model.RetryPolicyId))
@@ -39,13 +51,14 @@ namespace SW.Bitween.Resources.Subscriptions
                     $"Retry policy {model.RetryPolicyId} was not found.");
 
             // Everything a person configures, through the same code the create handler runs.
-            await SubscriptionConfigurationApplier.Apply(_dbContext, adapterRequirements, entity, model, storedAdapters);
+            await SubscriptionConfigurationApplier.Apply(_dbContext, adapterRequirements, entity, model, storedAdapters, job);
 
             await _dbContext.SaveChangesAsync();
             await BitweenCache.BroadcastRevoke();
 
             // Sync Quartz: unschedule removed entries, schedule new/kept ones.
             await subScheduler.Sync(entity, oldSchedules);
+            if (job != null) await subScheduler.Sync(job, oldJobSchedules);
 
             await revisions.RecordAsync(key);
             return null;

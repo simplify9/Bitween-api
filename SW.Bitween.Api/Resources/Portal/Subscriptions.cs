@@ -92,6 +92,8 @@ public class SubscriptionSteps(
             .Select(r => new { From = r.AfterSubscriptionId.Value, To = r.SubscriptionId }).ToListAsync();
         var thenTo = names.Where(x => steps.Any(t => t.From == s.Id && t.To == x.Id)).Select(x => x.Name).OrderBy(n => n).ToList();
         var place = (await PortalPlaces.ListAsync(dbContext, caller.PartnerId)).FirstOrDefault(p => p.SubscriptionId == s.Id);
+        // A scheduled job's subscription: its receiver and schedules are the job's.
+        var job = s.Type == SubscriptionType.Receiving ? await ScheduledJobs.JobLinks.JobOf(dbContext, s.Id) : null;
 
         return new PortalSubscription
         {
@@ -103,7 +105,7 @@ public class SubscriptionSteps(
             Via = place?.Via,
             RespondsTo = names.Where(x => steps.Any(t => t.From == x.Id && t.To == s.Id)).Select(x => x.Name).OrderBy(n => n).ToList(),
             AggregationOf = names.FirstOrDefault(x => x.Id == s.AggregationForId)?.Name,
-            Schedules = s.Schedules.Select(x => new ScheduleView
+            Schedules = (job?.Schedules ?? s.Schedules).Select(x => new ScheduleView
             {
                 Backwards = x.Backwards,
                 Recurrence = x.Recurrence,
@@ -111,7 +113,7 @@ public class SubscriptionSteps(
                 Hours = x.On.Hours,
                 Minutes = x.On.Minutes
             }).ToList(),
-            Source = await NameAsync(s.ReceiverId),
+            Source = await NameAsync(job?.ReceiverId),
             Validation = await NameAsync(s.ValidatorId),
             Transformation = await NameAsync(s.MapperId),
             Delivery = await NameAsync(s.HandlerId),

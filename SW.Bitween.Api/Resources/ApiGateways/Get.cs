@@ -72,6 +72,7 @@ namespace SW.Bitween.Resources.ApiGateways
                     PartnerId = r.PartnerId,
                     PartnerName = r.Partner?.Name,
                     MatchExpression = r.MatchExpression,
+                    Fallback = r.Fallback,
                     DocumentId = r.Subscription.DocumentId,
                     OwnMapping = GatewayRouting.Served(gateway, r, r.Subscription.DocumentId)
                         .Any(c => own.Contains((r.SubscriptionId, c.PartnerId))),

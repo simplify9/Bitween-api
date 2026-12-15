@@ -1,3 +1,4 @@
+using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using SW.Bitween.Domain;
 using SW.Bitween.Domain.Gateway;
@@ -35,8 +36,11 @@ namespace SW.Bitween.Resources.BusGateways
                 BusGatewayId = gatewayId,
                 Name = RouteName(model.Name),
                 PartnerId = model.PartnerId,
-                MatchExpression = model.MatchExpression
+                MatchExpression = model.MatchExpression,
+                Fallback = model.Fallback
             };
+            RouteFallbacks.Check(route,
+                await _dbContext.Set<Route>().Where(r => r.BusGatewayId == gatewayId).ToListAsync(), "This gateway");
 
             if (model.NewIntegration != null)
             {

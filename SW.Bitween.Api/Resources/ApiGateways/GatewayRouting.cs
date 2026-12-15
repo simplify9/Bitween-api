@@ -74,6 +74,22 @@ internal static class GatewayRouting
                     "than the subscription this route runs carries.");
         }
 
+        // One fallback per caller: two that would both take a caller's leftover calls can't be told apart.
+        if (route.Fallback)
+        {
+            RouteFallbacks.Check(route, [], "This gateway");
+            var served = Served(gateway, route, documentId).Select(c => c.PartnerId).ToHashSet();
+            foreach (var other in gateway.Routes.Where(r => r != route && r.Fallback))
+            {
+                var both = Served(gateway, other, other.Subscription?.DocumentId ?? documentId)
+                    .Select(c => c.PartnerId).FirstOrDefault(served.Contains);
+                if (both != 0)
+                    throw new SWValidationException(RouteFallbacks.TwoFallbacks,
+                        $"{await PartnerName(dbContext, both)} already has a fallback route on this gateway. " +
+                        "Only one can take what nothing else took.");
+            }
+        }
+
         if (!route.AnswersCaller || route.Inactive) return;
         // Two for every caller of one type clash on the first such caller, even before there is one.
         if (route.Callers.Count == 0 && gateway.Routes.FirstOrDefault(r => r != route && r.AnswersCaller && !r.Inactive
