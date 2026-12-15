@@ -186,7 +186,13 @@ function SubscriptionStudio() {
   const invalidate = () => queryClient.invalidateQueries({ queryKey: keys.subscriptions.all });
 
   const save = useMutation({
-    mutationFn: () => api.updateSubscription(subscriptionId, draft!),
+    // The Then steps go only when they were changed here: sent untouched, a save of anything
+    // else would put back the steps as this page loaded them, dropping any added since.
+    mutationFn: () => {
+      const loadedThen = JSON.stringify(draftOf(subscription.data!).then);
+      const { then, ...rest } = draft!;
+      return api.updateSubscription(subscriptionId, JSON.stringify(then) === loadedThen ? rest : draft!);
+    },
     onSuccess: async () => {
       // Await the detail refetch before re-syncing the draft (avoids stale-data race).
       await invalidate();

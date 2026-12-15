@@ -161,6 +161,22 @@ describe("a subscription's Then steps", () => {
     expect(saves[1].then).toEqual([]);
   });
 
+  it("a save of something else keeps the steps someone added since the page loaded", async () => {
+    const subject = raw({ id: 21, name: "Label follow-up", type: "Response", handlerId: "NativeHttpHandler", then: [step(1, 20)] });
+    const { handlers, saves } = backend([subject]);
+    const { user } = renderApp("/subscriptions/21?stage=trigger", { handlers });
+    const badResponses = await screen.findByRole("checkbox", { name: /Also run on a bad response/ });
+
+    // Another operator adds a step while this page is open.
+    subject.then = [step(1, 20), step(2, 20)];
+    await user.click(badResponses);
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(saves[0].runOnBadResponses).toBe(true);
+    expect(saves[0].then).toEqual([expect.objectContaining({ id: 1 }), expect.objectContaining({ id: 2 })]);
+  });
+
   it("keeps a legacy target already saved, and says it can't be picked again", async () => {
     const { handlers } = backend([{ ...delivering, responseSubscriptionId: 30, then: [step(1, 30)] }]);
     renderApp("/subscriptions/10?stage=response", { handlers });

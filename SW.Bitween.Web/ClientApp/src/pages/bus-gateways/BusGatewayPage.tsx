@@ -323,13 +323,32 @@ function BusGatewayStudio() {
    * Response subscriptions being defined here. Listed wherever a subscription is named, so the
    * hop feeding one says what it feeds rather than an id nothing on the server has.
    */
-  const pendingResponses = chain
-    .filter((h) => isNewResponseSubscriptionId(h.id))
-    .map((h) => ({
-      id: h.id,
-      name: edits[h.id]?.draft.name.trim() || "New response subscription",
+  /** The response subscriptions being defined under `e`, on any of its steps, all the way down. */
+  const pendingUnder = (e: SubscriptionEdit): SubscriptionEdit[] =>
+    e.draft.then.flatMap((t) => {
+      const nested = isNewResponseSubscriptionId(t.subscriptionId) ? edits[t.subscriptionId] : undefined;
+      return nested ? [nested, ...pendingUnder(nested)] : [];
+    });
+
+  // Only the hops still in the chain count, with what is being defined under them on any step -
+  // shown or not. A new response subscription dropped by pointing its step somewhere else is not
+  // saved, and says nothing about unsaved work.
+  const chainEdits = [
+    ...new Set(
+      chain
+        .map((h) => edits[h.id])
+        .filter((e): e is SubscriptionEdit => !!e)
+        .flatMap((e) => [e, ...pendingUnder(e)]),
+    ),
+  ];
+
+  const pendingResponses = chainEdits
+    .filter((e) => isNewResponseSubscriptionId(e.subscriptionId))
+    .map((e) => ({
+      id: e.subscriptionId,
+      name: e.draft.name.trim() || "New response subscription",
       type: "Response" as const,
-      informationTypeId: edits[h.id]?.informationTypeId ?? undefined,
+      informationTypeId: e.informationTypeId ?? undefined,
     }));
 
   // --- what's unsaved ---
@@ -337,9 +356,6 @@ function BusGatewayStudio() {
   const nameDirty = !!g && name !== null && name !== g.name;
   const isNewRoute = routeEdit?.routeId === "new";
   const routeIsDirty = !!routeEdit && routeEdit.saved !== null && routeDirty(routeEdit.draft, routeEdit.saved);
-  // Only the hops still in the chain count: a new response subscription dropped by pointing the
-  // hop before it somewhere else is not saved, and says nothing about unsaved work.
-  const chainEdits = chain.map((h) => edits[h.id]).filter((e): e is SubscriptionEdit => !!e);
   const editDirty = (e: SubscriptionEdit) =>
     isNewResponseSubscriptionId(e.subscriptionId) || JSON.stringify(e.draft) !== JSON.stringify(e.saved);
   const intIsDirty = chainEdits.some(editDirty);
@@ -402,27 +418,27 @@ function BusGatewayStudio() {
   };
 
   /**
-   * Hop `index` in the shape the API takes, with a response subscription being defined after it
-   * nested inside - the two are written in one save, so neither can exist without the other.
+   * Subscription `id` in the shape the API takes, with every response subscription being defined
+   * on any of its steps nested inside - they are written in one save, so none can exist without
+   * the step that runs it.
    */
-  const inlineHop = (index: number): InlineSubscriptionDraft => {
-    const own = edits[chain[index].id]!;
-    const next = chain[index + 1];
-    const nested = next && isNewResponseSubscriptionId(next.id) ? edits[next.id] : undefined;
+  const inlineHop = (id: number): InlineSubscriptionDraft => {
+    const own = edits[id]!;
     return {
       ...own.draft,
-      then: own.draft.then.map((step) =>
-        nested && step.subscriptionId === next.id
+      then: own.draft.then.map((step) => {
+        const nested = isNewResponseSubscriptionId(step.subscriptionId) ? edits[step.subscriptionId] : undefined;
+        return nested
           ? {
               ...step,
               newSubscription: {
-                ...inlineHop(index + 1),
+                ...inlineHop(step.subscriptionId),
                 informationTypeId: nested.informationTypeId!,
                 runOnBadResponses: nested.draft.runOnBadResponses,
               },
             }
-          : step,
-      ),
+          : step;
+      }),
     };
   };
 
@@ -463,7 +479,7 @@ function BusGatewayStudio() {
       for (let i = 0; i < chain.length; i++) {
         const own = edits[chain[i].id];
         if (!own || chain[i].id < 0 || !editDirty(own)) continue;
-        await api.updateSubscription(chain[i].id, inlineHop(i));
+        await api.updateSubscription(chain[i].id, inlineHop(chain[i].id));
       }
 
       if (routeEdit && (isNewRoute || routeIsDirty)) {
@@ -473,7 +489,7 @@ function BusGatewayStudio() {
           await api.addBusRoute(gatewayId, {
             name: routeEdit.draft.name.trim() || null,
             ...(definingSubscription
-              ? { newSubscription: inlineHop(0) }
+              ? { newSubscription: inlineHop(NEW_SUBSCRIPTION_ID) }
               : { subscriptionId: routeEdit.draft.subscriptionId! }),
             partnerId,
             matchExpression: routeEdit.draft.matchExpression,
@@ -750,9 +766,14 @@ function BusGatewayStudio() {
     const startNewResponse =
       activeIndex < 2
         ? () => {
-            const id = newResponseSubscriptionId(activeIndex + 1);
             const at = active!.id;
-            const existing = edit.draft.then.findIndex((t) => t.subscriptionId === id);
+            const existing = edit.draft.then.findIndex(
+              (t) => isNewResponseSubscriptionId(t.subscriptionId) && !!edits[t.subscriptionId],
+            );
+            const id =
+              existing >= 0
+                ? edit.draft.then[existing].subscriptionId
+                : newResponseSubscriptionId(Object.keys(edits).map(Number));
             const step = existing >= 0 ? existing : edit.draft.then.length;
             if (existing < 0)
               setEdits((all) => ({

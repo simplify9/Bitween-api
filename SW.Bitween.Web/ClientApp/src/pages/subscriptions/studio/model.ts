@@ -119,11 +119,13 @@ export const newThenStep = (subscriptionId = 0): ThenStep => ({
 export const NEW_SUBSCRIPTION_ID = -1;
 
 /**
- * Stands in for a response subscription being defined on a bus gateway's canvas - one per hop,
- * so a new one handing on to another new one can't collide. Never sent either: the save nests
- * it under the hop that feeds it, as its Then step's `newSubscription`.
+ * Stands in for a response subscription being defined on a bus gateway's canvas - a fresh one
+ * below every id already `taken`, so two being defined on different branches can't collide.
+ * Never sent either: the save nests it under the hop that feeds it, as its Then step's
+ * `newSubscription`.
  */
-export const newResponseSubscriptionId = (hop: number) => -10 - hop;
+export const newResponseSubscriptionId = (taken: number[]) =>
+  Math.min(-10, ...taken.filter((id) => id <= -10).map((id) => id - 1));
 export const isNewResponseSubscriptionId = (id: number | null | undefined) =>
   id !== null && id !== undefined && id <= -10;
 
