@@ -155,6 +155,27 @@ public class ScheduledJobRouteTests(BitweenFixture fixture)
     }
 
     [Fact]
+    public async Task Reading_a_job_gives_each_route_what_the_canvas_draws()
+    {
+        await using var scope = fixture.CreateScope();
+        scope.Superuser();
+        var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+        var (job, subscription) = await JobSetup.AddAsync(db, await NewDocument(db), nameof(NativeNamedTestReceiver));
+        var tracked = await db.Set<Subscription>().SingleAsync(s => s.Id == subscription.Id);
+        tracked.ResponseMessageTypeName = "job-route-reply";
+        await db.SaveChangesAsync();
+
+        var read = (ScheduledJobRow)await ActivatorUtilities
+            .CreateInstance<Resources.ScheduledJobs.Get>(scope.ServiceProvider).Handle(job.Id);
+
+        var route = Assert.Single(read.Routes);
+        Assert.Equal(subscription.Id, route.SubscriptionId);
+        Assert.Equal("job-route-reply", route.ResponseMessageTypeName);
+        Assert.Empty(route.Then);
+        Assert.False(route.OwnMapping);
+    }
+
+    [Fact]
     public async Task A_subscription_created_the_old_way_is_a_job_with_it_as_its_first_route()
     {
         await using var scope = fixture.CreateScope();

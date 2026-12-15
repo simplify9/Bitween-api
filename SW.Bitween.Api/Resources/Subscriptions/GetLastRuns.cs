@@ -38,14 +38,15 @@ public class GetLastRuns(
         var subscriptions = await dbContext.Set<Subscription>()
             .AsNoTracking()
             .Where(s => s.Type == SubscriptionType.Aggregation)
-            .Select(s => new { s.Id, ReportAs = s.Id, s.Type })
+            .Select(s => new { s.Id, ReportAs = s.Id, s.Type, JobId = (int?)null })
             .ToListAsync();
         subscriptions.AddRange(await dbContext.Set<Domain.ScheduledJobs.ScheduledJob>().AsNoTracking()
             .Select(j => new
             {
                 j.Id,
                 ReportAs = j.Routes.OrderBy(r => r.Id).Select(r => (int?)r.SubscriptionId).FirstOrDefault() ?? j.Id,
-                Type = SubscriptionType.Receiving
+                Type = SubscriptionType.Receiving,
+                JobId = (int?)j.Id
             })
             .ToListAsync());
 
@@ -87,6 +88,7 @@ public class GetLastRuns(
             results.Add(new SubscriptionLastRunModel
             {
                 SubscriptionId = s.ReportAs,
+                ScheduledJobId = s.JobId,
                 StartedOn = last.StartTimeUtc,
                 EndedOn = last.EndTimeUtc,
                 DurationMs = last.DurationMs,

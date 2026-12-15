@@ -35,6 +35,8 @@ export interface StudioRoute {
   answersCaller?: boolean;
   inactive?: boolean;
   informationTypeId?: number;
+  /** Scheduled job only: the item names it takes. */
+  namePattern?: string | null;
 }
 
 export interface StudioGateway {
@@ -114,7 +116,7 @@ export interface StudioKind<G extends StudioGateway, S = undefined> {
   /** The route's own fields, when the kind has more than every route does. */
   RouteFields?: ComponentType<StudioRouteFieldsProps<G>>;
   /** What a route's card says beyond its name, filter and partner. */
-  routeFacts?: (gateway: G, draft: RouteDraft) => { callers?: string; answers?: boolean; off?: boolean };
+  routeFacts?: (gateway: G, draft: RouteDraft) => { callers?: string; answers?: boolean; off?: boolean; pattern?: string };
   /** What still blocks saving a route. */
   routeMissing?: (gateway: G, draft: RouteDraft, definingSubscription: boolean) => string[];
   /** The partners the canvas filter offers, and whether a route is theirs. */

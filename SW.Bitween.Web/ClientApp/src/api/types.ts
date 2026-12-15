@@ -1038,6 +1038,8 @@ export interface SubscriptionRun {
 
 export interface SubscriptionLastRun extends SubscriptionRun {
   subscriptionId: number;
+  /** The scheduled job it is about; null for an aggregation. */
+  scheduledJobId?: number | null;
   /** Finished runs in the recent window; in-progress runs count as neither pass nor fail. */
   recentTotal: number;
   recentSucceeded: number;
@@ -1052,6 +1054,8 @@ export interface ReceiveAttemptExchange {
   id: string;
   status: ExchangeStatus;
   promotedProperties: Record<string, string | null> | null;
+  /** The subscription it ran: on a scheduled job with routes, the route it went to. */
+  subscriptionName?: string | null;
 }
 
 /**
@@ -1074,6 +1078,71 @@ export interface ReceiveAttemptRow {
   outcome: ReceiveOutcome;
   errorMessage: string | null;
   exchanges: ReceiveAttemptExchange[];
+  /** A scheduled job's items no route took, by name. */
+  unrouted: string[];
+}
+
+/** What a scheduled job does with an item no route takes, when it has no fallback route. */
+export type NoRouteAction = "Leave" | "Drop" | "Fail";
+
+/** A scheduled job's route: which items it takes, and the subscription it runs them through. */
+export interface ScheduledJobRoute {
+  id: number;
+  name: string | null;
+  subscriptionId: number;
+  subscriptionName: string;
+  /** The item names it takes, e.g. returns_*: a file name or an email subject. null takes every name. */
+  namePattern: string | null;
+  matchExpression: MatchGroup | null;
+  partnerId: number | null;
+  partnerName: string | null;
+  fallback: boolean;
+  /** Kept, but takes nothing. */
+  inactive: boolean;
+  ownMapping: boolean;
+  mapperId: string | null;
+  handlerId: string | null;
+  then: (ThenStep & { subscriptionName: string })[];
+  responseMessageTypeName: string | null;
+}
+
+/** A receiver run on a schedule, and the routes what it picks up goes to. */
+export interface ScheduledJob {
+  id: number;
+  name: string;
+  /** The information type every item it picks up is read as. */
+  informationTypeId: number;
+  receiverId: string | null;
+  receiverVersion: string | null;
+  receiverProperties: Record<string, string>;
+  dataSourceId: number | null;
+  schedules: Schedule[];
+  /** Off: never scheduled. A job has no pause. */
+  inactive: boolean;
+  whenNoRoute: NoRouteAction;
+  nextReceiveOn: string | null;
+  isRunning: boolean;
+  consecutiveFailures: number;
+  lastException: string | null;
+  routes: ScheduledJobRoute[];
+}
+
+/** A job's own settings, as its create and update endpoints take them. */
+export type ScheduledJobInput = Pick<
+  ScheduledJob,
+  "name" | "informationTypeId" | "receiverId" | "receiverVersion" | "receiverProperties" | "dataSourceId" | "schedules" | "inactive" | "whenNoRoute"
+>;
+
+/** A job's route as its add and update endpoints take it. */
+export interface ScheduledJobRouteInput {
+  name: string | null;
+  subscriptionId?: number;
+  newSubscription?: InlineSubscriptionDraft;
+  namePattern: string | null;
+  matchExpression: MatchGroup | null;
+  partnerId: number | null;
+  fallback: boolean;
+  inactive: boolean;
 }
 
 /**
@@ -1083,6 +1152,8 @@ export interface ReceiveAttemptRow {
  */
 export interface ScheduleHealth {
   subscriptionId: number;
+  /** The scheduled job it is about; null for an aggregation. */
+  scheduledJobId?: number | null;
   scheduleCount: number;
   /** Fewer than `scheduleCount` means a schedule exists that nothing will ever fire. */
   triggerCount: number;

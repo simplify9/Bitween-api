@@ -121,8 +121,10 @@ export function NewScheduledJobPage() {
 
 
   const create = useMutation({
-    mutationFn: () =>
-      api.createSubscription({
+    // Made as before, a subscription the server turns into a job and its route 1 - then the job is
+    // found by that route, since its own id is the job's to choose.
+    mutationFn: async () => {
+      const created = await api.createSubscription({
         type: "Receiving",
         name: draft.name,
         informationTypeId: draft.informationTypeId!,
@@ -140,11 +142,14 @@ export function NewScheduledJobPage() {
         dataSourceId: draft.dataSourceId,
         notifications: draft.notifications,
         enabled: draft.enable,
-      }),
-    onSuccess: (created) => {
+      });
+      const job = (await api.listScheduledJobs()).find((j) => j.routes.some((r) => r.subscriptionId === created.id));
+      return job ? `/scheduled-jobs/${job.id}` : subscriptionPath(created.id);
+    },
+    onSuccess: (path) => {
       clear();
       void queryClient.invalidateQueries();
-      navigate(subscriptionPath(created.id, "Receiving"), { replace: true });
+      navigate(path, { replace: true });
     },
   });
 

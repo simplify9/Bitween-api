@@ -41,9 +41,9 @@ const WORDING: Record<
   }
 > = {
   receiving: {
-    description: "Every time this subscription checked for new data - what it found, and what happened to it.",
+    description: "Every time the job checked its source - what it found, and which route each item went to.",
     empty: "No checks recorded yet",
-    emptyHint: "This subscription hasn't checked for new data since this history started being kept.",
+    emptyHint: "The job hasn't checked its source since this history started being kept.",
     exchangeHeader: "Exchange",
     exchangeHint: "The exchanges this run created, one per document it received.",
     resultHint: "What the run found when it checked its source.",
@@ -139,7 +139,13 @@ function AttemptResult({ attempt, kind }: { attempt: ReceiveAttemptRow; kind: At
         {attempt.errorMessage && <ErrorText text={attempt.errorMessage} />}
       </span>
     );
-  if (attempt.outcome === "NoNewData") return <Badge title={w.nothingHint}>{w.nothing}</Badge>;
+  const unrouted = attempt.unrouted.length > 0 && (
+    <Badge tone="warn" title={`No route took these, so they weren't delivered: ${attempt.unrouted.join(", ")}`}>
+      {attempt.unrouted.length} left: no route
+    </Badge>
+  );
+  if (attempt.outcome === "NoNewData")
+    return unrouted ? <span className="flex flex-col items-start gap-0.5">{unrouted}</span> : <Badge title={w.nothingHint}>{w.nothing}</Badge>;
   // No count for an aggregation: the attempt holds the one roll-up it made, not the number
   // of exchanges that went into it - saying "Rolled up 1" would be a plain lie. The link in
   // the next column opens the roll-up together with everything it collected.
@@ -150,8 +156,11 @@ function AttemptResult({ attempt, kind }: { attempt: ReceiveAttemptRow; kind: At
       </span>
     );
   return (
-    <span className="text-ink-800">
-      Received {attempt.exchanges.length} item{attempt.exchanges.length === 1 ? "" : "s"}
+    <span className="flex flex-col items-start gap-0.5">
+      <span className="text-ink-800" title="Each delivery is one item taken by one route, so an item two routes took counts twice.">
+        {attempt.exchanges.length} deliver{attempt.exchanges.length === 1 ? "y" : "ies"}
+      </span>
+      {unrouted}
     </span>
   );
 }
@@ -184,6 +193,11 @@ function AttemptExchanges({
         >
           <PromotedProps properties={x.promotedProperties} fallbackId={x.id} />
           <StatusBadge status={x.status} />
+          {x.subscriptionName && (
+            <span className="text-[11px] text-ink-500" title="The route's subscription it went to">
+              → {x.subscriptionName}
+            </span>
+          )}
         </Link>
       ))}
       {hidden > 0 && (
@@ -254,9 +268,12 @@ export function BookmarkLine({ subscriptionId }: { subscriptionId: number }) {
 
 export function ReceiveAttemptsPanel({
   subscriptionId,
+  scheduledJobId,
   kind,
 }: {
   subscriptionId: number;
+  /** A scheduled job's own runs, which every one of its routes shares. */
+  scheduledJobId?: number;
   kind: AttemptKind;
 }) {
   const w = WORDING[kind];
@@ -264,8 +281,8 @@ export function ReceiveAttemptsPanel({
   const [offset, setOffset] = useState(0);
 
   const attempts = useQuery({
-    queryKey: keys.subscriptions.receiveAttempts(subscriptionId, { outcome, offset }),
-    queryFn: () => api.searchReceiveAttempts(subscriptionId, { outcome, offset, limit: PAGE_SIZE }),
+    queryKey: keys.subscriptions.receiveAttempts(subscriptionId, { outcome, offset, scheduledJobId }),
+    queryFn: () => api.searchReceiveAttempts(subscriptionId, { outcome, offset, limit: PAGE_SIZE, scheduledJobId }),
     placeholderData: keepPreviousData,
   });
 
@@ -274,7 +291,7 @@ export function ReceiveAttemptsPanel({
 
   return (
     <div>
-      {kind === "receiving" && <BookmarkLine subscriptionId={subscriptionId} />}
+      {kind === "receiving" && subscriptionId > 0 && <BookmarkLine subscriptionId={subscriptionId} />}
       <div className="mb-3 flex items-start justify-between gap-3">
         <div>
           <h2 className="text-[15px] font-semibold text-ink-900">Runs</h2>

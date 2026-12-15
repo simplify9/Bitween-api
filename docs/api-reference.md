@@ -170,8 +170,8 @@ The retry tree returns `{ rootId, nodes, truncated }`. Each node has its id, `re
 | `GET /api/subscriptions/bookmark?subscriptionId=` | `subscriptions.view`. `{ value, updatedOn }`: where a receiver that [keeps a bookmark](adapter-contract.md#receivers-that-keep-a-bookmark) last got to; `value` is null when there is none. |
 | `POST /api/subscriptions/{id}/forgetbookmark` | `subscriptions.operate`. Forgets it, so the next run starts from the beginning. In the audit trail. |
 | `GET /api/subscriptions/sourcepaths?subscriptionId=` | `exchanges.view`. The paths in the last document it received, with their values: what a response or bus gateway subscription it feeds can read. |
-| `GET /api/subscriptions/lastruns` | `subscriptions.view` |
-| `GET /api/subscriptions/schedulehealth` | `subscriptions.view` |
+| `GET /api/subscriptions/lastruns` | `subscriptions.view`. A scheduled job's row also has its `scheduledJobId`. |
+| `GET /api/subscriptions/schedulehealth` | `subscriptions.view`. A scheduled job's row also has its `scheduledJobId`. |
 | `GET /api/subscriptioncategories` | `subscriptions.view` |
 | `POST /api/subscriptioncategories` | `subscriptions.create` |
 | `POST /api/subscriptioncategories/{id}` | `subscriptions.edit` |
@@ -300,7 +300,7 @@ Publishing a package, promoting, withdrawing, and publishing from a draft are re
 | `POST /api/busgateways/{id}/addroute` | `bus-gateways.edit`. `{ name?, subscriptionId or newIntegration, partnerId, matchExpression, fallback }`. A `fallback` route has no `matchExpression`, and a gateway has at most one. |
 | `POST /api/busgateways/{id}/updateroute` | `bus-gateways.edit`. `{ routeId, name?, subscriptionId, partnerId, matchExpression, fallback }`. Leaving `name` out keeps it; `""` clears it. |
 | `POST /api/busgateways/{id}/removeroute` | `bus-gateways.edit` |
-| `GET /api/scheduledjobs`, `GET /api/scheduledjobs/{id}` | `subscriptions.view`. Every job with its routes, receiver settings left out; one job with its receiver settings, secrets as `__private__`. |
+| `GET /api/scheduledjobs`, `GET /api/scheduledjobs/{id}` | `subscriptions.view`. Every job with its routes, receiver settings left out; one job with its receiver settings, secrets as `__private__`, and each route with its subscription's `mapperId`, `handlerId`, `responseMessageTypeName`, `then` and `ownMapping`. |
 | `POST /api/scheduledjobs` | `subscriptions.create`. `{ name, documentId, receiverId, receiverVersion?, receiverProperties, dataSourceId?, schedules, inactive, whenNoRoute }`, with `whenNoRoute` `Leave`, `Drop` or `Fail`. A job that is on needs a schedule. Returns its id. |
 | `POST /api/scheduledjobs/{id}` | `subscriptions.edit`. Same body; `documentId` can't change. |
 | `DELETE /api/scheduledjobs/{id}` | `subscriptions.delete`. The job and its routes; their subscriptions stay. |

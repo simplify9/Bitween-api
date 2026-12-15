@@ -79,6 +79,9 @@ import type {
   SubscriptionDetail,
   SubscriptionInfo,
   SubscriptionLastRun,
+  ScheduledJob,
+  ScheduledJobInput,
+  ScheduledJobRouteInput,
   SubscriptionNotification,
   SubscriptionRow,
   SubscriptionRun,
@@ -438,9 +441,21 @@ export interface ApiClient {
   getBookmark(subscriptionId: number): Promise<{ value: string | null; updatedOn: string | null }>;
   /** Forgets it, so the receiver's next run starts from the beginning. */
   forgetBookmark(subscriptionId: number): Promise<void>;
+  // --- Scheduled jobs ---
+  listScheduledJobs(): Promise<ScheduledJob[]>;
+  getScheduledJob(id: number): Promise<ScheduledJob>;
+  createScheduledJob(input: ScheduledJobInput): Promise<ScheduledJob>;
+  updateScheduledJob(id: number, input: ScheduledJobInput): Promise<void>;
+  deleteScheduledJob(id: number): Promise<void>;
+  receiveScheduledJobNow(id: number): Promise<void>;
+  clearScheduledJobRunning(id: number): Promise<void>;
+  addScheduledJobRoute(id: number, input: ScheduledJobRouteInput): Promise<void>;
+  updateScheduledJobRoute(id: number, routeId: number, input: ScheduledJobRouteInput): Promise<void>;
+  removeScheduledJobRoute(id: number, routeId: number): Promise<void>;
+
   searchReceiveAttempts(
     subscriptionId: number,
-    query: { outcome: ReceiveOutcome | null; offset: number; limit: number },
+    query: { outcome: ReceiveOutcome | null; offset: number; limit: number; scheduledJobId?: number },
   ): Promise<Paged<ReceiveAttemptRow>>;
   /** The paths in the last document a subscription received. Needs exchanges.view. */
   getSourcePaths(subscriptionId: number): Promise<SourcePaths>;
