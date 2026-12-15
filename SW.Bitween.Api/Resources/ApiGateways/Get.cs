@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -33,6 +34,7 @@ namespace SW.Bitween.Resources.ApiGateways
                     .Where(m => subscriptionIds.Contains(m.SubscriptionId))
                     .Select(m => new { m.SubscriptionId, m.PartnerId }).ToListAsync())
                 .Select(m => (m.SubscriptionId, m.PartnerId)).ToHashSet();
+            var then = await Subscriptions.ThenSteps.OfAsync(dbContext, subscriptionIds);
 
             return new ApiGatewayRow
             {
@@ -70,6 +72,13 @@ namespace SW.Bitween.Resources.ApiGateways
                     PartnerId = r.PartnerId,
                     PartnerName = r.Partner?.Name,
                     MatchExpression = r.MatchExpression,
+                    DocumentId = r.Subscription.DocumentId,
+                    OwnMapping = GatewayRouting.Served(gateway, r, r.Subscription.DocumentId)
+                        .Any(c => own.Contains((r.SubscriptionId, c.PartnerId))),
+                    MapperId = r.Subscription.MapperId,
+                    HandlerId = r.Subscription.HandlerId,
+                    ResponseMessageTypeName = r.Subscription.ResponseMessageTypeName,
+                    Then = (then.GetValueOrDefault(r.SubscriptionId) ?? []).Select(Subscriptions.ThenSteps.ToModel).ToList(),
                 }).ToList(),
             };
         }

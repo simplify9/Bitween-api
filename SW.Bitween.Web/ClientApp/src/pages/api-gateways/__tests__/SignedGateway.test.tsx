@@ -1,18 +1,12 @@
 import { screen, within } from "@testing-library/react";
-import { http, HttpResponse, type JsonBodyType } from "msw";
+import type { JsonBodyType } from "msw";
 import { describe, expect, it } from "vitest";
-import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
+import { openGateway as open, openSection } from "./gatewayHarness";
 
 /**
  * A gateway that takes signed calls (webhooks), on its page. That the server holds to the signature
  * is SignedGatewayTests; this is the admin's side: setting it up and reading back how to call it.
  */
-const empty = { result: [], totalCount: 0 };
-const none = (path: string) =>
-  http.get(apiPath(path), () => HttpResponse.json(empty));
-const json = (path: string, body: JsonBodyType) =>
-  http.get(apiPath(path), () => HttpResponse.json(body));
-
 const KEYS = {
   method: "PartnerKey",
   keyHeader: null,
@@ -32,47 +26,15 @@ const SIGNED = {
   signatureToleranceSeconds: null,
 };
 
-const openGateway = (
-  authentication: JsonBodyType,
-  onSave?: (body: Record<string, unknown>) => void,
-) =>
-  renderApp("/api-gateways/15", {
-    handlers: [
-      http.post(apiPath("/apigateways/15"), async ({ request }) => {
-        onSave?.((await request.json()) as Record<string, unknown>);
-        return HttpResponse.json(null);
-      }),
-      json("/apigateways/15", {
-        id: 15,
-        name: "Hooks",
-        urlName: "hooks",
-        partnersCount: 0,
-        inactive: false,
-        partners: [],
-        authentication,
-        defaultKeyHeader: "partnerkey",
-      }),
-      json("/apigateways/attachments", empty),
-      json("/apigateways/15/rejections", {
-        node: "web-1:12",
-        since: "2026-10-10T08:00:00Z",
-        counts: {},
-        recent: [],
-      }),
-      ...[
-        "/subscriptions",
-        "/documents",
-        "/partners",
-        "/workgroups",
-        "/retrypolicies",
-        "/audit",
-      ].map((p) => none(p)),
-    ],
-  });
+const openGateway = async (authentication: JsonBodyType) => {
+  const rendered = open({ name: "Hooks", urlName: "hooks", authentication });
+  await openSection(rendered.user, "How partners call it");
+  return rendered;
+};
 
 describe("a gateway taking signed calls", () => {
   it("shows its signature settings and how a caller signs, and nothing about keys", async () => {
-    openGateway(SIGNED);
+    await openGateway(SIGNED);
 
     expect(await screen.findByLabelText("Signature header")).toHaveValue(
       "X-Hook-Signature",
@@ -97,7 +59,7 @@ describe("a gateway taking signed calls", () => {
   });
 
   it("hides the tolerance for a plain signature, which carries no time", async () => {
-    const { user } = openGateway(SIGNED);
+    const { user } = await openGateway(SIGNED);
 
     await user.selectOptions(
       await screen.findByLabelText("Signature format"),
@@ -113,8 +75,7 @@ describe("a gateway taking signed calls", () => {
   });
 
   it("drops a tolerance left behind when switching to the plain format, so it can't block the save", async () => {
-    let sent: Record<string, unknown> | null = null;
-    const { user } = openGateway(SIGNED, (body) => (sent = body));
+    const { user, posts } = await openGateway(SIGNED);
 
     await user.type(await screen.findByLabelText("Tolerance (seconds)"), "0");
     expect(
@@ -126,24 +87,23 @@ describe("a gateway taking signed calls", () => {
     );
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
-    await expect.poll(() => sent).not.toBeNull();
+    await expect.poll(() => posts.length).toBe(1);
     expect(
-      (sent!.authentication as Record<string, unknown>)
+      (posts[0].authentication as Record<string, unknown>)
         .signatureToleranceSeconds,
     ).toBeNull();
   });
 
   it("won't save a signed gateway missing its header or secret property", async () => {
-    let sent: Record<string, unknown> | null = null;
-    const { user } = openGateway(KEYS, (body) => (sent = body));
+    const { user, posts } = await openGateway(KEYS);
 
     await user.selectOptions(
       await screen.findByLabelText("Partners send"),
       "Signature",
     );
-    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
 
-    expect(sent).toBeNull();
+    expect(posts).toHaveLength(0);
     expect(
       screen.getAllByText(/Required: the header the signature comes in/).length,
     ).toBeGreaterThan(0);
@@ -155,8 +115,7 @@ describe("a gateway taking signed calls", () => {
   });
 
   it("moves a key gateway to signed calls, warning that keys stop working", async () => {
-    let sent: Record<string, unknown> | null = null;
-    const { user } = openGateway(KEYS, (body) => (sent = body));
+    const { user, posts } = await openGateway(KEYS);
 
     await user.selectOptions(
       await screen.findByLabelText("Partners send"),
@@ -168,22 +127,12 @@ describe("a gateway taking signed calls", () => {
     );
     await user.type(screen.getByLabelText("Secret property"), "WebhookSecret");
     await user.type(screen.getByLabelText("Tolerance (seconds)"), "600");
+    // Said before the save: the keys partners hold stop working.
+    expect(within(screen.getByRole("list", { name: "Who this cuts off" })).getByText(/Partners calling with API keys will get 401s/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
-    const confirm = within(
-      await screen.findByRole("dialog", {
-        name: "Change how partners authenticate?",
-      }),
-    );
-    expect(
-      confirm.getByText(
-        /Only calls signed with an attached partner's secret are accepted/,
-      ),
-    ).toBeVisible();
-    await user.click(confirm.getByRole("button", { name: "Save changes" }));
-
-    await expect.poll(() => sent).not.toBeNull();
-    expect(sent!.authentication).toEqual({
+    await expect.poll(() => posts.length).toBe(1);
+    expect(posts[0].authentication).toEqual({
       method: "Signature",
       keyHeader: "",
       issuer: "",
@@ -197,19 +146,13 @@ describe("a gateway taking signed calls", () => {
   });
 
   it("keeps sending a key gateway's authentication as it always did", async () => {
-    let sent: Record<string, unknown> | null = null;
-    const { user } = openGateway(KEYS, (body) => (sent = body));
+    const { user, posts } = await openGateway(KEYS);
 
     await user.type(await screen.findByLabelText("Key header"), "X-Api-Key");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
-    const confirm = screen.queryByRole("dialog");
-    if (confirm)
-      await user.click(
-        within(confirm).getByRole("button", { name: "Save changes" }),
-      );
 
-    await expect.poll(() => sent).not.toBeNull();
-    expect(Object.keys(sent!.authentication as object)).not.toContain(
+    await expect.poll(() => posts.length).toBe(1);
+    expect(Object.keys(posts[0].authentication as object)).not.toContain(
       "signatureHeader",
     );
   });

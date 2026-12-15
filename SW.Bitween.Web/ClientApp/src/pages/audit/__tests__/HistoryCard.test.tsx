@@ -37,6 +37,14 @@ const informationTypeDetail = [
   none("/partners"),
 ];
 
+// jsdom has neither, and a gateway's canvas uses both.
+Element.prototype.scrollTo ??= () => {};
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+
 /** The History panel on an entity page. */
 const historyPanel = async () =>
   (await screen.findByRole("heading", { name: "History", level: 2 })).closest("section")!;
@@ -52,6 +60,8 @@ const areas: {
   entityName: string;
   entityKey: string;
   handlers: RequestHandler[];
+  /** The tab the history is under, on a page with sections. */
+  section?: string;
 }[] = [
   {
     label: "partner",
@@ -150,12 +160,13 @@ const areas: {
     entityName: "ApiGateway",
     entityKey: "15",
     handlers: [
-      json("/apigateways/15", { id: 15, name: "Public", urlName: "public", partnersCount: 0, inactive: false, partners: [] }),
+      json("/apigateways/15", { id: 15, name: "Public", urlName: "public", inactive: false, partners: [], callers: [], routes: [] }),
       json("/apigateways/15/rejections", { node: "web-1:12", since: "2026-10-10T08:00:00Z", counts: {}, recent: [] }),
-      none("/apigateways/attachments"),
-      // What the attachments table resolves each wired subscription's columns from.
-      ...["/subscriptions", "/documents", "/partners", "/workgroups", "/retrypolicies"].map((p) => none(p)),
+      // What the canvas and its panels read besides the gateway.
+      ...["/adapters/Catalog", "/datasources/Providers"].map((p) => json(p, [])),
+      ...["/subscriptions", "/documents", "/partners", "/busgateways", "/apigateways", "/xchanges"].map((p) => none(p)),
     ],
+    section: "History",
   },
   {
     label: "subscription",
@@ -211,7 +222,8 @@ const areas: {
 describe("the history card", () => {
   it.each(areas)("is on a $label's page, showing that $label's own history", async (area) => {
     const trail = auditTrail([auditRow({ entityName: area.entityName, entityKey: area.entityKey })]);
-    renderApp(area.path, { handlers: [...area.handlers, trail.handler] });
+    const { user } = renderApp(area.path, { handlers: [...area.handlers, trail.handler] });
+    if (area.section) await user.click(await screen.findByRole("tab", { name: area.section }, { timeout: 5000 }));
 
     const panel = await historyPanel();
     expect(await within(panel).findByRole("row", { name: /Created/ })).toBeVisible();

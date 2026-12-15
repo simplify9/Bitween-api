@@ -132,6 +132,8 @@ export function RouteBody({
   informationTypeCode,
   informationTypeFormat,
   subscriptionType,
+  arrivals,
+  noPartner,
   disabled,
   partnerTokenSlots,
   onNewPartner,
@@ -147,6 +149,10 @@ export function RouteBody({
   informationTypeFormat?: InformationTypeFormat;
   /** The type of subscription a route on this kind of gateway runs. */
   subscriptionType: SubscriptionType;
+  /** What arrives at the gateway: "messages", or "calls". */
+  arrivals: string;
+  /** What running with no partner of its own means here. */
+  noPartner: { field: string; label: string; hint: string };
   disabled: boolean;
   /**
    * Adapter slots on the subscription this route runs whose properties contain a
@@ -190,7 +196,7 @@ export function RouteBody({
       </Field>
       <Field
         label="Filter"
-        hint={`Which ${informationTypeCode} messages this route picks up. No filter picks up every one of them.`}
+        hint={`Which ${informationTypeCode} ${arrivals} this route picks up. No filter picks up every one of them.`}
       >
         <MatchExpressionEditor
           value={draft.matchExpression}
@@ -204,18 +210,18 @@ export function RouteBody({
 
       <div className="grid max-w-4xl gap-5 sm:grid-cols-2">
         <Field
-          label="Partner"
+          label={noPartner.field}
           htmlFor="bs-partner"
           hint="Whose {{partner.…}} values the adapters resolve against."
         >
           <SearchSelect
             id="bs-partner"
-            aria-label="Partner"
+            aria-label={noPartner.field}
             value={draft.partner === "none" ? "none" : String(draft.partner)}
             disabled={disabled || partners.isPending}
             onChange={(v) => onChange({ partner: v === "none" ? "none" : Number(v) })}
             options={[
-              { value: "none", label: "No partner", hint: "Runs without {{partner.…}} values" },
+              { value: "none", label: noPartner.label, hint: noPartner.hint },
               ...(partners.data ?? [])
                 .filter((p) => !p.isSystem)
                 .map((p) => ({
@@ -375,6 +381,28 @@ export function SubscriptionBody({
         <ExceptionBlock text={lastException} title="Last error" />
       )}
     </div>
+  );
+}
+
+/** The validator: checks a call before anything is delivered, and refuses it with its reasons. */
+export function ValidationBody({
+  draft,
+  onChange,
+  disabled,
+}: {
+  draft: SubscriptionDraft;
+  onChange: (patch: Partial<SubscriptionDraft>) => void;
+  disabled: boolean;
+}) {
+  return (
+    <AdapterConfig
+      kind="validator"
+      adapterId={draft.validatorId}
+      properties={draft.validatorProperties}
+      onChange={(validatorId, validatorProperties) => onChange({ validatorId, validatorProperties })}
+      disabled={disabled}
+      noneLabel="None - every call goes through"
+    />
   );
 }
 

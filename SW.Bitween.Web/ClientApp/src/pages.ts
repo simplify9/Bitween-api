@@ -144,9 +144,11 @@ export const PAGES = definePages({
     title: "API gateway",
     permission: "api-gateways.view",
     parent: "apiGateways",
+    layout: "full",
   },
   attachPartner: {
     path: "api-gateways/:id/attach",
+    // Retired: lands on the gateway's canvas, where callers and routes are edited now.
     title: "Attach a partner",
     permission: "api-gateways.edit",
     parent: "apiGateway",

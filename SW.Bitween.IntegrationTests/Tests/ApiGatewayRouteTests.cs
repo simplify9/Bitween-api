@@ -299,6 +299,9 @@ public class ApiGatewayRouteTests(BitweenFixture fixture)
             // As an attachment: the one that answers it.
             Assert.Equal(w.Erp, Assert.Single(row.Partners).SubscriptionId);
             Assert.Equal(2, row.Routes.Count);
+            // What the canvas draws of each route's subscription, without loading it.
+            Assert.All(row.Routes, r => Assert.Equal(w.Document, r.DocumentId));
+            Assert.Contains(row.Callers, c => c.PartnerId == w.Partner && c.DocumentId == w.Document);
         }
 
         await using (var scope = fixture.CreateScope())

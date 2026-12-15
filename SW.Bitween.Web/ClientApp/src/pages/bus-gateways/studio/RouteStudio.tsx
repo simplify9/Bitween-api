@@ -36,6 +36,7 @@ import {
   SubscriptionBody,
   SubscriptionPanels,
   TransformationBody,
+  ValidationBody,
 } from "./Inspector";
 import { PartnerDialog } from "../../../components/config/PartnerDialog";
 import { RouteCards } from "./RouteCards";
@@ -100,12 +101,12 @@ interface SubscriptionEdit {
  * the same route mounted, and without a key the page you left stayed in its state: its
  * name in the title, read back as an unsaved rename, which Save wrote onto the new gateway.
  */
-export function RouteStudio<G extends StudioGateway>({ kind }: { kind: StudioKind<G> }) {
+export function RouteStudio<G extends StudioGateway, S = undefined>({ kind }: { kind: StudioKind<G, S> }) {
   const { id = "" } = useParams();
   return <Studio key={id} kind={kind} />;
 }
 
-function Studio<G extends StudioGateway>({ kind }: { kind: StudioKind<G> }) {
+function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }) {
   const { id = "" } = useParams();
   const gatewayId = Number(id);
   const navigate = useNavigate();
@@ -143,6 +144,8 @@ function Studio<G extends StudioGateway>({ kind }: { kind: StudioKind<G> }) {
   };
 
   const [name, setName] = useState<string | null>(null);
+  /** The kind's own settings of the gateway, as edited; null until it has loaded, or for a kind with none. */
+  const [settings, setSettings] = useState<S | null>(null);
   const [routeEdit, setRouteEdit] = useState<RouteEdit | null>(null);
   /**
    * One per hop that has been opened, by subscription id. Kept per hop rather than for the open
@@ -208,6 +211,9 @@ function Studio<G extends StudioGateway>({ kind }: { kind: StudioKind<G> }) {
   useEffect(() => {
     if (g && name === null) setName(g.name);
   }, [g, name]);
+  useEffect(() => {
+    if (g && kind.settings && settings === null) setSettings(kind.settings.of(g));
+  }, [g, kind.settings, settings]);
 
   useEffect(() => {
     if (selection === null) {
@@ -276,7 +282,7 @@ function Studio<G extends StudioGateway>({ kind }: { kind: StudioKind<G> }) {
       type: activeType,
       id: active && active.id > 0 ? active.id : null,
       informationTypeId:
-        activeData?.informationTypeId ?? (activeIndex === 0 && g ? kind.routeType(g) : null),
+        activeData?.informationTypeId ?? (activeIndex === 0 && g ? kind.routeType(g, routeEdit?.draft ?? null) : null),
     },
     activeType === "Response" ? [previousHop?.id] : [],
   );
@@ -341,12 +347,14 @@ function Studio<G extends StudioGateway>({ kind }: { kind: StudioKind<G> }) {
   // --- what's unsaved ---
 
   const nameDirty = !!g && name !== null && name !== g.name;
+  const settingsChanges = g && kind.settings && settings !== null ? kind.settings.changes(settings, g) : [];
+  const settingsDirty = settingsChanges.length > 0;
   const isNewRoute = routeEdit?.routeId === "new";
   const routeIsDirty = !!routeEdit && routeEdit.saved !== null && routeDirty(routeEdit.draft, routeEdit.saved);
   const editDirty = (e: SubscriptionEdit) =>
     isNewResponseSubscriptionId(e.subscriptionId) || JSON.stringify(e.draft) !== JSON.stringify(e.saved);
   const intIsDirty = chainEdits.some(editDirty);
-  const dirty = nameDirty || routeIsDirty || intIsDirty || isNewRoute;
+  const dirty = nameDirty || settingsDirty || routeIsDirty || intIsDirty || isNewRoute;
 
   // Named down to the field. This bar is the last thing between an edit and a
   // change in how live traffic is routed, so it says what a save will write
@@ -360,6 +368,9 @@ function Studio<G extends StudioGateway>({ kind }: { kind: StudioKind<G> }) {
             JSON.stringify(routeEdit.saved.matchExpression) && "filter",
           routeEdit.draft.partner !== routeEdit.saved.partner && "partner",
           routeEdit.draft.subscriptionId !== routeEdit.saved.subscriptionId && "subscription",
+          JSON.stringify(routeEdit.draft.callers) !== JSON.stringify(routeEdit.saved.callers) && "callers",
+          routeEdit.draft.answersCaller !== routeEdit.saved.answersCaller && "answers the caller",
+          routeEdit.draft.inactive !== routeEdit.saved.inactive && (routeEdit.draft.inactive ? "off" : "on"),
         ].filter((x): x is string => typeof x === "string"));
   const subscriptionChanges = (e: SubscriptionEdit) =>
     (Object.keys(BUS_NODES) as BusNodeId[])
@@ -367,6 +378,7 @@ function Studio<G extends StudioGateway>({ kind }: { kind: StudioKind<G> }) {
       .map((n) => BUS_NODES[n].label.toLowerCase());
   const dirtyLabels = [
     nameDirty && "the gateway name",
+    ...settingsChanges,
     isNewRoute ? "a new route" : routeIsDirty && `the route (${routeChanges.join(", ")})`,
     ...chainEdits
       .filter(editDirty)
@@ -379,6 +391,7 @@ function Studio<G extends StudioGateway>({ kind }: { kind: StudioKind<G> }) {
 
   const discard = () => {
     setName(g?.name ?? null);
+    setSettings(g && kind.settings ? kind.settings.of(g) : null);
     setRouteEdit(null);
     setEdits({});
     if (isNewRoute) setQuery({ route: null, node: null, hop: null, then: null });
@@ -453,7 +466,9 @@ function Studio<G extends StudioGateway>({ kind }: { kind: StudioKind<G> }) {
     mutationFn: async () => {
       // `inactive` is round-tripped, not edited here: Update replaces the record, so
       // omitting it would reactivate a deactivated gateway on a rename.
-      if (nameDirty && name !== null) await kind.saveName(g!, name);
+      // The kind's settings carry the name with them when they change: one call writes the gateway.
+      if (settingsDirty && settings !== null) await kind.settings!.save(g!, settings, name ?? g!.name);
+      else if (nameDirty && name !== null) await kind.saveName(g!, name);
       // A subscription being defined here is not written on its own: it goes with the
       // route - or, for a response subscription, with the hop feeding it - in the one call
       // the endpoint commits as a single transaction, so a failure can't leave a
@@ -497,6 +512,7 @@ function Studio<G extends StudioGateway>({ kind }: { kind: StudioKind<G> }) {
       setRouteEdit(null);
       setEdits({});
       setName(fresh.name);
+      if (kind.settings) setSettings(kind.settings.of(fresh));
       if (before) {
         const created = fresh.routes.find((r) => !before.has(r.id));
         setQuery({ route: created ? String(created.id) : null, hop: null, node: created ? "route" : null });
@@ -519,7 +535,7 @@ function Studio<G extends StudioGateway>({ kind }: { kind: StudioKind<G> }) {
     );
 
   // What the routes' subscriptions carry: what a filter reads, and what a new one is made for.
-  const routeTypeId = kind.routeType(g);
+  const routeTypeId = kind.routeType(g, routeEdit?.draft ?? null);
   const ownType = informationTypes.data?.find((t) => t.id === routeTypeId);
 
   const hops: Hop[] = chain.map((h) => ({
@@ -546,6 +562,10 @@ function Studio<G extends StudioGateway>({ kind }: { kind: StudioKind<G> }) {
   // half-made, and the server refuses it too.
   const defining = edits[NEW_SUBSCRIPTION_ID];
   const missing = [
+    ...(g && settings !== null && kind.settings?.missing ? kind.settings.missing(settings, g) : []),
+    ...(routeEdit && (isNewRoute || routeIsDirty) && kind.routeMissing
+      ? kind.routeMissing(g, routeEdit.draft, routeEdit.draft.subscriptionId === NEW_SUBSCRIPTION_ID)
+      : []),
     ...(routeEdit?.draft.subscriptionId === NEW_SUBSCRIPTION_ID && defining
       ? [
           defining.draft.name.trim().length < 2 && "a name",
@@ -597,13 +617,14 @@ function Studio<G extends StudioGateway>({ kind }: { kind: StudioKind<G> }) {
   // --- the canvas: every route, the open one drawn from its draft ---
 
   const properties = ownType?.promotedProperties ?? [];
+  const every = `Every ${kind.arrivals.replace(/s$/, "")}`;
   /** The partner list's name, or the one the route came with while that list loads. */
   const partnerNameOf = (id: number | "none", fallback: string | null = null) =>
     id === "none" ? null : (partners.data?.find((p) => p.id === id)?.name ?? fallback ?? "…");
   const needle = filters.query.trim().toLowerCase();
   const matches = (v: Omit<RouteView, "matches">) => {
     const row = typeof v.id === "number" ? g.routes.find((r) => r.id === v.id) : undefined;
-    if (filters.partner && (row?.partnerId == null ? "none" : String(row.partnerId)) !== filters.partner) return false;
+    if (filters.partner === "none" ? row?.partnerId != null : filters.partner && (!row || !kind.filter.has(g, row, Number(filters.partner)))) return false;
     if (filters.state === "failing" && v.health !== "failing") return false;
     if (filters.state === "held" && v.health !== "paused" && v.health !== "disabled") return false;
     if (!needle) return true;
@@ -617,9 +638,11 @@ function Studio<G extends StudioGateway>({ kind }: { kind: StudioKind<G> }) {
       const named = draft.name.trim() !== "";
       const v = {
         id: r.id,
-        title: routeTitle({ name: draft.name, matchExpression: draft.matchExpression }, properties),
-        condition: named ? conditionText(draft.matchExpression, properties) : undefined,
+        title: routeTitle({ name: draft.name, matchExpression: draft.matchExpression }, properties, every),
+        condition: named ? conditionText(draft.matchExpression, properties, every) : undefined,
         partnerName: partnerNameOf(draft.partner, draft.partner === r.partnerId ? r.partnerName : null),
+        noPartner: kind.noPartner.card,
+        ...kind.routeFacts?.(g, draft),
         ownMapping: r.ownMapping,
         health: routeHealth(rowsById.get(r.subscriptionId)),
         dirty: routeEdit?.routeId === r.id && routeIsDirty,
@@ -637,9 +660,11 @@ function Studio<G extends StudioGateway>({ kind }: { kind: StudioKind<G> }) {
       ? [
           {
             id: "new" as const,
-            title: routeTitle({ name: routeEdit.draft.name, matchExpression: routeEdit.draft.matchExpression }, properties),
-            condition: routeEdit.draft.name.trim() ? conditionText(routeEdit.draft.matchExpression, properties) : undefined,
+            title: routeTitle({ name: routeEdit.draft.name, matchExpression: routeEdit.draft.matchExpression }, properties, every),
+            condition: routeEdit.draft.name.trim() ? conditionText(routeEdit.draft.matchExpression, properties, every) : undefined,
             partnerName: partnerNameOf(routeEdit.draft.partner),
+            noPartner: kind.noPartner.card,
+            ...kind.routeFacts?.(g, routeEdit.draft),
             ownMapping: false,
             health: "unknown" as const,
             dirty: true,
@@ -659,10 +684,7 @@ function Studio<G extends StudioGateway>({ kind }: { kind: StudioKind<G> }) {
       document.getElementById(`route-${first.id}`)?.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" }),
     );
   };
-  // The partners this gateway's routes run as, for the filter.
-  const routePartners = [...new Map(g.routes.filter((r) => r.partnerId !== null).map((r) => [r.partnerId!, r.partnerName ?? `#${r.partnerId}`])).entries()]
-    .map(([id, name]) => ({ id, name }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const routePartners = kind.filter.partners(g);
 
   /** Keeps a hop's draft in step after its running state changed underneath it. */
   const enabledChanged = (subscriptionId: number, enabled: boolean) =>
@@ -681,11 +703,28 @@ function Studio<G extends StudioGateway>({ kind }: { kind: StudioKind<G> }) {
 
   const renderNode = () => {
     if (!node)
-      return <kind.GatewayPanels gateway={g} canEdit={canEdit} informationTypes={informationTypes.data} />;
+      return (
+        <kind.GatewayPanels
+          gateway={g}
+          canEdit={canEdit}
+          informationTypes={informationTypes.data}
+          settings={settings as S}
+          onSettings={(patch: Partial<S>) => setSettings((x) => (x === null ? x : { ...x, ...patch }))}
+        />
+      );
     if (node === "route")
       return (
         routeEdit && (
           <div className="space-y-6">
+          {kind.RouteFields && (
+            <kind.RouteFields
+              gateway={g}
+              draft={routeEdit.draft}
+              onChange={(patch) => setRouteEdit((r) => (r ? { ...r, draft: { ...r.draft, ...patch } } : r))}
+              disabled={!canEdit}
+              isNew={isNewRoute}
+            />
+          )}
           <RouteBody
             draft={routeEdit.draft}
             onChange={(patch) => setRouteEdit((r) => (r ? { ...r, draft: { ...r.draft, ...patch } } : r))}
@@ -694,8 +733,11 @@ function Studio<G extends StudioGateway>({ kind }: { kind: StudioKind<G> }) {
             informationTypeCode={ownType?.code ?? ownType?.name ?? kind.routeTypeCode?.(g) ?? ""}
             informationTypeFormat={ownType?.format}
             subscriptionType={kind.subscriptionType}
+            arrivals={kind.arrivals}
+            noPartner={kind.noPartner}
             disabled={!canEdit}
-            partnerTokenSlots={partnerTokenSlots}
+            // Without a partner of its own an API gateway's route runs as the caller, so its tokens resolve.
+            partnerTokenSlots={kind.subscriptionType === "BusGateway" ? partnerTokenSlots : []}
             onNewPartner={() => setPartnerDialog(null)}
             onEditPartner={(id) => setPartnerDialog(id)}
             // Only a new route: updating one takes an existing subscription, never a new one.
@@ -811,6 +853,8 @@ function Studio<G extends StudioGateway>({ kind }: { kind: StudioKind<G> }) {
             }
           />
         );
+      case "validation":
+        return <ValidationBody draft={edit.draft} onChange={onChange} disabled={!canEditSubscription} />;
       case "transformation":
         return (
           <TransformationBody
@@ -871,7 +915,13 @@ function Studio<G extends StudioGateway>({ kind }: { kind: StudioKind<G> }) {
           />
         </h1>
         {g.inactive && <Badge tone="warn">Deactivated</Badge>}
-        <kind.Toolbar gateway={g} canEdit={canEdit} informationTypes={informationTypes.data} />
+        <kind.Toolbar
+          gateway={g}
+          canEdit={canEdit}
+          informationTypes={informationTypes.data}
+          settings={settings as S}
+          onSettings={(patch: Partial<S>) => setSettings((x) => (x === null ? x : { ...x, ...patch }))}
+        />
 
         <span className="flex-1" />
         {canEdit && typeof selection === "number" && (
@@ -919,6 +969,7 @@ function Studio<G extends StudioGateway>({ kind }: { kind: StudioKind<G> }) {
             routes={routeViews}
             selectedRoute={selection}
             hops={hops}
+            stages={kind.stages}
             path={path}
             onFollow={(hop, step) => {
               setQuery({
@@ -968,6 +1019,8 @@ function Studio<G extends StudioGateway>({ kind }: { kind: StudioKind<G> }) {
                 value={filters}
                 onChange={setFilters}
                 partners={routePartners}
+                partnerLabel={kind.filter.label}
+                partnerNone={kind.filter.none}
                 shown={shownCount}
                 total={g.routes.length}
                 onJump={jumpToFirst}
@@ -982,7 +1035,9 @@ function Studio<G extends StudioGateway>({ kind }: { kind: StudioKind<G> }) {
               icon={node ? BUS_NODES[node].icon : Radar}
               label={node ? BUS_NODES[node].label : g.name}
               description={
-                node
+                node === "route"
+                  ? `Which ${kind.arrivals} this route picks up, and whose values it runs with.`
+                  : node
                   ? BUS_NODES[node].description
                   : kind.gatewayDescription
               }
@@ -1058,6 +1113,7 @@ function Studio<G extends StudioGateway>({ kind }: { kind: StudioKind<G> }) {
           onConfirm={async () => {
             const go = guarded.go;
             setName(g.name);
+            if (kind.settings) setSettings(kind.settings.of(g));
             setRouteEdit(null);
             setEdits({});
             go();
