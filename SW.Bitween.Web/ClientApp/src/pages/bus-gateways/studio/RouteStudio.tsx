@@ -645,8 +645,7 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
       .some((f) => f.toLowerCase().includes(needle));
   };
   const routeViews: RouteView[] = [
-    // A fallback runs after the others had their turn, so it is drawn after them too.
-    ...[...g.routes].sort((a, b) => Number(a.fallback) - Number(b.fallback)).map((r) => {
+    ...g.routes.map((r) => {
       // The open route reads from its draft, so a rename or a new filter shows as it is typed.
       const draft = routeEdit?.routeId === r.id ? routeEdit.draft : routeDraftOf(r);
       const named = draft.name.trim() !== "";
@@ -695,7 +694,10 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
           },
         ]
       : []),
-  ];
+  ]
+    // A fallback runs after the others had their turn, so it is drawn after them too - as it stands
+    // in the draft, before it is saved.
+    .sort((a, b) => Number(!!a.fallback) - Number(!!b.fallback));
   const shownCount = routeViews.filter((r) => r.id !== "new" && r.matches).length;
   const jumpToFirst = () => {
     const first = routeViews.find((r) => r.matches && r.id !== "new");
@@ -762,7 +764,12 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
             onNewPartner={() => setPartnerDialog(null)}
             onEditPartner={(id) => setPartnerDialog(id)}
             fallbackTakenBy={(() => {
-              const taken = otherFallback(g.routes, routeEdit.routeId, routeEdit.draft.callers);
+              const taken = otherFallback(
+                g.routes,
+                routeEdit.routeId,
+                routeEdit.draft.callers,
+                routeEdit.draft.informationTypeId ?? g.routes.find((r) => r.id === routeEdit.routeId)?.informationTypeId ?? null,
+              );
               return taken && routeTitle(taken);
             })()}
             // Only a new route: updating one takes an existing subscription, never a new one.

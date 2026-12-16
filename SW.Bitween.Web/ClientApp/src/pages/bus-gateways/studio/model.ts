@@ -179,19 +179,27 @@ export const routeTitle = (
 
 /**
  * The route that is already the fallback for any of the same callers - only one may be. Routes with
- * no callers list (every caller, or a kind without callers) share their scope with every route.
+ * no callers list (every caller, or a kind without callers) share their scope with every route. On
+ * an API gateway, "every caller" is every caller of the route's information type, so routes of two
+ * types never share one.
  */
-export const otherFallback = <R extends { id: number; fallback: boolean; callers?: number[]; name: string | null; matchExpression: MatchGroup | null }>(
+export const otherFallback = <
+  R extends { id: number; fallback: boolean; callers?: number[]; informationTypeId?: number | null; name: string | null; matchExpression: MatchGroup | null },
+>(
   routes: R[],
   routeId: number | "new",
   callers: number[],
-): R | undefined =>
-  routes.find(
+  informationTypeId: number | null = null,
+): R | undefined => {
+  const mine = new Set(callers);
+  return routes.find(
     (r) =>
       r.id !== routeId &&
       r.fallback &&
-      ((r.callers ?? []).length === 0 || callers.length === 0 || r.callers!.some((c) => callers.includes(c))),
+      (informationTypeId == null || r.informationTypeId == null || r.informationTypeId === informationTypeId) &&
+      ((r.callers ?? []).length === 0 || mine.size === 0 || r.callers!.some((c) => mine.has(c))),
   );
+};
 
 /**
  * Who picks up a response published on the bus.
