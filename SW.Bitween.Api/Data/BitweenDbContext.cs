@@ -263,6 +263,9 @@ namespace SW.Bitween
                     .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
                 bgr.HasOne(p => p.ApiGateway).WithMany(p => p.Routes).HasForeignKey(p => p.ApiGatewayId)
                     .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+                bgr.HasOne(p => p.ScheduledJob).WithMany(p => p.Routes).HasForeignKey(p => p.ScheduledJobId)
+                    .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+                bgr.Property(p => p.NamePattern).HasMaxLength(SW.Bitween.Model.ScheduledJobRouteCreate.NamePatternMaxLength);
                 // A subscription's Then steps. Restrict: deleting it removes them first, by hand.
                 bgr.HasOne(p => p.AfterSubscription).WithMany().HasForeignKey(p => p.AfterSubscriptionId)
                     .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
@@ -334,7 +337,6 @@ namespace SW.Bitween
 
                 b.Property(p => p.HandlerProperties).StoreAsJson().Encrypted();
                 b.Property(p => p.MapperProperties).StoreAsJson().Encrypted();
-                b.Property(p => p.ReceiverProperties).StoreAsJson().Encrypted();
                 b.Property(p => p.ValidatorProperties).StoreAsJson().Encrypted();
                 b.Property(p => p.DocumentFilter).StoreAsJson();
 
@@ -343,11 +345,9 @@ namespace SW.Bitween
                 b.Property(p => p.MapperId).HasMaxLength(200).IsUnicode(false);
                 b.Property(p => p.HandlerId).HasMaxLength(200).IsUnicode(false);
                 // Pinned versions, null to follow whatever is current. See SubscriptionConfiguration.HandlerVersion.
-                b.Property(p => p.ReceiverVersion).HasMaxLength(50).IsUnicode(false);
                 b.Property(p => p.ValidatorVersion).HasMaxLength(50).IsUnicode(false);
                 b.Property(p => p.MapperVersion).HasMaxLength(50).IsUnicode(false);
                 b.Property(p => p.HandlerVersion).HasMaxLength(50).IsUnicode(false);
-                b.Property(p => p.ReceiverId).HasMaxLength(200).IsUnicode(false);
                 b.Property(p => p.ValidatorId).HasMaxLength(200).IsUnicode(false);
 
                 b.Property(p => p.Type).HasConversion<byte>();
@@ -561,7 +561,32 @@ namespace SW.Bitween
                 b.Property(p => p.Id).ValueGeneratedOnAdd();
                 b.Property(p => p.ErrorMessage).HasMaxLength(4000);
                 b.Property(p => p.ExchangeIds).IsSeparatorDelimited();
+                // JSON, not delimited: a file name may hold any separator.
+                b.Property(p => p.Unrouted).StoreAsJson();
                 b.HasIndex(p => new { p.SubscriptionId, p.StartedOn });
+                b.HasIndex(p => new { p.ScheduledJobId, p.StartedOn });
+            });
+
+            modelBuilder.Entity<Domain.ScheduledJobs.ScheduledJob>(b =>
+            {
+                b.ToTable("ScheduledJobs");
+                b.Property(p => p.Id).ValueGeneratedOnAdd();
+                b.Property(p => p.Name).HasMaxLength(100).IsRequired();
+                b.OwnsMany(p => p.Schedules, schedules =>
+                {
+                    schedules.ToTable("ScheduledJobSchedules");
+                    schedules.Property(p => p.On).HasConversion<long>();
+                    schedules.Property(p => p.Recurrence).HasConversion<byte>();
+                });
+                b.Property(p => p.ReceiverId).HasMaxLength(200).IsUnicode(false);
+                b.Property(p => p.ReceiverVersion).HasMaxLength(50).IsUnicode(false);
+                b.Property(p => p.ReceiverProperties).StoreAsJson().Encrypted();
+                b.Property(p => p.WhenNoRoute).HasConversion<byte>();
+                b.Property(p => p.LastException);
+                b.HasOne<Document>().WithMany().HasForeignKey(p => p.DocumentId).OnDelete(DeleteBehavior.Restrict);
+                // Restrict, as for subscriptions: a data source a job still reads can't just vanish.
+                b.HasOne<DataSource>().WithMany().HasForeignKey(p => p.DataSourceId).IsRequired(false)
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
             modelBuilder.Entity<RetryGroupUsage>(b =>

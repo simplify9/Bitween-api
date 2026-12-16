@@ -147,6 +147,37 @@ public class ApiGatewayRouteTests(BitweenFixture fixture)
     }
 
     [Fact]
+    public async Task A_callers_fallback_takes_only_the_calls_none_of_its_other_routes_took()
+    {
+        var w = await Arrange();
+        await AddRoute(w, new ApiGatewayRouteCreate { SubscriptionId = w.Erp, AnswersCaller = true, MatchExpression = new OneOfSpec("$.status", ["DONE"]) });
+        await AddRoute(w, new ApiGatewayRouteCreate { SubscriptionId = w.SystemB, Fallback = true, AnswersCaller = false });
+
+        await Call(w, w.Key, "{\"status\":\"DONE\"}");
+        Assert.Single(await ExchangesOf(w.Erp));
+        Assert.Empty(await ExchangesOf(w.SystemB));
+
+        // Nothing else took it: the fallback does, so the caller is not told there is no route.
+        var (result, _) = await Call(w, w.Key, "{\"status\":\"OPEN\"}");
+        Assert.IsType<AcceptedResult>(result);
+        Assert.Single(await ExchangesOf(w.SystemB));
+    }
+
+    [Fact]
+    public async Task Saving_refuses_a_fallback_with_a_condition_and_two_fallbacks_for_one_caller()
+    {
+        var w = await Arrange();
+        await AddRoute(w, new ApiGatewayRouteCreate { SubscriptionId = w.Erp, Fallback = true });
+
+        var conditional = await Assert.ThrowsAsync<SWValidationException>(() => AddRoute(w,
+            new ApiGatewayRouteCreate { SubscriptionId = w.SystemB, Fallback = true, Callers = [w.Other], MatchExpression = new OneOfSpec("$.status", ["DONE"]) }));
+        Assert.Contains("no condition", conditional.Message);
+        var second = await Assert.ThrowsAsync<SWValidationException>(() => AddRoute(w,
+            new ApiGatewayRouteCreate { SubscriptionId = w.SystemB, Fallback = true, Callers = [w.Other] }));
+        Assert.Contains("already has a fallback", second.Message);
+    }
+
+    [Fact]
     public async Task A_call_no_route_takes_is_kept_as_an_arrival_and_answered_as_the_caller_says()
     {
         var w = await Arrange();

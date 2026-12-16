@@ -2,6 +2,7 @@
 using Microsoft.EntityFrameworkCore;
 using SW.EfCoreExtensions;
 using SW.Bitween.Domain;
+using SW.Bitween.Domain.Gateway;
 using SW.Bitween.Model;
 using SW.PrimitiveTypes;
 using System;
@@ -25,13 +26,32 @@ namespace SW.Bitween.Resources.Subscriptions
                 await requestContext.EnsurePermission(_dbContext, Model.Permissions.Subscriptions.Create);
             var entity = await _dbContext.FindAsync<Subscription>(key);
 
+            // A scheduled job's subscription: its receiver and schedules are the job's.
+            var job = entity.Type == SubscriptionType.Receiving
+                ? await ScheduledJobs.JobLinks.JobOf(_dbContext, key)
+                : null;
+
             // Capture before SetSchedules replaces the collection.
             var oldSchedules = entity.Schedules.ToList();
+            var oldJobSchedules = job?.Schedules.ToList();
             // And before SetProperties copies the model's adapter ids over the stored ones.
-            var storedAdapters = SubscriptionConfigurationApplier.StoredAdapters.Of(entity);
+            var storedAdapters = SubscriptionConfigurationApplier.StoredAdapters.Of(entity, job);
 
+            var oldPartnerId = entity.PartnerId;
             // Name and the runtime-state fields, which only an update may set.
             _dbContext.Entry(entity).SetProperties(model);
+            // Saved the old way, a job's first route's subscription stands for the job: on and off, and
+            // named, together. Another route's is only itself.
+            if (job != null && await ScheduledJobs.JobLinks.LeadsAsync(_dbContext, job.Id, key))
+            {
+                job.Name = model.Name;
+                job.Inactive = model.Inactive;
+            }
+            // Its partner, set the old way, is what its job routes run as, as it was before routes.
+            if (entity.Type == SubscriptionType.Receiving && entity.PartnerId != oldPartnerId)
+                await _dbContext.Set<Route>()
+                    .Where(r => r.ScheduledJobId != null && r.SubscriptionId == key && r.PartnerId == oldPartnerId)
+                    .ForEachAsync(r => r.PartnerId = entity.PartnerId);
 
             if (model.CustomRetryPolicy == null && model.RetryPolicyId != null &&
                 !await _dbContext.Set<RetryPolicy>().AnyAsync(p => p.Id == model.RetryPolicyId))
@@ -39,13 +59,14 @@ namespace SW.Bitween.Resources.Subscriptions
                     $"Retry policy {model.RetryPolicyId} was not found.");
 
             // Everything a person configures, through the same code the create handler runs.
-            await SubscriptionConfigurationApplier.Apply(_dbContext, adapterRequirements, entity, model, storedAdapters);
+            await SubscriptionConfigurationApplier.Apply(_dbContext, adapterRequirements, entity, model, storedAdapters, job);
 
             await _dbContext.SaveChangesAsync();
             await BitweenCache.BroadcastRevoke();
 
             // Sync Quartz: unschedule removed entries, schedule new/kept ones.
             await subScheduler.Sync(entity, oldSchedules);
+            if (job != null) await subScheduler.Sync(job, oldJobSchedules);
 
             await revisions.RecordAsync(key);
             return null;

@@ -192,15 +192,23 @@ public class GatewayController(
         // Every route for this caller whose condition the call meets runs - side by side, under the
         // call's one arrival. Only subscriptions of the caller's type: they read what it sends.
         var runs = new List<(Route Route, Subscription Subscription)>();
+        (Route Route, Subscription Subscription) fallback = default;
         foreach (var route in apiGateway.Routes.Where(r =>
                      !r.Inactive && (r.Callers.Count == 0 || r.Callers.Any(c => c.PartnerId == partner.Id))))
         {
             var runsSubscription = await cache.SubscriptionByIdAsync(route.SubscriptionId);
             if (runsSubscription == null || runsSubscription.DocumentId != caller.DocumentId) continue;
+            if (route.Fallback)
+            {
+                fallback = fallback.Route == null ? (route, runsSubscription) : fallback;
+                continue;
+            }
             if (route.MatchExpression != null
                 && !await filterService.Matches(caller.DocumentId, xchangeFile, route.MatchExpression)) continue;
             runs.Add((route, runsSubscription));
         }
+        // The caller's fallback takes the call only when no other of its routes did.
+        if (runs.Count == 0 && fallback.Route != null) runs.Add(fallback);
         // The one whose result a /sync call is answered with; the others run on their own.
         var answering = runs.FirstOrDefault(r => r.Route.AnswersCaller);
         var main = answering.Subscription ?? runs.FirstOrDefault().Subscription;

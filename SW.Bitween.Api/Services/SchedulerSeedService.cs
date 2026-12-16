@@ -13,7 +13,7 @@ using System.Threading.Tasks;
 
 namespace SW.Bitween;
 
-// Registers all active Receiving and Aggregation subscriptions with Quartz on startup.
+// Registers all active scheduled jobs and Aggregation subscriptions with Quartz on startup.
 // Uses ScheduleIfNotExists so restarts are idempotent against a persistent Quartz store.
 public class SchedulerSeedService(IServiceProvider sp, ILogger<SchedulerSeedService> logger) : BackgroundService
 {
@@ -56,11 +56,25 @@ public class SchedulerSeedService(IServiceProvider sp, ILogger<SchedulerSeedServ
             () => scheduleRepo.Schedule<Services.XchangeStates.XchangeStateFillJob>(options.XchangeStateFillCron),
             nameof(Services.XchangeStates.XchangeStateFillJob), stoppingToken);
 
+        var jobs = await dbContext.Set<Domain.ScheduledJobs.ScheduledJob>()
+            .Where(j => !j.Inactive && j.Schedules.Any())
+            .ToListAsync(stoppingToken);
+
+        foreach (var job in jobs)
+        {
+            try
+            {
+                await subScheduler.ScheduleAll(job);
+                logger.LogInformation("Seeded Quartz schedules for scheduled job {Id}", job.Id);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Failed to seed Quartz schedule for scheduled job {Id}", job.Id);
+            }
+        }
+
         var subscriptions = await dbContext.Set<Subscription>()
-            .Where(s =>
-                (s.Type == SubscriptionType.Receiving || s.Type == SubscriptionType.Aggregation) &&
-                !s.Inactive &&
-                s.Schedules.Any())
+            .Where(s => s.Type == SubscriptionType.Aggregation && !s.Inactive && s.Schedules.Any())
             .ToListAsync(stoppingToken);
 
         foreach (var sub in subscriptions)

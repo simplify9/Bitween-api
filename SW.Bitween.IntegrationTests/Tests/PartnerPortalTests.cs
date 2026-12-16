@@ -102,7 +102,7 @@ public class PartnerPortalTests(BitweenFixture fixture)
         world.MySubscription.Inactive = false;
         world.MySubscription.SetDictionaries(
             new Dictionary<string, string> { ["Url"] = "https://archive.internal/receipts", ["Password"] = "s3cret" },
-            new Dictionary<string, string>(), new Dictionary<string, string>(), new Dictionary<string, string>(),
+            new Dictionary<string, string>(), new Dictionary<string, string>(),
             new Dictionary<string, string>());
         await db.SaveChangesAsync();
 

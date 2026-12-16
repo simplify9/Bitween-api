@@ -25,16 +25,33 @@ public class ClearRunning(BitweenDbContext dbContext, RequestContext requestCont
         await requestContext.EnsurePermission(dbContext, Model.Permissions.Subscriptions.Operate);
 
         var entity = await dbContext.FindAsync<Subscription>(key) ?? throw new SWNotFoundException(key.ToString());
-        if (!entity.IsRunning) return new { entity.Id, Cleared = false };
 
-        var scheduler = await schedulerFactory.GetScheduler();
-        var jobs = scheduleRepo.GetJobDefinitions().ToDictionary(d => d.JobType);
-        if ((await GetScheduleHealth.CurrentlyRunningSubscriptionIds(scheduler, jobs)).Contains(key))
-            throw new SWValidationException("STILL_RUNNING",
-                "This job is running right now on this node. Wait for it to finish; it clears the flag itself.");
+        // A scheduled job asked for by its subscription: the flag is the job's.
+        var job = await ScheduledJobs.JobLinks.JobOf(dbContext, key);
+        if (job != null)
+        {
+            if (!job.IsRunning) return new { entity.Id, Cleared = false };
+            await EnsureNotRunningHere(scheduleRepo, schedulerFactory, job.Id);
+            job.ClearRunning();
+            await dbContext.SaveChangesAsync();
+            return new { entity.Id, Cleared = true };
+        }
+
+        if (!entity.IsRunning) return new { entity.Id, Cleared = false };
+        await EnsureNotRunningHere(scheduleRepo, schedulerFactory, key);
 
         entity.ClearRunning();
         await dbContext.SaveChangesAsync();
         return new { entity.Id, Cleared = true };
+    }
+
+    /// <summary>Refuses while the run really is going on this node: its own finish clears the flag.</summary>
+    internal static async Task EnsureNotRunningHere(IScheduleRepository scheduleRepo, ISchedulerFactory schedulerFactory, int id)
+    {
+        var scheduler = await schedulerFactory.GetScheduler();
+        var jobs = scheduleRepo.GetJobDefinitions().ToDictionary(d => d.JobType);
+        if ((await GetScheduleHealth.CurrentlyRunningSubscriptionIds(scheduler, jobs)).Contains(id))
+            throw new SWValidationException("STILL_RUNNING",
+                "This job is running right now on this node. Wait for it to finish; it clears the flag itself.");
     }
 }

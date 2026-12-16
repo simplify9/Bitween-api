@@ -303,6 +303,7 @@ public sealed class BitweenFixture : IAsyncLifetime
                     services.AddSingleton<INativeInfolinkReceiver, NativeFailingTestReceiver>();
                     services.AddSingleton<INativeInfolinkReceiver, NativePartlyFailingTestReceiver>();
                     services.AddSingleton<INativeInfolinkReceiver, NativeEmptyTestReceiver>();
+                    services.AddSingleton<INativeInfolinkReceiver, NativeNamedTestReceiver>();
                     // Scoped, as a run sets it up from its settings: a singleton would carry one run into the next.
                     services.AddScoped<INativeInfolinkReceiver, NativeBookmarkTestReceiver>();
                     services.AddScoped<INativeInfolinkHandler, NativeSmtpHandler>();

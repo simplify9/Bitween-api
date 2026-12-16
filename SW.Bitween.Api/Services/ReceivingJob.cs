@@ -9,9 +9,15 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using SW.Bitween.Services.Adapters;
+using SW.Bitween.Domain.ScheduledJobs;
 
 namespace SW.Bitween;
 
+/// <param name="SubscriptionId">
+/// The scheduled job's id. Named for what it was: these parameters are stored with every trigger in
+/// the scheduler, and a job kept the id its Receiving subscription had, so the triggers registered
+/// before jobs were their own still run it.
+/// </param>
 public record ReceivingJobParams(int SubscriptionId, string? CronExpression);
 
 [ScheduleConfig(AllowConcurrentExecution = false, MisfireInstructions = MisfireInstructions.Skip)]
@@ -20,32 +26,50 @@ public class ReceivingJob(
     RunFlagUpdater runFlagUpdater,
     IAdapterInvoker adapterInvoker,
     XchangeService xchangeService,
+    FilterService filterService,
+    IInfolinkCache cache,
     ILogger<ReceivingJob> logger,
     Services.ReceiverBookmarks bookmarks = null,
     BitweenOptions options = null) : IScheduledJob<ReceivingJobParams>
 {
+    /// <summary>A route that can take items now, with the subscription it runs them through.</summary>
+    private record Taker(Domain.Gateway.Route Route, Subscription Subscription);
+
     public async Task Execute(ReceivingJobParams jobParams)
     {
-        var rec = await dbContext.Set<Subscription>()
-            .FirstOrDefaultAsync(s => s.Id == jobParams.SubscriptionId && !s.Inactive);
+        var job = await dbContext.Set<ScheduledJob>()
+            .Include(j => j.Routes)
+            .FirstOrDefaultAsync(j => j.Id == jobParams.SubscriptionId && !j.Inactive);
 
-        if (rec == null) return;
-        if (Services.Mirror.MirrorTraffic.HoldsScheduledRun(options, rec, jobParams.CronExpression))
+        if (job == null) return;
+
+        // Routes that are on, running a subscription that is on and reads what the job picks up.
+        var takers = new List<Taker>();
+        foreach (var route in job.Routes.Where(r => !r.Inactive).OrderBy(r => r.Id))
+        {
+            var subscription = await cache.SubscriptionByIdAsync(route.SubscriptionId);
+            if (subscription != null && subscription.DocumentId == job.DocumentId)
+                takers.Add(new Taker(route, subscription));
+        }
+
+        if (Services.Mirror.MirrorTraffic.HoldsScheduledRun(options,
+                takers.Count > 0 && takers.All(t => t.Subscription.PausedOn != null), jobParams.CronExpression))
         {
             // Held, but its next run still moves on, so its page doesn't show one in the past.
-            try { rec.SetSchedules(); await dbContext.SaveChangesAsync(); }
+            try { job.SetSchedules(); await dbContext.SaveChangesAsync(); }
             catch (BitweenException) { }
             return;
         }
 
         // Atomic DB-level guard: returns false if another execution is already running.
-        var isIdle = await runFlagUpdater.MarkAsRunning(rec.Id);
+        var isIdle = await runFlagUpdater.MarkJobAsRunning(job.Id);
         if (!isIdle) return;
 
         var startedOn = DateTime.UtcNow;
-        // Populated as files come in, so a mid-loop failure still leaves the ones that
+        // Populated as items come in, so a mid-loop failure still leaves the ones that
         // did make it through visible on the attempt record rather than orphaned.
         var createdExchangeIds = new List<string>();
+        var unrouted = new List<string>();
 
         // Advances regardless of outcome: the Quartz trigger fires on its own cron no
         // matter what happens below, so "next run" has to track that, not the receive
@@ -55,77 +79,106 @@ public class ReceivingJob(
         // must not stop the step below from running.
         try
         {
-            rec.SetSchedules();
+            job.SetSchedules();
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Could not advance the schedule for subscription {SubscriptionId}", jobParams.SubscriptionId);
+            logger.LogError(ex, "Could not advance the schedule for scheduled job {JobId}", job.Id);
         }
 
         try
         {
             var globals = await dbContext.Set<GlobalAdapterValuesSet>().ToArrayAsync();
-            var startupParameters = rec.ReceiverProperties.ToDictionary().Fill(null, globals)
-                .WithDataSource(rec.DataSourceId)
-                // The receiver's cursor is namespaced by this. Without it, two subscriptions
-                // polling one data source share a cursor and split the rows between them.
-                .WithSubscription(rec.Id);
+            var startupParameters = job.ReceiverProperties.ToDictionary().Fill(null, globals)
+                .WithDataSource(job.DataSourceId)
+                // The receiver's cursor is namespaced by this. Without it, two jobs polling one
+                // data source share a cursor and split the rows between them. The job's id is the
+                // one its subscription had, so a cursor kept from before is still found.
+                .WithSubscription(job.Id);
 
             // A receiver that keeps a bookmark is handed the one its last good run left.
             string bookmark = null;
-            var keepsBookmark = bookmarks != null && await bookmarks.KeptByAsync(rec.ReceiverRef);
+            var keepsBookmark = bookmarks != null && await bookmarks.KeptByAsync(job.ReceiverRef);
             if (keepsBookmark)
             {
-                bookmark = (await bookmarks.GetAsync(rec.Id, rec.ReceiverRef))?.Value;
+                bookmark = (await bookmarks.GetAsync(job.Id, job.ReceiverRef))?.Value;
                 if (bookmark != null) startupParameters[Services.ReceiverBookmarks.StartupKey] = bookmark;
             }
 
-            await RunReceiver(rec.ReceiverRef, startupParameters, rec.Id, createdExchangeIds,
-                keepsBookmark ? next => bookmarks.SetAsync(rec.Id, rec.ReceiverRef, next) : null, bookmark);
-            rec.SetHealth();
-            RecordAttempt(rec.Id, startedOn,
+            await RunReceiver(job, takers, startupParameters, createdExchangeIds, unrouted,
+                keepsBookmark ? next => bookmarks.SetAsync(job.Id, job.ReceiverRef, next) : null, bookmark);
+
+            if (unrouted.Count > 0 && job.WhenNoRoute == NoRouteAction.Fail)
+                throw new NoRouteForItemsException(unrouted, leftAtSource: !keepsBookmark);
+
+            job.SetHealth();
+            RecordAttempt(job.Id, startedOn,
                 createdExchangeIds.Count > 0 ? ReceiveOutcome.Received : ReceiveOutcome.NoNewData,
-                null, createdExchangeIds);
+                null, createdExchangeIds, unrouted);
         }
         catch (Exception ex)
         {
-            rec.SetHealth(ex.ToString());
-            RecordAttempt(rec.Id, startedOn, ReceiveOutcome.Failed, ex.ToString(), createdExchangeIds);
-            logger.LogError(ex, "Error processing receiver for subscription {SubscriptionId}", jobParams.SubscriptionId);
+            job.SetHealth(ex.ToString());
+            RecordAttempt(job.Id, startedOn, ReceiveOutcome.Failed, ex.ToString(), createdExchangeIds, unrouted);
+            logger.LogError(ex, "Error processing receiver for scheduled job {JobId}", job.Id);
         }
         finally
         {
-            await runFlagUpdater.MarkAsIdle(rec.Id);
+            await runFlagUpdater.MarkJobAsIdle(job.Id);
         }
 
         await dbContext.SaveChangesAsync();
     }
 
     private void RecordAttempt(
-        int subscriptionId, DateTime startedOn, ReceiveOutcome outcome, string errorMessage,
-        List<string> exchangeIds)
+        int jobId, DateTime startedOn, ReceiveOutcome outcome, string errorMessage,
+        List<string> exchangeIds, List<string> unrouted)
     {
         dbContext.Add(new ReceiveAttempt
         {
-            SubscriptionId = subscriptionId,
+            ScheduledJobId = jobId,
             StartedOn = startedOn,
             FinishedOn = DateTime.UtcNow,
             Outcome = outcome,
             ErrorMessage = errorMessage,
             ExchangeIds = exchangeIds.ToArray(),
+            Unrouted = unrouted.ToArray(),
         });
     }
 
+    /// <summary>
+    /// The routes that take an item: every one whose name pattern and condition it meets, or, when
+    /// none does, the fallback. A condition that can't be read from the item throws, and the item is
+    /// left at the source as one that could not be received.
+    /// </summary>
+    private async Task<List<(Domain.Gateway.Route, Subscription)>> TakersOf(ScheduledJob job,
+        IReadOnlyList<Taker> takers, XchangeFile item)
+    {
+        var taking = new List<(Domain.Gateway.Route, Subscription)>();
+        foreach (var taker in takers.Where(t => !t.Route.Fallback))
+        {
+            if (!NamePatterns.Matches(taker.Route.NamePattern, item.Filename)) continue;
+            if (taker.Route.MatchExpression != null
+                && !await filterService.Matches(job.DocumentId, item, taker.Route.MatchExpression)) continue;
+            taking.Add((taker.Route, taker.Subscription));
+        }
+
+        if (taking.Count == 0 && takers.FirstOrDefault(t => t.Route.Fallback) is { } fallback)
+            taking.Add((fallback.Route, fallback.Subscription));
+        return taking;
+    }
+
     private async Task RunReceiver(
-        string serverlessId, IDictionary<string, string> startupParameters, int subId,
-        List<string> createdExchangeIds, Func<string, Task> keepBookmark = null, string bookmark = null)
+        ScheduledJob job, IReadOnlyList<Taker> takers, IDictionary<string, string> startupParameters,
+        List<string> createdExchangeIds, List<string> unrouted, Func<string, Task> keepBookmark = null,
+        string bookmark = null)
     {
         // One session for the whole run: Initialize, the listing, every GetFile and DeleteFile, and
         // Finalize all have to reach the SAME instance, or Initialize runs somewhere the listing
         // never sees. A resident receiver is rented from the pool and held for the duration; a
         // classic one is spawned; a native one is just an object. The pipeline cannot tell.
         await using var session = await adapterInvoker.BeginAsync(
-            serverlessId, AdapterRole.Receiver, startupParameters);
+            job.ReceiverRef, AdapterRole.Receiver, startupParameters);
 
         await session.InvokeAsync(nameof(IInfolinkReceiver.Initialize));
 
@@ -136,34 +189,52 @@ public class ReceivingJob(
         {
             var fileList = (await session.InvokeAsync<IEnumerable<string>>(nameof(IInfolinkReceiver.ListFiles))).ToList();
 
-            logger.LogInformation("Subscription '{SubId}' found {Count} items for retrieval.", subId, fileList.Count);
+            logger.LogInformation("Scheduled job '{JobId}' found {Count} items for retrieval.", job.Id, fileList.Count);
 
-            // One file at a time, each on its own. A file that could not be read or submitted used to
+            // One item at a time, each on its own. An item that could not be read or submitted used to
             // end the run, and since it stays at the source it ended every run after: one corrupt
             // file at the top of the listing and nothing behind it was ever received. Now it is left
             // where it is, reported, and the rest go through.
             foreach (var file in fileList)
             {
-                string exchangeId;
+                IReadOnlyList<string> exchangeIds;
                 try
                 {
                     var xchangeFile = await session.InvokeAsync<XchangeFile>(nameof(IInfolinkReceiver.GetFile), file);
-                    logger.LogInformation("Submitting received file for subscriber: '{SubId}'.", subId);
-                    exchangeId = await xchangeService.SubmitSubscriptionXchange(subId, xchangeFile);
+                    var taking = await TakersOf(job, takers, xchangeFile);
+                    if (taking.Count == 0)
+                    {
+                        // No route takes it. Left, it stays for a route to come; dropped, it goes
+                        // and only its arrival says it came. Failing the run leaves it too.
+                        unrouted.Add(xchangeFile.Filename ?? file);
+                        if (job.WhenNoRoute == NoRouteAction.Drop)
+                        {
+                            await xchangeService.RecordUnroutedJobItem(job.Id, job.DocumentId, xchangeFile);
+                            await session.InvokeAsync(nameof(IInfolinkReceiver.DeleteFile), file);
+                        }
+                        continue;
+                    }
+
+                    logger.LogInformation("Submitting received item of scheduled job '{JobId}' to {Count} route(s).",
+                        job.Id, taking.Count);
+                    exchangeIds = await xchangeService.SubmitJobItem(job.Id, job.DocumentId, taking, xchangeFile);
                 }
                 catch (Exception ex)
                 {
-                    logger.LogError(ex, "Subscription {SubId} could not receive {File}; it is left at the source.", subId, file);
+                    logger.LogError(ex, "Scheduled job {JobId} could not receive {File}; it is left at the source.", job.Id, file);
                     failed.Add($"{file}: {ex.Message}");
                     continue;
                 }
 
-                createdExchangeIds.Add(exchangeId);
+                createdExchangeIds.AddRange(exchangeIds);
+                // Only once every route's exchange exists: deleting first could lose the item to a
+                // failure between the two.
                 await session.InvokeAsync(nameof(IInfolinkReceiver.DeleteFile), file);
             }
 
             // Only once every item was taken in: a bookmark moved past one that failed would leave
-            // it behind for good. Asked before Finalize, while the receiver still has the run.
+            // it behind for good. Asked before Finalize, while the receiver still has the run. An
+            // item no route took doesn't hold it back: a receiver that reads forward can't leave one.
             if (keepBookmark != null && failed.Count == 0)
             {
                 var next = await session.InvokeAsync<string>(Services.ReceiverBookmarks.Method);
@@ -179,6 +250,13 @@ public class ReceivingJob(
             throw new ReceiverPartlyFailedException(failed);
     }
 }
+
+/// <summary>Items no route took, on a job set to fail the run for them.</summary>
+/// <remarks>A receiver that reads forward from a bookmark has moved past them; one that deletes what it takes has left them.</remarks>
+public class NoRouteForItemsException(IReadOnlyCollection<string> names, bool leftAtSource = true)
+    : Exception($"{names.Count} item(s) matched no route and " +
+                (leftAtSource ? "were left at the source" : "were skipped: this receiver reads on from where it stopped") +
+                ":\n" + string.Join("\n", names));
 
 /// <summary>
 /// Some items of a run could not be received. Thrown once the rest have been, so the run is

@@ -114,7 +114,7 @@ public class BusSourceValuesTests(BitweenFixture fixture)
 
         var subscription = new Subscription(Unique("Route runs"), doc.Id, SubscriptionType.BusGateway)
             { Inactive = false, HandlerId = Responder };
-        subscription.SetDictionaries(Props(("Url", url)), Props(), Props(), Props(), Props());
+        subscription.SetDictionaries(Props(("Url", url)), Props(), Props(), Props());
         db.Add(subscription);
         await db.SaveChangesAsync();
 
@@ -195,7 +195,7 @@ public class BusSourceValuesTests(BitweenFixture fixture)
         {
             Inactive = false, HandlerId = Responder, ResponseMessageTypeName = message,
         };
-        source.SetDictionaries(Props(("Body", "{\"ack\":true}")), Props(), Props(), Props(), Props());
+        source.SetDictionaries(Props(("Body", "{\"ack\":true}")), Props(), Props(), Props());
         db.Add(source);
         await db.SaveChangesAsync();
         return source.Id;

@@ -318,7 +318,7 @@ public class ExchangeHandoffTests(BitweenFixture fixture)
         }
 
         subscription.SetDictionaries(
-            handler, mapper, new Dictionary<string, string>(),
+            handler, mapper,
             new Dictionary<string, string>(), new Dictionary<string, string>());
         subscription.SetRetryPolicy(null, new CustomRetryPolicy
         {

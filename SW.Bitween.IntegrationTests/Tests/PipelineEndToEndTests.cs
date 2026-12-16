@@ -255,8 +255,7 @@ public class PipelineEndToEndTests(BitweenFixture fixture)
         };
         subscription.SetDictionaries(
             (IReadOnlyDictionary<string, string>)(handlerProperties ?? new Dictionary<string, string>()),
-            (IReadOnlyDictionary<string, string>)(mapperProperties ?? new Dictionary<string, string>()),
-            new Dictionary<string, string>(), new Dictionary<string, string>(),
+            (IReadOnlyDictionary<string, string>)(mapperProperties ?? new Dictionary<string, string>()), new Dictionary<string, string>(),
             new Dictionary<string, string>());
 
         db.Add(subscription);

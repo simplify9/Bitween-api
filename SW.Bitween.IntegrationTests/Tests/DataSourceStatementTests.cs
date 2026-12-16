@@ -316,8 +316,7 @@ public class DataSourceStatementTests(BitweenFixture fixture)
             HandlerId = "bitween.db.oracle"
         };
 
-        subscription.SetDictionaries(handlerProperties, new Dictionary<string, string>(),
-            new Dictionary<string, string>(), new Dictionary<string, string>(),
+        subscription.SetDictionaries(handlerProperties, new Dictionary<string, string>(), new Dictionary<string, string>(),
             new Dictionary<string, string>());
 
         db.Add(subscription);

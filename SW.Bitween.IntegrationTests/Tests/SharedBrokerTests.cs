@@ -405,8 +405,7 @@ public class SharedBrokerTests(BitweenFixture fixture)
                 Inactive = false,
             };
             subscription.SetDictionaries(
-                new Dictionary<string, string>(), new Dictionary<string, string>(),
-                new Dictionary<string, string>(), new Dictionary<string, string>(),
+                new Dictionary<string, string>(), new Dictionary<string, string>(), new Dictionary<string, string>(),
                 new Dictionary<string, string>());
 
             db.Add(subscription);

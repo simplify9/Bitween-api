@@ -1798,6 +1798,10 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_on");
 
+                    b.Property<bool>("Fallback")
+                        .HasColumnType("boolean")
+                        .HasColumnName("fallback");
+
                     b.Property<bool>("Inactive")
                         .HasColumnType("boolean")
                         .HasColumnName("inactive");
@@ -1819,6 +1823,11 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("name");
 
+                    b.Property<string>("NamePattern")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name_pattern");
+
                     b.Property<int?>("PartnerId")
                         .HasColumnType("integer")
                         .HasColumnName("partner_id");
@@ -1826,6 +1835,10 @@ namespace SW.Bitween.PgSql.Migrations
                     b.Property<int>("PassOn")
                         .HasColumnType("integer")
                         .HasColumnName("pass_on");
+
+                    b.Property<int?>("ScheduledJobId")
+                        .HasColumnType("integer")
+                        .HasColumnName("scheduled_job_id");
 
                     b.Property<int>("SubscriptionId")
                         .HasColumnType("integer")
@@ -1845,6 +1858,9 @@ namespace SW.Bitween.PgSql.Migrations
 
                     b.HasIndex("PartnerId")
                         .HasDatabaseName("ix_route_partner_id");
+
+                    b.HasIndex("ScheduledJobId")
+                        .HasDatabaseName("ix_route_scheduled_job_id");
 
                     b.HasIndex("SubscriptionId")
                         .HasDatabaseName("ix_route_subscription_id");
@@ -2776,16 +2792,27 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("outcome");
 
+                    b.Property<int?>("ScheduledJobId")
+                        .HasColumnType("integer")
+                        .HasColumnName("scheduled_job_id");
+
                     b.Property<DateTime>("StartedOn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("started_on");
 
-                    b.Property<int>("SubscriptionId")
+                    b.Property<int?>("SubscriptionId")
                         .HasColumnType("integer")
                         .HasColumnName("subscription_id");
 
+                    b.PrimitiveCollection<string[]>("Unrouted")
+                        .HasColumnType("text[]")
+                        .HasColumnName("unrouted");
+
                     b.HasKey("Id")
                         .HasName("pk_receive_attempt");
+
+                    b.HasIndex("ScheduledJobId", "StartedOn")
+                        .HasDatabaseName("ix_receive_attempt_scheduled_job_id_started_on");
 
                     b.HasIndex("SubscriptionId", "StartedOn")
                         .HasDatabaseName("ix_receive_attempt_subscription_id_started_on");
@@ -2906,6 +2933,99 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasName("pk_retry_policy");
 
                     b.ToTable("retry_policy", "infolink");
+                });
+
+            modelBuilder.Entity("SW.Bitween.Domain.ScheduledJobs.ScheduledJob", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ConsecutiveFailures")
+                        .HasColumnType("integer")
+                        .HasColumnName("consecutive_failures");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTime>("CreatedOn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_on");
+
+                    b.Property<int?>("DataSourceId")
+                        .HasColumnType("integer")
+                        .HasColumnName("data_source_id");
+
+                    b.Property<int>("DocumentId")
+                        .HasColumnType("integer")
+                        .HasColumnName("document_id");
+
+                    b.Property<bool>("Inactive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("inactive");
+
+                    b.Property<bool>("IsRunning")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_running");
+
+                    b.Property<string>("LastException")
+                        .HasColumnType("text")
+                        .HasColumnName("last_exception");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("modified_by");
+
+                    b.Property<DateTime?>("ModifiedOn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_on");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTime?>("ReceiveOn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("receive_on");
+
+                    b.Property<string>("ReceiverId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("receiver_id");
+
+                    b.Property<string>("ReceiverProperties")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("receiver_properties");
+
+                    b.Property<string>("ReceiverVersion")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("receiver_version");
+
+                    b.Property<DateTime?>("RunningSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("running_since");
+
+                    b.Property<byte>("WhenNoRoute")
+                        .HasColumnType("smallint")
+                        .HasColumnName("when_no_route");
+
+                    b.HasKey("Id")
+                        .HasName("pk_scheduled_job");
+
+                    b.HasIndex("DataSourceId")
+                        .HasDatabaseName("ix_scheduled_job_data_source_id");
+
+                    b.HasIndex("DocumentId")
+                        .HasDatabaseName("ix_scheduled_job_document_id");
+
+                    b.ToTable("scheduled_job", "infolink");
                 });
 
             modelBuilder.Entity("SW.Bitween.Domain.Setting", b =>
@@ -3064,24 +3184,6 @@ namespace SW.Bitween.PgSql.Migrations
                     b.Property<DateTime?>("QuietSince")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("quiet_since");
-
-                    b.Property<DateTime?>("ReceiveOn")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("receive_on");
-
-                    b.Property<string>("ReceiverId")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)")
-                        .HasColumnName("receiver_id");
-
-                    b.Property<string>("ReceiverProperties")
-                        .HasColumnType("jsonb")
-                        .HasColumnName("receiver_properties");
-
-                    b.Property<string>("ReceiverVersion")
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)")
-                        .HasColumnName("receiver_version");
 
                     b.Property<string>("ResponseMessageTypeName")
                         .HasMaxLength(500)
@@ -4421,6 +4523,12 @@ namespace SW.Bitween.PgSql.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_route_partner_partner_id");
 
+                    b.HasOne("SW.Bitween.Domain.ScheduledJobs.ScheduledJob", "ScheduledJob")
+                        .WithMany("Routes")
+                        .HasForeignKey("ScheduledJobId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_route_scheduled_job_scheduled_job_id");
+
                     b.HasOne("SW.Bitween.Domain.Subscription", "Subscription")
                         .WithMany()
                         .HasForeignKey("SubscriptionId")
@@ -4435,6 +4543,8 @@ namespace SW.Bitween.PgSql.Migrations
                     b.Navigation("BusGateway");
 
                     b.Navigation("Partner");
+
+                    b.Navigation("ScheduledJob");
 
                     b.Navigation("Subscription");
                 });
@@ -4560,6 +4670,59 @@ namespace SW.Bitween.PgSql.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_partner_property_change_partner_partner_id");
+                });
+
+            modelBuilder.Entity("SW.Bitween.Domain.ScheduledJobs.ScheduledJob", b =>
+                {
+                    b.HasOne("SW.Bitween.Domain.DataSources.DataSource", null)
+                        .WithMany()
+                        .HasForeignKey("DataSourceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_scheduled_job_data_source_data_source_id");
+
+                    b.HasOne("SW.Bitween.Domain.Document", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_scheduled_job_document_document_id");
+
+                    b.OwnsMany("SW.Bitween.Domain.Schedule", "Schedules", b1 =>
+                        {
+                            b1.Property<int>("ScheduledJobId")
+                                .HasColumnType("integer")
+                                .HasColumnName("scheduled_job_id");
+
+                            b1.Property<int>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("integer")
+                                .HasColumnName("id");
+
+                            NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b1.Property<int>("Id"));
+
+                            b1.Property<bool>("Backwards")
+                                .HasColumnType("boolean")
+                                .HasColumnName("backwards");
+
+                            b1.Property<long>("On")
+                                .HasColumnType("bigint")
+                                .HasColumnName("on");
+
+                            b1.Property<byte>("Recurrence")
+                                .HasColumnType("smallint")
+                                .HasColumnName("recurrence");
+
+                            b1.HasKey("ScheduledJobId", "Id")
+                                .HasName("pk_scheduled_job_schedule");
+
+                            b1.ToTable("scheduled_job_schedule", "infolink");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ScheduledJobId")
+                                .HasConstraintName("fk_scheduled_job_schedule_scheduled_job_scheduled_job_id");
+                        });
+
+                    b.Navigation("Schedules");
                 });
 
             modelBuilder.Entity("SW.Bitween.Domain.Subscription", b =>
@@ -4789,6 +4952,11 @@ namespace SW.Bitween.PgSql.Migrations
             modelBuilder.Entity("SW.Bitween.Domain.Partner", b =>
                 {
                     b.Navigation("Subscriptions");
+                });
+
+            modelBuilder.Entity("SW.Bitween.Domain.ScheduledJobs.ScheduledJob", b =>
+                {
+                    b.Navigation("Routes");
                 });
 
             modelBuilder.Entity("SW.Scheduler.QuartzJobDetail", b =>

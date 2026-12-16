@@ -179,14 +179,14 @@ The retry tree returns `{ rootId, nodes, truncated }`. Each node has its id, `re
 
 ### Then steps
 
-A subscription's `then` is the list of what runs after it delivers: `[{ id, name, subscriptionId, subscriptionName, passOn, matchExpression, partnerId }]`, with `passOn` either `Reply` or `Original`. On a save:
+A subscription's `then` is the list of what runs after it delivers: `[{ id, name, subscriptionId, subscriptionName, passOn, matchExpression, partnerId, fallback }]`, with `passOn` either `Reply` or `Original`. At most one step is the `fallback`, and it has no `matchExpression`. On a save:
 
 - Left out or `null`, `then` changes nothing, and `responseSubscriptionId` is read the older way: it is the one plain step, so `null` removes it. A list, even empty, replaces the steps. A step whose `id` is one of the subscription's keeps that row and its history; two steps with the same `id` are still two steps.
 - A step can define the response subscription it runs as `newSubscription`, created in the same save; that needs `subscriptions.create`.
 - `responseSubscriptionId` still works, for clients made before Then steps. It reads as the target of the subscription's only step, when that step passes on the reply, every time, as the delivery's partner; otherwise as `null`. Saving a different one replaces that step. Saving one on a subscription with any other kind of step is refused: change `then` instead.
 - Beside a `then` that changes the steps, `responseSubscriptionId` is ignored: a client that edits the steps posts back the link it read. Beside an unchanged `then`, a different `responseSubscriptionId` replaces the plain step: a client that reads a subscription, changes the link and posts it all back. Left out or `null` there, it changes nothing. So send one or the other: a `then` and a link that disagree are read by which of the two differs from what is saved.
 
-A scheduled job that pulls files from S3:
+A scheduled job that pulls files from S3, created the old way as its subscription; the receiver, data source and schedules go onto the job it becomes the first route of:
 
 ```json
 {
@@ -290,16 +290,24 @@ Publishing a package, promoting, withdrawing, and publishing from a draft are re
 | `POST /api/apigateways/{id}/removepartner` | `api-gateways.edit`. The same as `removecaller`. |
 | `POST /api/apigateways/{id}/addcaller`, `/updatecaller` | `api-gateways.edit`. `{ partnerId, documentId, syncAnswers?, answers? }`. A caller's type can't change while a route names it. |
 | `POST /api/apigateways/{id}/removecaller` | `api-gateways.edit`. `{ partnerId }`. Takes it off every route; a route left naming no one is removed. |
-| `POST /api/apigateways/{id}/addroute` | `api-gateways.edit`. `{ name?, subscriptionId or newIntegration, callers: [partnerId…], answersCaller, inactive, partnerId, matchExpression }`. Empty `callers` is every caller of the subscription's type; `partnerId` is who it runs as, empty for the caller. Returns its id. Refused when a named partner isn't a caller, sends another type, or already has a route answering it. |
+| `POST /api/apigateways/{id}/addroute` | `api-gateways.edit`. `{ name?, subscriptionId or newIntegration, callers: [partnerId…], answersCaller, inactive, partnerId, matchExpression, fallback }`. A `fallback` route has no `matchExpression`, and a caller has at most one. Empty `callers` is every caller of the subscription's type; `partnerId` is who it runs as, empty for the caller. Returns its id. Refused when a named partner isn't a caller, sends another type, or already has a route answering it. |
 | `POST /api/apigateways/{id}/updateroute` | `api-gateways.edit`. The same, with `routeId`, except that it needs an existing `subscriptionId`: a new one is made only by `addroute`. A `null` name keeps the current one. |
 | `POST /api/apigateways/{id}/removeroute` | `api-gateways.edit`. `{ routeId }` |
 | `GET /api/busgateways`, `GET /api/busgateways/{id}` | `bus-gateways.view` |
 | `POST /api/busgateways` | `bus-gateways.create`. `{ name, documentId, dataSourceId, endpoint }` |
 | `POST /api/busgateways/{id}` | `bus-gateways.edit` |
 | `DELETE /api/busgateways/{id}` | `bus-gateways.delete` |
-| `POST /api/busgateways/{id}/addroute` | `bus-gateways.edit`. `{ name?, subscriptionId or newIntegration, partnerId, matchExpression }` |
-| `POST /api/busgateways/{id}/updateroute` | `bus-gateways.edit`. `{ routeId, name?, subscriptionId, partnerId, matchExpression }`. Leaving `name` out keeps it; `""` clears it. |
+| `POST /api/busgateways/{id}/addroute` | `bus-gateways.edit`. `{ name?, subscriptionId or newIntegration, partnerId, matchExpression, fallback }`. A `fallback` route has no `matchExpression`, and a gateway has at most one. |
+| `POST /api/busgateways/{id}/updateroute` | `bus-gateways.edit`. `{ routeId, name?, subscriptionId, partnerId, matchExpression, fallback }`. Leaving `name` out keeps it; `""` clears it. |
 | `POST /api/busgateways/{id}/removeroute` | `bus-gateways.edit` |
+| `GET /api/scheduledjobs`, `GET /api/scheduledjobs/{id}` | `subscriptions.view`. Every job with its routes, receiver settings left out; one job with its receiver settings, secrets as `__private__`. |
+| `POST /api/scheduledjobs` | `subscriptions.create`. `{ name, documentId, receiverId, receiverVersion?, receiverProperties, dataSourceId?, schedules, inactive, whenNoRoute }`, with `whenNoRoute` `Leave`, `Drop` or `Fail`. A job that is on needs a schedule. Returns its id. |
+| `POST /api/scheduledjobs/{id}` | `subscriptions.edit`. Same body; `documentId` can't change. |
+| `DELETE /api/scheduledjobs/{id}` | `subscriptions.delete`. The job and its routes; their subscriptions stay. |
+| `POST /api/scheduledjobs/{id}/receivenow`, `/clearrunning` | `subscriptions.operate` |
+| `POST /api/scheduledjobs/{id}/addroute` | `subscriptions.edit`. `{ name?, subscriptionId or newIntegration, namePattern, matchExpression, partnerId, fallback, inactive }`. The subscription is a `Receiving` one of the job's information type. A `fallback` route has no conditions, and a job has at most one. Returns its id. |
+| `POST /api/scheduledjobs/{id}/updateroute` | `subscriptions.edit`. The same, with `routeId`. A `null` name keeps the current one. |
+| `POST /api/scheduledjobs/{id}/removeroute` | `subscriptions.edit`. `{ routeId }` |
 
 ## Data sources
 

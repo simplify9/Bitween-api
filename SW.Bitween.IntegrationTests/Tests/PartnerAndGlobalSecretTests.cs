@@ -152,7 +152,6 @@ public class PartnerAndGlobalSecretTests(BitweenFixture fixture)
             new Dictionary<string, string> { ["ApiKey"] = "{{partner.apiKey}}" },
             new Dictionary<string, string>(),
             new Dictionary<string, string>(),
-            new Dictionary<string, string>(),
             new Dictionary<string, string>());
         db.Set<Subscription>().Add(sub);
         await db.SaveChangesAsync();

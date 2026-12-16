@@ -144,7 +144,7 @@ public class OutboxTests(BitweenFixture fixture)
             { Inactive = false, HandlerId = nameof(NativeTestResponder) };
         subscription.SetDictionaries(
             new Dictionary<string, string> { ["Body"] = token },
-            new Dictionary<string, string>(), new Dictionary<string, string>(),
+            new Dictionary<string, string>(),
             new Dictionary<string, string>(), new Dictionary<string, string>());
         db.Add(subscription);
         await db.SaveChangesAsync();

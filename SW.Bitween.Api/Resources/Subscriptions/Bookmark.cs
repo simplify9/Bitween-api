@@ -24,9 +24,11 @@ public class Bookmark(BitweenDbContext dbContext, RequestContext requestContext,
     public async Task<object> Handle(SubscriptionBookmarkRequest request)
     {
         await requestContext.EnsurePermission(dbContext, Model.Permissions.Subscriptions.View);
-        var receiver = await dbContext.Set<Subscription>().AsNoTracking()
-                           .Where(s => s.Id == request.SubscriptionId).Select(s => s.ReceiverId).SingleOrDefaultAsync();
-        var state = string.IsNullOrWhiteSpace(receiver) ? null : await bookmarks.GetAsync(request.SubscriptionId, receiver);
+        // A bookmark is kept by the scheduled job, under the id it kept from its subscription.
+        var jobId = await ScheduledJobs.JobLinks.JobIdOf(dbContext, request.SubscriptionId) ?? request.SubscriptionId;
+        var receiver = await dbContext.Set<Domain.ScheduledJobs.ScheduledJob>().AsNoTracking()
+                           .Where(j => j.Id == jobId).Select(j => j.ReceiverId).SingleOrDefaultAsync();
+        var state = string.IsNullOrWhiteSpace(receiver) ? null : await bookmarks.GetAsync(jobId, receiver);
         return new { state?.Value, UpdatedOn = state?.UpdatedOn };
     }
 }
@@ -40,7 +42,7 @@ public class ForgetBookmark(BitweenDbContext dbContext, RequestContext requestCo
     {
         await requestContext.EnsurePermission(dbContext, Model.Permissions.Subscriptions.Operate);
         if (!await dbContext.Set<Subscription>().AnyAsync(s => s.Id == key)) throw new SWNotFoundException(key.ToString());
-        var forgotten = await bookmarks.ForgetAsync(key);
+        var forgotten = await bookmarks.ForgetAsync(await ScheduledJobs.JobLinks.JobIdOf(dbContext, key) ?? key);
         // What the next run takes changes, so who did it is worth the trail.
         await dbContext.RecordNowAsync(requestContext, Domain.OperatorAction.ForgetBookmark, $"subscription {key}",
             forgotten > 0 ? "the next run starts from the beginning" : "there was no bookmark");

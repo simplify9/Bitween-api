@@ -44,6 +44,13 @@ public static class MirrorTraffic
     public static bool HoldsScheduledRun(BitweenOptions options, Subscription subscription, string cronExpression) =>
         options?.Mirror.Target == true && subscription.PausedOn != null && cronExpression != null;
 
+    /// <summary>
+    /// The same for a scheduled job, which has no pause of its own: held while every subscription its
+    /// routes run is paused - what a mirror pausing a brought job's subscription leaves it as.
+    /// </summary>
+    public static bool HoldsScheduledRun(BitweenOptions options, bool everyRoutePaused, string cronExpression) =>
+        options?.Mirror.Target == true && everyRoutePaused && cronExpression != null;
+
     /// <summary>A key for one rehearsal's calls through a door; close it when the rehearsal ends.</summary>
     public static string OpenKey()
     {

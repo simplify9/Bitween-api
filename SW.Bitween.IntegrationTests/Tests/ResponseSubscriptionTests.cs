@@ -444,7 +444,7 @@ public class ResponseSubscriptionTests(BitweenFixture fixture)
                 Props(("MappingRules", JsonConvert.SerializeObject(new
                 {
                     fields = new[] { new { target = new[] { "ref" }, from = new { kind = "path", path = "order.number" } } },
-                }))), Props(), Props(), Props());
+                }))), Props(), Props());
             await db.SaveChangesAsync();
         }
 
@@ -534,7 +534,7 @@ public class ResponseSubscriptionTests(BitweenFixture fixture)
             HandlerId = Responder,
             RunOnBadResponses = runOnBadResponses,
         };
-        target.SetDictionaries(Props(("Url", targetUrl)), Props(), Props(), Props(), Props());
+        target.SetDictionaries(Props(("Url", targetUrl)), Props(), Props(), Props());
         if (paused) target.Pause();
         db.Add(target);
         await db.SaveChangesAsync();
@@ -544,7 +544,7 @@ public class ResponseSubscriptionTests(BitweenFixture fixture)
             Inactive = false,
             HandlerId = Responder,
         };
-        source.SetDictionaries(Props(("Body", response), ("Bad", bad.ToString())), Props(), Props(), Props(), Props());
+        source.SetDictionaries(Props(("Body", response), ("Bad", bad.ToString())), Props(), Props(), Props());
         db.Add(source);
         db.Add(new Route { AfterSubscription = source, SubscriptionId = target.Id });
         await db.SaveChangesAsync();
