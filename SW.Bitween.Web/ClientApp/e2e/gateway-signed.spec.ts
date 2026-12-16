@@ -49,6 +49,7 @@ test("a gateway switched to signed calls takes a call signed with the partner's 
 
   try {
     await page.goto(`api-gateways/${g.gatewayId}`);
+    await page.getByRole("tab", { name: "How partners call it" }).click();
     await page.locator("#ag-auth-method").selectOption("Signature");
     await page.fill("#ag-sig-header", "X-Hook-Signature");
     await page.locator("#ag-sig-scheme").selectOption("TimestampedHmacSha256");
@@ -56,18 +57,13 @@ test("a gateway switched to signed calls takes a call signed with the partner's 
     await expect(
       page.getByText(/X-Hook-Signature: t=<unix seconds>,v1=/),
     ).toBeVisible();
+    await expect(page.getByLabel("Who this cuts off")).toContainText("Partners calling with API keys will get 401s");
     await page.getByRole("button", { name: "Save changes" }).click();
-    const confirm = page.getByRole("dialog", {
-      name: "Change how partners authenticate?",
-    });
-    await expect(confirm).toContainText(
-      "Only calls signed with an attached partner's secret are accepted.",
-    );
-    await confirm.getByRole("button", { name: "Save changes" }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
 
     // Saved as typed.
     await page.reload();
+    await page.getByRole("tab", { name: "How partners call it" }).click();
     await expect(page.locator("#ag-auth-method")).toHaveValue("Signature");
     await expect(page.locator("#ag-sig-header")).toHaveValue(
       "X-Hook-Signature",

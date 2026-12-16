@@ -456,15 +456,24 @@ export function LinkListCell({
   // buy a popover with a single row in it.
   if (items.length === 1) {
     const only = items[0];
-    return (
+    const link = (
       <Link
         to={only.href}
         onClick={(e) => e.stopPropagation()}
         title={only.name}
-        className="block text-[13px] text-ink-700 hover:link"
+        className="block min-w-0 truncate text-[13px] text-ink-700 hover:link"
       >
         {only.name}
       </Link>
+    );
+    // Its note says as much about one as it does inside the popover about many.
+    return only.note ? (
+      <span className="flex items-center gap-1.5">
+        {link}
+        <span className="shrink-0">{only.note}</span>
+      </span>
+    ) : (
+      link
     );
   }
 

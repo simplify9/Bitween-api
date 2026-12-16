@@ -19,7 +19,7 @@ const ANSWER = {
   sent: "Now: 2026-10-27 14:05\n<question>\nfailed in the last day\n</question>",
 };
 
-function openPage(aiConfigured: boolean, searched: string[] = [], answered = ANSWER, path = "/exchanges") {
+function openPage(aiConfigured: boolean, searched: string[] = [], answered = ANSWER, path = "/exchanges?group=flat") {
   return renderApp(path, {
     config: { aiConfigured },
     handlers: [
@@ -67,7 +67,7 @@ describe("Ask your exchanges", { timeout: 20000 }, () => {
 
   it("keeps the page's filters when nothing usable came back", async () => {
     const unusable = { ...ANSWER, query: "", answer: "", notes: ["There is no partner with id 99."] };
-    const { user, router } = openPage(true, [], unusable, "/exchanges?status=success");
+    const { user, router } = openPage(true, [], unusable, "/exchanges?group=flat&status=success");
 
     await user.click(await screen.findByRole("button", { name: "Ask" }));
     await user.type(screen.getByLabelText("Ask your exchanges"), "failed in the last day");
@@ -76,7 +76,7 @@ describe("Ask your exchanges", { timeout: 20000 }, () => {
     expect(await screen.findByText("There is no partner with id 99.")).toBeVisible();
     expect(screen.getByLabelText("Ask your exchanges")).toBeVisible();
     expect(screen.queryByRole("status", { name: "Answer" })).not.toBeInTheDocument();
-    expect(router.state.location.search).toBe("?status=success");
+    expect(router.state.location.search).toBe("?group=flat&status=success");
   });
 
   it("says where to turn it on until Settings has a provider key", async () => {

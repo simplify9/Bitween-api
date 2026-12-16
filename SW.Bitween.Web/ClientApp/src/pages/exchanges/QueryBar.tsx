@@ -936,7 +936,7 @@ function ViewsMenu({ searchParams, apply }: { searchParams: URLSearchParams; app
   const go = (view: SavedView) => {
     const target = new URLSearchParams(view.search);
     const changes: Changes = {};
-    for (const k of new Set([...searchParams.keys(), ...target.keys()])) if (k !== "open") changes[k] = target.getAll(k);
+    for (const k of new Set([...searchParams.keys(), ...target.keys()])) if (k !== "open" && k !== "group") changes[k] = target.getAll(k);
     apply(changes);
   };
 

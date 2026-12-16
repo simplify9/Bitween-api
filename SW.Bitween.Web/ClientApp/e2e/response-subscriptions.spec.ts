@@ -78,11 +78,13 @@ test("a response subscription made on its page and picked on a delivering subscr
     // Hand its answer to the response subscription, on its Response step.
     await page.goto(`subscriptions/${feederId}`);
     await page.getByRole("button", { name: /^Response/ }).click();
-    await pickOption(page, "Hand the response to", responseName);
+    // A Then step running it, handing on the reply.
+    await page.getByRole("button", { name: /Add Then step/ }).click();
+    await pickOption(page, "Then step 1: response subscription", responseName);
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
     await page.reload();
-    await expect(page.getByRole("combobox", { name: "Hand the response to" })).toHaveValue(responseName);
+    await expect(page.getByRole("combobox", { name: "Then step 1: response subscription" })).toHaveValue(responseName);
     expect((await api.get<{ responseSubscriptionId: number | null }>(`/subscriptions/${feederId}`)).responseSubscriptionId).toBe(
       responseId,
     );

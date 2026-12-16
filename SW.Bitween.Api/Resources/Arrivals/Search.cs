@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using SW.EfCoreExtensions;
 using SW.Bitween.Domain;
 using SW.Bitween.Domain.Gateway;
+using SW.Bitween.Domain.ScheduledJobs;
 using SW.Bitween.Model;
 using SW.Bitween.Resources.Xchanges;
 using SW.Bitween.Services.Arrivals;
@@ -29,7 +30,10 @@ namespace SW.Bitween.Resources.Arrivals;
 /// <para>
 /// Refused with <c>ARRIVALS_NOT_READY</c> until the index over <see cref="Xchange.ArrivalId"/> is
 /// built (see <see cref="XchangeArrivalIndex"/>): without it each arrival would read the whole table.
-/// Exchanges from before arrivals carry none, so they are only on the flat list.
+/// </para>
+/// <para>
+/// Exchanges from before arrivals carry none. Each is listed on its own, as a row of kind
+/// <c>Exchange</c>, in its place by date, so grouping hides nothing an upgrade left behind.
 /// </para>
 /// </remarks>
 public class Search(BitweenDbContext dbContext, BitweenOptions options, RequestContext requestContext)
@@ -52,24 +56,30 @@ public class Search(BitweenDbContext dbContext, BitweenOptions options, RequestC
         var wanted = Math.Max(0, searchyRequest.PageIndex) * pageSize + pageSize;
 
         await using var _ = await dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadUncommitted);
-        var ids = await NewestArrivalIdsAsync(rows, held, wanted, successOnly);
-        var pageIds = ids.Skip(wanted - pageSize).ToList();
-        var arrivals = await dbContext.Set<Arrival>().AsNoTracking().Where(a => pageIds.Contains(a.Id)).ToListAsync();
-        var ordered = pageIds.Select(id => arrivals.FirstOrDefault(a => a.Id == id)).Where(a => a != null).ToList();
+        var page = (await NewestAsync(rows, held, wanted, successOnly)).Skip(wanted - pageSize).ToList();
+        var arrivalIds = page.Where(f => !f.Single).Select(f => f.Id).ToList();
+        var arrivals = await dbContext.Set<Arrival>().AsNoTracking().Where(a => arrivalIds.Contains(a.Id)).ToListAsync();
+        var built = (await ArrivalRows.FromAsync(dbContext, arrivals))
+            .Concat(await ArrivalRows.FromXchangesAsync(dbContext, page.Where(f => f.Single).Select(f => f.Id).ToList()))
+            .ToDictionary(r => (r.Id, r.XchangeId != null));
 
         return new SearchyResponse<ArrivalRow>
         {
-            Result = await ArrivalRows.FromAsync(dbContext, ordered),
+            Result = page.Select(f => built.GetValueOrDefault((f.Id, f.Single))).Where(r => r != null).ToList(),
             // Capped like the exchange search's: "10,000+" past it.
             TotalCount = searchyRequest.CountRows
-                ? (await NewestArrivalIdsAsync(rows, held, Xchanges.Search.CountCap + 1, successOnly)).Count
+                ? (await NewestAsync(rows, held, Xchanges.Search.CountCap + 1, successOnly)).Count
                 : 0,
         };
     }
 
+    /// <summary>A row of the grouped list: an arrival, or an exchange from before arrivals on its own.</summary>
+    private readonly record struct Found(string Id, bool Single, DateTime On);
+
     /// <summary>
     /// The arrivals of the newest matching exchanges, newest first, until there are
-    /// <paramref name="wanted"/> of them or no more match.
+    /// <paramref name="wanted"/> of them or no more match. An exchange with no arrival counts as
+    /// one on its own.
     /// </summary>
     /// <remarks>
     /// Read from the exchanges, newest first, through whatever index answers the filter, a few more
@@ -77,22 +87,36 @@ public class Search(BitweenDbContext dbContext, BitweenOptions options, RequestC
     /// exchanges match: a second on 400,000 arrivals for a partner with one call. An arrival is placed
     /// by its newest matching exchange, which is when it came in unless a later retry matched.
     /// </remarks>
-    private async Task<List<string>> NewestArrivalIdsAsync(IQueryable<XchangeRow> rows, IQueryable<XchangeRow> held,
+    private async Task<List<Found>> NewestAsync(IQueryable<XchangeRow> rows, IQueryable<XchangeRow> held,
         int wanted, bool successOnly)
     {
-        var found = new List<(string Id, DateTime On)>();
+        var found = new List<Found>();
         var seen = new HashSet<string>();
-        var read = 0;
-        var batch = Math.Max(wanted * 4, 100);
+        // A little over what's wanted, then twice as many each round: a filter whose exchanges are
+        // mostly of different arrivals is done in one, and one that isn't doesn't read the table.
+        var batch = Math.Max(wanted + wanted / 4, 100);
+        DateTime? lastOn = null;
+        string lastId = null;
         while (found.Count < wanted)
         {
-            var next = await rows.Where(r => r.ArrivalId != null)
+            // Carries on after the last row read rather than skipping past everything read so far,
+            // which made each round read the earlier ones again.
+            var after = lastOn is { } on
+                ? rows.Where(r => r.StartedOn <= on && !(r.StartedOn == on && string.Compare(r.Id, lastId) >= 0))
+                : rows;
+            var next = await after
                 .OrderByDescending(r => r.StartedOn).ThenByDescending(r => r.Id)
-                .Skip(read).Take(batch).Select(r => new { r.ArrivalId, r.StartedOn }).ToListAsync();
-            read += next.Count;
-            var fresh = next.Where(r => seen.Add(r.ArrivalId)).ToList();
-            var kept = successOnly ? (await AllDeliveredAsync(fresh.Select(r => r.ArrivalId).ToList())).ToHashSet() : null;
-            found.AddRange(fresh.Where(r => kept == null || kept.Contains(r.ArrivalId)).Select(r => (r.ArrivalId, r.StartedOn)));
+                .Take(batch).Select(r => new { r.Id, r.ArrivalId, r.StartedOn }).ToListAsync();
+            if (next.Count > 0) (lastOn, lastId) = (next[^1].StartedOn, next[^1].Id);
+            var fresh = next.Where(r => r.ArrivalId == null || seen.Add(r.ArrivalId))
+                .Select(r => new Found(r.ArrivalId ?? r.Id, r.ArrivalId == null, r.StartedOn)).ToList();
+            if (successOnly)
+            {
+                var delivered = (await AllDeliveredAsync(fresh.Where(f => !f.Single).Select(f => f.Id).ToList())).ToHashSet();
+                var succeeded = (await SucceededAsync(fresh.Where(f => f.Single).Select(f => f.Id).ToList())).ToHashSet();
+                fresh = fresh.Where(f => f.Single ? succeeded.Contains(f.Id) : delivered.Contains(f.Id)).ToList();
+            }
+            found.AddRange(fresh);
             if (next.Count < batch) break;
             batch = Math.Min(batch * 2, 20_000);
         }
@@ -101,13 +125,23 @@ public class Search(BitweenDbContext dbContext, BitweenOptions options, RequestC
         {
             // An arrival whose matching deliveries are all on hold has no exchange to be found by.
             // The newest `wanted` of these and of the above are enough for the newest `wanted` of both.
-            var holds = await held.OrderByDescending(r => r.StartedOn)
-                .Take(wanted * 4).Select(r => new { r.ArrivalId, r.StartedOn }).ToListAsync();
-            found.AddRange(holds.Where(h => seen.Add(h.ArrivalId)).Select(h => (h.ArrivalId, h.StartedOn)));
+            // Counted by arrival, not by hold: one arrival can hold many deliveries.
+            var holds = await held.GroupBy(r => r.ArrivalId)
+                .Select(g => new { ArrivalId = g.Key, StartedOn = g.Max(r => r.StartedOn) })
+                .OrderByDescending(h => h.StartedOn).Take(wanted).ToListAsync();
+            found.AddRange(holds.Where(h => seen.Add(h.ArrivalId)).Select(h => new Found(h.ArrivalId, false, h.StartedOn)));
         }
 
-        return found.OrderByDescending(f => f.On).Select(f => f.Id).Take(wanted).ToList();
+        return found.OrderByDescending(f => f.On).Take(wanted).ToList();
     }
+
+    /// <summary>Of these exchanges, those that succeeded: what the Success tab keeps of the ones listed on their own.</summary>
+    private async Task<List<string>> SucceededAsync(List<string> ids) =>
+        ids.Count == 0
+            ? ids
+            : await dbContext.Set<XchangeResult>().AsNoTracking()
+                .Where(r => ids.Contains(r.Id) && r.Success && !r.ResponseBad)
+                .Select(r => r.Id).ToListAsync();
 
     /// <summary>The filters a held delivery can be tested against. Status, error and promoted values are exchanges' only.</summary>
     private static readonly HashSet<string> HeldFields =
@@ -199,8 +233,8 @@ internal static class ArrivalRows
             .ToDictionaryAsync(g => g.Id, g => g.Name);
         var busGateways = await db.Set<BusGateway>().AsNoTracking().Where(g => busIds.Contains(g.Id))
             .ToDictionaryAsync(g => g.Id, g => g.Name);
-        var jobs = await db.Set<Subscription>().AsNoTracking().Where(s => jobIds.Contains(s.Id))
-            .ToDictionaryAsync(s => s.Id, s => s.Name);
+        var jobs = await db.Set<ScheduledJob>().AsNoTracking().Where(j => jobIds.Contains(j.Id))
+            .ToDictionaryAsync(j => j.Id, j => j.Name);
 
         foreach (var row in rows)
         {
@@ -221,5 +255,72 @@ internal static class ArrivalRows
 
         await ArrivalStatuses.FillAsync(db, rows);
         return rows;
+    }
+
+    /// <summary>
+    /// Exchanges from before arrivals, each as a row of its own: its subscription where an arrival
+    /// shows its entry point, and its own outcome as the status.
+    /// </summary>
+    public static async Task<List<ArrivalRow>> FromXchangesAsync(BitweenDbContext db, IReadOnlyCollection<string> ids)
+    {
+        if (ids.Count == 0) return [];
+        var found = await (from x in db.Set<Xchange>().AsNoTracking()
+                           where ids.Contains(x.Id)
+                           join result in db.Set<XchangeResult>() on x.Id equals result.Id into xr
+                           from result in xr.DefaultIfEmpty()
+                           join subscriber in db.Set<Subscription>() on x.SubscriptionId equals subscriber.Id into xs
+                           from subscriber in xs.DefaultIfEmpty()
+                           join document in db.Set<Document>() on x.DocumentId equals document.Id into xd
+                           from document in xd.DefaultIfEmpty()
+                           select new
+                           {
+                               x.Id,
+                               x.SubscriptionId,
+                               SubscriptionName = subscriber.Name,
+                               x.DocumentId,
+                               DocumentName = document.Name,
+                               // The same fallback the exchange list makes for rows older than the column.
+                               PartnerId = x.PartnerId ?? subscriber.PartnerId,
+                               x.StartedOn,
+                               x.InputName,
+                               x.InputSize,
+                               x.CorrelationId,
+                               HasResult = result != null,
+                               Success = result != null && result.Success,
+                               ResponseBad = result != null && result.ResponseBad,
+                           }).ToListAsync();
+
+        var partnerIds = found.Where(x => x.PartnerId != null).Select(x => x.PartnerId!.Value).Distinct().ToList();
+        var partners = await db.Set<Partner>().AsNoTracking().Where(p => partnerIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, p => p.Name);
+
+        return found.Select(x =>
+        {
+            var status = !x.HasResult ? ArrivalStatuses.Processing
+                : !x.Success ? ArrivalStatuses.Failed
+                : x.ResponseBad ? ArrivalStatuses.BadResponse
+                : ArrivalStatuses.Success;
+            return new ArrivalRow
+            {
+                Id = x.Id,
+                XchangeId = x.Id,
+                Kind = "Exchange",
+                EntryId = x.SubscriptionId,
+                EntryName = x.SubscriptionName,
+                DocumentId = x.DocumentId,
+                DocumentName = x.DocumentName,
+                PartnerId = x.PartnerId,
+                PartnerName = x.PartnerId is { } p ? partners.GetValueOrDefault(p) : null,
+                ReceivedOn = x.StartedOn,
+                InputName = x.InputName,
+                InputSize = x.InputSize,
+                CorrelationId = x.CorrelationId,
+                Status = status,
+                Deliveries = x.SubscriptionId != null ? 1 : 0,
+                Failed = status == ArrivalStatuses.Failed ? 1 : 0,
+                BadResponse = status == ArrivalStatuses.BadResponse ? 1 : 0,
+                Processing = status == ArrivalStatuses.Processing ? 1 : 0,
+            };
+        }).ToList();
     }
 }

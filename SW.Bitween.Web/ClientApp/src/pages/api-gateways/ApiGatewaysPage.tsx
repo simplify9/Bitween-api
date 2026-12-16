@@ -170,32 +170,48 @@ export function ApiGatewaysPage() {
               ),
             },
             {
-              header: "Partners",
+              header: "Callers",
+              headerTitle: "The partners allowed to call it.",
               wrap: true,
               cell: (g) => (
                 <LinkListCell
-                  label="partners"
-                  items={g.attachments.map((a) => ({
-                    key: a.partnerId,
-                    name: a.partnerName,
-                    href: `/partners/${a.partnerId}`,
-                    note: <Badge>{a.subscriptionName}</Badge>,
+                  label="callers"
+                  items={g.callers.map((c) => ({ key: c.partnerId, name: c.partnerName, href: `/partners/${c.partnerId}` }))}
+                />
+              ),
+            },
+            {
+              header: "Routes",
+              headerTitle: "Where calls go. Every route of a caller whose condition a call meets runs it.",
+              wrap: true,
+              cell: (g) => (
+                <LinkListCell
+                  label="routes"
+                  items={g.routes.map((r) => ({
+                    key: r.id,
+                    name: r.name?.trim() || r.subscriptionName,
+                    href: `/api-gateways/${g.id}?route=${r.id}&node=route`,
+                    note: r.inactive ? (
+                      <Badge title="Kept, but runs nothing.">Off</Badge>
+                    ) : r.fallback ? (
+                      <Badge title="Takes the calls no other route of its callers took.">Fallback</Badge>
+                    ) : r.answersCaller ? (
+                      <Badge title="Its result is what a /sync call from its callers gets back.">Answers</Badge>
+                    ) : undefined,
                   }))}
                 />
               ),
             },
             {
-              // No Subscriptions or Handles column. Both vary per attachment, and
-              // a second list beside Partners can't say which entry pairs with
-              // which - that belongs in the gateway's own attachments table,
-              // where a row is exactly one partner and one subscription.
-              // An aggregate has no such problem, so health stays.
+              // The worst of what its routes run: one failing route is a gateway to look at.
               header: "Health",
+              headerTitle: "The worst health among the subscriptions its routes run.",
               cell: (g) => (
                 <WiredHealthBadge
-                  empty="No partners"
-                  rows={g.attachments
-                    .map((a) => subscriptionsById.get(a.subscriptionId))
+                  empty="No routes"
+                  rows={g.routes
+                    .filter((r) => !r.inactive)
+                    .map((r) => subscriptionsById.get(r.subscriptionId))
                     .filter((r): r is SubscriptionRow => Boolean(r))}
                 />
               ),

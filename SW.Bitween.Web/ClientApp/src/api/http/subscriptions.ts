@@ -120,6 +120,8 @@ interface RawSubscription {
   handlerVersion?: string | null;
   isRunning: boolean | null;
   consecutiveFailures: number;
+  /** A scheduled job's subscription only: its deliveries' failures, where consecutiveFailures is the job's runs. */
+  deliveryFailures?: number;
   lastException: string | null;
   aggregationTarget?: AggregationTarget;
 }
@@ -362,6 +364,7 @@ function toSubscriptionRow(
     paused: raw.pausedOn !== null,
     isRunning: raw.isRunning ?? false,
     consecutiveFailures: raw.consecutiveFailures ?? 0,
+    deliveryFailures: raw.deliveryFailures ?? raw.consecutiveFailures ?? 0,
     lastException: raw.lastException ?? null,
     // Search.cs attaches these from a second query (the joined projection can't
     // translate Schedule.On). Still left unset rather than "No schedule" for the
@@ -408,10 +411,11 @@ export const subscriptionMethods = {
   },
 
   async listSubscriptionRows(): Promise<SubscriptionRow[]> {
+    // Names only dress the rows up: without the permission to read them, the rows still come.
     const [rows, infoTypes, partners] = await Promise.all([
       fetchAllRaw(),
-      documentMethods.listInformationTypes(),
-      partnerMethods.listPartners(),
+      documentMethods.listInformationTypes().catch(() => []),
+      partnerMethods.listPartners().catch(() => []),
     ]);
     const infoTypeById = new Map(infoTypes.map((t) => [t.id, t]));
     const partnerById = new Map(partners.map((p) => [p.id, p]));

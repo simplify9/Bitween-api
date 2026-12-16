@@ -4,6 +4,7 @@ import type {
   ApiGatewayAttachment,
   ApiGatewayDetail,
   ApiGatewayRow,
+  ApiGatewayRoute,
   BusGateway,
   BusGatewayDetail,
   BusGatewayRoute,
@@ -162,6 +163,28 @@ const toApiGatewayAttachment = (p: RawApiGatewayPartner): ApiGatewayAttachment =
   syncAnswers: toSyncAnswers(p.syncAnswers),
 });
 
+type RawApiRoute = NonNullable<RawApiGateway["routes"]>[number];
+const toApiGatewayRoute = (r: RawApiRoute): ApiGatewayRoute => ({
+  id: r.id,
+  name: r.name ?? null,
+  subscriptionId: r.subscriptionId,
+  subscriptionName: r.subscriptionName ?? "",
+  callers: r.callers ?? [],
+  answersCaller: r.answersCaller ?? false,
+  inactive: r.inactive ?? false,
+  fallback: r.fallback ?? false,
+  partnerId: r.partnerId,
+  partnerName: r.partnerName,
+  matchExpression: toMatchGroup(r.matchExpression),
+  informationTypeId: r.documentId,
+  ownMapping: r.ownMapping ?? false,
+  validatorId: r.validatorId ?? null,
+  mapperId: r.mapperId ?? null,
+  handlerId: r.handlerId ?? null,
+  then: toThenSteps(r.then).map((t, i) => ({ ...t, subscriptionName: r.then![i].subscriptionName ?? `Subscription ${t.subscriptionId}` })),
+  responseMessageTypeName: r.responseMessageTypeName ?? null,
+});
+
 const toApiGatewayRow = (raw: RawApiGateway): ApiGatewayRow => ({
   id: raw.id,
   name: raw.name,
@@ -170,6 +193,8 @@ const toApiGatewayRow = (raw: RawApiGateway): ApiGatewayRow => ({
   createdOn: "",
   partnerCount: raw.partnersCount ?? raw.partners?.length ?? 0,
   attachments: (raw.partners ?? []).map(toApiGatewayAttachment),
+  callers: (raw.callers ?? []).map((c) => ({ partnerId: c.partnerId, partnerName: c.partnerName, informationTypeId: c.documentId })),
+  routes: (raw.routes ?? []).map(toApiGatewayRoute),
 });
 
 const toApiGatewayDetail = (raw: RawApiGateway): ApiGatewayDetail => ({
@@ -189,26 +214,7 @@ const toApiGatewayDetail = (raw: RawApiGateway): ApiGatewayDetail => ({
     syncAnswers: toSyncAnswers(c.syncAnswers),
     answers: toGatewayAnswers(c.answers),
   })),
-  routes: (raw.routes ?? []).map((r) => ({
-    id: r.id,
-    name: r.name ?? null,
-    subscriptionId: r.subscriptionId,
-    subscriptionName: r.subscriptionName ?? "",
-    callers: r.callers ?? [],
-    answersCaller: r.answersCaller ?? false,
-    inactive: r.inactive ?? false,
-    fallback: r.fallback ?? false,
-    partnerId: r.partnerId,
-    partnerName: r.partnerName,
-    matchExpression: toMatchGroup(r.matchExpression),
-    informationTypeId: r.documentId,
-    ownMapping: r.ownMapping ?? false,
-    validatorId: r.validatorId ?? null,
-    mapperId: r.mapperId ?? null,
-    handlerId: r.handlerId ?? null,
-    then: toThenSteps(r.then).map((t, i) => ({ ...t, subscriptionName: r.then![i].subscriptionName ?? `Subscription ${t.subscriptionId}` })),
-    responseMessageTypeName: r.responseMessageTypeName ?? null,
-  })),
+  routes: (raw.routes ?? []).map(toApiGatewayRoute),
   authentication: {
     method: raw.authentication?.method ?? "PartnerKey",
     keyHeader: raw.authentication?.keyHeader ?? "",

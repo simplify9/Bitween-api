@@ -105,6 +105,7 @@ test("a custom key header set on the gateway page: the key works in it, in partn
   const key = await issueKey(page, g.partnerId, "Main");
 
   await page.goto(`api-gateways/${g.gatewayId}`);
+  await page.getByRole("tab", { name: "How partners call it" }).click();
   await page.fill("#ag-key-header", "X-Acme-Key");
   // The call preview follows the draft and says it isn't live yet.
   await expect(page.getByText("- with your unsaved changes")).toBeVisible();
@@ -113,6 +114,7 @@ test("a custom key header set on the gateway page: the key works in it, in partn
   await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
 
   await page.reload();
+  await page.getByRole("tab", { name: "How partners call it" }).click();
   await expect(page.locator("#ag-key-header")).toHaveValue("X-Acme-Key");
 
   const basic = (name: string) => `Basic ${Buffer.from(`${name}:${key}`).toString("base64")}`;
@@ -179,19 +181,20 @@ test("a gateway switched to login-server tokens on its page refuses API keys, ac
 
     // The gateway's side: take tokens from that login server instead of keys.
     await page.goto(`api-gateways/${g.gatewayId}`);
+    await page.getByRole("tab", { name: "How partners call it" }).click();
     await page.locator("#ag-auth-method").selectOption("Jwt");
     await page.fill("#ag-jwt-issuer", login.issuer);
     await page.fill("#ag-jwt-audience", "bitween-e2e");
+    await expect(page.getByLabel("Who this cuts off")).toContainText("Partners calling with API keys will get 401s");
     await page.getByRole("button", { name: "Save changes" }).click();
-    const confirm = page.getByRole("dialog", { name: "Change how partners authenticate?" });
-    await expect(confirm).toContainText("Partners calling with API keys will get 401s.");
-    await confirm.getByRole("button", { name: "Save changes" }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
 
-    // Saved as typed, and the attached partner's identity shows in the table.
+    // Saved as typed, and the caller's identity shows in the Callers table.
     await page.reload();
+    await page.getByRole("tab", { name: "How partners call it" }).click();
     await expect(page.locator("#ag-auth-method")).toHaveValue("Jwt");
     await expect(page.locator("#ag-jwt-issuer")).toHaveValue(login.issuer);
+    await page.getByRole("tab", { name: "Callers" }).click();
     await expect(page.getByRole("row").filter({ hasText: g.partnerName })).toContainText(identity);
 
     const bearer = (t: string) => ({ Authorization: `Bearer ${t}` });
@@ -206,13 +209,10 @@ test("a gateway switched to login-server tokens on its page refuses API keys, ac
     ).toBe(401);
 
     // And back to keys: the key works again, the token no longer does.
+    await page.getByRole("tab", { name: "How partners call it" }).click();
     await page.locator("#ag-auth-method").selectOption("PartnerKey");
     await page.getByRole("button", { name: "Save changes" }).click();
-    await page
-      .getByRole("dialog", { name: "Change how partners authenticate?" })
-      .getByRole("button", { name: "Save changes" })
-      .click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
     expect(await callGateway(request, g.urlName, { partnerkey: key })).toBe(202);
     expect(await callGateway(request, g.urlName, bearer(login.token({ aud: "bitween-e2e", sub: identity })))).toBe(401);
   } finally {
@@ -233,20 +233,20 @@ test("renaming a gateway and changing its URL name on its page: the name survive
   const newUrl = `${g.urlName}-v2`;
 
   await page.goto(`api-gateways/${g.gatewayId}`);
+  await page.getByRole("tab", { name: "How partners call it" }).click();
   await page.getByRole("textbox", { name: "Name", exact: true }).fill(newName);
   // Typed with capitals and a space: the field turns it into a URL name as you type.
   await page.locator("#ag-url").fill(`${g.urlName} V2`);
   await expect(page.locator("#ag-url")).toHaveValue(newUrl);
   await expect(page.getByText(`/api/gateway/${newUrl}/sync`).first()).toBeVisible();
 
+  // Said before saving rather than asked after: who the change cuts off.
+  await expect(page.getByLabel("Who this cuts off")).toContainText("old address get 404s");
   await page.getByRole("button", { name: "Save changes" }).click();
-  const confirm = page.getByRole("dialog", { name: "Change this gateway's URL?" });
-  await expect(confirm).toContainText(`/api/gateway/${g.urlName}`);
-  await expect(confirm).toContainText(`/api/gateway/${newUrl}`);
-  await confirm.getByRole("button", { name: "Change URL" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
 
   await page.reload();
+  await page.getByRole("tab", { name: "How partners call it" }).click();
   await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(newName);
   await expect(page.locator("#ag-url")).toHaveValue(newUrl);
 
@@ -265,10 +265,11 @@ test("a URL name ending in sync is refused on the gateway page before anything i
   const g = await partnerWithGateway(api);
 
   await page.goto(`api-gateways/${g.gatewayId}`);
+  await page.getByRole("tab", { name: "How partners call it" }).click();
   await page.locator("#ag-url").fill(`${g.urlName}/sync`);
   await expect(page.getByText(`It can't end in "sync"`).first()).toBeVisible();
-  await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // The save bar says what it still needs and doesn't offer a save until then.
+  await expect(page.getByRole("button", { name: "Save changes" })).toBeDisabled();
 
   const saved = await api.get<{ urlName: string }>(`/apigateways/${g.gatewayId}`);
   expect(saved.urlName).toBe(g.urlName);
@@ -285,6 +286,7 @@ test("deactivating a gateway on its page makes partner calls answer 503 until it
   const key = await issueKey(page, g.partnerId, "Main");
 
   await page.goto(`api-gateways/${g.gatewayId}`);
+  await page.getByRole("tab", { name: "How partners call it" }).click();
   await page.fill("#ag-key-header", "X-Acme-Key");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
@@ -301,6 +303,7 @@ test("deactivating a gateway on its page makes partner calls answer 503 until it
 
   // Switching it off and on sends only the name, URL and state: the header has to survive that.
   await page.reload();
+  await page.getByRole("tab", { name: "How partners call it" }).click();
   await expect(page.locator("#ag-key-header")).toHaveValue("X-Acme-Key");
 
   await cleanUp(api, g);

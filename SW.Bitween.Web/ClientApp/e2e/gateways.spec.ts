@@ -9,73 +9,50 @@ test.beforeEach(async ({ page }) => {
   await signInAsAdmin(page);
 });
 
-test("API gateway: create, attach partner, create subscription detour, edit attachment, detach, delete", async ({
-  page,
-}) => {
+test("API gateway: create, add a caller, add a route with its own subscription on the canvas, delete", async ({ page }) => {
   const name = `Playwright API GW ${Date.now()}`;
 
   await page.goto("api-gateways/new");
   await page.fill("#nag-name", name);
   await page.getByRole("button", { name: "Create gateway" }).click();
   await expect(page).toHaveURL(/\/api-gateways\/\d+$/);
-  await expect(page.getByRole("heading", { name })).toBeVisible();
+  // The name heads the page and, with nothing selected, the panels under the canvas.
+  await expect(page.getByRole("heading", { name }).first()).toBeVisible();
 
-  // Attach a partner, detouring to create the required GatewayApiCall subscription. The
-  // detour is a nested route off the attach page, and both pickers are comboboxes now -
-  // there is no wizard to "Continue" through.
-  await page.getByRole("button", { name: "Attach partner" }).click();
-  await expect(page).toHaveURL(/\/api-gateways\/\d+\/attach$/);
-
+  // Nothing selected: the gateway's own panels, Callers first. A caller is a partner allowed to
+  // call, and what it sends - the type its routes' subscriptions carry.
+  await page.getByRole("button", { name: "Add caller" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add a caller" });
   await pickOption(page, "Partner", new RegExp(PARTNER));
-  await expect(page.getByRole("combobox", { name: "Partner" })).toHaveValue(PARTNER);
+  await pickOption(page, "Information type", new RegExp(SEED.informationType));
+  await dialog.getByRole("button", { name: "Add caller" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: `Edit ${PARTNER}` })).toBeVisible();
 
+  // A route, built on the canvas like a bus gateway's: it brings its own subscription, whose
+  // delivery is a node on the same canvas, and "Create route" saves the lot.
+  await page.getByRole("button", { name: /^Add (a |the first )?route/ }).first().click();
+  await expect(page).toHaveURL(/\/api-gateways\/\d+\?route=new/);
   const subscriptionName = `Playwright GW Subscription ${Date.now()}`;
   await page.getByRole("button", { name: "New subscription" }).click();
-  // The picked partner rides along as a query param through the detour.
-  await expect(page).toHaveURL(/\/api-gateways\/\d+\/attach\/new-subscription/);
-  await page.fill("#ngi-name", subscriptionName);
-  await pickOption(page, "Information type", new RegExp(SEED.informationType));
-  await expect(page.getByRole("combobox", { name: "Information type" })).toHaveValue(new RegExp(SEED.informationType));
+  await page.fill("#bs-int-name", subscriptionName);
+  await page.getByRole("button", { name: /^Delivery/ }).click();
   await pickOption(page, "handler adapter", "NativeHttpHandler");
   await page.locator("#prop-Url").fill("https://example.com/sink");
   await expect(page.locator("#prop-Url")).toHaveValue("https://example.com/sink");
-  await page.getByRole("button", { name: "Create subscription" }).click();
+  await page.getByRole("button", { name: "Create route" }).click();
+  await expect(page).toHaveURL(/\/api-gateways\/\d+\?.*route=\d+/);
 
-  // Back on the attach form with the new subscription already chosen.
-  await expect(page).toHaveURL(/\/api-gateways\/\d+\/attach(\?|$)/);
-  // It comes back selected in the picker, so it is the combobox's value, not page text.
-  await expect(page.getByRole("combobox", { name: "Subscription" })).toHaveValue(subscriptionName);
-  await page.getByRole("button", { name: "Attach partner" }).click();
-
-  await expect(page).toHaveURL(/\/api-gateways\/\d+$/);
-  await expect(page.getByText(PARTNER).first()).toBeVisible();
+  // Reload to prove it round-tripped: the route is drawn for every caller, running the new subscription.
+  await page.reload();
   await expect(page.getByText(subscriptionName).first()).toBeVisible();
+  await expect(page.getByText(/For every caller/).first()).toBeVisible();
 
-  // Edit the attachment - exercises the remove-then-add path (backend's
-  // updatepartner can't mutate a composite-key column in place).
-  await page.getByRole("button", { name: `Edit attachment for ${PARTNER}` }).click();
-  await expect(page).toHaveURL(/\/api-gateways\/\d+\/attachments\/\d+$/);
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page).toHaveURL(/\/api-gateways\/\d+$/);
-  await expect(page.getByText(subscriptionName)).toBeVisible();
-
-  // Detach.
-  await page.getByRole("button", { name: `Detach ${PARTNER}` }).click();
-  await page
-    .getByRole("dialog", { name: "Detach this partner?" })
-    .getByRole("button", { name: "Detach partner" })
-    .click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByText("No partners attached")).toBeVisible();
-
-  // Delete (no attachments left - exercises the plain path; cascade-delete
-  // path is covered separately since seed data already has an attached gateway).
   await moreAction(page, "Delete");
-  await page
-    .getByRole("dialog", { name: "Delete this API gateway?" })
-    .getByRole("button", { name: "Delete gateway" })
-    .click();
-  // API gateways have their own list page now, which is where deleting one lands.
+  const deleting = page.getByRole("dialog", { name: "Delete this API gateway?" });
+  // It still has a route, so the name is asked for.
+  await deleting.getByRole("textbox").fill(name);
+  await deleting.getByRole("button", { name: "Delete gateway" }).click();
   await expect(page).toHaveURL(/\/api-gateways$/);
 });
 
@@ -89,14 +66,14 @@ test("Bus gateway: create, add route with match expression, edit route, remove, 
   await expect(page.getByRole("combobox", { name: "Information type" })).toHaveValue(new RegExp(SEED.busInformationType));
   await page.getByRole("button", { name: "Create gateway" }).click();
   await expect(page).toHaveURL(/\/bus-gateways\/\d+$/);
-  await expect(page.getByRole("heading", { name })).toBeVisible();
+  // The name heads the page and, with nothing selected, the panels under the canvas.
+  await expect(page.getByRole("heading", { name }).first()).toBeVisible();
 
   // Routes are built on the gateway's own canvas now - no separate add-route page, and no
   // wizard: the route, its subscription and that subscription's delivery are all edited in
   // place, and "Create route" saves the lot.
-  // An empty gateway offers both "Add a route" in the header and "Add the first route"
-  // in the empty canvas; either does the same thing.
-  await page.getByRole("button", { name: /^Add (a|the first) route/ }).first().click();
+  // The canvas's Add route, under the source.
+  await page.getByRole("button", { name: /^Add (a |the first )?route/ }).first().click();
   await expect(page).toHaveURL(/\/bus-gateways\/\d+\?route=new/);
 
   // A new route opens on its own node, which is where its filter lives. Filters match on the
@@ -128,7 +105,8 @@ test("Bus gateway: create, add route with match expression, edit route, remove, 
 
   // Edit the route: widen the filter to a second value. This goes through the route update
   // rather than the create, which is the path that has to carry the expression over intact.
-  await page.getByRole("button", { name: /^Matches when/ }).first().click();
+  // Each route is a card on the canvas, named by its filter.
+  await page.getByRole("button", { name: /^Route: / }).first().click();
   await expect(page.getByRole("textbox", { name: "Values" })).toHaveValue("DHL");
   await page.getByRole("textbox", { name: "Values" }).fill("DHL, UPS");
   await expect(page.getByText(/Unsaved: the route \(filter\)/)).toBeVisible();
@@ -146,10 +124,9 @@ test("Bus gateway: create, add route with match expression, edit route, remove, 
     .getByRole("button", { name: "Remove route" })
     .click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  // The route list and the main panel both say this, so name the panel's heading: it shows only
-  // when no route is selected, which is the thing actually worth proving here - that removing
-  // the last route doesn't leave the page still pointing at it.
-  await expect(page.getByRole("heading", { name: /^No routes -/ })).toBeVisible();
+  // No route card is left, and the page doesn't still point at the one removed.
+  await expect(page.getByRole("button", { name: /^Route: / })).toHaveCount(0);
+  await expect(page).not.toHaveURL(/route=\d+/);
 
   await moreAction(page, "Delete");
   await page

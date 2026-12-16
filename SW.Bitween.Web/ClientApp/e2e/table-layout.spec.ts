@@ -112,7 +112,7 @@ test("a long payload doesn't stretch the exchanges table", async ({ page }) => {
   await page.route("**/bitweendocs**", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ key: "k", data: payload }) }));
 
-  await page.goto("exchanges");
+  await page.goto("exchanges?group=flat");
   // Waits for the rows rather than a fixed time: on a busy machine the list was still loading
   // after 1.2s, and there was no table to measure.
   await expect(page.locator("tbody tr").first()).toBeVisible({ timeout: 15000 });

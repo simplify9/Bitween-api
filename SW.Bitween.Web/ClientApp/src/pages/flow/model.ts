@@ -1,4 +1,5 @@
-import type { ApiGatewayRow, BusGatewayRow, InformationTypeRow, SubscriptionInfo } from "../../api";
+import type { ApiGatewayRow, BusGatewayRow, InformationTypeRow, ScheduledJob, SubscriptionInfo } from "../../api";
+import { receiverLabel } from "../scheduled-jobs/receivers";
 
 /**
  * The bus topology as a graph.
@@ -54,16 +55,18 @@ export interface FlowGraph {
 const JOB_TYPES = new Set(["Receiving", "Aggregation"]);
 
 const routeWord = (n: number) => `${n} ${n === 1 ? "route" : "routes"}`;
-const partnerWord = (n: number) => `${n} ${n === 1 ? "partner" : "partners"}`;
+const callerWord = (n: number) => `${n} ${n === 1 ? "caller" : "callers"}`;
 
 export function buildFlowGraph({
   apiGateways,
   busGateways,
+  scheduledJobs = [],
   informationTypes,
   subscriptions,
 }: {
   apiGateways: ApiGatewayRow[];
   busGateways: BusGatewayRow[];
+  scheduledJobs?: ScheduledJob[];
   informationTypes: InformationTypeRow[];
   subscriptions: SubscriptionInfo[];
 }): FlowGraph {
@@ -77,8 +80,14 @@ export function buildFlowGraph({
   const subscriptionById = new Map(subscriptions.map((i) => [i.id, i]));
   const typeById = new Map(informationTypes.map((t) => [t.id, t]));
 
-  /** Which node runs a subscription. A route or an attachment is drawn as its gateway. */
-  const runBy = new Map<number, string>();
+  /** Which node runs a subscription. A route is drawn as its gateway or job. */
+  // Every entry point that runs it: two jobs, say, can route the same subscription.
+  const runBy = new Map<number, string[]>();
+  const runs = (subscriptionId: number, node: string) => {
+    const list = runBy.get(subscriptionId) ?? [];
+    if (!list.includes(node)) list.push(node);
+    runBy.set(subscriptionId, list);
+  };
 
   // --- Gateways always appear, even with nothing attached: an idle gateway is a
   // thing you need to be able to find, and the map is the inventory of them.
@@ -87,12 +96,31 @@ export function buildFlowGraph({
       id: `apigw:${g.id}`,
       kind: "apiGateway",
       title: g.name,
-      detail: `${partnerWord(g.attachments.length)} posting in`,
+      detail: `${callerWord(g.callers.length)} · ${routeWord(g.routes.length)}`,
       code: g.urlName,
       href: `/api-gateways/${g.id}`,
-      ...(g.attachments.length === 0 ? { warning: "No partner is attached, so nothing can post to it." } : {}),
+      ...(g.callers.length === 0
+        ? { warning: "No partner may call it, so nothing can post to it." }
+        : g.routes.length === 0
+          ? { warning: "It has no routes, so every call is turned away." }
+          : {}),
     });
-    for (const a of g.attachments) runBy.set(a.subscriptionId, `apigw:${g.id}`);
+    for (const r of g.routes) runs(r.subscriptionId, `apigw:${g.id}`);
+  }
+
+  // Jobs are entry points too: each reads its own source and hands what it finds to its routes.
+  for (const j of scheduledJobs) {
+    const type = typeById.get(j.informationTypeId);
+    nodes.set(`sj:${j.id}`, {
+      id: `sj:${j.id}`,
+      kind: "job",
+      title: j.name,
+      detail: `${receiverLabel(j.receiverId, j.dataSourceId)} · ${routeWord(j.routes.length)}`,
+      code: type?.code || type?.name,
+      href: `/scheduled-jobs/${j.id}`,
+      ...(j.routes.length === 0 ? { warning: "It has no routes, so nothing it picks up goes anywhere." } : {}),
+    });
+    for (const r of j.routes) runs(r.subscriptionId, `sj:${j.id}`);
   }
 
   for (const g of busGateways) {
@@ -107,9 +135,10 @@ export function buildFlowGraph({
       // gateway cards would have shown a name where every other card shows a code.
       code: type?.code || g.informationTypeCode,
       href: `/bus-gateways/${g.id}`,
+      ...(g.dataSourceId != null ? { detail: `${routeWord(g.routes.length)} · from ${g.dataSourceName ?? "a data source"}` } : {}),
       ...(g.routes.length === 0 ? { warning: "It has no routes, so every message it receives is dropped." } : {}),
     });
-    for (const r of g.routes) runBy.set(r.subscriptionId, `busgw:${g.id}`);
+    for (const r of g.routes) runs(r.subscriptionId, `busgw:${g.id}`);
   }
 
   // --- Every bus-enabled information type is a message node. Listed even when
@@ -131,6 +160,9 @@ export function buildFlowGraph({
   }
 
   for (const g of busGateways) {
+    // A gateway on a customer's broker reads that broker only: nothing published on Bitween's own
+    // bus reaches it, so it is an entry point of its own and nothing points into it.
+    if (g.dataSourceId != null) continue;
     const type = typeById.get(g.informationTypeId);
     const message = type?.busMessageTypeName ? messageByName.get(type.busMessageTypeName.toLowerCase()) : undefined;
     if (message) edges.push({ id: `listens:${g.id}`, from: message, to: `busgw:${g.id}`, kind: "listens" });
@@ -159,35 +191,36 @@ export function buildFlowGraph({
 
   for (const i of subscriptions) {
     if (i.responseMessageTypeName === null && i.then.length === 0) continue;
-    const from = runBy.get(i.id) ?? standalone(i.id);
-    if (from === null) continue;
+    for (const from of runBy.get(i.id) ?? [standalone(i.id)]) {
+      if (from === null) continue;
 
-    // A response is whatever the delivery hands back, so with no delivery there is never
-    // one to route: `XchangeService.RunHandler` returns null without a handler, and both
-    // response paths are gated on that file being non-null. Drawing the edges anyway would
-    // make the map assert a flow the runtime cannot produce - the exact kind of lie it
-    // exists to catch. The subscription's own page hides these fields once the delivery is
-    // cleared, which is what lets the pair drift apart unnoticed.
-    if (i.handlerId === null) {
-      warn(from, `${i.name} routes its response but delivers nothing, so no response is ever produced.`);
-      continue;
-    }
+      // A response is whatever the delivery hands back, so with no delivery there is never
+      // one to route: `XchangeService.RunHandler` returns null without a handler, and both
+      // response paths are gated on that file being non-null. Drawing the edges anyway would
+      // make the map assert a flow the runtime cannot produce - the exact kind of lie it
+      // exists to catch. The subscription's own page hides these fields once the delivery is
+      // cleared, which is what lets the pair drift apart unnoticed.
+      if (i.handlerId === null) {
+        warn(from, `${i.name} routes its response but delivers nothing, so no response is ever produced.`);
+        continue;
+      }
 
-    if (i.responseMessageTypeName !== null && i.responseMessageTypeName !== "") {
-      const to = messageByName.get(i.responseMessageTypeName.toLowerCase());
-      if (to) edges.push({ id: `pub:${i.id}`, from, to, kind: "publishes" });
-      // The hazard `ResponseFields` warns about, caught after the fact: a name no
-      // information type carries is published to nobody, and never errors.
-      else warn(from, `${i.name} publishes “${i.responseMessageTypeName}”, which no information type carries.`);
-    }
+      if (i.responseMessageTypeName !== null && i.responseMessageTypeName !== "") {
+        const to = messageByName.get(i.responseMessageTypeName.toLowerCase());
+        if (to) edges.push({ id: `pub:${i.id}:${from}`, from, to, kind: "publishes" });
+        // The hazard `ResponseFields` warns about, caught after the fact: a name no
+        // information type carries is published to nobody, and never errors.
+        else warn(from, `${i.name} publishes “${i.responseMessageTypeName}”, which no information type carries.`);
+      }
 
-    for (const step of i.then) {
-      const to = runBy.get(step.subscriptionId) ?? standalone(step.subscriptionId);
-      // Same node on both ends means one of a gateway's routes hands off to another
-      // of its own - real, but a loop drawn onto itself; its studio shows the chain.
-      // One edge per node pair: two steps into the same place draw as one hand-off.
-      const id = `hand:${i.id}:${to}`;
-      if (to !== null && to !== from && !edges.some((e) => e.id === id)) edges.push({ id, from, to, kind: "handsOff" });
+      for (const step of i.then)
+        for (const to of runBy.get(step.subscriptionId) ?? [standalone(step.subscriptionId)]) {
+          // Same node on both ends means one of a gateway's routes hands off to another
+          // of its own - real, but a loop drawn onto itself; its studio shows the chain.
+          // One edge per node pair: two steps into the same place draw as one hand-off.
+          const id = `hand:${from}:${to}`;
+          if (to !== null && to !== from && !edges.some((e) => e.id === id)) edges.push({ id, from, to, kind: "handsOff" });
+        }
     }
   }
 

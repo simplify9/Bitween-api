@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SW.Bitween.Domain;
+using SW.Bitween.Domain.Gateway;
 using SW.Bitween.IntegrationTests.Adapters;
 using SW.Bitween.IntegrationTests.Fixtures;
 using SW.Bitween.Model;
@@ -152,6 +153,27 @@ public class ScheduledJobRouteTests(BitweenFixture fixture)
         var saved = await db.Set<Domain.ScheduledJobs.ScheduledJob>().AsNoTracking().SingleAsync(j => j.Id == job.Id);
         Assert.Equal(jobName, saved.Name);
         Assert.False(saved.Inactive);
+    }
+
+    [Fact]
+    public async Task A_route_can_bring_its_own_new_subscription()
+    {
+        await using var scope = fixture.CreateScope();
+        scope.Superuser();
+        var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+        var (job, _) = await JobSetup.AddAsync(db, await NewDocument(db), nameof(NativeNamedTestReceiver));
+
+        var routeId = (int)await ActivatorUtilities.CreateInstance<Resources.ScheduledJobs.AddRoute>(scope.ServiceProvider)
+            .Handle(job.Id, new ScheduledJobRouteCreate
+            {
+                Name = "Archive",
+                NewIntegration = new InlineIntegrationCreate { Name = $"Archive {Guid.NewGuid():N}" },
+            });
+
+        var route = await db.Set<Route>().AsNoTracking().Include(r => r.Subscription).SingleAsync(r => r.Id == routeId);
+        Assert.Equal(SubscriptionType.Receiving, route.Subscription.Type);
+        Assert.Equal(job.DocumentId, route.Subscription.DocumentId);
+        Assert.False(route.Subscription.Inactive);
     }
 
     [Fact]
