@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Filter, Plus, Radio, Radar, Workflow } from "lucide-react";
-import type { SubscriptionRow } from "../../../api";
+import type { SubscriptionRow, ThenStep } from "../../../api";
 import { PanZoomCanvas } from "../../../components/ui/PanZoomCanvas";
 import { Connector, StageNode } from "../../subscriptions/studio/StageRail";
 import { faceOf, type AdapterCatalogs } from "../../subscriptions/studio/faces";
@@ -49,7 +49,7 @@ export interface RouteView {
   /** False when the search or filters leave it out: drawn faded, still clickable. */
   matches: boolean;
   /** Its subscription's steps as saved, for a route that isn't selected. */
-  steps: Pick<SubscriptionDraft, "mapperId" | "handlerId" | "responseSubscriptionId" | "responseMessageTypeName"> | null;
+  steps: Pick<SubscriptionDraft, "mapperId" | "handlerId" | "then" | "responseMessageTypeName"> | null;
   subscriptionName: string;
 }
 
@@ -70,6 +70,8 @@ export function Canvas({
   routes,
   selectedRoute,
   hops,
+  path,
+  onFollow,
   openDepth,
   onOpenDepth,
   activeHop,
@@ -87,6 +89,10 @@ export function Canvas({
   routes: RouteView[];
   selectedRoute: number | "new" | null;
   hops: Hop[];
+  /** Which Then step each hop follows: the one drawn open as the next hop. */
+  path: number[];
+  /** Follows another Then step of hop `hop`, drawing its response subscription as the next hop. */
+  onFollow: (hop: number, step: number) => void;
   /** How many Then steps of the selected route are open on the canvas. */
   openDepth: number;
   onOpenDepth: (depth: number) => void;
@@ -135,6 +141,8 @@ export function Canvas({
                   <HopChain
                     hops={hops}
                     index={0}
+                    path={path}
+                    onFollow={onFollow}
                     openDepth={openDepth}
                     onOpenDepth={onOpenDepth}
                     activeHop={activeHop}
@@ -347,6 +355,8 @@ const EMPTY_STEPS: Partial<SubscriptionDraft> = {
 function HopChain({
   hops,
   index,
+  path,
+  onFollow,
   openDepth,
   onOpenDepth,
   activeHop,
@@ -358,6 +368,8 @@ function HopChain({
 }: {
   hops: Hop[];
   index: number;
+  path: number[];
+  onFollow: (hop: number, step: number) => void;
   openDepth: number;
   onOpenDepth: (depth: number) => void;
   activeHop: number;
@@ -370,9 +382,9 @@ function HopChain({
   const hop = hops[index];
   if (!hop) return null;
   const hasNext = index + 1 < hops.length;
-  // The canvas draws three hops; a fourth would push the route itself off the screen.
-  const cappedAt = !hasNext && hop.draft?.responseSubscriptionId != null;
-  const canOpen = hasNext || cappedAt || !!hop.destination;
+  const steps = hop.draft?.then ?? [];
+  const followedStep = path[index] ?? 0;
+  const canOpen = steps.length > 0 || !!hop.destination;
   const open = canOpen && openDepth > index;
 
   return (
@@ -408,35 +420,36 @@ function HopChain({
 
       {open && (
         <div className="flex shrink-0 flex-col justify-center gap-3 self-center">
-          {hasNext && (
-            <div className="flex items-center" id={`hop-${index + 1}`}>
-              <HopChain
-                hops={hops}
-                index={index + 1}
-                openDepth={openDepth}
-                onOpenDepth={onOpenDepth}
-                activeHop={activeHop}
-                selectedNode={selectedNode}
-                onSelect={onSelect}
-                catalogs={catalogs}
-                subscriptionNames={subscriptionNames}
-                onOpenListener={onOpenListener}
-              />
-            </div>
-          )}
-          {cappedAt && (
-            <div className="flex items-center">
-              <Connector />
-              <Link
-                to={`/subscriptions/${hop.draft!.responseSubscriptionId}`}
-                className="flex w-52 shrink-0 flex-col justify-center rounded-xl border border-dashed border-ink-300 bg-ink-50/60 px-4 py-3.5 hover:border-ink-400"
-              >
-                <span className="text-[13px] font-medium text-ink-700">The chain continues</span>
-                <span className="mt-1 inline-flex items-center gap-1 text-[12px] link">
-                  Open the next subscription <ArrowUpRight className="size-3" />
-                </span>
-              </Link>
-            </div>
+          {steps.map((step, i) =>
+            i === followedStep && hasNext ? (
+              <div key={i} className="flex items-center" id={`hop-${index + 1}`}>
+                <HopChain
+                  hops={hops}
+                  index={index + 1}
+                  path={path}
+                  onFollow={onFollow}
+                  openDepth={openDepth}
+                  onOpenDepth={onOpenDepth}
+                  activeHop={activeHop}
+                  selectedNode={selectedNode}
+                  onSelect={onSelect}
+                  catalogs={catalogs}
+                  subscriptionNames={subscriptionNames}
+                  onOpenListener={onOpenListener}
+                />
+              </div>
+            ) : (
+              <div key={i} className="flex items-center">
+                <Connector />
+                <ThenStepNode
+                  index={i}
+                  step={step}
+                  name={step.name || subscriptionNames.find((x) => x.id === step.subscriptionId)?.name || null}
+                  // The canvas draws three hops; a fourth would push the route itself off the screen.
+                  onFollow={index < 2 ? () => onFollow(index, i) : undefined}
+                />
+              </div>
+            ),
           )}
           {hop.destination && (
             <div className="flex items-center">
@@ -451,6 +464,70 @@ function HopChain({
         </div>
       )}
     </>
+  );
+}
+
+/**
+ * A Then step not open as the next hop: what it runs, what it hands on, and when. Clicking it
+ * follows it - its response subscription opens as the next hop in place of the one open now. Past
+ * the last hop the canvas draws, it links to that subscription's own page instead.
+ */
+function ThenStepNode({
+  index,
+  step,
+  name,
+  onFollow,
+}: {
+  index: number;
+  step: ThenStep;
+  name: string | null;
+  onFollow?: () => void;
+}) {
+  const what = step.passOn === "Original" ? "The original file" : "The reply";
+  const when = step.matchExpression ? ", when it matches" : "";
+  const body = (
+    <>
+      <span className="flex items-center gap-2">
+        <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-ink-100 text-[11px] font-semibold text-ink-600">
+          {index + 1}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-[11px] font-semibold tracking-wide text-ink-500 uppercase">
+          Then step
+        </span>
+        {onFollow ? <ChevronRight className="size-3.5 text-ink-400" aria-hidden /> : <ArrowUpRight className="size-3.5 text-ink-400" aria-hidden />}
+      </span>
+      <span className="mt-2 block truncate text-[13px] font-semibold text-ink-800">
+        {step.subscriptionId === 0 ? "Not picked yet" : (name ?? `Subscription ${step.subscriptionId}`)}
+      </span>
+      <span className="mt-0.5 block truncate text-[12px] text-ink-500">
+        {what}
+        {when}
+      </span>
+    </>
+  );
+  const className =
+    "block w-56 shrink-0 rounded-xl border border-ink-200 bg-white px-3.5 py-3 text-left shadow-sm hover:border-ink-300 hover:shadow-md";
+  if (onFollow || step.subscriptionId <= 0)
+    return (
+      <button
+        type="button"
+        onClick={onFollow}
+        disabled={!onFollow}
+        title="Open it here, in place of the step open now"
+        aria-label={`Then step ${index + 1}: ${name ?? "not picked yet"}`}
+        className={className}
+      >
+        {body}
+      </button>
+    );
+  return (
+    <Link
+      to={`/subscriptions/${step.subscriptionId}`}
+      title="The canvas draws three subscriptions deep - open this one on its own page"
+      className={className}
+    >
+      {body}
+    </Link>
   );
 }
 

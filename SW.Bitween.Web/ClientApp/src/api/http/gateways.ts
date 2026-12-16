@@ -21,7 +21,7 @@ import type {
   SyncErrorDetail,
 } from "../types";
 import { toMatchGroup, toRawMatchExpression, type RawMatchSpec } from "./matchExpression";
-import { inlineSubscriptionBody } from "./subscriptionBody";
+import { inlineSubscriptionBody, toThenSteps, type RawThenStep } from "./subscriptionBody";
 import { get, post, request } from "./request";
 import { buildListQuery, SEARCHY_RULE } from "./searchQuery";
 
@@ -85,8 +85,7 @@ interface RawBusGatewayRoute {
   ownMapping?: boolean;
   mapperId?: string | null;
   handlerId?: string | null;
-  responseSubscriptionId?: number | null;
-  responseSubscriptionName?: string | null;
+  then?: RawThenStep[] | null;
   responseMessageTypeName?: string | null;
 }
 interface RawBusGateway {
@@ -165,8 +164,7 @@ const toBusGatewayRoute = (r: RawBusGatewayRoute): BusGatewayRoute => ({
   ownMapping: r.ownMapping ?? false,
   mapperId: r.mapperId ?? null,
   handlerId: r.handlerId ?? null,
-  responseSubscriptionId: r.responseSubscriptionId ?? null,
-  responseSubscriptionName: r.responseSubscriptionName ?? null,
+  then: toThenSteps(r.then).map((t, i) => ({ ...t, subscriptionName: r.then![i].subscriptionName ?? `Subscription ${t.subscriptionId}` })),
   responseMessageTypeName: r.responseMessageTypeName ?? null,
 });
 

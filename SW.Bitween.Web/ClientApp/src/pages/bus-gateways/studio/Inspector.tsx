@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useRef } from "react";
 import { PanelBottomClose, Plus, X, type LucideIcon } from "lucide-react";
-import { api, type BusGatewayDetail, type InformationTypeFormat, type SubscriptionDetail, type SubscriptionType } from "../../../api";
+import { api, type BusGatewayDetail, type InformationTypeFormat, type SubscriptionDetail } from "../../../api";
 import { useSessionCan } from "../../../auth/useSessionCan";
 import { Badge } from "../../../components/ui/basics";
 import { Checkbox, Field, TextInput } from "../../../components/ui/forms";
@@ -12,7 +12,7 @@ import { AdapterConfig } from "../../../components/config/AdapterConfig";
 import type { SourceDocument } from "../../../components/config/sourceValues";
 import { MatchExpressionEditor } from "../../../components/config/MatchExpressionEditor";
 import { HealthBadge } from "../../../components/config/shared";
-import { ResponseFields } from "../../subscriptions/studio/ResponseFields";
+import { ResponseFields, type ThenCandidate } from "../../subscriptions/studio/ResponseFields";
 import { keys } from "../../../api/queryKeys";
 import { workGroupQueueName } from "../../../lib/busMessageName";
 import { ExceptionBlock } from "../../../components/ui/Exception";
@@ -429,34 +429,43 @@ export function ResponseBody({
   onChange,
   disabled,
   candidates,
+  informationTypeId,
+  openStep,
   onNewResponseSubscription,
   onOpenResponseSubscription,
 }: {
   draft: SubscriptionDraft;
   onChange: (patch: Partial<SubscriptionDraft>) => void;
   disabled: boolean;
-  candidates: { id: number; name: string; type: SubscriptionType }[];
+  candidates: ThenCandidate[];
+  /** This subscription's own information type: the original file's. */
+  informationTypeId?: number | null;
+  /** The step open as the next hop on the canvas. */
+  openStep?: number;
   /** Draws a new response subscription as the next hop; absent where the canvas stops. */
   onNewResponseSubscription?: () => void;
-  onOpenResponseSubscription?: (id: number) => void;
+  onOpenResponseSubscription?: (id: number, step: number) => void;
 }) {
   return (
     <div className="space-y-3">
       <ResponseFields
         handlerId={draft.handlerId}
-        responseSubscriptionId={draft.responseSubscriptionId}
+        then={draft.then}
         responseMessageTypeName={draft.responseMessageTypeName}
         onChange={onChange}
         disabled={disabled}
         candidates={candidates}
+        informationTypeId={informationTypeId}
+        openStep={openStep}
         idPrefix="bs-resp"
         onNewResponseSubscription={onNewResponseSubscription}
         onOpenResponseSubscription={onOpenResponseSubscription}
       />
       {draft.handlerId !== null && (
         <p className="text-[12px] text-ink-500">
-          A bus message is a fan-out - every route bound to that message's information type picks
-          it up, on this gateway and any other.
+          A bus message is a fan-out - every gateway listening on Bitween's internal bus picks it
+          up through its routes for that message's information type, this one included if it
+          listens there.
         </p>
       )}
     </div>

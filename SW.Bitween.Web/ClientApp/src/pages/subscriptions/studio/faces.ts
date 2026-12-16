@@ -157,15 +157,21 @@ export function faceOf(stageId: StageId, input: FaceInput): StageFace {
       };
     case "response":
       if (!d.handlerId) return { id: stageId, dirty, title: "Nothing delivered", state: "none" };
-      if (d.responseSubscriptionId !== null)
+      if (d.then.length > 0) {
+        const first = d.then[0];
+        const name = first.name || subscriptionNames?.find((x) => x.id === first.subscriptionId)?.name || "Fed onward";
+        const published = d.responseMessageTypeName ? " · and published" : "";
         return {
           id: stageId,
           dirty,
-          title:
-            subscriptionNames?.find((x) => x.id === d.responseSubscriptionId)?.name ?? "Fed onward",
-          detail: "chained to another subscription",
+          title: d.then.length === 1 ? name : `${d.then.length} steps`,
+          detail:
+            d.then.length === 1
+              ? `${first.passOn === "Original" ? "the original file" : "the reply"}${first.matchExpression ? ", when it matches" : ""}${published}`
+              : `${name} and ${d.then.length - 1} more${published}`,
           state: "set",
         };
+      }
       if (d.responseMessageTypeName)
         return {
           id: stageId,

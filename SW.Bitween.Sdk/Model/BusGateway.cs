@@ -74,9 +74,13 @@ namespace SW.Bitween.Model
         /// <summary>The subscription's steps, so every route can be drawn without loading each subscription.</summary>
         public string? MapperId { get; set; }
         public string? HandlerId { get; set; }
+        /// <summary>Set only when the subscription's one Then step plainly hands on the reply. See <see cref="Then"/>.</summary>
         public int? ResponseSubscriptionId { get; set; }
         public string? ResponseSubscriptionName { get; set; }
         public string? ResponseMessageTypeName { get; set; }
+
+        /// <summary>Every Then step of the subscription, oldest first, with the names of the response subscriptions they run.</summary>
+        public List<ThenStep> Then { get; set; } = new();
     }
 
     public class BusGatewayRouteCreate

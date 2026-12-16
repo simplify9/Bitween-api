@@ -27,6 +27,7 @@ const SETTING_NAMES: Record<string, string> = {
   documentFilter: "Filter",
   matchExpression: "Match expression",
   schedules: "Schedule",
+  then: "Then steps",
   responseSubscriptionId: "Response subscription",
   responseMessageTypeName: "Response message name",
   runOnBadResponses: "Run on bad responses",

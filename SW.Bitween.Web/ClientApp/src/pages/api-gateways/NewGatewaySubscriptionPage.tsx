@@ -21,7 +21,7 @@ import { StageRail } from "../subscriptions/studio/StageRail";
 import { EntryPointsTable } from "../subscriptions/studio/Overview";
 import { adapterIncomplete, faceOf } from "../subscriptions/studio/faces";
 import { ResponseFields } from "../subscriptions/studio/ResponseFields";
-import type { Draft as StudioDraft } from "../subscriptions/studio/model";
+import { newThenStep, type Draft as StudioDraft } from "../subscriptions/studio/model";
 import { BackLink } from "../../components/ui/BackLink";
 import { keys } from "../../api/queryKeys";
 import { useDetour } from "../../lib/detour";
@@ -45,7 +45,7 @@ type Draft = Pick<
   | "mapperProperties"
   | "handlerId"
   | "handlerProperties"
-  | "responseSubscriptionId"
+  | "then"
   | "responseMessageTypeName"
   | "enabled"
   | "workGroupId"
@@ -63,7 +63,7 @@ const EMPTY: Draft = {
   mapperProperties: {},
   handlerId: null,
   handlerProperties: {},
-  responseSubscriptionId: null,
+  then: [],
   responseMessageTypeName: null,
   // Live as soon as it exists: it only runs once a partner is attached to it, which is
   // the thing you are in the middle of doing.
@@ -122,7 +122,8 @@ export function NewGatewaySubscriptionPage() {
   const kept = { ...EMPTY, ...detour.kept };
   const [draft, update] = useDraft<Draft>({
     ...kept,
-    ...(detour.pickedResponse !== null ? { responseSubscriptionId: detour.pickedResponse } : {}),
+    // Back from creating a response subscription: a step that runs it.
+    ...(detour.pickedResponse !== null ? { then: [...(kept.then ?? []), newThenStep(detour.pickedResponse)] } : {}),
     ...(detour.pickedChannel !== null
       ? { notifications: withPickedChannel(kept.notifications, detour.slot, detour.pickedChannel) }
       : {}),
@@ -169,7 +170,7 @@ export function NewGatewaySubscriptionPage() {
         mapperProperties: draft.mapperProperties,
         handlerId: draft.handlerId,
         handlerProperties: draft.handlerProperties,
-        responseSubscriptionId: draft.responseSubscriptionId,
+        then: draft.then,
         responseMessageTypeName: draft.responseMessageTypeName,
         workGroupId: draft.workGroupId,
         retryPolicyId: draft.retryPolicyId,
@@ -325,7 +326,8 @@ export function NewGatewaySubscriptionPage() {
           <Panel title={label} description={description}>
             <ResponseFields
               handlerId={draft.handlerId}
-              responseSubscriptionId={draft.responseSubscriptionId}
+              then={draft.then}
+              informationTypeId={draft.informationTypeId}
               responseMessageTypeName={draft.responseMessageTypeName}
               onChange={update}
               disabled={false}

@@ -16,7 +16,7 @@ import { StageRail } from "../subscriptions/studio/StageRail";
 import { adapterIncomplete, faceOf } from "../subscriptions/studio/faces";
 import { ResponseFields } from "../subscriptions/studio/ResponseFields";
 import { ResponseTrigger } from "../subscriptions/studio/ResponseTrigger";
-import type { Draft as StudioDraft } from "../subscriptions/studio/model";
+import { newThenStep, type Draft as StudioDraft } from "../subscriptions/studio/model";
 import { BackLink } from "../../components/ui/BackLink";
 import { DataSourceBinding } from "../subscriptions/studio/DataSourceBinding";
 import { LaneAndRetry } from "../subscriptions/studio/LaneAndRetry";
@@ -37,7 +37,7 @@ type Draft = Pick<
   | "mapperProperties"
   | "handlerId"
   | "handlerProperties"
-  | "responseSubscriptionId"
+  | "then"
   | "responseMessageTypeName"
   | "runOnBadResponses"
   | "workGroupId"
@@ -56,7 +56,7 @@ const EMPTY: Draft = {
   mapperProperties: {},
   handlerId: null,
   handlerProperties: {},
-  responseSubscriptionId: null,
+  then: [],
   responseMessageTypeName: null,
   runOnBadResponses: false,
   workGroupId: null,
@@ -109,7 +109,8 @@ function NewResponseSubscription() {
     const kept = { ...EMPTY, ...detour.kept };
     return {
       ...kept,
-      ...(detour.pickedResponse !== null ? { responseSubscriptionId: detour.pickedResponse } : {}),
+      // Back from creating a response subscription: a step that runs it.
+    ...(detour.pickedResponse !== null ? { then: [...(kept.then ?? []), newThenStep(detour.pickedResponse)] } : {}),
       ...(detour.pickedChannel !== null
         ? { notifications: withPickedChannel(kept.notifications, detour.slot, detour.pickedChannel) }
         : {}),
@@ -128,7 +129,7 @@ function NewResponseSubscription() {
         mapperProperties: draft.mapperProperties,
         handlerId: draft.handlerId,
         handlerProperties: draft.handlerProperties,
-        responseSubscriptionId: draft.responseSubscriptionId,
+        then: draft.then,
         responseMessageTypeName: draft.responseMessageTypeName,
         runOnBadResponses: draft.runOnBadResponses,
         workGroupId: draft.workGroupId,
@@ -266,7 +267,8 @@ function NewResponseSubscription() {
           <Panel title={label} description={description}>
             <ResponseFields
               handlerId={draft.handlerId}
-              responseSubscriptionId={draft.responseSubscriptionId}
+              then={draft.then}
+              informationTypeId={draft.informationTypeId}
               responseMessageTypeName={draft.responseMessageTypeName}
               onChange={update}
               disabled={false}
