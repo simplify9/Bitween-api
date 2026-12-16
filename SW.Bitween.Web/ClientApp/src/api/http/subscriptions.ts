@@ -54,6 +54,7 @@ interface RawReceiveAttemptExchange {
   status: boolean | null;
   responseBad: boolean | null;
   promotedProperties: Record<string, string> | null;
+  subscriptionName?: string | null;
 }
 interface RawReceiveAttempt {
   id: number;
@@ -63,6 +64,7 @@ interface RawReceiveAttempt {
   outcome: number | string;
   errorMessage: string | null;
   exchanges: RawReceiveAttemptExchange[];
+  unrouted?: string[] | null;
 }
 const RECEIVE_OUTCOME_BY_NUM: Record<number, ReceiveOutcome> = {
   0: "Failed",
@@ -639,23 +641,26 @@ export const subscriptionMethods = {
     return get<SubscriptionRun[]>(`/subscriptions/runs?subscriptionId=${id}&limit=${limit}`);
   },
 
-  getBookmark(subscriptionId: number): Promise<{ value: string | null; updatedOn: string | null }> {
-    return get<{ value: string | null; updatedOn: string | null }>(`/subscriptions/bookmark?subscriptionId=${subscriptionId}`);
+  getBookmark(subscriptionId: number, scheduledJobId?: number): Promise<{ value: string | null; updatedOn: string | null }> {
+    const job = scheduledJobId ? `&scheduledJobId=${scheduledJobId}` : "";
+    return get<{ value: string | null; updatedOn: string | null }>(`/subscriptions/bookmark?subscriptionId=${subscriptionId}${job}`);
   },
 
-  async forgetBookmark(subscriptionId: number): Promise<void> {
-    await post(`/subscriptions/${subscriptionId}/forgetbookmark`, {});
+  /** A job's bookmark is its own: name the job when one subscription runs for more than one. */
+  async forgetBookmark(subscriptionId: number, scheduledJobId?: number): Promise<void> {
+    await post(`/subscriptions/${subscriptionId}/forgetbookmark`, scheduledJobId ? { scheduledJobId } : {});
   },
 
   async searchReceiveAttempts(
     subscriptionId: number,
-    query: { outcome: ReceiveOutcome | null; offset: number; limit: number },
+    query: { outcome: ReceiveOutcome | null; offset: number; limit: number; scheduledJobId?: number },
   ): Promise<Paged<ReceiveAttemptRow>> {
     const params = new URLSearchParams({
       subscriptionId: String(subscriptionId),
       offset: String(query.offset),
       limit: String(query.limit),
     });
+    if (query.scheduledJobId !== undefined) params.set("scheduledJobId", String(query.scheduledJobId));
     if (query.outcome) params.set("outcome", query.outcome);
     const res = await get<SearchyResponse<RawReceiveAttempt>>(`/subscriptions/receiveattempts?${params.toString()}`);
     return {
@@ -670,7 +675,9 @@ export const subscriptionMethods = {
           id: x.id,
           status: deriveStatus(x),
           promotedProperties: x.promotedProperties,
+          subscriptionName: x.subscriptionName ?? null,
         })),
+        unrouted: a.unrouted ?? [],
       })),
     };
   },

@@ -57,6 +57,7 @@ export const PartnerChangesPage = lazy(() =>
   import("./pages/partner-changes/PartnerChangesPage").then((m) => ({ default: m.PartnerChangesPage })),
 );
 export const NewScheduledJobPage = lazy(() => import("./pages/scheduled-jobs/NewScheduledJobPage").then((m) => ({ default: m.NewScheduledJobPage })));
+export const ScheduledJobPage = lazy(() => import("./pages/scheduled-jobs/ScheduledJobPage").then((m) => ({ default: m.ScheduledJobPage })));
 export const ScheduledJobsPage = lazy(() => import("./pages/scheduled-jobs/ScheduledJobsPage").then((m) => ({ default: m.ScheduledJobsPage })));
 export const AggregationsPage = lazy(() => import("./pages/aggregations/AggregationsPage").then((m) => ({ default: m.AggregationsPage })));
 export const NewAggregationPage = lazy(() => import("./pages/aggregations/NewAggregationPage").then((m) => ({ default: m.NewAggregationPage })));

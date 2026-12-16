@@ -105,6 +105,15 @@ namespace SW.Bitween.Model
         public int Id { get; set; }
         public string SubscriptionName { get; set; } = null!;
         public string? PartnerName { get; set; }
+
+        /// <summary>Its partner maps its subscription their own way, made in the partner portal. Filled by Get only.</summary>
+        public bool OwnMapping { get; set; }
+
+        /// <summary>The subscription's steps, so every route can be drawn without loading each subscription. Filled by Get only.</summary>
+        public string? MapperId { get; set; }
+        public string? HandlerId { get; set; }
+        public string? ResponseMessageTypeName { get; set; }
+        public List<ThenStep> Then { get; set; } = new();
     }
 
     public class RemoveScheduledJobRoute

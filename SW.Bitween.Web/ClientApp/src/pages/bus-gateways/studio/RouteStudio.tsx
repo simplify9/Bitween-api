@@ -760,7 +760,9 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
             noPartner={kind.noPartner}
             disabled={!canEdit}
             // Without a partner of its own an API gateway's route runs as the caller, so its tokens resolve.
-            partnerTokenSlots={kind.subscriptionType === "BusGateway" ? partnerTokenSlots : []}
+            // Elsewhere no partner means none, and a {{partner.…}} token is never filled.
+            partnerTokenSlots={kind.subscriptionType === "GatewayApiCall" ? [] : partnerTokenSlots}
+            fallbackScope={kind.subscriptionType === "GatewayApiCall" ? "caller" : kind.noun}
             onNewPartner={() => setPartnerDialog(null)}
             onEditPartner={(id) => setPartnerDialog(id)}
             fallbackTakenBy={(() => {

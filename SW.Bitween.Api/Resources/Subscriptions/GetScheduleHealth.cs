@@ -48,7 +48,7 @@ public class GetScheduleHealth(
                 .AsNoTracking()
                 .Where(s => s.Type == SubscriptionType.Aggregation && !s.Inactive)
                 .ToListAsync())
-            .Select(s => (Id: s.Id, ReportAs: s.Id, s.Type, s.Schedules, s.IsRunning))
+            .Select(s => (Id: s.Id, ReportAs: s.Id, s.Type, s.Schedules, s.IsRunning, JobId: (int?)null))
             .ToList();
         var scheduledJobs = await dbContext.Set<Domain.ScheduledJobs.ScheduledJob>().AsNoTracking()
             .Where(j => !j.Inactive)
@@ -57,7 +57,7 @@ public class GetScheduleHealth(
         // Answered under the job's first subscription, which is what the scheduled-jobs list names a
         // job by - the same number as the job's for every job that was a subscription.
         subscriptions.AddRange(scheduledJobs.Select(j => (Id: j.Job.Id, ReportAs: j.FirstSubscription ?? j.Job.Id,
-            Type: SubscriptionType.Receiving, Schedules: j.Job.Schedules, j.Job.IsRunning)));
+            Type: SubscriptionType.Receiving, Schedules: j.Job.Schedules, j.Job.IsRunning, JobId: (int?)j.Job.Id)));
 
         if (subscriptions.Count == 0)
             return new List<SubscriptionScheduleHealthModel>();
@@ -93,6 +93,7 @@ public class GetScheduleHealth(
             results.Add(new SubscriptionScheduleHealthModel
             {
                 SubscriptionId = sub.ReportAs,
+                ScheduledJobId = sub.JobId,
                 ScheduleCount = sub.Schedules.Count,
                 TriggerCount = states.Count,
                 State = WorstState(states, sub.Schedules.Count),

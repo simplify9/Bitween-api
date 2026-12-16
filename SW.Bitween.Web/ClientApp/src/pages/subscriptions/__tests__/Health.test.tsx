@@ -44,7 +44,7 @@ describe("subscription health", () => {
 
   it("shows a subscription's week on its page, and says when it has gone quiet", async () => {
     const { handlers } = backend([sub({ type: "Receiving", receiverId: "NativeHttpReceiver" })]);
-    renderApp("/scheduled-jobs/10", {
+    renderApp("/subscriptions/10", {
       handlers: [
         http.get(apiPath("/metrics/subscription"), () =>
           HttpResponse.json({

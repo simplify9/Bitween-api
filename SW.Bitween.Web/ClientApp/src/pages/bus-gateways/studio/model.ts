@@ -109,6 +109,8 @@ export interface RouteDraft {
   informationTypeId: number | null;
   /** Takes what no other route took; its filter is then empty. */
   fallback: boolean;
+  /** Scheduled job only: the item names it takes, e.g. returns_*. "" takes every name. */
+  namePattern: string;
 }
 
 export const routeDraftOf = (r: StudioRoute): RouteDraft => ({
@@ -121,6 +123,7 @@ export const routeDraftOf = (r: StudioRoute): RouteDraft => ({
   inactive: r.inactive ?? false,
   informationTypeId: r.informationTypeId ?? null,
   fallback: r.fallback,
+  namePattern: r.namePattern ?? "",
 });
 
 /**
@@ -138,6 +141,7 @@ export const NEW_ROUTE: RouteDraft = {
   inactive: false,
   informationTypeId: null,
   fallback: false,
+  namePattern: "",
 };
 
 export const routeDirty = (draft: RouteDraft, saved: RouteDraft): boolean =>

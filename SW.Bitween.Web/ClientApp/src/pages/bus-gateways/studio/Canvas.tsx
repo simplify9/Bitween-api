@@ -48,6 +48,8 @@ export interface RouteView {
   noPartner: string;
   /** API gateway only: who it is for, in words. */
   callers?: string;
+  /** Scheduled job only: the item names it takes, in words. */
+  pattern?: string;
   /** API gateway only: its result answers a /sync call. */
   answers?: boolean;
   /** Kept, but runs nothing. */
@@ -288,6 +290,11 @@ function RouteNode({ route, selected, onSelect }: { route: RouteView; selected: 
       {route.condition && (
         <p className="mt-0.5 truncate text-[12px] text-ink-500" title={route.condition}>
           {route.condition}
+        </p>
+      )}
+      {route.pattern && (
+        <p className="mt-1 truncate font-mono text-[12px] text-ink-600" title={`Takes only items named ${route.pattern}`}>
+          {route.pattern}
         </p>
       )}
       {route.callers && (
