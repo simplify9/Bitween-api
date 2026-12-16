@@ -177,6 +177,25 @@ describe("a subscription's Then steps", () => {
     expect(saves[0].then).toEqual([expect.objectContaining({ id: 1 }), expect.objectContaining({ id: 2 })]);
   });
 
+  it("makes one step the fallback, with no condition, and keeps the others from being one too", async () => {
+    const { handlers, saves } = backend([{ ...delivering, then: [step(1, 20), step(2, 20)] }]);
+    const { user } = renderApp("/subscriptions/10?stage=response", { handlers });
+
+    const second = await screen.findByRole("group", { name: "Then step 2" });
+    await user.click(within(second).getByRole("checkbox", { name: /Fallback/ }));
+
+    // A fallback has no condition of its own, and only one step can be it.
+    expect(within(second).queryByText("When")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "Then step 1" })).getByRole("checkbox", { name: /Fallback/ })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(saves[0].then).toEqual([
+      expect.objectContaining({ id: 1, fallback: false }),
+      expect.objectContaining({ id: 2, fallback: true, matchExpression: null }),
+    ]);
+  });
+
   it("keeps a legacy target already saved, and says it can't be picked again", async () => {
     const { handlers } = backend([{ ...delivering, responseSubscriptionId: 30, then: [step(1, 30)] }]);
     renderApp("/subscriptions/10?stage=response", { handlers });

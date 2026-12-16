@@ -56,7 +56,7 @@ Bitween checks each call in this order.
 | Some route runs: active, for this caller, of its type, its condition met, or else the caller's fallback route | The gateway's no-route answer, 422 `{"error":"NO_ROUTE"}` by default |
 | The validator of every route that runs accepts the body, before any of them starts | Validation error |
 
-A **fallback route** takes only the calls no other route of their caller took. A caller has at most one, and it has no condition of its own; it can be the route that answers the caller.
+A **fallback route** takes only the calls no other route of their caller took. A caller has at most one, and it has no condition of its own; it can be the route that answers the caller. To make one, tick **Fallback** in the route's panel on the gateway's canvas.
 
 A call no route takes is still kept as an arrival, with nothing under it, so it shows in Exchanges. It counts as turned away (`no-route`) only when the answer is an error code.
 
@@ -175,6 +175,8 @@ A bus gateway receives documents published to Bitween's internal RabbitMQ bus, o
    - an optional **match expression** over the payload, where none means every message matches;
    - an optional **partner**, whose properties fill `{{partner.KEY}}` tokens;
    - a **bus gateway subscription** of the same information type to run.
+
+   To make a route the gateway's fallback, tick **Fallback** in its panel. Its match expression goes, and the canvas draws it last, as **Otherwise**.
 
 Every matching route runs, so one message can start several pipelines. Deactivating a gateway stops its routes from matching without deleting them.
 

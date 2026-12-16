@@ -115,7 +115,7 @@ After the handler returns a response:
   - **What it passes on.** The reply (the default), or the **original file**: the input the delivery was given, as it arrived, before any mapping. A reply step runs only when there was a reply. An original-file step runs whether or not there was one, so a file upload that answers nothing can still hand its file on. An original-file step runs a subscription of the same information type.
   - **Condition.** Optional, read from what the step passes on, the way a route's match expression is. With none, the step always runs. A condition that can't be read skips its step, with a warning in the log.
   - **Runs as.** The step's partner, or, when it names none, the partner of the exchange that delivered.
-  - **Fallback.** A step marked as the fallback runs only when none of the other steps took the delivery: each had nothing to pass on, or its condition wasn't met. A delivery has at most one, with no condition of its own.
+  - **Fallback.** A step marked as the fallback runs only when none of the other steps took the delivery: each had nothing to pass on, or its condition wasn't met. A delivery has at most one, with no condition of its own. On screen, tick **Fallback** on the step.
   - After a bad response, a step runs only if its response subscription has *also run on a bad response* on. That holds for both kinds of step, original file included.
   - Steps are read when the delivery finishes, so a retry runs the steps the subscription has then.
   - Subscriptions saved before the Response type existed may still hand theirs to an Internal or API call subscription. Those get every response, run as their own partner, and get no source values.

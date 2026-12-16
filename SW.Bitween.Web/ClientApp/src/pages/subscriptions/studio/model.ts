@@ -109,6 +109,7 @@ export const newThenStep = (subscriptionId = 0): ThenStep => ({
   passOn: "Reply",
   matchExpression: null,
   partnerId: null,
+  fallback: false,
 });
 
 /**
