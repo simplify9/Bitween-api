@@ -51,9 +51,9 @@ export function ExchangeNewPage() {
         informationTypeId: informationTypeId ? Number(informationTypeId) : undefined,
         data,
       }),
-    onSuccess: ({ id }) => navigate(`/exchanges?ids=${encodeURIComponent(id)}`, { replace: true }),
-    onError: (e) =>
-      setError(e instanceof ApiRequestError ? e.message : "The exchange could not be created."),
+    // To what came in, opened, with every exchange it led to under it.
+    onSuccess: ({ arrivalId }) => navigate(`/exchanges?group=arrival&arrivalId=${encodeURIComponent(arrivalId)}`, { replace: true }),
+    onError: (e) => setError(e instanceof ApiRequestError ? e.message : "It could not be sent in."),
   });
 
   const submit = () => {
@@ -61,7 +61,7 @@ export function ExchangeNewPage() {
     if (target === "subscription" && !subscriptionId) return setError("Pick the subscription to run.");
     if (target === "informationType" && !informationTypeId)
       return setError("Pick the information type to send.");
-    if (!data.trim()) return setError("Paste the payload the exchange should carry.");
+    if (!data.trim()) return setError("Paste the document to send in.");
     if (problem) return setError(problem);
     create.mutate();
   };
@@ -69,8 +69,8 @@ export function ExchangeNewPage() {
   return (
     <div className="mx-auto max-w-2xl">
       <PageHeader
-        title="New exchange"
-        description="Inject a payload by hand - it runs through the pipeline exactly like real traffic."
+        title="Send in"
+        description="Send a document into Bitween by hand. It arrives like real traffic: routed, delivered, and listed on Exchanges as one arrival."
       />
 
       <div className="space-y-5 rounded-xl border border-ink-200 bg-white p-5">
@@ -159,7 +159,7 @@ export function ExchangeNewPage() {
             Cancel
           </Button>
           <Button variant="primary" busy={create.isPending} onClick={submit} disabled={!!problem}>
-            Create exchange
+            Send in
           </Button>
         </div>
       </div>

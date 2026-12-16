@@ -188,7 +188,7 @@ export function RouteBody({
       <Field
         label="Name"
         htmlFor="bs-route-name"
-        hint="Optional. Shown on the canvas instead of the filter, e.g. what the filter means."
+        hint="Optional. The route card's title on the canvas, e.g. what the filter means. Left empty, the card is titled by its subscription. The filter shows under it either way."
       >
         <TextInput
           id="bs-route-name"

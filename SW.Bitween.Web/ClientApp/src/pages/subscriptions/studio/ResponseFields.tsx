@@ -1,12 +1,14 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, Plus, X } from "lucide-react";
+import { ArrowUpRight, ChevronDown, ChevronRight, Plus, Radio, X } from "lucide-react";
 import { api, type SubscriptionType, type ThenPassOn, type ThenStep } from "../../../api";
 import { useSessionCan } from "../../../auth/useSessionCan";
 import { Checkbox, Field, TextInput } from "../../../components/ui/forms";
 import { SegmentedControl } from "../../../components/ui/SegmentedControl";
 import { MatchExpressionEditor } from "../../../components/config/MatchExpressionEditor";
 import { Button } from "../../../components/ui/basics";
+import { Menu, MenuItem } from "../../../components/ui/overlays";
+import { thenStepWhen } from "../../../lib/match";
 import { CodeBadge } from "../../../components/ui/Panel";
 import { SubscriptionStatusBadges, TypeBadge } from "../../../components/config/shared";
 import { useSubscriptionRowsById, useSubscriptionsCache } from "../../../components/config/lookups";
@@ -31,8 +33,10 @@ export interface ThenCandidate {
  * Shared by the studio pages and every create page so the node means the same thing wherever it
  * appears - the create rails would otherwise be one node shorter than the edit rail.
  *
- * Two ways on, and both can be set: Then steps, each running a response subscription on the reply
- * or on the original file, and publishing the reply on the bus.
+ * One list of what happens after the delivery, added from one menu: Then steps, each running a
+ * response subscription on the reply or on the original file, and publishing the reply on the bus.
+ * They are different mechanisms underneath, but to someone reading the panel they are all "and
+ * then", so they sit together rather than as three controls in three places.
  */
 export function ResponseFields({
   handlerId,
@@ -70,6 +74,8 @@ export function ResponseFields({
   openStep?: number;
 }) {
   const canCreate = useSessionCan("subscriptions.create");
+  // Chosen from the menu, before a message name is picked: the card shows, with nothing published yet.
+  const [busAdded, setBusAdded] = useState(false);
   if (handlerId === null)
     return (
       <p className="text-sm text-ink-500">
@@ -80,61 +86,109 @@ export function ResponseFields({
   const setStep = (i: number, patch: Partial<ThenStep>) =>
     onChange({ then: then.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
 
+  const busShown = busAdded || (responseMessageTypeName ?? "") !== "";
   return (
-    <div className="space-y-4">
-      <Field
-        label="Then"
-        hint="Each step runs a response subscription after this one delivers - every step whose condition matches, side by side."
-      >
-        <div className="space-y-2.5">
-          {then.length === 0 && <p className="text-[13px] text-ink-500">No Then steps - nothing runs after the delivery.</p>}
-          {then.map((step, i) => (
-            <ThenStepCard
-              key={step.id ?? `new-${i}`}
-              index={i}
-              step={step}
-              candidates={candidates}
-              informationTypeId={informationTypeId ?? null}
-              disabled={disabled}
-              idPrefix={`${idPrefix}-${i}`}
-              open={openStep === i}
-              fallbackTaken={then.some((s, j) => j !== i && s.fallback)}
-              onChange={(patch) => setStep(i, patch)}
-              onRemove={() => onChange({ then: then.filter((_, j) => j !== i) })}
-              onOpen={onOpenResponseSubscription ? (id) => onOpenResponseSubscription(id, i) : undefined}
-            />
-          ))}
-          {!disabled && (
-            <div className="flex flex-wrap items-center gap-4">
-              <button
-                type="button"
-                onClick={() => onChange({ then: [...then, newThenStep()] })}
-                title="Add a step that runs an existing response subscription after the delivery."
-                className="inline-flex items-center gap-1 text-[13px] font-medium link"
-              >
-                <Plus className="size-3" /> Add Then step
-              </button>
-              {canCreate && onNewResponseSubscription && (
+    <Field
+      label="After the delivery"
+      hint="Everything here runs once this subscription has delivered, side by side: each response subscription whose condition matches, and the bus."
+    >
+      <div className="space-y-2.5">
+        {then.length === 0 && !busShown && (
+          <p className="text-[13px] text-ink-500">Nothing - the delivery's reply is recorded, and it ends there.</p>
+        )}
+        {then.map((step, i) => (
+          <ThenStepCard
+            key={step.id ?? `new-${i}`}
+            index={i}
+            step={step}
+            candidates={candidates}
+            informationTypeId={informationTypeId ?? null}
+            disabled={disabled}
+            idPrefix={`${idPrefix}-${i}`}
+            open={openStep === i}
+            fallbackTaken={then.some((s, j) => j !== i && s.fallback)}
+            onChange={(patch) => setStep(i, patch)}
+            onRemove={() => onChange({ then: then.filter((_, j) => j !== i) })}
+            onOpen={onOpenResponseSubscription ? (id) => onOpenResponseSubscription(id, i) : undefined}
+          />
+        ))}
+        {busShown && (
+          <div className="rounded-xl border border-ink-200 bg-ink-50/60 p-3" role="group" aria-label="Publish on the bus">
+            <div className="flex items-start gap-2">
+              <span className="mt-1 grid size-5 shrink-0 place-items-center rounded-full bg-ink-200 text-ink-700" aria-hidden>
+                <Radio className="size-3" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] font-medium text-ink-800">Publish the reply on the bus</p>
+                <p className="text-[12px] text-ink-500">
+                  Every time the delivery answers, unless the reply was flagged bad - it has no condition. Bus gateways
+                  listening on Bitween's internal bus pick it up, through their routes for that message's information type.
+                </p>
+              </div>
+              {!disabled && (
                 <button
                   type="button"
-                  onClick={onNewResponseSubscription}
-                  title="Define a new response subscription and add a step that runs it."
-                  className="inline-flex items-center gap-1 text-[13px] font-medium link"
+                  onClick={() => {
+                    setBusAdded(false);
+                    onChange({ responseMessageTypeName: null });
+                  }}
+                  title="Stop publishing the reply on the bus."
+                  aria-label="Stop publishing on the bus"
+                  className="mt-0.5 rounded p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-700"
                 >
-                  <Plus className="size-3" /> New response subscription
+                  <X className="size-4" />
                 </button>
               )}
             </div>
-          )}
-        </div>
-      </Field>
-      <BusMessageField
-        value={responseMessageTypeName}
-        disabled={disabled}
-        idPrefix={idPrefix}
-        onChange={(responseMessageTypeName) => onChange({ responseMessageTypeName })}
-      />
-    </div>
+            <div className="mt-3 pl-7">
+              <BusMessageField
+                value={responseMessageTypeName}
+                disabled={disabled}
+                idPrefix={idPrefix}
+                onChange={(responseMessageTypeName) => onChange({ responseMessageTypeName })}
+              />
+            </div>
+          </div>
+        )}
+        {!disabled && (
+          <Menu
+            align="left"
+            trigger={
+              <button
+                type="button"
+                title="Add something that runs after the delivery."
+                className="inline-flex items-center gap-1 text-[13px] font-medium link"
+              >
+                <Plus className="size-3" /> Add <ChevronDown className="size-3" />
+              </button>
+            }
+          >
+            <MenuItem onSelect={() => onChange({ then: [...then, newThenStep()] })}>
+              <span>
+                Run a response subscription
+                <span className="block text-[12px] text-ink-500">One that exists, on the reply or the original file</span>
+              </span>
+            </MenuItem>
+            {canCreate && onNewResponseSubscription && (
+              <MenuItem onSelect={onNewResponseSubscription}>
+                <span>
+                  Run a new response subscription
+                  <span className="block text-[12px] text-ink-500">Define it now, and add a step that runs it</span>
+                </span>
+              </MenuItem>
+            )}
+            {!busShown && (
+              <MenuItem onSelect={() => setBusAdded(true)}>
+                <span>
+                  Publish the reply on the bus
+                  <span className="block text-[12px] text-ink-500">For bus gateways to pick up through their routes</span>
+                </span>
+              </MenuItem>
+            )}
+          </Menu>
+        )}
+      </div>
+    </Field>
   );
 }
 
@@ -173,6 +227,8 @@ function ThenStepCard({
 }) {
   const partners = useQuery({ queryKey: keys.partners.list, queryFn: () => api.listPartners() });
   const informationTypes = useQuery({ queryKey: keys.informationTypes.list, queryFn: () => api.listInformationTypes() });
+  // A step being set up starts open; a saved one starts folded to its summary.
+  const [expanded, setExpanded] = useState(step.subscriptionId === 0);
   const setups = useSubscriptionsCache().data;
   const rows = useSubscriptionRowsById();
 
@@ -198,12 +254,71 @@ function ThenStepCard({
           : "then records its reply, and ends there"
     : null;
 
+  const title = step.name?.trim() || chosen?.name || (missing ? `Subscription ${step.subscriptionId}` : "New step");
+  const runsAs =
+    step.partnerId === null
+      ? "runs as the partner that fed it"
+      : `runs as ${partners.data?.find((p) => p.id === step.partnerId)?.name ?? "another partner"}`;
+  const summary = `${step.passOn === "Original" ? "The original file" : "The reply"}, ${thenStepWhen(step)} · ${runsAs}`;
+  const frame = `rounded-xl border p-3 ${open ? "border-crimson-300 bg-crimson-50/40" : "border-ink-200 bg-ink-50/60"}`;
+
+  // Folded to one line once it is set: with several steps, what each does reads at a glance.
+  if (!expanded && step.subscriptionId !== 0)
+    return (
+      <div className={frame} aria-label={`Then step ${index + 1}`} role="group">
+        <div className="flex items-start gap-2">
+          <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-ink-200 text-[11px] font-semibold text-ink-700">
+            {index + 1}
+          </span>
+          <button
+            type="button"
+            onClick={() => setExpanded(true)}
+            title="Change this step"
+            aria-label={`Change Then step ${index + 1}: ${title}`}
+            className="flex min-w-0 flex-1 items-start gap-1.5 text-left"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="flex flex-wrap items-center gap-1.5">
+                <span className="truncate text-[13px] font-medium text-ink-800">{title}</span>
+                {step.fallback && (
+                  <span className="rounded bg-ink-200 px-1.5 py-0.5 text-[10px] font-semibold text-ink-700" title="Runs only when none of the other steps ran.">
+                    Fallback
+                  </span>
+                )}
+                {row && <SubscriptionStatusBadges enabled={row.enabled} paused={row.paused} />}
+              </span>
+              <span className="mt-0.5 block truncate text-[12px] text-ink-600" title={summary}>
+                {summary}
+              </span>
+            </span>
+            <ChevronRight className="mt-1 size-4 shrink-0 text-ink-400" aria-hidden />
+          </button>
+          {onOpen && (
+            <Button
+              size="sm"
+              onClick={() => onOpen(step.subscriptionId)}
+              title={open ? "It is open on the canvas" : "Open it to see or change its pipeline, and follow its own steps on from there."}
+            >
+              Open <ArrowUpRight className="size-3.5" />
+            </Button>
+          )}
+          {!disabled && (
+            <button
+              type="button"
+              onClick={onRemove}
+              title="Remove this step. The response subscription itself is kept."
+              aria-label={`Remove Then step ${index + 1}`}
+              className="mt-0.5 rounded p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-700"
+            >
+              <X className="size-4" />
+            </button>
+          )}
+        </div>
+      </div>
+    );
+
   return (
-    <div
-      className={`rounded-xl border p-3 ${open ? "border-crimson-300 bg-crimson-50/40" : "border-ink-200 bg-ink-50/60"}`}
-      aria-label={`Then step ${index + 1}`}
-      role="group"
-    >
+    <div className={frame} aria-label={`Then step ${index + 1}`} role="group">
       <div className="flex flex-wrap items-start gap-2">
         <span
           className="mt-1.5 grid size-5 shrink-0 place-items-center rounded-full bg-ink-200 text-[11px] font-semibold text-ink-700"
@@ -233,6 +348,17 @@ function ThenStepCard({
           >
             Open <ArrowUpRight className="size-3.5" />
           </Button>
+        )}
+        {step.subscriptionId !== 0 && (
+          <button
+            type="button"
+            onClick={() => setExpanded(false)}
+            title="Fold this step to one line"
+            aria-label={`Fold Then step ${index + 1}`}
+            className="mt-1 rounded p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-700"
+          >
+            <ChevronDown className="size-4" />
+          </button>
         )}
         {!disabled && (
           <button

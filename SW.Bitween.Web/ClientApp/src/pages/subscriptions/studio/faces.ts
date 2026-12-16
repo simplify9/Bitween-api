@@ -2,6 +2,7 @@ import type { AdapterInfo, SubscriptionType } from "../../../api";
 import { AGGREGATION_TARGET_DETAIL } from "../../../components/config/aggregationTargets";
 import { schedulesSummary } from "../../../lib/schedules";
 import { formatDateTime } from "../../../lib/dates";
+import { thenStepWhen } from "../../../lib/match";
 import type { StageFace } from "./StageRail";
 import type { StageId } from "./stages";
 import { locationHint, stageDirty, type Draft, type EntryPoint } from "./model";
@@ -158,17 +159,23 @@ export function faceOf(stageId: StageId, input: FaceInput): StageFace {
     case "response":
       if (!d.handlerId) return { id: stageId, dirty, title: "Nothing delivered", state: "none" };
       if (d.then.length > 0) {
-        const first = d.then[0];
-        const name = first.name || subscriptionNames?.find((x) => x.id === first.subscriptionId)?.name || "Fed onward";
-        const published = d.responseMessageTypeName ? " · and published" : "";
+        const nameOf = (s: (typeof d.then)[number]) =>
+          s.name || subscriptionNames?.find((x) => x.id === s.subscriptionId)?.name || "Not picked yet";
+
+        // Each step on a line of its own, with when it runs: what an operator reads the card for.
+        const lines = d.then.map(
+          // The reply is the usual thing handed on, so only the original file is said.
+          (s) => `${nameOf(s)} · ${s.passOn === "Original" ? "original file, " : ""}${thenStepWhen(s)}`,
+        );
+        if (d.responseMessageTypeName) lines.push(`On the bus as ${d.responseMessageTypeName}`);
         return {
           id: stageId,
           dirty,
-          title: d.then.length === 1 ? name : `${d.then.length} steps`,
-          detail:
+          title:
             d.then.length === 1
-              ? `${first.passOn === "Original" ? "the original file" : "the reply"}${first.matchExpression ? ", when it matches" : ""}${published}`
-              : `${name} and ${d.then.length - 1} more${published}`,
+              ? `${nameOf(d.then[0])}${d.responseMessageTypeName ? " + the bus" : ""}`
+              : `${d.then.length} steps${d.responseMessageTypeName ? " + the bus" : ""}`,
+          lines,
           state: "set",
         };
       }

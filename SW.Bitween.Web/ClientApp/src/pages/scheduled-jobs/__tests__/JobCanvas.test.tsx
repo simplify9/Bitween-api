@@ -78,7 +78,9 @@ describe("a scheduled job's canvas", () => {
     renderApp("/scheduled-jobs/1", { handlers: backend("NativeSftpReceiver", routes) });
 
     const cards = await screen.findAllByRole("button", { name: /^Route: / });
-    expect(cards.map((c) => c.getAttribute("aria-label"))).toEqual(["Route: Shipments", "Route: Every item", "Route: Otherwise"]);
+    expect(cards.map((c) => c.getAttribute("aria-label"))).toEqual(["Route: Shipments", "Route: Subscription 3", "Route: Subscription 2"]);
+    expect(within(cards[1]).getByText("Every item")).toBeVisible();
+    expect(within(cards[2]).getByText("Otherwise")).toBeVisible();
     expect(within(cards[0]).getByText("shipments_*")).toBeVisible();
     expect(within(cards[1]).getByText("Off")).toBeVisible();
     expect(within(cards[2]).getByText("Fallback")).toBeVisible();
