@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { api, type BusGatewayDetail } from "../../api";
 import { keys } from "../../api/queryKeys";
 import { CodeBadge } from "../../components/ui/Panel";
@@ -19,8 +18,28 @@ export function BusGatewayPage() {
 }
 
 /** The information type and where its messages come from: one thought, both the gateway's own. */
+/**
+ * Where the source dialog is open: one, owned by the toolbar, which stays on the page whatever its
+ * width, and asked for from the panels too. Held in the address, so narrowing the window, which
+ * takes the panels away, doesn't close it.
+ */
+function useSourceDialog() {
+  const [params, setParams] = useSearchParams();
+  const set = (open: boolean) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (open) next.set("source", "edit");
+        else next.delete("source");
+        return next;
+      },
+      { replace: true },
+    );
+  return [params.get("source") === "edit", set] as const;
+}
+
 function BusToolbar({ gateway: g, canEdit, informationTypes }: StudioPartProps<BusGatewayDetail>) {
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useSourceDialog();
   const ownType = informationTypes?.find((t) => t.id === g.informationTypeId);
   return (
     <>
@@ -83,11 +102,10 @@ function BusToolbar({ gateway: g, canEdit, informationTypes }: StudioPartProps<B
 }
 
 function BusGatewayPanels({ gateway, canEdit, informationTypes }: StudioPartProps<BusGatewayDetail>) {
-  const [editing, setEditing] = useState(false);
+  const [, setEditing] = useSourceDialog();
   const ownType = informationTypes?.find((t) => t.id === gateway.informationTypeId);
   return (
     <>
-      {editing && <SourceDialog gateway={gateway} onClose={() => setEditing(false)} />}
       <GatewayPanels
         gateway={gateway}
         informationTypeCode={gateway.informationTypeCode}
@@ -131,6 +149,7 @@ const busKind: StudioKind<BusGatewayDetail> = {
     }),
   removeRoute: (g, routeId) => api.removeBusRoute(g.id, routeId),
   routeType: (g) => g.informationTypeId,
+  routeTypeCode: (g) => g.informationTypeCode,
 
   // No Paused for a bus gateway: switched off, it is not listening, so there is nothing to hold.
   runStates: [

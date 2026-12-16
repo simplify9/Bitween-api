@@ -70,6 +70,8 @@ export interface StudioKind<G extends StudioGateway> {
 
   /** The information type a route's subscription carries: what its filter reads, and what a new one is made for. */
   routeType: (gateway: G) => number | null;
+  /** Its code, when the gateway knows it: shown while the catalog of information types is still loading or unreadable. */
+  routeTypeCode?: (gateway: G) => string | null;
 
   runStates: RunStateOption<"running" | "off">[];
   /** The body of the dialog turning it on or off. */

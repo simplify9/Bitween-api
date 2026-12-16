@@ -691,7 +691,7 @@ function Studio<G extends StudioGateway>({ kind }: { kind: StudioKind<G> }) {
             onChange={(patch) => setRouteEdit((r) => (r ? { ...r, draft: { ...r.draft, ...patch } } : r))}
             promotedProperties={ownType?.promotedProperties ?? []}
             informationTypeId={routeTypeId}
-            informationTypeCode={ownType?.code ?? ownType?.name ?? ""}
+            informationTypeCode={ownType?.code ?? ownType?.name ?? kind.routeTypeCode?.(g) ?? ""}
             informationTypeFormat={ownType?.format}
             subscriptionType={kind.subscriptionType}
             disabled={!canEdit}
