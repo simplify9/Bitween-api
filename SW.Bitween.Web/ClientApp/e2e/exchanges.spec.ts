@@ -106,7 +106,18 @@ test("exchanges list, filter, retry, bulk retry, create", async ({ page }) => {
   await page.getByRole("button", { name: "Send in" }).click();
   // To the arrival it made, opened: its row, and the exchange under it.
   await expect(page).toHaveURL(/\/exchanges\?group=arrival&arrivalId=/);
-  await expect(page.locator("tbody tr").first()).toBeVisible({ timeout: 10000 });
+  const arrivalId = new URL(page.url()).searchParams.get("arrivalId")!;
+  const row = page.locator(`tr[data-arrival-id="${arrivalId}"]`);
+  const notReady = page.getByText(/Grouping by arrival starts in a few minutes/);
+  await expect(row.or(notReady)).toBeVisible({ timeout: 10000 });
+  if (await notReady.isVisible()) {
+    // The index is still being built: the flat list shows the arrival's exchange instead.
+    await expect(page.locator("tbody tr").first()).toBeVisible({ timeout: 10000 });
+    return;
+  }
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  // Its deliveries, listed in the row under it.
+  await expect(row.locator("xpath=following-sibling::tr[1]").locator("tr").first()).toBeVisible({ timeout: 10000 });
 });
 
 test("scheduled retries page loads", async ({ page }) => {
