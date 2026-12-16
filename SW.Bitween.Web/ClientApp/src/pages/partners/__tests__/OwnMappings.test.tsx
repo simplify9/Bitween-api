@@ -28,23 +28,38 @@ describe("a partner's own mappings, as our team sees them", () => {
     expect(within(panel).getByText("Waiting")).toBeVisible();
   });
 
-  it("are marked beside the partner on an API gateway", async () => {
-    const attachments = [
-      { partnerId: 7, partnerName: "Acme", subscriptionId: 21, subscriptionName: "Acme webhook", ownMapping: true },
-      { partnerId: 8, partnerName: "Beta", subscriptionId: 21, subscriptionName: "Acme webhook", ownMapping: false },
-    ];
+  it("are marked on the API gateway route that runs them", async () => {
+    // jsdom has neither, and the gateway's canvas uses both.
+    Element.prototype.scrollTo ??= () => {};
+    globalThis.ResizeObserver ??= class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    const route = (id: number, name: string, ownMapping: boolean) => ({
+      id, name, subscriptionId: 21, subscriptionName: "Acme webhook", callers: [id === 1 ? 7 : 8], answersCaller: true,
+      inactive: false, partnerId: null, partnerName: null, matchExpression: null, documentId: 3, ownMapping,
+      mapperId: null, handlerId: null, then: [], responseMessageTypeName: null,
+    });
+    const caller = (partnerId: number, partnerName: string) => ({
+      partnerId, partnerName, partnerLoginIdentity: null, documentId: 3, documentName: "Order", syncAnswers: null, answers: null,
+    });
     renderApp("/api-gateways/15", {
       handlers: [
-        json("/apigateways/15", { id: 15, name: "Orders", urlName: "orders", partnersCount: 2, inactive: false, partners: attachments, authentication: null, defaultKeyHeader: "partnerkey" }),
-        json("/apigateways/attachments", { result: attachments, totalCount: 2 }),
+        json("/apigateways/15", {
+          id: 15, name: "Orders", urlName: "orders", inactive: false, partners: [], authentication: null, defaultKeyHeader: "partnerkey",
+          callers: [caller(7, "Acme"), caller(8, "Beta")],
+          routes: [route(1, "For Acme", true), route(2, "For Beta", false)],
+        }),
         json("/apigateways/15/rejections", { node: "web-1:12", since: "2026-10-10T08:00:00Z", counts: {}, recent: [] }),
-        ...none("/subscriptions", "/documents", "/partners", "/workgroups", "/retrypolicies", "/audit"),
+        json("/adapters/Catalog", []),
+        json("/datasources/Providers", []),
+        ...none("/subscriptions", "/documents", "/partners", "/busgateways", "/apigateways", "/xchanges", "/audit"),
       ],
     });
 
-    const acme = (await screen.findByRole("link", { name: "Acme" })).closest("tr")!;
+    const acme = await screen.findByRole("button", { name: "Route: For Acme" }, { timeout: 5000 });
     expect(within(acme).getByText("Own mapping")).toBeVisible();
-    const beta = screen.getByRole("link", { name: "Beta" }).closest("tr")!;
-    expect(within(beta).queryByText("Own mapping")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("button", { name: "Route: For Beta" })).queryByText("Own mapping")).not.toBeInTheDocument();
   });
 });

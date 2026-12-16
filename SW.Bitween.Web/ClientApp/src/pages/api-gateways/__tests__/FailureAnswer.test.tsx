@@ -1,38 +1,20 @@
 import { screen, within } from "@testing-library/react";
-import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
-import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
+import { openGateway as open, openSection } from "./gatewayHarness";
 
 /**
- * What a sync caller is told when a delivery fails: shown under the gateway's URLs, read back from
- * the gateway, and switched on its own rather than through the page's draft.
+ * What a sync caller is told when a delivery fails: shown in the gateway's What /sync answers, read
+ * back from the gateway, and saved from the page's save bar with everything else.
  */
-const none = (path: string) => http.get(apiPath(path), () => HttpResponse.json({ result: [], totalCount: 0 }));
-
-const openGateway = (failureAnswer?: "Accurate" | "Legacy") => {
-  const posts: Record<string, unknown>[] = [];
-  const rendered = renderApp("/api-gateways/15", {
-    handlers: [
-      http.get(apiPath("/apigateways/15/rejections"), () =>
-        HttpResponse.json({ node: "web-1:12", since: "2026-10-10T08:00:00Z", counts: {}, recent: [] }),
-      ),
-      http.get(apiPath("/apigateways/15"), () =>
-        HttpResponse.json({ id: 15, name: "Orders", urlName: "orders", partnersCount: 0, inactive: false, partners: [], authentication: null, defaultKeyHeader: "partnerkey", failureAnswer, defaultSyncAnswers: { errorDetail: "None", longestWaitSeconds: 300 } }),
-      ),
-      http.post(apiPath("/apigateways/15"), async ({ request }) => {
-        posts.push((await request.json()) as Record<string, unknown>);
-        return new HttpResponse(null, { status: 204 });
-      }),
-      none("/apigateways/attachments"),
-      ...["/subscriptions", "/documents", "/partners", "/workgroups", "/retrypolicies", "/audit"].map((p) => none(p)),
-    ],
-  });
-  return { ...rendered, posts };
+const openGateway = async (failureAnswer?: "Accurate" | "Legacy") => {
+  const rendered = open({ failureAnswer: failureAnswer ?? null });
+  await openSection(rendered.user, "What /sync answers");
+  return rendered;
 };
 
 describe("what /sync answers", () => {
   it("on a gateway with clear answers, lists them and leaves them alone on an unrelated save", async () => {
-    const { user, posts } = openGateway("Accurate");
+    const { user, posts } = await openGateway("Accurate");
 
     const answers = within(await screen.findByLabelText("What /sync answers", {}, { timeout: 5000 }));
     expect(answers.getByText("Couldn't be mapped")).toBeVisible();
@@ -54,12 +36,13 @@ describe("what /sync answers", () => {
     await user.click(screen.getByRole("button", { name: /^Save/ }));
 
     await expect.poll(() => posts.length).toBe(1);
-    expect(posts[0]).not.toHaveProperty("failureAnswer");
-    expect(posts[0].syncAnswers).toEqual({ errorDetail: null, longestWaitSeconds: null });
+    // A rename alone writes the name, and nothing it didn't change.
+    expect(posts[0]).toMatchObject({ name: "Orders inbound", urlName: "orders" });
+    expect(posts[0]).not.toHaveProperty("syncAnswers");
   });
 
-  it("on an old gateway, says failures answer 400 and switches it to clear answers without saving the draft", async () => {
-    const { user, posts } = openGateway();
+  it("on an old gateway, says failures answer 400 and switches it to clear answers on save", async () => {
+    const { user, posts } = await openGateway();
 
     const answers = within(await screen.findByLabelText("What /sync answers", {}, { timeout: 5000 }));
     expect(answers.getByText("No detail, even when it will be retried.")).toBeVisible();
@@ -68,21 +51,16 @@ describe("what /sync answers", () => {
     expect(screen.queryByRole("combobox", { name: "Error in failed answers" })).not.toBeInTheDocument();
     expect(screen.getByRole("spinbutton", { name: "Longest sync wait" })).toBeVisible();
 
-    // A draft rename isn't saved by the switch: it applies on its own.
-    const name = screen.getByRole("textbox", { name: "Name" });
-    await user.clear(name);
-    await user.type(name, "Not saved");
-
     await user.click(screen.getByRole("button", { name: "Switch to clear answers" }));
-    const dialog = within(await screen.findByRole("dialog", { name: "Switch to clear answers?" }));
-    await user.click(dialog.getByRole("button", { name: "Switch" }));
+    expect(screen.getByText(/Unsaved: failed-delivery answers/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
 
     await expect.poll(() => posts.length).toBe(1);
     expect(posts[0]).toMatchObject({ name: "Orders", urlName: "orders", inactive: false, failureAnswer: "Accurate" });
   });
 
   it("sets the gateway's own sync answers, saved with the page, and refuses a wait out of range", async () => {
-    const { user, posts } = openGateway("Accurate");
+    const { user, posts } = await openGateway("Accurate");
 
     await user.selectOptions(
       await screen.findByRole("combobox", { name: "Error in failed answers" }, { timeout: 5000 }),
@@ -104,7 +82,7 @@ describe("what /sync answers", () => {
   });
 
   it("asks before showing partners the full error message, and leaves it as it was if they cancel", async () => {
-    const { user, posts } = openGateway("Accurate");
+    const { user, posts } = await openGateway("Accurate");
 
     const detail = await screen.findByRole("combobox", { name: "Error in failed answers" }, { timeout: 5000 });
     await user.selectOptions(detail, "Full error message");
@@ -123,15 +101,27 @@ describe("what /sync answers", () => {
     expect(posts[0].syncAnswers).toEqual({ errorDetail: "FullMessage", longestWaitSeconds: null });
   });
 
-  it("can go back to 400 from More actions", async () => {
-    const { user, posts } = openGateway("Accurate");
+  it("can go back to 400", async () => {
+    const { user, posts } = await openGateway("Accurate");
 
-    await user.click(await screen.findByRole("button", { name: "More actions" }, { timeout: 5000 }));
-    await user.click(await screen.findByRole("menuitem", { name: "Answer failed deliveries with 400" }));
-    const dialog = within(await screen.findByRole("dialog", { name: "Go back to 400 for failed deliveries?" }));
-    await user.click(dialog.getByRole("button", { name: "Go back to 400" }));
+    await user.click(await screen.findByRole("button", { name: "Answer failed deliveries with 400 instead" }, { timeout: 5000 }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
 
     await expect.poll(() => posts.length).toBe(1);
     expect(posts[0]).toMatchObject({ failureAnswer: "Legacy" });
+  });
+
+  it("sets what a call no route takes is answered, for every caller", async () => {
+    const { user, posts } = await openGateway("Accurate");
+
+    await user.click(await screen.findByRole("checkbox", { name: /No route runs/ }, { timeout: 5000 }));
+    await user.clear(screen.getByRole("spinbutton", { name: "Status" }));
+    await user.type(screen.getByRole("spinbutton", { name: "Status" }), "200");
+    await user.click(screen.getByRole("textbox", { name: "Body" }));
+    await user.paste('{"accepted":false}');
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await expect.poll(() => posts.length).toBe(1);
+    expect(posts[0].answers).toEqual({ noRoute: { status: 200, body: '{"accepted":false}' }, unanswered: null });
   });
 });

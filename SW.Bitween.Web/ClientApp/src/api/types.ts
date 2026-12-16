@@ -1193,8 +1193,74 @@ export interface ApiGatewayRow extends ApiGateway {
   partnerCount: number;
   attachments: ApiGatewayAttachment[];
 }
+/** A status and an optional body an API gateway answers a call with. */
+export interface GatewayAnswer {
+  status: number;
+  body: string | null;
+}
+/** What an API gateway answers when a call runs no route, or none that answers its caller. null: the level above. */
+export interface GatewayAnswerSettings {
+  noRoute: GatewayAnswer | null;
+  unanswered: GatewayAnswer | null;
+}
+/** A partner allowed to call an API gateway, and the information type its calls carry. */
+export interface ApiGatewayCaller {
+  partnerId: number;
+  partnerName: string;
+  partnerLoginIdentity: string | null;
+  informationTypeId: number;
+  informationTypeName: string;
+  syncAnswers: SyncAnswerSettings;
+  answers: GatewayAnswerSettings;
+}
+/** A route on an API gateway, with what the canvas draws of its subscription. */
+export interface ApiGatewayRoute {
+  id: number;
+  name: string | null;
+  subscriptionId: number;
+  subscriptionName: string;
+  /** The partners it is for; empty is every caller of its subscription's type. */
+  callers: number[];
+  /** Its result answers a /sync call from its callers. */
+  answersCaller: boolean;
+  /** Kept, but runs nothing. */
+  inactive: boolean;
+  /** Who it runs as; null is the caller. */
+  partnerId: number | null;
+  partnerName: string | null;
+  matchExpression: MatchGroup | null;
+  informationTypeId: number;
+  ownMapping: boolean;
+  validatorId: string | null;
+  mapperId: string | null;
+  handlerId: string | null;
+  then: (ThenStep & { subscriptionName: string })[];
+  responseMessageTypeName: string | null;
+}
+/** A caller as the add and update endpoints take it. */
+export interface ApiGatewayCallerInput {
+  partnerId: number;
+  informationTypeId: number;
+  syncAnswers: SyncAnswerSettings;
+  answers: GatewayAnswerSettings;
+}
+/** A route as the add and update endpoints take it: an existing subscription or one defined inline. */
+export interface ApiGatewayRouteInput {
+  name: string | null;
+  subscriptionId?: number;
+  newSubscription?: InlineSubscriptionDraft & { informationTypeId: number };
+  callers: number[];
+  answersCaller: boolean;
+  inactive: boolean;
+  partnerId: number | null;
+  matchExpression: MatchGroup | null;
+}
 export interface ApiGatewayDetail extends ApiGateway {
   attachments: ApiGatewayAttachment[];
+  callers: ApiGatewayCaller[];
+  routes: ApiGatewayRoute[];
+  /** This gateway's own no-route and unanswered answers; empty answers the default. */
+  answers: GatewayAnswerSettings;
   authentication: GatewayAuthentication;
   /** The system-wide key header (Settings → API behavior), used while `keyHeader` is empty. */
   defaultKeyHeader: string;

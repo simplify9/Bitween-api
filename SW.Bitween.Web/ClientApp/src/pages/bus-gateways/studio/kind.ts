@@ -9,7 +9,7 @@ import type {
   ThenStep,
 } from "../../../api";
 import type { RunStateOption } from "../../../components/layout/HeaderActions";
-import type { RouteDraft } from "./model";
+import type { PipelineNode, RouteDraft } from "./model";
 
 /** A route as the studio reads it, whichever kind of gateway it is on. */
 export interface StudioRoute {
@@ -22,11 +22,17 @@ export interface StudioRoute {
   partnerName: string | null;
   matchExpression: MatchGroup | null;
   ownMapping: boolean;
-  /** Its subscription's steps, so every route can be drawn without loading each one. */
+  /** Its subscription's steps, so every route can be drawn without loading each one. Validator: API gateways only. */
+  validatorId?: string | null;
   mapperId: string | null;
   handlerId: string | null;
   then: (ThenStep & { subscriptionName: string })[];
   responseMessageTypeName: string | null;
+  /** API gateway only. See `RouteDraft`. */
+  callers?: number[];
+  answersCaller?: boolean;
+  inactive?: boolean;
+  informationTypeId?: number;
 }
 
 export interface StudioGateway {
@@ -37,10 +43,35 @@ export interface StudioGateway {
 }
 
 /** What a kind's own parts of the page are handed. */
-export interface StudioPartProps<G extends StudioGateway> {
+export interface StudioPartProps<G extends StudioGateway, S = undefined> {
   gateway: G;
   canEdit: boolean;
   informationTypes: InformationTypeRow[] | undefined;
+  /** The kind's own settings as edited, when it has any; saved with everything else. */
+  settings: S;
+  onSettings: (patch: Partial<S>) => void;
+}
+
+/** A route's own fields only some kinds have, above the ones every route has. */
+export interface StudioRouteFieldsProps<G extends StudioGateway> {
+  gateway: G;
+  draft: RouteDraft;
+  onChange: (patch: Partial<RouteDraft>) => void;
+  disabled: boolean;
+  isNew: boolean;
+}
+
+/**
+ * Settings of the gateway itself a kind edits in its panels, saved from the studio's one save bar
+ * with the routes and subscriptions.
+ */
+export interface StudioSettings<G extends StudioGateway, S> {
+  of: (gateway: G) => S;
+  /** What changed, in words for the save bar; empty when nothing did. */
+  changes: (draft: S, gateway: G) => string[];
+  /** What still blocks a save. */
+  missing?: (draft: S, gateway: G) => string[];
+  save: (gateway: G, draft: S, name: string) => Promise<void>;
 }
 
 /**
@@ -48,9 +79,11 @@ export interface StudioPartProps<G extends StudioGateway> {
  * parts of the page only it has. Everything else - the canvas, the hops, the panels, the save bar -
  * is the studio's, the same for every kind.
  */
-export interface StudioKind<G extends StudioGateway> {
+export interface StudioKind<G extends StudioGateway, S = undefined> {
   /** "bus gateway" - in sentences, lower case. */
   noun: string;
+  /** What arrives: "messages", or "calls". */
+  arrivals: string;
   listPath: string;
   listLabel: string;
   permissions: { edit: PermissionKey; delete: PermissionKey };
@@ -69,9 +102,28 @@ export interface StudioKind<G extends StudioGateway> {
   removeRoute: (gateway: G, routeId: number) => Promise<void>;
 
   /** The information type a route's subscription carries: what its filter reads, and what a new one is made for. */
-  routeType: (gateway: G) => number | null;
+  routeType: (gateway: G, draft: RouteDraft | null) => number | null;
   /** Its code, when the gateway knows it: shown while the catalog of information types is still loading or unreadable. */
   routeTypeCode?: (gateway: G) => string | null;
+  /** The steps of a route's subscription the canvas draws. */
+  stages: PipelineNode[];
+  /** The partner field's label, and how a route with no partner of its own runs, on its card and in its picker. */
+  noPartner: { field: string; label: string; hint: string; card: string };
+  /** The route's own fields, when the kind has more than every route does. */
+  RouteFields?: ComponentType<StudioRouteFieldsProps<G>>;
+  /** What a route's card says beyond its name, filter and partner. */
+  routeFacts?: (gateway: G, draft: RouteDraft) => { callers?: string; answers?: boolean; off?: boolean };
+  /** What still blocks saving a route. */
+  routeMissing?: (gateway: G, draft: RouteDraft, definingSubscription: boolean) => string[];
+  /** The partners the canvas filter offers, and whether a route is theirs. */
+  filter: {
+    label: string;
+    /** An option for routes with no partner of their own, where that means something. */
+    none?: string;
+    partners: (gateway: G) => { id: number; name: string }[];
+    has: (gateway: G, route: StudioRoute, partnerId: number) => boolean;
+  };
+  settings?: StudioSettings<G, S>;
 
   runStates: RunStateOption<"running" | "off">[];
   /** The body of the dialog turning it on or off. */
@@ -84,9 +136,9 @@ export interface StudioKind<G extends StudioGateway> {
   /** The canvas's first node: where what it routes comes from. */
   source: (gateway: G, informationTypes: InformationTypeRow[] | undefined) => { title: string; detail: string };
   /** The toolbar's own items, after the name. */
-  Toolbar: ComponentType<StudioPartProps<G>>;
+  Toolbar: ComponentType<StudioPartProps<G, S>>;
   /** The panels shown when nothing on the canvas is selected. */
-  GatewayPanels: ComponentType<StudioPartProps<G>>;
+  GatewayPanels: ComponentType<StudioPartProps<G, S>>;
   /** Words under the panels' title when nothing is selected. */
   gatewayDescription: string;
 }

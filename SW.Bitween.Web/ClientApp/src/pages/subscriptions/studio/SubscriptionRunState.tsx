@@ -37,7 +37,7 @@ export function SubscriptionRunState({
   compact = false,
   onEnabledChanged,
 }: {
-  s: Pick<SubscriptionDetail, "id" | "name" | "enabled" | "pausedOn">;
+  s: Pick<SubscriptionDetail, "id" | "name" | "enabled" | "pausedOn"> & Partial<Pick<SubscriptionDetail, "type">>;
   /** One toolbar line: no caption under the control. */
   compact?: boolean;
   /** So a page holding a draft of this subscription can keep it in step. */
@@ -83,7 +83,9 @@ export function SubscriptionRunState({
       <RunStateControl
         compact={compact}
         label="Running state"
-        options={runStates}
+        // No Paused for an API gateway's subscription: a call can't be held while the partner waits,
+        // so pausing never held one. Still shown while one is paused, so it can be resumed.
+        options={s.type === "GatewayApiCall" && runState !== "paused" ? runStates.filter((o) => o.value !== "paused") : runStates}
         value={runState}
         onChange={setMoving}
         disabled={!canOperate && !canEdit}

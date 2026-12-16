@@ -32,9 +32,7 @@ export const ScheduledRetriesPage = lazy(() => import("./pages/scheduled-retries
 export const ApiGatewayNewPage = lazy(() => import("./pages/api-gateways/ApiGatewayNewPage").then((m) => ({ default: m.ApiGatewayNewPage })));
 export const ApiGatewaysPage = lazy(() => import("./pages/api-gateways/ApiGatewaysPage").then((m) => ({ default: m.ApiGatewaysPage })));
 export const ApiGatewayPage = lazy(() => import("./pages/api-gateways/ApiGatewayPage").then((m) => ({ default: m.ApiGatewayPage })));
-export const AttachPartnerPage = lazy(() => import("./pages/api-gateways/AttachPartnerPage").then((m) => ({ default: m.AttachPartnerPage })));
-export const NewGatewaySubscriptionPage = lazy(() => import("./pages/api-gateways/NewGatewaySubscriptionPage").then((m) => ({ default: m.NewGatewaySubscriptionPage })));
-export const EditAttachmentPage = lazy(() => import("./pages/api-gateways/EditAttachmentPage").then((m) => ({ default: m.EditAttachmentPage })));
+export const RetiredGatewayPage = lazy(() => import("./pages/api-gateways/RetiredGatewayPage").then((m) => ({ default: m.RetiredGatewayPage })));
 export const BusGatewayNewPage = lazy(() => import("./pages/bus-gateways/BusGatewayNewPage").then((m) => ({ default: m.BusGatewayNewPage })));
 export const BusGatewayPage = lazy(() => import("./pages/bus-gateways/BusGatewayPage").then((m) => ({ default: m.BusGatewayPage })));
 export const BusGatewaysPage = lazy(() => import("./pages/bus-gateways/BusGatewaysPage").then((m) => ({ default: m.BusGatewaysPage })));

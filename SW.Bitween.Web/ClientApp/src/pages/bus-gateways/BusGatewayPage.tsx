@@ -124,6 +124,7 @@ const routeBody = (draft: RouteDraft) => ({
 
 const busKind: StudioKind<BusGatewayDetail> = {
   noun: "bus gateway",
+  arrivals: "messages",
   listPath: "/bus-gateways",
   listLabel: "Bus gateways",
   permissions: { edit: "bus-gateways.edit", delete: "bus-gateways.delete" },
@@ -167,6 +168,18 @@ const busKind: StudioKind<BusGatewayDetail> = {
   removeRouteText: "Messages matching it stop reaching",
   deleteText: "stops listening and all its routes are removed. The subscriptions behind them are kept.",
 
+  stages: ["transformation", "delivery", "response"],
+  noPartner: { field: "Partner", label: "No partner", hint: "Runs without {{partner.…}} values", card: "No partner" },
+  filter: {
+    label: "Runs as",
+    none: "No partner",
+    // The partners this gateway's routes run as.
+    partners: (g) =>
+      [...new Map(g.routes.filter((r) => r.partnerId !== null).map((r) => [r.partnerId!, r.partnerName ?? `#${r.partnerId}`])).entries()]
+        .map(([id, name]) => ({ id, name }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    has: (_g, route, partnerId) => route.partnerId === partnerId,
+  },
   source: (g, informationTypes) => ({
     title: g.dataSourceId == null ? "Internal bus" : (g.dataSourceName ?? "Data source"),
     detail:
