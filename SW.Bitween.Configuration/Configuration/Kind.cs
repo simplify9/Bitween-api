@@ -109,7 +109,7 @@ public abstract class Kind
     public virtual IEnumerable<string> DependsOn => Fields.Where(f => f.Ref != null).Select(f => f.Ref).Distinct();
 
     /// <summary>Keys of others of its own kind this one names, which have to exist first.</summary>
-    public IEnumerable<string> NamesOwnKind(JsonObject want) =>
+    public virtual IEnumerable<string> NamesOwnKind(JsonObject want) =>
         Fields.Where(f => f.Ref == Section && want.ContainsKey(f.File)).Select(f => want[f.File]?.ToString()).Where(k => !string.IsNullOrEmpty(k));
 
     public virtual string KeyOf(JsonObject file) => (string)file[KeyField];

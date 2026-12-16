@@ -154,8 +154,8 @@ The retry tree returns `{ rootId, nodes, truncated }`. Each node has its id, `re
 | `GET /api/subscriptions` | `subscriptions.view`. Searchy. Adapter properties come back empty, since they hold credentials; read them from `GET /api/subscriptions/{id}`. Each row's `references` names what they referenced instead: `{ globals: [{ setId, keys }], partnerProperties }`, as written in the tokens. On a mirror, `filter=Mirror:1:<fromProd, untested, same, check, different or noTraffic>` keeps the rows prod has too, or those whose test says so; the API and bus gateway lists take it too (see `GET /api/mirror/listed`). |
 | `GET /api/subscriptions/{id}` | `subscriptions.view` |
 | `POST /api/subscriptions` | `subscriptions.create` |
-| `POST /api/subscriptions/{id}` | `subscriptions.edit`. Replaces the whole configuration. |
-| `DELETE /api/subscriptions/{id}` | `subscriptions.delete`. Refused while a gateway, route, response link or aggregation points at it. |
+| `POST /api/subscriptions/{id}` | `subscriptions.edit`. Replaces the whole configuration. See [Then steps](#then-steps). |
+| `DELETE /api/subscriptions/{id}` | `subscriptions.delete`. Refused while a gateway, route, Then step or aggregation points at it. Its own Then steps go with it. |
 | `POST /api/subscriptions/{id}/pause` | `subscriptions.operate`. Toggles pause, or sets it with `{ "paused": true }` or `false`. |
 | `POST /api/subscriptions/{id}/receivenow` | `subscriptions.operate` |
 | `POST /api/subscriptions/{id}/clearrunning` | `subscriptions.operate`. Clears a running flag a dead run left behind, so the next scheduled run starts. Refused with `STILL_RUNNING` while the job is running on the node that answers. Audited. Returns `{ id, cleared }`. |
@@ -176,6 +176,15 @@ The retry tree returns `{ rootId, nodes, truncated }`. Each node has its id, `re
 | `POST /api/subscriptioncategories` | `subscriptions.create` |
 | `POST /api/subscriptioncategories/{id}` | `subscriptions.edit` |
 | `POST /api/subscriptioncategories/{id}/delete` | `subscriptions.delete` |
+
+### Then steps
+
+A subscription's `then` is the list of what runs after it delivers: `[{ id, name, subscriptionId, subscriptionName, passOn, matchExpression, partnerId }]`, with `passOn` either `Reply` or `Original`. On a save:
+
+- Left out or `null`, `then` changes nothing, and `responseSubscriptionId` is read the older way: it is the one plain step, so `null` removes it. A list, even empty, replaces the steps. A step whose `id` is one of the subscription's keeps that row and its history; two steps with the same `id` are still two steps.
+- A step can define the response subscription it runs as `newSubscription`, created in the same save; that needs `subscriptions.create`.
+- `responseSubscriptionId` still works, for clients made before Then steps. It reads as the target of the subscription's only step, when that step passes on the reply, every time, as the delivery's partner; otherwise as `null`. Saving a different one replaces that step. Saving one on a subscription with any other kind of step is refused: change `then` instead.
+- Beside a `then` that changes the steps, `responseSubscriptionId` is ignored: a client that edits the steps posts back the link it read. Beside an unchanged `then`, a different `responseSubscriptionId` replaces the plain step: a client that reads a subscription, changes the link and posts it all back. Left out or `null` there, it changes nothing. So send one or the other: a `then` and a link that disagree are read by which of the two differs from what is saved.
 
 A scheduled job that pulls files from S3:
 

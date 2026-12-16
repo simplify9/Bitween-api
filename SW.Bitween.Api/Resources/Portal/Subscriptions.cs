@@ -50,14 +50,14 @@ public class Subscriptions(BitweenDbContext dbContext, RequestContext requestCon
             .Where(s => s.PartnerId == partnerId).Select(s => s.Id).ToListAsync();
         var viaGateways = await dbContext.Set<ApiGatewayPartner>().AsNoTracking()
             .Where(g => g.PartnerId == partnerId).Select(g => g.SubscriptionId).ToListAsync();
-        var viaRoutes = await dbContext.Set<BusGatewayRoute>().AsNoTracking()
+        var viaRoutes = await dbContext.Set<Route>().AsNoTracking()
             .Where(r => r.PartnerId == partnerId).Select(r => r.SubscriptionId).ToListAsync();
 
-        // A response subscription runs as the partner of the one that handed it the reply.
+        // A Then step with no partner of its own runs as the partner of the delivery it follows.
         var reached = owned.Concat(viaGateways).Concat(viaRoutes).Distinct().ToList();
-        var responses = await dbContext.Set<Subscription>().AsNoTracking()
-            .Where(s => reached.Contains(s.Id) && s.ResponseSubscriptionId != null)
-            .Select(s => s.ResponseSubscriptionId!.Value).ToListAsync();
+        var responses = await dbContext.Set<Route>().AsNoTracking()
+            .Where(r => r.AfterSubscriptionId != null && reached.Contains(r.AfterSubscriptionId.Value) && r.PartnerId == null)
+            .Select(r => r.SubscriptionId).ToListAsync();
 
         return reached.Concat(responses).Distinct().ToList();
     }
@@ -85,7 +85,12 @@ public class SubscriptionSteps(
         var documentName = await dbContext.Set<Document>().Where(d => d.Id == s.DocumentId).Select(d => d.Name).SingleAsync();
         // Only names of theirs: a subscription of ours or another partner's stays unnamed.
         var names = await dbContext.Set<Subscription>().AsNoTracking()
-            .Where(x => ids.Contains(x.Id)).Select(x => new { x.Id, x.Name, x.ResponseSubscriptionId }).ToListAsync();
+            .Where(x => ids.Contains(x.Id)).Select(x => new { x.Id, x.Name }).ToListAsync();
+        // Then steps into this one, and out of it.
+        var steps = await dbContext.Set<Route>().AsNoTracking()
+            .Where(r => r.AfterSubscriptionId != null && (r.AfterSubscriptionId == s.Id || r.SubscriptionId == s.Id))
+            .Select(r => new { From = r.AfterSubscriptionId.Value, To = r.SubscriptionId }).ToListAsync();
+        var thenTo = names.Where(x => steps.Any(t => t.From == s.Id && t.To == x.Id)).Select(x => x.Name).OrderBy(n => n).ToList();
         var place = (await PortalPlaces.ListAsync(dbContext, caller.PartnerId)).FirstOrDefault(p => p.SubscriptionId == s.Id);
 
         return new PortalSubscription
@@ -96,7 +101,7 @@ public class SubscriptionSteps(
             DocumentName = documentName,
             State = s.Inactive ? "Off" : s.PausedOn is not null ? "Paused" : "Running",
             Via = place?.Via,
-            RespondsTo = names.Where(x => x.ResponseSubscriptionId == s.Id).Select(x => x.Name).OrderBy(n => n).ToList(),
+            RespondsTo = names.Where(x => steps.Any(t => t.From == x.Id && t.To == s.Id)).Select(x => x.Name).OrderBy(n => n).ToList(),
             AggregationOf = names.FirstOrDefault(x => x.Id == s.AggregationForId)?.Name,
             Schedules = s.Schedules.Select(x => new ScheduleView
             {
@@ -110,8 +115,9 @@ public class SubscriptionSteps(
             Validation = await NameAsync(s.ValidatorId),
             Transformation = await NameAsync(s.MapperId),
             Delivery = await NameAsync(s.HandlerId),
-            ResponseTo = names.FirstOrDefault(x => x.Id == s.ResponseSubscriptionId)?.Name,
-            ResponsePublished = s.ResponseSubscriptionId is null && !string.IsNullOrEmpty(s.ResponseMessageTypeName),
+            ResponseTo = thenTo.Count == 0 ? null : string.Join(", ", thenTo),
+            // Put on the bus whatever Then steps it has: they don't stop it.
+            ResponsePublished = !string.IsNullOrEmpty(s.ResponseMessageTypeName),
             MappingHere = place is not null
         };
     }

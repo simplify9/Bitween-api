@@ -113,7 +113,7 @@ public class CacheRevocationTests(BitweenFixture fixture)
 
         public void Revoke() => throw new NotSupportedException();
         public Task<Subscription[]> ListSubscriptionsByDocumentAsync(int documentId) => throw new NotSupportedException();
-        public Task<BusGatewayRoute[]> ListBusGatewayRoutesByDocumentAsync(int documentId) => throw new NotSupportedException();
+        public Task<Route[]> ListBusGatewayRoutesByDocumentAsync(int documentId) => throw new NotSupportedException();
         public Task<Notifier[]> ListNotifiersAsync() => throw new NotSupportedException();
         public Task<NotificationChannel> NotificationChannelByIdAsync(int channelId) => throw new NotSupportedException();
         public Task<Subscription> SubscriptionByIdAsync(int subscriptionId) => throw new NotSupportedException();

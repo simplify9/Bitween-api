@@ -85,7 +85,8 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
                 source);
             xchange.JoinArrival(arrival.Id);
             var result = await filterService.Filter(xchange.DocumentId, file,
-                Services.Mirror.MirrorTraffic.IsRehearsal(BitweenSettings, correlationId));
+                Services.Mirror.MirrorTraffic.IsRehearsal(BitweenSettings, correlationId),
+                arrivalKind == ArrivalKind.Broker ? entryId : null);
             await CreateXchangesForHits(xchange, result, file);
         }
         else
@@ -340,24 +341,57 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
     }
 
     /// <summary>
-    /// Starts the subscription a delivery's response is handed to, or holds it while that one is
-    /// paused. Returns the exchange it started, if any.
+    /// The bus gateway whose broker a routing exchange's message came from, or null for the internal
+    /// bus - and for one made before arrivals were recorded, which ran every gateway's routes then.
+    /// </summary>
+    private async Task<int?> BrokerGatewayOf(Xchange xchange)
+    {
+        if (xchange.ArrivalId == null) return null;
+        var arrival = await dbContext.Set<Arrival>().AsNoTracking().Where(a => a.Id == xchange.ArrivalId)
+            .Select(a => new { a.Kind, a.EntryId }).SingleOrDefaultAsync();
+        return arrival?.Kind == ArrivalKind.Broker ? arrival.EntryId : null;
+    }
+
+    /// <summary>
+    /// Runs every Then step of the subscription that just delivered, side by side. Returns the first
+    /// exchange started, which the result points at; the others share its arrival.
+    /// </summary>
+    private async Task<Xchange> RunThenSteps(Xchange xchange, XchangeFile responseFile, XchangeFile inputFile)
+    {
+        Xchange first = null;
+        foreach (var step in await BitweenCache.ListThenStepsAsync(xchange.SubscriptionId!.Value))
+        {
+            // Every step runs; only the first one started is remembered.
+            var started = await HandOn(step, xchange, responseFile, inputFile);
+            first ??= started;
+        }
+        return first;
+    }
+
+    /// <summary>
+    /// Starts what one Then step runs, with the reply or the original file, or holds it while that
+    /// subscription is paused. Returns the exchange it started, if any.
     /// </summary>
     /// <remarks>
-    /// The delivery has already happened by now, so a target that simply is not there must not
-    /// throw: the exception would mark this exchange failed, and its retry would deliver a second
-    /// time. A disabled subscription is not in the cache, and is skipped the way a disabled bus
-    /// route's subscription is.
+    /// The delivery has already happened by now, so nothing here may throw: the exception would mark
+    /// this exchange failed, and its retry would deliver a second time. A target that simply is not
+    /// there - a disabled subscription is not in the cache - is skipped the way a disabled bus route's
+    /// subscription is, and a condition that can't be read skips its step.
     /// </remarks>
-    private async Task<Xchange> HandOnResponse(Xchange xchange, XchangeFile responseFile,
+    private async Task<Xchange> HandOn(Domain.Gateway.Route step, Xchange xchange, XchangeFile responseFile,
         XchangeFile inputFile)
     {
-        var target = await BitweenCache.SubscriptionByIdAsync(xchange.ResponseSubscriptionId!.Value);
+        // A reply step has nothing to pass on when the delivery got no reply. The original file is
+        // there either way - a file upload that answers nothing still hands it on.
+        var file = step.PassOn == ThenPassOn.Original ? inputFile : responseFile;
+        if (file == null) return null;
+
+        var target = await BitweenCache.SubscriptionByIdAsync(step.SubscriptionId);
         if (target == null)
         {
             logger.LogWarning(
-                "The response of xchange {XchangeId} goes to subscription {SubscriptionId}, which is not active; skipping.",
-                xchange.Id, xchange.ResponseSubscriptionId);
+                "A Then step of xchange {XchangeId} runs subscription {SubscriptionId}, which is not active; skipping.",
+                xchange.Id, step.SubscriptionId);
             return null;
         }
 
@@ -366,23 +400,38 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
         // it runs as the partner of the one that did, and only on a bad response if it says so. It
         // also reads what it uses out of the input of the exchange that delivered, as source values.
         var isResponseType = target.Type == SubscriptionType.Response;
-        if (isResponseType && responseFile.BadData && !target.RunOnBadResponses)
+        if (isResponseType && responseFile?.BadData == true && !target.RunOnBadResponses)
             return null;
 
-        var partnerId = isResponseType ? xchange.PartnerId : null;
+        if (step.MatchExpression != null)
+        {
+            try
+            {
+                if (!await filterService.Matches(target.DocumentId, file, step.MatchExpression)) return null;
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex,
+                    "The condition of a Then step of xchange {XchangeId} couldn't be read from what it passes on; skipping it.",
+                    xchange.Id);
+                return null;
+            }
+        }
+
+        var partnerId = step.PartnerId ?? (isResponseType ? xchange.PartnerId : null);
         var source = isResponseType
             ? new XchangeSource(xchange.Id, SourceDocument.Read(inputFile.Data, SourceDocument.PathsUsedBy(target)))
             : null;
 
         if (target.PausedOn != null && !Services.Mirror.MirrorTraffic.IsRehearsal(BitweenSettings, xchange.CorrelationId))
         {
-            await CreateOnHoldXchange(target, responseFile, null, partnerId, xchange.CorrelationId, source,
+            await CreateOnHoldXchange(target, file, null, partnerId, xchange.CorrelationId, source,
                 xchange.ArrivalId);
             return null;
         }
 
         var partner = partnerId.HasValue ? await BitweenCache.PartnerByIdAsync(partnerId.Value) : null;
-        return await CreateXchange(target, responseFile, null, xchange.CorrelationId, partner, source: source,
+        return await CreateXchange(target, file, null, xchange.CorrelationId, partner, source: source,
             arrivalId: xchange.ArrivalId);
     }
 
@@ -878,7 +927,8 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
                 await DocumentSchema.Enforce(await BitweenCache.DocumentByIdAsync(xchange.DocumentId), inputFile);
                 if (!loaded.HasPromoted || xchange.SubscriptionId == null)
                     result = await filterService.Filter(xchange.DocumentId, inputFile,
-                        Services.Mirror.MirrorTraffic.IsRehearsal(BitweenSettings, xchange.CorrelationId));
+                        Services.Mirror.MirrorTraffic.IsRehearsal(BitweenSettings, xchange.CorrelationId),
+                        xchange.SubscriptionId == null ? await BrokerGatewayOf(xchange) : null);
             }
 
             if (!loaded.HasPromoted) AddPromotedProperties(xchange, result);
@@ -901,8 +951,7 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
                 }
                 failedAt = SW.Bitween.Services.Metrics.FailedAt.Elsewhere;
 
-                if (xchange.ResponseSubscriptionId != null && responseFile != null)
-                    responseXchange = await HandOnResponse(xchange, responseFile, inputFile);
+                responseXchange = await RunThenSteps(xchange, responseFile, inputFile);
 
                 if (!string.IsNullOrWhiteSpace(xchange.ResponseMessageTypeName) && responseFile != null &&
                     !responseFile.BadData)

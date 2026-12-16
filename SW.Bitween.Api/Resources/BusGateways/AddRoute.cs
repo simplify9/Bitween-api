@@ -30,7 +30,7 @@ namespace SW.Bitween.Resources.BusGateways
             InlineIntegration.EnsureExactlyOne(model.SubscriptionId, model.NewIntegration);
             await ValidatePartner(_dbContext, model.PartnerId);
 
-            var route = new BusGatewayRoute
+            var route = new Route
             {
                 BusGatewayId = gatewayId,
                 Name = RouteName(model.Name),

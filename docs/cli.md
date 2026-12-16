@@ -212,7 +212,7 @@ adapters:
 | `dataSources` | `name` | `adapter`, `kind`, `properties` |
 | `dataSourceStatements` | `dataSource` and `name` | `sql`, `workGroup` |
 | `adapters` | the package | `package:` a zip, published unless that version already is; or `install:` a connector's id with `version:`, installed from the [marketplace](adapters.md#installing-from-the-marketplace) unless this Bitween has that version. `current: true` makes it the one that runs. |
-| `subscriptions` | `name` | `type`, `informationType`, `partner`, `receiver`/`validator`/`mapper`/`handler` blocks, `paused`, `expectTraffic` compared whole (a member left out is unset), `notifications` compared whole (a tick left out is off) |
+| `subscriptions` | `name` | `type`, `informationType`, `partner`, `receiver`/`validator`/`mapper`/`handler` blocks, `paused`, `expectTraffic` compared whole (a member left out is unset), `notifications` compared whole (a tick left out is off), `then` compared whole: each step `{ subscription, name, passOn: original, partner, matchExpression }`, all but `subscription` optional. A single plain step (it passes on the reply, with no condition and no partner) is written as `responseSubscription`; any other step is written under `then`. A file can name a plain step either way, not both. |
 | `apiGateways` | `urlName` | `partners` attached, each `{ partner, subscription }` |
 | `busGateways` | `name` | `routes`, each `{ name, subscription, partner, matchExpression }`. A route without `name` keeps the name it has. |
 | `notifiers` | `name` | legacy, kept for those still in use: `handler`, `properties`, `subscriptions` |

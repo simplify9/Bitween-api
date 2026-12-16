@@ -1419,7 +1419,7 @@ namespace SW.Bitween.MySql.Migrations
                     b.ToTable("BusGateways", (string)null);
                 });
 
-            modelBuilder.Entity("SW.Bitween.Domain.Gateway.BusGatewayRoute", b =>
+            modelBuilder.Entity("SW.Bitween.Domain.Gateway.Route", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -1427,7 +1427,10 @@ namespace SW.Bitween.MySql.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<int>("BusGatewayId")
+                    b.Property<int?>("AfterSubscriptionId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("BusGatewayId")
                         .HasColumnType("int");
 
                     b.Property<string>("CreatedBy")
@@ -1452,10 +1455,15 @@ namespace SW.Bitween.MySql.Migrations
                     b.Property<int?>("PartnerId")
                         .HasColumnType("int");
 
+                    b.Property<int>("PassOn")
+                        .HasColumnType("int");
+
                     b.Property<int>("SubscriptionId")
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AfterSubscriptionId");
 
                     b.HasIndex("BusGatewayId");
 
@@ -1463,7 +1471,7 @@ namespace SW.Bitween.MySql.Migrations
 
                     b.HasIndex("SubscriptionId");
 
-                    b.ToTable("BusGatewayRoutes", (string)null);
+                    b.ToTable("Routes", (string)null);
                 });
 
             modelBuilder.Entity("SW.Bitween.Domain.GlobalAdapterValuesSet", b =>
@@ -2452,9 +2460,6 @@ namespace SW.Bitween.MySql.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(500)");
 
-                    b.Property<int?>("ResponseSubscriptionId")
-                        .HasColumnType("int");
-
                     b.Property<int?>("RetryPolicyId")
                         .HasColumnType("int");
 
@@ -2497,8 +2502,6 @@ namespace SW.Bitween.MySql.Migrations
                     b.HasIndex("DocumentId");
 
                     b.HasIndex("PartnerId");
-
-                    b.HasIndex("ResponseSubscriptionId");
 
                     b.HasIndex("RetryPolicyId");
 
@@ -3618,13 +3621,17 @@ namespace SW.Bitween.MySql.Migrations
                     b.Navigation("DataSource");
                 });
 
-            modelBuilder.Entity("SW.Bitween.Domain.Gateway.BusGatewayRoute", b =>
+            modelBuilder.Entity("SW.Bitween.Domain.Gateway.Route", b =>
                 {
+                    b.HasOne("SW.Bitween.Domain.Subscription", "AfterSubscription")
+                        .WithMany()
+                        .HasForeignKey("AfterSubscriptionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("SW.Bitween.Domain.Gateway.BusGateway", "BusGateway")
                         .WithMany("Routes")
                         .HasForeignKey("BusGatewayId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("SW.Bitween.Domain.Partner", "Partner")
                         .WithMany()
@@ -3636,6 +3643,8 @@ namespace SW.Bitween.MySql.Migrations
                         .HasForeignKey("SubscriptionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("AfterSubscription");
 
                     b.Navigation("BusGateway");
 
@@ -3762,12 +3771,6 @@ namespace SW.Bitween.MySql.Migrations
                         .HasForeignKey("PartnerId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("SW.Bitween.Domain.Subscription", "ResponseSubscription")
-                        .WithMany()
-                        .HasForeignKey("ResponseSubscriptionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("FK_Subscriptions_RespSub");
-
                     b.HasOne("SW.Bitween.Domain.RetryPolicy", "RetryPolicy")
                         .WithMany()
                         .HasForeignKey("RetryPolicyId")
@@ -3806,8 +3809,6 @@ namespace SW.Bitween.MySql.Migrations
                         });
 
                     b.Navigation("Category");
-
-                    b.Navigation("ResponseSubscription");
 
                     b.Navigation("RetryPolicy");
 

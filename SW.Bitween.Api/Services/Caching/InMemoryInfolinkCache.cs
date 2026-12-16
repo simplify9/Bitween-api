@@ -66,6 +66,10 @@ public class InMemoryBitweenCache(IMemoryCache memoryCache, IServiceScopeFactory
             var cachedWorkGroups = await repo.Set<WorkGroup>().AsNoTracking().ToArrayAsync();
             var cachedGlobalValues = await repo.Set<GlobalAdapterValuesSet>().AsNoTracking().ToArrayAsync();
             var cachedBusGateways = await repo.Set<BusGateway>().Include(g => g.Routes).AsNoTracking().ToArrayAsync();
+            // Every delivery reads its subscription's Then steps.
+            var cachedThen = (await repo.Set<Route>().AsNoTracking().Where(r => r.AfterSubscriptionId != null)
+                    .OrderBy(r => r.Id).ToArrayAsync())
+                .GroupBy(r => r.AfterSubscriptionId!.Value).ToDictionary(g => g.Key, g => g.ToArray());
             // Partners with their keys, and API gateways with the partners attached to them: every
             // gateway call and every exchange with a partner read these from the database.
             var cachedPartners = await repo.Set<Partner>().AsNoTracking().ToArrayAsync();
@@ -102,6 +106,7 @@ public class InMemoryBitweenCache(IMemoryCache memoryCache, IServiceScopeFactory
             _cache.Set(nameof(WorkGroup), cachedWorkGroups, span);
             _cache.Set(nameof(GlobalAdapterValuesSet), cachedGlobalValues, span);
             _cache.Set(nameof(BusGateway), cachedBusGateways, span);
+            _cache.Set(ThenKey, cachedThen, span);
             _cache.Set(nameof(Partner), partnersById, span);
             _cache.Set(nameof(ApiGateway), cachedApiGateways, span);
             _cache.Set(nameof(PartnerMapping), cachedPartnerMappings, span);
@@ -150,10 +155,21 @@ public class InMemoryBitweenCache(IMemoryCache memoryCache, IServiceScopeFactory
                ?? gateways.FirstOrDefault(g => string.Equals(g.UrlName, urlName, StringComparison.OrdinalIgnoreCase));
     }
 
-    public Task<BusGatewayRoute[]> ListBusGatewayRoutesByDocumentAsync(int documentId) =>
+    const string ThenKey = "Then";
+
+    public async Task<IReadOnlySet<int>> BusGatewaysFedByAsync(int documentId, int? brokerGatewayId) =>
+        brokerGatewayId is { } id
+            ? new HashSet<int> { id }
+            : (await Cached<BusGateway[]>(nameof(BusGateway)))
+            .Where(g => g.DocumentId == documentId && g.DataSourceId == null).Select(g => g.Id).ToHashSet();
+
+    public async Task<Route[]> ListThenStepsAsync(int subscriptionId) =>
+        (await Cached<Dictionary<int, Route[]>>(ThenKey)).GetValueOrDefault(subscriptionId) ?? [];
+
+    public Task<Route[]> ListBusGatewayRoutesByDocumentAsync(int documentId) =>
         ListBusGatewayRoutesByDocumentAsync(documentId, null);
 
-    public async Task<BusGatewayRoute[]> ListBusGatewayRoutesByDocumentAsync(int documentId, IReadOnlySet<int> alsoSwitchedOff)
+    public async Task<Route[]> ListBusGatewayRoutesByDocumentAsync(int documentId, IReadOnlySet<int> alsoSwitchedOff)
     {
         if (!_cache.TryGetValue(nameof(BusGateway), out BusGateway[] cachedBusGateways))
         {
@@ -166,7 +182,7 @@ public class InMemoryBitweenCache(IMemoryCache memoryCache, IServiceScopeFactory
         // being one of the places it lands.
         return cachedBusGateways
             .Where(g => g.DocumentId == documentId && (!g.Inactive || alsoSwitchedOff?.Contains(g.Id) == true))
-            .SelectMany(g => g.Routes ?? Enumerable.Empty<BusGatewayRoute>())
+            .SelectMany(g => g.Routes ?? Enumerable.Empty<Route>())
             .ToArray();
     }
 
@@ -312,6 +328,7 @@ public class InMemoryBitweenCache(IMemoryCache memoryCache, IServiceScopeFactory
         _cache.Remove(nameof(Document));
         _cache.Remove(nameof(WorkGroup));
         _cache.Remove(nameof(BusGateway));
+        _cache.Remove(ThenKey);
         _cache.Remove(nameof(Partner));
         _cache.Remove(nameof(ApiGateway));
         _cache.Remove(nameof(PartnerMapping));

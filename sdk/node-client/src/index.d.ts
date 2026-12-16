@@ -262,11 +262,35 @@ export interface Subscription {
   receiverProperties?: KeyAndValue[];
   validatorProperties?: KeyAndValue[];
   matchExpression?: MatchExpression | null;
+  /**
+   * What runs after a delivery. Left out of a save, the steps stay as they are; sent, the list
+   * replaces them, unless it is the list read back unchanged.
+   */
+  then?: ThenStep[] | null;
+  /** The single step that hands on the reply, every time - the response link from before Then steps. */
   responseSubscriptionId?: number | null;
   responseMessageTypeName?: string | null;
   retryPolicyId?: number | null;
   notifications?: { channelId: number; onFailure: boolean; onBadResult: boolean; onSuccess: boolean; onQuiet: boolean }[] | null;
   [more: string]: unknown;
+}
+
+/** One thing that runs after a subscription delivers: an existing response subscription, or one made with it. */
+export type ThenStep = ThenStepFields & (
+  | { /** The response subscription it runs. */ subscriptionId: number; newSubscription?: null }
+  | { /** A response subscription made in the same save, which it runs. */ newSubscription: Subscription; subscriptionId?: number }
+);
+
+interface ThenStepFields {
+  id?: number | null;
+  name?: string | null;
+  subscriptionName?: string | null;
+  /** The delivery's reply (default), or the file the delivery was given. */
+  passOn?: "Reply" | "Original";
+  /** Read from what it passes on. Null runs it every time. */
+  matchExpression?: MatchExpression | null;
+  /** The partner it runs as; null runs it as the delivery's partner. */
+  partnerId?: number | null;
 }
 
 export interface Area<TRow, TDetail, TCreate = TDetail, TUpdate = TDetail, TQuery = ListQuery> {

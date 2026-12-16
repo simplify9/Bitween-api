@@ -10,7 +10,7 @@ public static class MatchSpecValueConverter
 {
     /// <summary>
     /// Applies the standard MatchExpression string&lt;-&gt;<see cref="IPropertyMatchSpecification"/>
-    /// conversion. Shared so BusGatewayRoute and Subscription can't drift from each other.
+    /// conversion. Shared so Route and Subscription can't drift from each other.
     /// </summary>
     public static PropertyBuilder<IPropertyMatchSpecification> HasMatchExpressionConversion(
         this PropertyBuilder<IPropertyMatchSpecification> builder)

@@ -152,14 +152,19 @@ public sealed partial class MirrorService
                             frontier.Enqueue(hit);
                 continue;
             }
+            var targets = ThenTargets(subscription.File).ToList();
             if (!string.IsNullOrEmpty((string)subscription.File["responseMessageTypeName"]) ||
-                (string)subscription.File["responseSubscription"] is { } target && TypeOf(taking, target) == "Response")
+                targets.Any(target => TypeOf(taking, target) == "Response"))
                 foreach (var next in await NearAsync(taking.Prod, $"SourceXchangeId:1:{Id(row)}", around))
                     frontier.Enqueue(next);
-            else if ((string)subscription.File["responseSubscription"] is { } legacy && !string.IsNullOrEmpty(correlation) &&
-                     taking.ByName.GetValueOrDefault(legacy)?.Id is { } legacyId)
+            // An Internal or ApiCall target, fed the older way, leaves no source on what it starts:
+            // found by correlation, whether it is the legacy link or one of the Then steps.
+            var legacyIds = targets.Where(target => TypeOf(taking, target) != "Response")
+                .Select(name => taking.ByName.GetValueOrDefault(name)?.Id)
+                .Where(id => id != null).ToHashSet();
+            if (legacyIds.Count > 0 && !string.IsNullOrEmpty(correlation))
                 foreach (var next in await NearAsync(taking.Prod, $"CorrelationId:1:{correlation}", around))
-                    if (next["subscriptionId"]?.ToString() == legacyId && StartedOn(next) >= around)
+                    if (legacyIds.Contains(next["subscriptionId"]?.ToString()) && StartedOn(next) >= around)
                         frontier.Enqueue(next);
         }
         rows = rows.OrderBy(StartedOn).ToList();

@@ -588,7 +588,7 @@ export function SubscriptionPanels({
 
 /** A route's own history: its filter, partner, name and subscription changes. */
 export function RouteHistory({ routeId }: { routeId: number }) {
-  return <HistoryCard entityName="BusGatewayRoute" entityKey={routeId} />;
+  return <HistoryCard entityName="Route" entityKey={routeId} />;
 }
 
 /**

@@ -69,8 +69,8 @@ public class CarriedFormatTests(BitweenFixture fixture)
         await db.SaveChangesAsync();
 
         db.AddRange(
-            new BusGatewayRoute { BusGatewayId = gateway.Id, SubscriptionId = routedUnfiltered.Id },
-            new BusGatewayRoute { BusGatewayId = gateway.Id, SubscriptionId = routedFiltered.Id, MatchExpression = jordan });
+            new Route { BusGatewayId = gateway.Id, SubscriptionId = routedUnfiltered.Id },
+            new Route { BusGatewayId = gateway.Id, SubscriptionId = routedFiltered.Id, MatchExpression = jordan });
         await db.SaveChangesAsync();
 
         return new Wiring(doc.Id, unfiltered.Id, filtered.Id, routedUnfiltered.Id, routedFiltered.Id);

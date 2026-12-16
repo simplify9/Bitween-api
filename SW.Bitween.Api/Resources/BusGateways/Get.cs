@@ -45,11 +45,12 @@ namespace SW.Bitween.Resources.BusGateways
                     .Select(m => new { m.SubscriptionId, m.PartnerId }).ToListAsync())
                 .Select(m => (m.SubscriptionId, (int?)m.PartnerId)).ToHashSet();
 
-            var responseIds = gateway.Routes.Select(r => r.Subscription?.ResponseSubscriptionId)
-                .OfType<int>().Distinct().ToList();
-            var responseNames = await dbContext.Set<Subscription>().AsNoTracking()
-                .Where(s => responseIds.Contains(s.Id))
-                .ToDictionaryAsync(s => s.Id, s => s.Name);
+            // What each route's subscription hands its response to, as the canvas draws one link.
+            var then = await Subscriptions.ThenSteps.OfAsync(dbContext, subscriptionIds);
+            Route ResponseStep(int subscriptionId) =>
+                then.GetValueOrDefault(subscriptionId) is { } steps && Subscriptions.ThenSteps.PlainReplyTarget(steps) != null
+                    ? steps[0]
+                    : null;
 
             return new BusGatewayRow
             {
@@ -78,9 +79,8 @@ namespace SW.Bitween.Resources.BusGateways
                     OwnMapping = r.PartnerId != null && own.Contains((r.SubscriptionId, r.PartnerId)),
                     MapperId = r.Subscription?.MapperId,
                     HandlerId = r.Subscription?.HandlerId,
-                    ResponseSubscriptionId = r.Subscription?.ResponseSubscriptionId,
-                    ResponseSubscriptionName = r.Subscription?.ResponseSubscriptionId is { } next
-                        ? responseNames.GetValueOrDefault(next) : null,
+                    ResponseSubscriptionId = ResponseStep(r.SubscriptionId)?.SubscriptionId,
+                    ResponseSubscriptionName = ResponseStep(r.SubscriptionId)?.Subscription?.Name,
                     ResponseMessageTypeName = r.Subscription?.ResponseMessageTypeName,
                 }).ToList()
             };

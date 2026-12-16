@@ -23,6 +23,9 @@ public class Delete(BitweenDbContext dbContext, RequestContext requestContext, I
             // so a refused delete leaves the subscription running as it was.
             var subscription = await dbContext.Set<Subscription>().AsNoTracking().FirstOrDefaultAsync(s => s.Id == key);
 
+            // Its own Then steps go with it, in the same save: what runs after a delivery that can no
+            // longer happen is nothing to keep.
+            dbContext.RemoveRange(await dbContext.Set<Route>().Where(r => r.AfterSubscriptionId == key).ToListAsync());
             await dbContext.DeleteByKeyAsync<Subscription>(key);
             if (subscription != null)
                 await scheduler.UnscheduleAll(subscription);
@@ -44,8 +47,8 @@ public class Delete(BitweenDbContext dbContext, RequestContext requestContext, I
         {
             var heldBy = new List<string>();
 
-            var routeGateways = await dbContext.Set<BusGatewayRoute>()
-                .Where(r => r.SubscriptionId == key)
+            var routeGateways = await dbContext.Set<Route>()
+                .Where(r => r.SubscriptionId == key && r.BusGatewayId != null)
                 .Select(r => r.BusGateway.Name)
                 .Distinct()
                 .ToArrayAsync();
@@ -60,12 +63,13 @@ public class Delete(BitweenDbContext dbContext, RequestContext requestContext, I
             if (attachmentGateways.Length > 0)
                 heldBy.Add($"a partner attached to {Join(attachmentGateways)}");
 
-            var fedBy = await dbContext.Set<Subscription>()
-                .Where(s => s.ResponseSubscriptionId == key)
-                .Select(s => s.Name)
+            var fedBy = await dbContext.Set<Route>()
+                .Where(r => r.SubscriptionId == key && r.AfterSubscriptionId != null)
+                .Select(r => r.AfterSubscription.Name)
+                .Distinct()
                 .ToArrayAsync();
             if (fedBy.Length > 0)
-                heldBy.Add($"the response of {Join(fedBy)}");
+                heldBy.Add($"a Then step of {Join(fedBy)}");
 
             var aggregatedBy = await dbContext.Set<Subscription>()
                 .Where(s => s.AggregationForId == key)

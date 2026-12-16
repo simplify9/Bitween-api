@@ -260,8 +260,8 @@ public class PartnerMappingTests(BitweenFixture fixture)
         var bus = new BusGateway { Name = Unique("Own bus"), DocumentId = world.Subscription.DocumentId };
         db.AddRange(api, bus);
         await db.SaveChangesAsync();
-        db.AddRange(new BusGatewayRoute { BusGatewayId = bus.Id, SubscriptionId = world.Subscription.Id, PartnerId = world.Mine.Id },
-            new BusGatewayRoute { BusGatewayId = bus.Id, SubscriptionId = world.Subscription.Id, PartnerId = world.Other.Id });
+        db.AddRange(new Route { BusGatewayId = bus.Id, SubscriptionId = world.Subscription.Id, PartnerId = world.Mine.Id },
+            new Route { BusGatewayId = bus.Id, SubscriptionId = world.Subscription.Id, PartnerId = world.Other.Id });
         await db.SaveChangesAsync();
 
         await using var read = fixture.CreateScope();

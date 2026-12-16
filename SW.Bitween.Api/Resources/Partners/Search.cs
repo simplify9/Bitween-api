@@ -32,7 +32,7 @@ namespace SW.Bitween.Resources.Partners
                             // "Used by" reading "-" for partners plainly in use through a gateway.
                             SubscriptionsCount = subscriber.Subscriptions.Count
                                 + dbContext.Set<ApiGatewayPartner>().Count(g => g.PartnerId == subscriber.Id)
-                                + dbContext.Set<BusGatewayRoute>().Count(r => r.PartnerId == subscriber.Id),
+                                + dbContext.Set<Route>().Count(r => r.PartnerId == subscriber.Id),
                             Keys = subscriber.ApiCredentials.Count,
                             // Selected so the key names can be lifted out below. AdapterProperties
                             // is a JSON column, so picking its keys in SQL would be provider-specific.

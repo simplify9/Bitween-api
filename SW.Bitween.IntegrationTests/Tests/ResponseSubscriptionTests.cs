@@ -154,9 +154,9 @@ public class ResponseSubscriptionTests(BitweenFixture fixture)
         await using (var scope = fixture.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
-            var source = new Subscription(Unique("Legacy source"), docId, SubscriptionType.BusGateway)
-                { ResponseSubscriptionId = internalId };
+            var source = new Subscription(Unique("Legacy source"), docId, SubscriptionType.BusGateway);
             db.Add(source);
+            db.Add(new Route { AfterSubscription = source, SubscriptionId = internalId });
             await db.SaveChangesAsync();
             sourceId = source.Id;
         }
@@ -220,9 +220,9 @@ public class ResponseSubscriptionTests(BitweenFixture fixture)
         await using (var scope = fixture.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
-            var second = new Subscription(Unique("Second response"), docId, SubscriptionType.Response)
-                { ResponseSubscriptionId = firstId };
+            var second = new Subscription(Unique("Second response"), docId, SubscriptionType.Response);
             db.Add(second);
+            db.Add(new Route { AfterSubscription = second, SubscriptionId = firstId });
             await db.SaveChangesAsync();
             secondId = second.Id;
         }
@@ -252,9 +252,7 @@ public class ResponseSubscriptionTests(BitweenFixture fixture)
         await using var scope = fixture.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
         var response = await db.Set<Subscription>().AsNoTracking().SingleAsync(s => s.Name == name);
-        var source = await db.Set<Subscription>().AsNoTracking().SingleAsync(s => s.Id == sourceId);
-
-        Assert.Equal(response.Id, source.ResponseSubscriptionId);
+        Assert.Equal(response.Id, await ThenTarget(db, sourceId));
         Assert.Equal(SubscriptionType.Response, response.Type);
         Assert.False(response.Inactive);
         Assert.True(response.RunOnBadResponses);
@@ -292,10 +290,10 @@ public class ResponseSubscriptionTests(BitweenFixture fixture)
         await using (var scope = fixture.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
-            var route = await db.Set<BusGatewayRoute>().AsNoTracking().SingleAsync(r => r.Id == routeId);
+            var route = await db.Set<Route>().AsNoTracking().SingleAsync(r => r.Id == routeId);
             var runs = await db.Set<Subscription>().AsNoTracking().SingleAsync(s => s.Id == route.SubscriptionId);
             var response = await db.Set<Subscription>().AsNoTracking().SingleAsync(s => s.Name == responseName);
-            Assert.Equal(response.Id, runs.ResponseSubscriptionId);
+            Assert.Equal(response.Id, await ThenTarget(db, runs.Id));
             Assert.Equal(SubscriptionType.Response, response.Type);
         }
     }
@@ -545,10 +543,10 @@ public class ResponseSubscriptionTests(BitweenFixture fixture)
         {
             Inactive = false,
             HandlerId = Responder,
-            ResponseSubscriptionId = target.Id,
         };
         source.SetDictionaries(Props(("Body", response), ("Bad", bad.ToString())), Props(), Props(), Props(), Props());
         db.Add(source);
+        db.Add(new Route { AfterSubscription = source, SubscriptionId = target.Id });
         await db.SaveChangesAsync();
 
         return new Chain(source.Id, target.Id, partner.Id, doc.Id);
@@ -688,6 +686,11 @@ public class ResponseSubscriptionTests(BitweenFixture fixture)
         });
         return result.Errors;
     }
+
+    /// <summary>What the subscription's single Then step runs.</summary>
+    private static Task<int> ThenTarget(BitweenDbContext db, int subscriptionId) =>
+        db.Set<Route>().AsNoTracking().Where(r => r.AfterSubscriptionId == subscriptionId)
+            .Select(r => r.SubscriptionId).SingleAsync();
 
     private static Dictionary<string, string> Props(params (string Key, string Value)[] pairs) =>
         pairs.ToDictionary(p => p.Key, p => p.Value);

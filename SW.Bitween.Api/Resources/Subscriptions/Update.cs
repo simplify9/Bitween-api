@@ -21,7 +21,7 @@ namespace SW.Bitween.Resources.Subscriptions
         {
             await requestContext.EnsurePermission(_dbContext, Model.Permissions.Subscriptions.Edit);
             // Defining a new response subscription here creates one, so it needs what creating one needs.
-            if (model.NewResponseSubscription != null)
+            if (model.NewResponseSubscription != null || model.Then?.Any(s => s?.NewSubscription != null) == true)
                 await requestContext.EnsurePermission(_dbContext, Model.Permissions.Subscriptions.Create);
             var entity = await _dbContext.FindAsync<Subscription>(key);
 
@@ -156,10 +156,22 @@ namespace SW.Bitween.Resources.Subscriptions
                 RuleFor(i => i.ResponseSubscriptionId).CustomAsync(async (responseSubId, context, ct) =>
                 {
                     var subscription = await GetSub(dbContext, httpContextAccessor);
+                    var saved = subscription == null
+                        ? null
+                        : ThenSteps.PlainReplyTarget(await ThenSteps.OfAsync(dbContext, subscription.Id));
                     var failure = await ResponseRoutingValidation.CheckDestination(dbContext, responseSubId,
-                        subscription?.Id, subscription?.ResponseSubscriptionId, mirrorCopy.RecreatingProd);
+                        subscription?.Id, saved, mirrorCopy.RecreatingProd);
                     if (failure != null)
                         context.AddFailure(nameof(SubscriptionUpdate.ResponseSubscriptionId), failure);
+                });
+
+                RuleFor(i => i.Then).CustomAsync(async (_, context, ct) =>
+                {
+                    var subscription = await GetSub(dbContext, httpContextAccessor);
+                    if (subscription == null) return;
+                    var failure = await ThenSteps.Check(dbContext, (SubscriptionUpdate)context.InstanceToValidate,
+                        subscription.Id, subscription.DocumentId, mirrorCopy.RecreatingProd);
+                    if (failure != null) context.AddFailure(nameof(SubscriptionUpdate.Then), failure);
                 });
 
                 RuleFor(i => i).CustomAsync(async (model, context, ct) =>
