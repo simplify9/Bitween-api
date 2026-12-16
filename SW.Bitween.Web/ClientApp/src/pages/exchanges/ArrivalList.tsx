@@ -1,3 +1,4 @@
+import { clickableRow, clickableRowClass } from "../../components/ui/clickableRow";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { api, type ArrivalKind, type ArrivalRow, type ArrivalStatus } from "../../api";
@@ -175,9 +176,11 @@ function ArrivalRowView({
     <>
       <tr
         data-arrival-id={a.id}
-        onClick={single ? () => onOpen(single) : onToggle}
+        // A row that opens its exchange has no button of its own, so the row takes the keyboard.
+        {...(single ? clickableRow(() => onOpen(single)) : { onClick: onToggle })}
         aria-expanded={single ? undefined : isOpen}
-        className={`cursor-pointer border-b border-ink-50 transition-colors ${isShown ? "bg-ink-50/70" : "hover:bg-ink-50/60"}`}
+        aria-label={single ? `Open exchange ${single}` : undefined}
+        className={`cursor-pointer border-b border-ink-50 transition-colors ${single ? clickableRowClass : ""} ${isShown ? "bg-ink-50/70" : "hover:bg-ink-50/60"}`}
       >
         <td className="py-2.5 pl-4 align-top">
           {single ? (

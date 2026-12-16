@@ -217,6 +217,7 @@ namespace SW.Bitween.Resources.Subscriptions
                 .ToDictionary(g => g.Key, g => g.First().Job);
             foreach (var row in rows)
             {
+                row.DeliveryFailures = row.ConsecutiveFailures;
                 if (row.Type != SubscriptionType.Receiving || !jobs.TryGetValue(row.Id, out var job)) continue;
                 row.ReceiverId = job.ReceiverId;
                 row.ReceiverVersion = job.ReceiverVersion;

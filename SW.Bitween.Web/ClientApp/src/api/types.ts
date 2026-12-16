@@ -1005,6 +1005,8 @@ export interface SubscriptionRow {
   paused: boolean;
   isRunning: boolean;
   consecutiveFailures: number;
+  /** Its deliveries' run of failures; differs only for a scheduled job's subscription, where consecutiveFailures is the job's runs. */
+  deliveryFailures?: number;
   lastException: string | null;
   scheduleSummary?: string;
   /**

@@ -125,8 +125,10 @@ public class Search(BitweenDbContext dbContext, BitweenOptions options, RequestC
         {
             // An arrival whose matching deliveries are all on hold has no exchange to be found by.
             // The newest `wanted` of these and of the above are enough for the newest `wanted` of both.
-            var holds = await held.OrderByDescending(r => r.StartedOn)
-                .Take(wanted * 4).Select(r => new { r.ArrivalId, r.StartedOn }).ToListAsync();
+            // Counted by arrival, not by hold: one arrival can hold many deliveries.
+            var holds = await held.GroupBy(r => r.ArrivalId)
+                .Select(g => new { ArrivalId = g.Key, StartedOn = g.Max(r => r.StartedOn) })
+                .OrderByDescending(h => h.StartedOn).Take(wanted).ToListAsync();
             found.AddRange(holds.Where(h => seen.Add(h.ArrivalId)).Select(h => new Found(h.ArrivalId, false, h.StartedOn)));
         }
 

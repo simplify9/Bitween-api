@@ -75,6 +75,13 @@ export function FlowPage() {
 
   if (pending) return <LoadingBlock label="Reading the topology…" />;
 
+  // A list that failed to load reads as one with nothing in it: say which, so a missing job isn't taken for none.
+  const failed = [
+    canSeeApi && apiGateways.isError && { name: "API gateways", q: apiGateways },
+    canSeeBus && busGateways.isError && { name: "bus gateways", q: busGateways },
+    canSeeJobs && scheduledJobs.isError && { name: "scheduled jobs", q: scheduledJobs },
+  ].filter((f) => !!f);
+
   const attention = graph.nodes.filter((n) => n.warning);
   const gateways = graph.nodes.filter((n) => n.kind === "busGateway" || n.kind === "apiGateway").length;
   const jobs = graph.nodes.filter((n) => n.id.startsWith("sj:")).length;
@@ -112,6 +119,20 @@ export function FlowPage() {
           <FlowLegend />
         </div>
       </header>
+
+      {failed.length > 0 && (
+        <div className="mx-4 mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-warn-100 px-3.5 py-2.5 text-[13px] text-warn-700 sm:mx-6">
+          <span>The map is missing its {failed.map((f) => f.name).join(" and ")}: they could not be read.</span>
+          <button
+            type="button"
+            className="link font-medium"
+            title="Read them again"
+            onClick={() => failed.forEach((f) => void f.q.refetch())}
+          >
+            Try again
+          </button>
+        </div>
+      )}
 
       {/* A list rather than nodes on the canvas: with no gateway and no response they would
           float unconnected, which says less than their names do. */}

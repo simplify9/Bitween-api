@@ -31,15 +31,16 @@ async function unretriedFailures(page: Page, count: number): Promise<string[]> {
 
 test("the list is grouped by arrival unless asked for flat", async ({ page }) => {
   await page.goto("exchanges");
-  const grouped = page.getByRole("button", { name: "Group by arrival", pressed: true });
+  const arrivals = page.locator("tr[data-arrival-id]").first();
   // A fresh database may still be building the index grouping needs: the flat list stands in, and says so.
   const notReady = page.getByText(/Grouping by arrival starts in a few minutes/);
-  await expect(grouped.or(notReady)).toBeVisible({ timeout: 15000 });
+  // Wait for what the list answered, not the switch, which shows while it is still loading.
+  await expect(arrivals.or(notReady)).toBeVisible({ timeout: 15000 });
   if (await notReady.isVisible()) {
     await expect(page.getByRole("button", { name: "Group by arrival" })).toHaveCount(0);
     return;
   }
-  await expect(page.locator("tr[data-arrival-id]").first()).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole("button", { name: "Group by arrival", pressed: true })).toBeVisible();
   await page.getByRole("button", { name: "Group by arrival" }).click();
   await expect(page).toHaveURL(/group=flat/);
   await expect(page.getByRole("button", { name: "Group by arrival", pressed: false })).toBeVisible();

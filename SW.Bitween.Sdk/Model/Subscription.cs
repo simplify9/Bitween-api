@@ -424,6 +424,12 @@ namespace SW.Bitween.Model
         public bool? IsRunning { get; set; }
 
         /// <summary>
+        /// The deliveries' own run of failures. Differs from <see cref="SubscriptionUpdate.ConsecutiveFailures"/>
+        /// only for a scheduled job's subscription, where that one is the job's failed runs.
+        /// </summary>
+        public int DeliveryFailures { get; set; }
+
+        /// <summary>
         /// The global values and partner properties its adapters reference. The list leaves the
         /// adapter properties themselves out, since they hold credentials, so this is how a reader
         /// of the list tells which subscriptions use a value set or a partner property.

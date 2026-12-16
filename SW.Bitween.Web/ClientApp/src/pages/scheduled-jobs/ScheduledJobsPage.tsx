@@ -300,11 +300,14 @@ export function ScheduledJobsPage() {
                     </span>
                     {/* The worst of what its routes run: one failing delivery is a job to look at. */}
                     <WiredHealthBadge
-                      empty="No routes"
+                      // Routes it has but could not be read say so, rather than "No routes".
+                      empty={j.routes.length === 0 ? "No routes" : j.routes.every((r) => r.inactive) ? "All routes off" : "Health unknown"}
                       rows={j.routes
                         .filter((r) => !r.inactive)
                         .map((r) => subscriptionsById.get(r.subscriptionId))
-                        .filter((r) => r !== undefined)}
+                        .filter((r) => r !== undefined)
+                        // A route's health is its deliveries', not the job's runs: those have their own column.
+                        .map((r) => ({ ...r, consecutiveFailures: r.deliveryFailures ?? r.consecutiveFailures }))}
                     />
                   </span>
                 );

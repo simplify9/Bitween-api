@@ -134,7 +134,13 @@ export function ExchangesPage() {
     queryKey: keys.exchanges.arrivals(viewSearch(searchParams) + `&offset=${query.offset}`),
     queryFn: () => api.searchArrivals(readQuery(searchParams)),
     enabled: wantGrouped,
-    refetchInterval: (q) => (q.state.status === "error" && q.state.data === undefined ? false : refreshMs || false),
+    refetchInterval: (q) =>
+      // Not ready yet is asked again each minute, so grouping comes on by itself once the index is built.
+      (q.state.error as ApiRequestError | null)?.code === "ARRIVALS_NOT_READY"
+        ? 60_000
+        : q.state.status === "error" && q.state.data === undefined
+          ? false
+          : refreshMs || false,
     placeholderData: keepPreviousData,
   });
   // Refused for a few minutes after an upgrade, while its index is built: the flat list stands in.
