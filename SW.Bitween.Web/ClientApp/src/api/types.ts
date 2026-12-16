@@ -1231,6 +1231,7 @@ export interface ApiGatewayRoute {
   matchExpression: MatchGroup | null;
   informationTypeId: number;
   ownMapping: boolean;
+  validatorId: string | null;
   mapperId: string | null;
   handlerId: string | null;
   then: (ThenStep & { subscriptionName: string })[];

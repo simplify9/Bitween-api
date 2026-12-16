@@ -115,6 +115,7 @@ interface RawBusGatewayRoute {
   partnerName: string | null;
   matchExpression: RawMatchSpec | null;
   ownMapping?: boolean;
+  validatorId?: string | null;
   mapperId?: string | null;
   handlerId?: string | null;
   then?: RawThenStep[] | null;
@@ -199,6 +200,7 @@ const toApiGatewayDetail = (raw: RawApiGateway): ApiGatewayDetail => ({
     matchExpression: toMatchGroup(r.matchExpression),
     informationTypeId: r.documentId,
     ownMapping: r.ownMapping ?? false,
+    validatorId: r.validatorId ?? null,
     mapperId: r.mapperId ?? null,
     handlerId: r.handlerId ?? null,
     then: toThenSteps(r.then).map((t, i) => ({ ...t, subscriptionName: r.then![i].subscriptionName ?? `Subscription ${t.subscriptionId}` })),

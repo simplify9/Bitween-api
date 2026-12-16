@@ -22,7 +22,8 @@ export interface StudioRoute {
   partnerName: string | null;
   matchExpression: MatchGroup | null;
   ownMapping: boolean;
-  /** Its subscription's steps, so every route can be drawn without loading each one. */
+  /** Its subscription's steps, so every route can be drawn without loading each one. Validator: API gateways only. */
+  validatorId?: string | null;
   mapperId: string | null;
   handlerId: string | null;
   then: (ThenStep & { subscriptionName: string })[];

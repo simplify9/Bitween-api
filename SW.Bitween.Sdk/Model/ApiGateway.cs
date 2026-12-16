@@ -133,6 +133,7 @@ namespace SW.Bitween.Model
         public bool OwnMapping { get; set; }
 
         /// <summary>The subscription's steps, so every route can be drawn without loading each subscription.</summary>
+        public string? ValidatorId { get; set; }
         public string? MapperId { get; set; }
         public string? HandlerId { get; set; }
         public string? ResponseMessageTypeName { get; set; }

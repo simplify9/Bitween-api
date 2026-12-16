@@ -58,7 +58,7 @@ export interface RouteView {
   /** False when the search or filters leave it out: drawn faded, still clickable. */
   matches: boolean;
   /** Its subscription's steps as saved, for a route that isn't selected. */
-  steps: Pick<SubscriptionDraft, "mapperId" | "handlerId" | "then" | "responseMessageTypeName"> | null;
+  steps: (Pick<SubscriptionDraft, "mapperId" | "handlerId" | "then" | "responseMessageTypeName"> & { validatorId?: string | null }) | null;
   subscriptionName: string;
 }
 

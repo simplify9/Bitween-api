@@ -246,7 +246,8 @@ const apiKind: StudioKind<ApiGatewayDetail, ApiGatewaySettings> = {
 
 function routeInput(draft: Parameters<StudioKind<ApiGatewayDetail>["updateRoute"]>[2]) {
   return {
-    name: draft.name.trim() || null,
+    // Empty clears a name; null would keep the one saved.
+    name: draft.name.trim(),
     callers: draft.callers,
     answersCaller: draft.answersCaller,
     inactive: draft.inactive,

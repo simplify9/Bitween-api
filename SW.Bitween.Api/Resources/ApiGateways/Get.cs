@@ -75,6 +75,7 @@ namespace SW.Bitween.Resources.ApiGateways
                     DocumentId = r.Subscription.DocumentId,
                     OwnMapping = GatewayRouting.Served(gateway, r, r.Subscription.DocumentId)
                         .Any(c => own.Contains((r.SubscriptionId, c.PartnerId))),
+                    ValidatorId = r.Subscription.ValidatorId,
                     MapperId = r.Subscription.MapperId,
                     HandlerId = r.Subscription.HandlerId,
                     ResponseMessageTypeName = r.Subscription.ResponseMessageTypeName,

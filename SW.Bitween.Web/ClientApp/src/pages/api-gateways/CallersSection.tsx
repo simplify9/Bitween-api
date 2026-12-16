@@ -96,7 +96,7 @@ export function CallersSection({ gateway: g, canEdit }: { gateway: ApiGatewayDet
                   {answering ? (
                     <span className="text-ink-500"> · answered by {answering.name || answering.subscriptionName}</span>
                   ) : routeCount(c) > 0 ? (
-                    <span className="text-ink-500" title="Its /sync calls get the unanswered answer at once.">
+                    <span className="text-ink-500" title="When one of its routes runs, its /sync calls get the unanswered answer at once. When none runs (switched off, or no condition met), they get the no-route answer.">
                       {" "}· none answers
                     </span>
                   ) : null}

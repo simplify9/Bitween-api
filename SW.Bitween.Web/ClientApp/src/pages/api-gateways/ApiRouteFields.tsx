@@ -81,7 +81,13 @@ export function ApiRouteFields({ gateway: g, draft, onChange, disabled, isNew }:
                   key={c.partnerId}
                   label={c.partnerName}
                   checked={draft.callers.includes(c.partnerId)}
-                  disabled={disabled}
+                  // The last one ticked stays: none ticked would mean every caller, which is the other choice above.
+                  disabled={disabled || (draft.callers.length === 1 && draft.callers[0] === c.partnerId)}
+                  title={
+                    draft.callers.length === 1 && draft.callers[0] === c.partnerId
+                      ? "A route for named callers needs one. Pick Every caller to run it for all of them."
+                      : undefined
+                  }
                   onChange={(e) =>
                     onChange({
                       callers: e.target.checked

@@ -229,6 +229,16 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
     if (found) setRouteEdit({ routeId: selection, draft: routeDraftOf(found), saved: routeDraftOf(found) });
   }, [selection, g, routeEdit]);
 
+  // A route that's gone - taken with the last caller it named, say - takes its draft with it, so the
+  // next save doesn't send a route there's no longer any of. The subscriptions' edits stay.
+  useEffect(() => {
+    if (!g || typeof routeEdit?.routeId !== "number") return;
+    const routeId = routeEdit.routeId;
+    if (g.routes.some((r) => r.id === routeId)) return;
+    setRouteEdit(null);
+    setQuery({ route: null, node: null, hop: null, then: null });
+  }, [g, routeEdit, setQuery]);
+
   // --- the response chain, up to three hops ---
 
   const id0 = routeEdit?.draft.subscriptionId ?? null;
@@ -626,7 +636,8 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
     const row = typeof v.id === "number" ? g.routes.find((r) => r.id === v.id) : undefined;
     if (filters.partner === "none" ? row?.partnerId != null : filters.partner && (!row || !kind.filter.has(g, row, Number(filters.partner)))) return false;
     if (filters.state === "failing" && v.health !== "failing") return false;
-    if (filters.state === "held" && v.health !== "paused" && v.health !== "disabled") return false;
+    // A route switched off is held too, however healthy its subscription.
+    if (filters.state === "held" && !v.off && v.health !== "paused" && v.health !== "disabled") return false;
     if (!needle) return true;
     return [v.title, v.condition ?? "", v.partnerName ?? "", v.subscriptionName, ...(row?.then.map((t) => t.name || t.subscriptionName) ?? []), row?.responseMessageTypeName ?? ""]
       .some((f) => f.toLowerCase().includes(needle));
@@ -647,6 +658,7 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
         health: routeHealth(rowsById.get(r.subscriptionId)),
         dirty: routeEdit?.routeId === r.id && routeIsDirty,
         steps: {
+          validatorId: r.validatorId ?? null,
           mapperId: r.mapperId,
           handlerId: r.handlerId,
           then: r.then,
@@ -954,7 +966,11 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
 
       {/* --- workspace --- */}
       {narrow ? (
-        <RouteCards routes={g.routes} rowsById={rowsById} />
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <RouteCards routes={g.routes} rowsById={rowsById} />
+          {/* The gateway's own settings stay in reach: only the diagram needs the room. */}
+          {node === null && <div className="border-t border-ink-200 bg-white p-4">{renderNode()}</div>}
+        </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
           <Canvas
@@ -1054,38 +1070,40 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
             </Panels>
           )}
 
-          {dirty && (canEdit || canEditSubscription) && (
-            <div className="flex shrink-0 items-center justify-between gap-3 border-t border-ink-200 bg-ink-50 px-4 py-2.5">
-              <div className="min-w-0">
-                <p className="truncate text-[13px] font-medium text-ink-800">
-                  Unsaved: {dirtyLabels.join(", ")}
-                </p>
-                {missing.length > 0 ? (
-                  <p className="truncate text-[13px] text-ink-500">
-                    Still needs {missing.slice(0, -1).join(", ")}
-                    {missing.length > 1 ? " and " : ""}
-                    {missing.at(-1)}.
-                  </p>
-                ) : (
-                  <FormError>{save.error?.message}</FormError>
-                )}
-              </div>
-              <div className="flex shrink-0 gap-2">
-                <Button size="sm" onClick={discard}>
-                  {isNewRoute ? "Cancel" : "Discard"}
-                </Button>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  busy={save.isPending}
-                  disabled={missing.length > 0}
-                  onClick={() => save.mutate()}
-                >
-                  {isNewRoute ? "Create route" : "Save changes"}
-                </Button>
-              </div>
-            </div>
-          )}
+        </div>
+      )}
+
+      {/* Under the canvas, or under the cards on a narrow screen: settings saved from either. */}
+      {dirty && (canEdit || canEditSubscription) && (
+        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-ink-200 bg-ink-50 px-4 py-2.5">
+          <div className="min-w-0">
+            <p className="truncate text-[13px] font-medium text-ink-800">
+              Unsaved: {dirtyLabels.join(", ")}
+            </p>
+            {missing.length > 0 ? (
+              <p className="truncate text-[13px] text-ink-500">
+                Still needs {missing.slice(0, -1).join(", ")}
+                {missing.length > 1 ? " and " : ""}
+                {missing.at(-1)}.
+              </p>
+            ) : (
+              <FormError>{save.error?.message}</FormError>
+            )}
+          </div>
+          <div className="flex shrink-0 gap-2">
+            <Button size="sm" onClick={discard}>
+              {isNewRoute ? "Cancel" : "Discard"}
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              busy={save.isPending}
+              disabled={missing.length > 0}
+              onClick={() => save.mutate()}
+            >
+              {isNewRoute ? "Create route" : "Save changes"}
+            </Button>
+          </div>
         </div>
       )}
 
