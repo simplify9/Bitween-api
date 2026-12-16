@@ -246,7 +246,7 @@ public class ExchangeParseCountTests(BitweenFixture fixture, ITestOutputHelper o
         {
             Name = $"Parses gateway {Guid.NewGuid():N}",
             UrlName = urlName,
-            Partners = [new ApiGatewayPartner { PartnerId = partner.Id, SubscriptionId = subscription.Id }],
+            Callers = GatewayLinks.Callers((partner.Id, subscription)), Routes = GatewayLinks.Routes((partner.Id, subscription)),
         });
         await db.SaveChangesAsync();
         scope.ServiceProvider.GetRequiredService<IInfolinkCache>().Revoke();

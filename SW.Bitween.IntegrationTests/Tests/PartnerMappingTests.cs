@@ -251,11 +251,7 @@ public class PartnerMappingTests(BitweenFixture fixture)
         var api = new ApiGateway
         {
             Name = Unique("Own gw"), UrlName = Guid.NewGuid().ToString("N")[..12],
-            Partners =
-            [
-                new ApiGatewayPartner { PartnerId = world.Mine.Id, SubscriptionId = world.Subscription.Id },
-                new ApiGatewayPartner { PartnerId = world.Other.Id, SubscriptionId = world.Subscription.Id }
-            ]
+            Callers = GatewayLinks.Callers((world.Mine.Id, world.Subscription), (world.Other.Id, world.Subscription)), Routes = GatewayLinks.Routes((world.Mine.Id, world.Subscription), (world.Other.Id, world.Subscription))
         };
         var bus = new BusGateway { Name = Unique("Own bus"), DocumentId = world.Subscription.DocumentId };
         db.AddRange(api, bus);

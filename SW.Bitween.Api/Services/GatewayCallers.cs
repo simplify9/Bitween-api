@@ -88,7 +88,7 @@ public class GatewayCallers(
             return (false, null, null);
 
         Partner match = null;
-        foreach (var partnerId in gateway.Partners.Select(p => p.PartnerId).Distinct())
+        foreach (var partnerId in gateway.Callers.Select(p => p.PartnerId).Distinct())
         {
             var partner = await cache.PartnerByIdAsync(partnerId);
             var secret = partner?.AdapterProperties?

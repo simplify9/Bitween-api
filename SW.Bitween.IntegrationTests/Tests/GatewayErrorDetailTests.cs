@@ -122,7 +122,7 @@ public class GatewayErrorDetailTests(BitweenFixture fixture)
         {
             var db = check.ServiceProvider.GetRequiredService<BitweenDbContext>();
             Assert.Equal(Full, (await db.Set<Partner>().AsNoTracking().SingleAsync(p => p.Id == partnerId)).ErrorDetail);
-            Assert.Equal(Not, (await db.Set<ApiGatewayPartner>().AsNoTracking()
+            Assert.Equal(Not, (await db.Set<ApiGatewayCaller>().AsNoTracking()
                 .SingleAsync(a => a.ApiGatewayId == gatewayId && a.PartnerId == partnerId)).ErrorDetail);
         }
 
@@ -250,14 +250,10 @@ public class GatewayErrorDetailTests(BitweenFixture fixture)
             UrlName = urlName,
             FailureAnswer = GatewayFailureAnswer.Accurate,
             ErrorDetail = gatewayDetail,
-            Partners =
-            [
-                new ApiGatewayPartner
-                {
-                    PartnerId = partner.Id, SubscriptionId = subscription.Id, ErrorDetail = attachmentDetail,
-                },
-            ],
+            Callers = GatewayLinks.Callers((partner.Id, subscription)),
+            Routes = GatewayLinks.Routes((partner.Id, subscription)),
         };
+        gateway.Callers.Single().ErrorDetail = attachmentDetail;
         db.Add(gateway);
         await db.SaveChangesAsync();
         scope.ServiceProvider.GetRequiredService<IInfolinkCache>().Revoke();

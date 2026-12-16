@@ -16,7 +16,6 @@ public class Update(BitweenDbContext dbContext, RequestContext requestContext)
             await requestContext.EnsurePermission(dbContext, Model.Permissions.ApiGateways.Edit);
 
             var entity = await dbContext.Set<ApiGateway>()
-                .Include(ag => ag.Partners)
                 .FirstOrDefaultAsync(ag => ag.Id == key);
 
             if (entity == null)
@@ -30,6 +29,7 @@ public class Update(BitweenDbContext dbContext, RequestContext requestContext)
             entity.Inactive = model.Inactive;
             if (model.FailureAnswer != null) entity.FailureAnswer = model.FailureAnswer.Value;
             SyncAnswerLevels.Apply(entity, model.SyncAnswers);
+            GatewayAnswers.Apply(entity, model.Answers);
             if (model.Authentication != null)
                 GatewayAuthentication.Apply(entity, model.Authentication);
 

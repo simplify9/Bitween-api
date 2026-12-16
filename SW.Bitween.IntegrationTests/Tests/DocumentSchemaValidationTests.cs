@@ -111,7 +111,7 @@ public class DocumentSchemaValidationTests(BitweenFixture fixture)
             db.Add(new ApiGateway
             {
                 Name = Unique("Schema gateway"), UrlName = urlName,
-                Partners = [new ApiGatewayPartner { PartnerId = partner.Id, SubscriptionId = sub.Id }],
+                Callers = GatewayLinks.Callers((partner.Id, sub)), Routes = GatewayLinks.Routes((partner.Id, sub)),
             });
             await db.SaveChangesAsync();
         }

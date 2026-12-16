@@ -31,7 +31,7 @@ namespace SW.Bitween.Resources.Partners
                             // detail page lists. Counting only the direct subscription link left
                             // "Used by" reading "-" for partners plainly in use through a gateway.
                             SubscriptionsCount = subscriber.Subscriptions.Count
-                                + dbContext.Set<ApiGatewayPartner>().Count(g => g.PartnerId == subscriber.Id)
+                                + dbContext.Set<ApiGatewayCaller>().Count(g => g.PartnerId == subscriber.Id)
                                 + dbContext.Set<Route>().Count(r => r.PartnerId == subscriber.Id),
                             Keys = subscriber.ApiCredentials.Count,
                             // Selected so the key names can be lifted out below. AdapterProperties

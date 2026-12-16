@@ -53,14 +53,17 @@ namespace SW.Bitween.Resources.Partners
             if (subscriptions.Length > 0)
                 heldBy.Add($"the integration {Describe(subscriptions)}");
 
-            var apiGateways = await dbContext.Set<ApiGatewayPartner>()
+            var apiGateways = await dbContext.Set<ApiGatewayCaller>()
                 .Where(p => p.PartnerId == key)
                 .Select(p => p.ApiGateway.Name)
+                .Union(dbContext.Set<Route>()
+                    .Where(r => r.PartnerId == key && r.ApiGatewayId != null)
+                    .Select(r => r.ApiGateway.Name))
                 .Distinct()
                 .Take(MaxNamed + 1)
                 .ToArrayAsync();
             if (apiGateways.Length > 0)
-                heldBy.Add($"an attachment on {Describe(apiGateways)}");
+                heldBy.Add($"a caller or route on {Describe(apiGateways)}");
 
             var busGateways = await dbContext.Set<Route>()
                 .Where(r => r.PartnerId == key && r.BusGatewayId != null)

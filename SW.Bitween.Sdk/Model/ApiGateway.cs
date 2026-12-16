@@ -32,6 +32,104 @@ namespace SW.Bitween.Model
         /// out on update, the gateway keeps what it has.
         /// </summary>
         public SyncAnswerSettings? SyncAnswers { get; set; }
+
+        /// <summary>
+        /// What a call is answered when it runs no route, or no route that answers its caller. Left out
+        /// on update, the gateway keeps what it has; each answer left empty answers the default.
+        /// </summary>
+        public GatewayAnswerSettings? Answers { get; set; }
+    }
+
+    /// <summary>A status and an optional body an API gateway answers a call with.</summary>
+    public class GatewayAnswer
+    {
+        /// <summary>200 to 599.</summary>
+        public int Status { get; set; }
+        public string? Body { get; set; }
+    }
+
+    /// <summary>
+    /// What an API gateway answers in the two cases its routes don't: set on the gateway, and per caller.
+    /// Empty follows the level above: the caller's the gateway's, the gateway's the default.
+    /// </summary>
+    public class GatewayAnswerSettings
+    {
+        /// <summary>No route ran for the call. Default 422 <c>{"error":"NO_ROUTE"}</c>; the call is kept as an arrival.</summary>
+        public GatewayAnswer? NoRoute { get; set; }
+
+        /// <summary>Routes ran, but none answers this caller. A /sync call gets it at once; default 202 with the exchange id.</summary>
+        public GatewayAnswer? Unanswered { get; set; }
+    }
+
+    /// <summary>A partner allowed to call an API gateway.</summary>
+    public class ApiGatewayCallerCreate
+    {
+        public int PartnerId { get; set; }
+
+        /// <summary>The information type its calls carry. Routes for it run subscriptions of this type.</summary>
+        public int DocumentId { get; set; }
+
+        /// <summary>Its own sync answers on this gateway; empty values follow the partner's. Left out on update, kept.</summary>
+        public SyncAnswerSettings? SyncAnswers { get; set; }
+
+        /// <summary>Its own no-route and unanswered answers; empty follows the gateway's. Left out on update, kept.</summary>
+        public GatewayAnswerSettings? Answers { get; set; }
+    }
+
+    public class ApiGatewayCallerDto : ApiGatewayCallerCreate
+    {
+        public string PartnerName { get; set; } = null!;
+        public string DocumentName { get; set; } = null!;
+        /// <summary>Null when the partner has none, and so can't call a JWT gateway.</summary>
+        public string? PartnerLoginIdentity { get; set; }
+    }
+
+    /// <summary>
+    /// A route on an API gateway: which callers it is for, when it runs, and the subscription it runs.
+    /// Every route a call matches runs, under the call's one arrival.
+    /// </summary>
+    public class ApiGatewayRouteCreate
+    {
+        /// <summary>Optional label. On an update, null keeps the current one and "" clears it.</summary>
+        public string? Name { get; set; }
+
+        /// <summary>An integration that already exists. Exactly one of this and <see cref="NewIntegration"/> is given.</summary>
+        public int? SubscriptionId { get; set; }
+
+        /// <summary>Define the integration here, created as a GatewayApiCall in the same transaction as the route.</summary>
+        public InlineIntegrationCreate? NewIntegration { get; set; }
+
+        /// <summary>The callers it is for, by partner id. Empty is every caller.</summary>
+        public List<int> Callers { get; set; } = new();
+
+        /// <summary>Its result answers a /sync call from its callers. At most one such route per caller.</summary>
+        public bool AnswersCaller { get; set; }
+
+        /// <summary>Kept but runs nothing.</summary>
+        public bool Inactive { get; set; }
+
+        /// <summary>Whose {{partner.…}} values it runs with; null runs as the caller.</summary>
+        public int? PartnerId { get; set; }
+
+        /// <summary>Over the call's promoted properties; null runs on every call.</summary>
+        public IPropertyMatchSpecification? MatchExpression { get; set; }
+    }
+
+    public class ApiGatewayRouteUpdate : ApiGatewayRouteCreate
+    {
+        public int RouteId { get; set; }
+    }
+
+    public class ApiGatewayRouteDto : ApiGatewayRouteCreate
+    {
+        public int Id { get; set; }
+        public string SubscriptionName { get; set; } = null!;
+        public string? PartnerName { get; set; }
+    }
+
+    public class RemoveApiGatewayCallerRequest
+    {
+        public int PartnerId { get; set; }
     }
 
     /// <summary>
@@ -170,10 +268,21 @@ namespace SW.Bitween.Model
 
         /// <summary>Detail only: Settings' values, which apply where no level sets its own.</summary>
         public SyncAnswerSettings? DefaultSyncAnswers { get; set; }
+
+        /// <summary>Detail only: the partners allowed to call it.</summary>
+        public List<ApiGatewayCallerDto> Callers { get; set; } = new();
+
+        /// <summary>Detail only: what calls run.</summary>
+        public List<ApiGatewayRouteDto> Routes { get; set; } = new();
     }
 
     public class ApiGatewayUpdate : ApiGatewayCreate
     {
+        /// <summary>
+        /// Read only, as before routes: one row per caller, naming the subscription whose result answers
+        /// it. Kept for clients written against attachments; see <see cref="ApiGatewayRow.Routes"/> for
+        /// everything a call runs.
+        /// </summary>
         public ICollection<ApiGatewayPartnerDto> Partners { get; set; } = [];
     }
 

@@ -25,7 +25,8 @@ public class GatewayController(
     GatewayActivity activity,
     BitweenOptions options,
     Services.Metrics.MetricsRecorder metrics,
-    ResultSignals signals) : ControllerBase
+    ResultSignals signals,
+    FilterService filterService) : ControllerBase
 {
     /// <summary>A sync call's wait for its own exchange's result, from before it is published to the answer.</summary>
     private ResultSignals.Wait signal;
@@ -137,15 +138,14 @@ public class GatewayController(
             return new CreatedCall(Unauthorized());
         }
 
-        // Verify partner is part of the API Gateway
-        var apiGatewayPartner = apiGateway.Partners.FirstOrDefault(agp => agp.PartnerId == partner.Id);
-        if (apiGatewayPartner == null)
+        // Only the gateway's callers may call it.
+        var caller = apiGateway.Callers.FirstOrDefault(c => c.PartnerId == partner.Id);
+        if (caller == null)
         {
             activity.Refused(gatewayApiName, "not-attached", 401, address);
             return new CreatedCall(Unauthorized());
         }
         await activity.KeyUsedAsync(partner.Id, keyName);
-        Services.Metrics.DbCommandTally.Current?.AttributeTo(DateTime.UtcNow, apiGatewayPartner.SubscriptionId, partner.Id);
 
         // After authorisation on purpose: whether a gateway exists and is switched off is
         // something only an attached partner should learn - checking it earlier would
@@ -161,14 +161,6 @@ public class GatewayController(
                 $"The '{apiGateway.Name}' gateway is currently deactivated."));
         }
 
-        var subscription = await cache.SubscriptionByIdAsync(apiGatewayPartner.SubscriptionId);
-
-        if (subscription == null)
-        {
-            activity.Refused(gatewayApiName, "no-subscription", 404, address);
-            return new CreatedCall(NotFound());
-        }
-
         var json = signedBody != null
             ? new StreamReader(new MemoryStream(signedBody)).ReadToEnd()
             : await new StreamReader(HttpContext.Request.Body).ReadToEndAsync();
@@ -176,7 +168,7 @@ public class GatewayController(
         // The file name travels with the exchange into handlers, some of which write it to disk -
         // a slash there is a directory nobody asked for. JSON and XML types keep the ".json"
         // they have always had, since whatever picks those files up may expect it.
-        var document = await cache.DocumentByIdAsync(subscription.DocumentId);
+        var document = await cache.DocumentByIdAsync(caller.DocumentId);
         var extension = document?.DocumentFormat switch
         {
             DocumentFormat.Csv => ".csv",
@@ -197,15 +189,34 @@ public class GatewayController(
         if (schemaErrors.Count > 0)
             return new CreatedCall(BadRequest(new { error = "SCHEMA_MISMATCH", errors = schemaErrors }));
 
-        var validatorProperties = subscription.ValidatorProperties.ToDictionary()
-            .Fill(partner, globalAdapterValuesSet);
-        await xchangeService.RunValidator(subscription.ValidatorRef, validatorProperties,
-            xchangeFile);
+        // Every route for this caller whose condition the call meets runs - side by side, under the
+        // call's one arrival. Only subscriptions of the caller's type: they read what it sends.
+        var runs = new List<(Route Route, Subscription Subscription)>();
+        foreach (var route in apiGateway.Routes.Where(r =>
+                     !r.Inactive && (r.Callers.Count == 0 || r.Callers.Any(c => c.PartnerId == partner.Id))))
+        {
+            var runsSubscription = await cache.SubscriptionByIdAsync(route.SubscriptionId);
+            if (runsSubscription == null || runsSubscription.DocumentId != caller.DocumentId) continue;
+            if (route.MatchExpression != null
+                && !await filterService.Matches(caller.DocumentId, xchangeFile, route.MatchExpression)) continue;
+            runs.Add((route, runsSubscription));
+        }
+        // The one whose result a /sync call is answered with; the others run on their own.
+        var answering = runs.FirstOrDefault(r => r.Route.AnswersCaller);
+        var main = answering.Subscription ?? runs.FirstOrDefault().Subscription;
+        if (main != null)
+            Services.Metrics.DbCommandTally.Current?.AttributeTo(DateTime.UtcNow, main.Id, partner.Id);
+
+        // Checked once, before anything is delivered: every validator the call's routes name, so a
+        // call one of them refuses starts none of them.
+        foreach (var checking in runs.Select(r => r.Subscription).DistinctBy(x => x.Id))
+            await xchangeService.RunValidator(checking.ValidatorRef,
+                checking.ValidatorProperties.ToDictionary().Fill(partner, globalAdapterValuesSet), xchangeFile);
 
         var xchangeReferences = new List<string> { callerReference };
 
         // The partner on this gateway, the partner, the gateway, then Settings: the first that sets one wins.
-        var answers = SyncAnswerLevels.Resolve(options, apiGateway, partner, apiGatewayPartner);
+        var answers = SyncAnswerLevels.Resolve(options, apiGateway, partner, caller);
         // The caller may ask for its own wait in Wait-Period; it is capped, see ResultWait.
         var waitResponse = ResultWait.Clamp(
             int.TryParse(Request.Headers["Wait-Period"].FirstOrDefault(), out var asked) ? asked : null,
@@ -229,6 +240,9 @@ public class GatewayController(
             ? await new DuplicateArrivals(dbContext).CheckAsync(document, partner.Id, xchangeFile)
             : null;
 
+        // A replay or a dropped duplicate is answered with the exchange it repeats, whatever the routes say now.
+        var startedHere = false;
+        string createdId = null;
         if (xchangeId is not null)
         {
             Response.Headers["Idempotent-Replay"] = "true";
@@ -243,15 +257,34 @@ public class GatewayController(
         }
         else
         {
+            startedHere = true;
             if (duplicate != null && duplicate.FitsWith(xchangeReferences)) xchangeReferences.Add(duplicate.Reference);
 
             // The sets already read at the top of the request, from the cache.
             var correlationId = rehearsal ?? Guid.NewGuid().ToString("N");
-            var arrival = xchangeService.RecordArrival(ArrivalKind.ApiGateway, apiGateway.Id, subscription.DocumentId,
+            var arrival = xchangeService.RecordArrival(ArrivalKind.ApiGateway, apiGateway.Id, caller.DocumentId,
                 partner.Id, xchangeFile, correlationId);
-            var xchange = await xchangeService.CreateXchange(subscription, xchangeFile, xchangeReferences.ToArray(),
-                correlationId, partner, globalAdapterValuesSet, arrivalId: arrival.Id);
-            if (resultSync)
+
+            // Nothing to run: kept as an arrival with nothing under it, and answered as the gateway says.
+            if (runs.Count == 0)
+            {
+                await dbContext.SaveChangesAsync();
+                var (status, body) = GatewayAnswers.NoRoute(apiGateway, caller);
+                if (status >= 400) activity.Refused(gatewayApiName, "no-route", status, address);
+                return new CreatedCall(Answer(status, body, null));
+            }
+
+            Xchange xchange = null;
+            foreach (var (route, runsSubscription) in runs)
+            {
+                var runsAs = route.PartnerId is { } runsAsId ? await cache.PartnerByIdAsync(runsAsId) ?? partner : partner;
+                var made = await xchangeService.CreateXchange(runsSubscription, xchangeFile, xchangeReferences.ToArray(),
+                    correlationId, runsAs, globalAdapterValuesSet, arrivalId: arrival.Id);
+                // The call's own exchange: the answering route's, else the first.
+                if (xchange == null || route == answering.Route) xchange = made;
+            }
+            createdId = xchange.Id;
+            if (resultSync && answering.Route != null)
             {
                 // Before the save publishes the exchange, so its result can't arrive unannounced. The
                 // created message names this node, and the worker rings the bell here once the result
@@ -281,14 +314,37 @@ public class GatewayController(
             }
         }
 
+        // Routes ran, but none answers this caller: a /sync call is told so now, as the gateway says.
+        if (resultSync && answering.Route == null && startedHere && xchangeId == createdId)
+        {
+            if (xchangeId != null) Response.Headers[ExchangeIdHeader] = xchangeId;
+            var (status, body) = GatewayAnswers.Unanswered(apiGateway, caller);
+            return new CreatedCall(Answer(status, body, xchangeId));
+        }
+
         return new CreatedCall(null, xchangeId, waitResponse, apiGateway.FailureAnswer, answers.ErrorDetail, partner.Id);
+    }
+
+    /// <summary>An answer the gateway sets: its status and body, or, with no body, 202 with the exchange id.</summary>
+    private IActionResult Answer(int status, string body, string xchangeId)
+    {
+        if (body == null)
+            return status == StatusCodes.Status202Accepted && xchangeId != null ? Accepted(xchangeId) : StatusCode(status);
+        var trimmed = body.TrimStart();
+        return new ContentResult
+        {
+            StatusCode = status,
+            Content = body,
+            ContentType = trimmed.StartsWith('{') || trimmed.StartsWith('[') ? MediaTypeNames.Application.Json : MediaTypeNames.Text.Plain,
+        };
     }
 
     /// <summary>
     /// The values marked secret on the partner and in every global value set, which a shared error masks:
     /// enrichment writes them into the document a mapping error repeats. From the cache, as the call read them.
     /// </summary>
-    private async Task<IEnumerable<string>> SecretsAsync(int partnerId)
+    /// <param name="ranAs">The partner the answered exchange ran as, when a route runs it as another.</param>
+    private async Task<IEnumerable<string>> SecretsAsync(int partnerId, int? ranAs = null)
     {
         static IEnumerable<string> Of(IDictionary<string, string> values, IEnumerable<string> secret) =>
             values == null || secret == null
@@ -296,8 +352,10 @@ public class GatewayController(
                 : secret.Select(name => values.TryGetValue(name, out var value) ? value : null).Where(v => v != null);
 
         var partner = await cache.PartnerByIdAsync(partnerId);
+        var other = ranAs is { } id && id != partnerId ? await cache.PartnerByIdAsync(id) : null;
         var sets = await cache.ListGlobalAdapterValuesSetsAsync() ?? [];
         return Of(partner?.AdapterProperties, partner?.SecretProperties)
+            .Concat(Of(other?.AdapterProperties, other?.SecretProperties))
             .Concat(sets.SelectMany(s => Of(s.Values, s.SecretProperties)))
             .ToList();
     }
@@ -365,15 +423,16 @@ public class GatewayController(
                     // The retry, if any, is scheduled in the same save as the result, so it is there now.
                     var retryOn = await dbContext.Set<DelayedRetry>().AsNoTracking()
                         .Where(r => r.Id == xchangeId).Select(r => (DateTime?)r.On).FirstOrDefaultAsync();
-                    var hasMapper = await dbContext.Set<Xchange>().AsNoTracking()
-                        .Where(x => x.Id == xchangeId).Select(x => x.MapperId != null).FirstOrDefaultAsync();
+                    var ran = await dbContext.Set<Xchange>().AsNoTracking()
+                        .Where(x => x.Id == xchangeId).Select(x => new { HasMapper = x.MapperId != null, x.PartnerId }).FirstOrDefaultAsync();
+                    var hasMapper = ran?.HasMapper ?? false;
                     // Read only when the levels share it: the signal doesn't carry the error.
                     var detail = call.ErrorDetail == SyncErrorDetail.None
                         ? null
                         : GatewayFailureAnswers.Detail(
                             await dbContext.Set<XchangeResult>().AsNoTracking()
                                 .Where(r => r.Id == xchangeId).Select(r => r.Exception).FirstOrDefaultAsync(),
-                            call.ErrorDetail, await SecretsAsync(call.PartnerId));
+                            call.ErrorDetail, await SecretsAsync(call.PartnerId, ran?.PartnerId));
                     var answer = GatewayFailureAnswers.For(call.FailureAnswer, xchangeId, hasMapper,
                         mapped: ready.OutputSize > 0 || ready.OutputName != null, retryOn, detail);
                     return new ObjectResult(answer.Body) { StatusCode = answer.Status };

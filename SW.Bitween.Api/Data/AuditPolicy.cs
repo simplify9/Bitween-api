@@ -47,12 +47,13 @@ public static class AuditPolicy
         typeof(ApiCredential),          // owned by Partner
         typeof(Document),
         typeof(ApiGateway),
-        typeof(ApiGatewayPartner),
+        typeof(ApiGatewayCaller),
         // Kept in full: it holds only the rules, never the editor's samples (see PartnerMappingRules),
         // and the trail is how a partner's change is seen and undone.
         typeof(PartnerMapping),
         typeof(BusGateway),
         typeof(Route),
+        typeof(RouteCaller),            // which callers an API gateway's route is for
         typeof(WorkGroup),
         typeof(RetryPolicy),
         typeof(RetryAlertOverride),
