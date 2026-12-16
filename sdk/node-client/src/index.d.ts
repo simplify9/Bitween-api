@@ -348,7 +348,7 @@ export interface ApiGateway {
   [more: string]: unknown;
 }
 
-export interface GatewayAnswer {
+export interface GatewayAnswerSetting {
   /** 200 to 599. */
   status: number;
   body?: string | null;
@@ -356,9 +356,9 @@ export interface GatewayAnswer {
 
 export interface GatewayAnswerSettings {
   /** No route ran. Default 422 `{"error":"NO_ROUTE"}`. */
-  noRoute?: GatewayAnswer | null;
+  noRoute?: GatewayAnswerSetting | null;
   /** Routes ran, none answers this caller. Default 202 with the exchange id. */
-  unanswered?: GatewayAnswer | null;
+  unanswered?: GatewayAnswerSetting | null;
 }
 
 export interface ApiGatewayCaller {

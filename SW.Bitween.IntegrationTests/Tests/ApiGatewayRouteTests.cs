@@ -223,6 +223,57 @@ public class ApiGatewayRouteTests(BitweenFixture fixture)
     }
 
     [Fact]
+    public async Task Two_routes_for_every_caller_of_one_type_cant_both_answer()
+    {
+        var w = await Arrange();
+        await AddRoute(w, new ApiGatewayRouteCreate { SubscriptionId = w.Erp, AnswersCaller = true });
+
+        var twice = await Assert.ThrowsAsync<SWValidationException>(() =>
+            AddRoute(w, new ApiGatewayRouteCreate { SubscriptionId = w.SystemB, AnswersCaller = true }));
+
+        Assert.Contains("TWO_ANSWERING_ROUTES", twice.Message);
+    }
+
+    [Fact]
+    public async Task Saving_an_attachment_answered_by_a_shared_route_keeps_that_route()
+    {
+        var w = await Arrange();
+        await AddRoute(w, new ApiGatewayRouteCreate { SubscriptionId = w.Erp, AnswersCaller = true });
+
+        await using (var scope = fixture.CreateScope())
+        {
+            Admin(scope);
+            await ActivatorUtilities.CreateInstance<Resources.ApiGateways.UpdatePartner>(scope.ServiceProvider)
+                .Handle(w.Gateway, new ApiGatewayPartnerCreate { PartnerId = w.Partner, SubscriptionId = w.Erp });
+        }
+
+        await using var check = fixture.CreateScope();
+        var routes = await check.ServiceProvider.GetRequiredService<BitweenDbContext>().Set<Route>().AsNoTracking()
+            .Where(r => r.ApiGatewayId == w.Gateway).ToListAsync();
+        Assert.Equal(w.Erp, Assert.Single(routes).SubscriptionId);
+    }
+
+    [Fact]
+    public async Task A_repeated_payload_is_a_duplicate_of_the_caller_even_when_its_route_runs_as_another_partner()
+    {
+        var w = await Arrange();
+        await using (var scope = fixture.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+            var doc = await db.Set<Document>().SingleAsync(d => d.Id == w.Document);
+            doc.DuplicateInterval = 60;
+            doc.DropDuplicates = true;
+            await db.SaveChangesAsync();
+        }
+        await AddRoute(w, new ApiGatewayRouteCreate { SubscriptionId = w.Erp, Callers = [w.Partner], PartnerId = w.Other });
+
+        await Call(w, w.Key, "{\"order\":1}");
+        await Call(w, w.Key, "{\"order\":1}");
+
+        Assert.Equal(w.Other, Assert.Single(await ExchangesOf(w.Erp)).PartnerId);
+    }
+
+    [Fact]
     public async Task Attaching_as_before_adds_a_caller_and_a_route_and_detaching_takes_both()
     {
         var w = await Arrange();

@@ -180,7 +180,11 @@ ORDER BY a.`ApiGatewayId`, a.`PartnerId`, a.`SubscriptionId`;");
 
             migrationBuilder.Sql(@"ALTER TABLE `Routes` DROP COLUMN `MigratedPartnerId`;");
 
-            migrationBuilder.Sql(@"UPDATE `AuditEntries` SET `EntityName` = 'ApiGatewayCaller' WHERE `EntityName` = 'ApiGatewayPartner';");
+            // The attachment's key (gateway|partner|subscription) becomes the caller's (gateway|partner), so its
+            // history is found under the caller.
+            migrationBuilder.Sql(@"UPDATE `AuditEntries` SET `EntityName` = 'ApiGatewayCaller',
+    `EntityKey` = CASE WHEN `EntityKey` LIKE '%|%|%' THEN SUBSTRING_INDEX(`EntityKey`, '|', 2) ELSE `EntityKey` END
+WHERE `EntityName` = 'ApiGatewayPartner';");
 
             migrationBuilder.DropTable(
                 name: "ApiGatewayPartners");
@@ -255,7 +259,11 @@ WHERE r.`ApiGatewayId` IS NOT NULL
 
             migrationBuilder.Sql(@"DELETE FROM `Routes` WHERE `ApiGatewayId` IS NOT NULL;");
 
-            migrationBuilder.Sql(@"UPDATE `AuditEntries` SET `EntityName` = 'ApiGatewayPartner' WHERE `EntityName` = 'ApiGatewayCaller';");
+            migrationBuilder.Sql(@"UPDATE `AuditEntries` a LEFT JOIN (SELECT CONCAT(`ApiGatewayId`, '|', `PartnerId`) AS `Caller`, MIN(`SubscriptionId`) AS `First`
+        FROM `ApiGatewayPartners` GROUP BY `ApiGatewayId`, `PartnerId`) p ON p.`Caller` = a.`EntityKey`
+SET a.`EntityKey` = CONCAT(a.`EntityKey`, COALESCE(CONCAT('|', p.`First`), ''))
+WHERE a.`EntityName` = 'ApiGatewayCaller' AND a.`EntityKey` NOT LIKE '%|%|%';
+UPDATE `AuditEntries` SET `EntityName` = 'ApiGatewayPartner' WHERE `EntityName` = 'ApiGatewayCaller';");
 
             migrationBuilder.DropTable(
                 name: "ApiGatewayCallers");

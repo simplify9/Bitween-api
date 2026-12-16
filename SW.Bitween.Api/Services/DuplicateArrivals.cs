@@ -52,8 +52,11 @@ public class DuplicateArrivals(BitweenDbContext dbContext)
         var hash = file.Hash;
         var earlier = dbContext.Set<Xchange>().AsNoTracking()
             .Where(x => x.DocumentId == document.Id && x.InputHash == hash && x.RetryFor == null && x.StartedOn >= since);
+        // Who sent it: the arrival's partner. A route can run its exchange as another partner.
         if (partnerId != null)
-            earlier = earlier.Where(x => x.PartnerId == partnerId);
+            earlier = earlier.Where(x => x.ArrivalId == null
+                ? x.PartnerId == partnerId
+                : dbContext.Set<Arrival>().Any(a => a.Id == x.ArrivalId && a.PartnerId == partnerId));
 
         var original = await earlier.OrderBy(x => x.StartedOn).Select(x => x.Id).FirstOrDefaultAsync();
         if (original == null) return null;

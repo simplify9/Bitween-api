@@ -172,7 +172,11 @@ ORDER BY a.[ApiGatewayId], a.[PartnerId], a.[SubscriptionId];");
 
             migrationBuilder.Sql(@"ALTER TABLE [Routes] DROP COLUMN [MigratedPartnerId];");
 
-            migrationBuilder.Sql(@"UPDATE [AuditEntries] SET [EntityName] = 'ApiGatewayCaller' WHERE [EntityName] = 'ApiGatewayPartner';");
+            // The attachment's key (gateway|partner|subscription) becomes the caller's (gateway|partner), so its
+            // history is found under the caller.
+            migrationBuilder.Sql(@"UPDATE [AuditEntries] SET [EntityName] = 'ApiGatewayCaller',
+    [EntityKey] = CASE WHEN [EntityKey] LIKE '%|%|%' THEN LEFT([EntityKey], CHARINDEX('|', [EntityKey], CHARINDEX('|', [EntityKey]) + 1) - 1) ELSE [EntityKey] END
+WHERE [EntityName] = 'ApiGatewayPartner';");
 
             migrationBuilder.DropTable(
                 name: "ApiGatewayPartners");
@@ -244,7 +248,10 @@ WHERE r.[ApiGatewayId] IS NOT NULL
 
             migrationBuilder.Sql(@"DELETE FROM [Routes] WHERE [ApiGatewayId] IS NOT NULL;");
 
-            migrationBuilder.Sql(@"UPDATE [AuditEntries] SET [EntityName] = 'ApiGatewayPartner' WHERE [EntityName] = 'ApiGatewayCaller';");
+            migrationBuilder.Sql(@"UPDATE a SET [EntityKey] = a.[EntityKey] + COALESCE('|' + CAST((SELECT MIN(p.[SubscriptionId]) FROM [ApiGatewayPartners] p
+        WHERE CAST(p.[ApiGatewayId] AS nvarchar(20)) + '|' + CAST(p.[PartnerId] AS nvarchar(20)) = a.[EntityKey]) AS nvarchar(20)), '')
+FROM [AuditEntries] a WHERE a.[EntityName] = 'ApiGatewayCaller' AND a.[EntityKey] NOT LIKE '%|%|%';
+UPDATE [AuditEntries] SET [EntityName] = 'ApiGatewayPartner' WHERE [EntityName] = 'ApiGatewayCaller';");
 
             migrationBuilder.DropTable(
                 name: "ApiGatewayCallers");

@@ -192,7 +192,11 @@ ORDER BY a.api_gateway_id, a.partner_id, a.subscription_id;");
 
             migrationBuilder.Sql(@"ALTER TABLE infolink.route DROP COLUMN migrated_partner_id;");
 
-            migrationBuilder.Sql(@"UPDATE infolink.""AuditEntries"" SET entity_name = 'ApiGatewayCaller' WHERE entity_name = 'ApiGatewayPartner';");
+            // The attachment's key (gateway|partner|subscription) becomes the caller's (gateway|partner), so its
+            // history is found under the caller.
+            migrationBuilder.Sql(@"UPDATE infolink.""AuditEntries"" SET entity_name = 'ApiGatewayCaller',
+    entity_key = CASE WHEN entity_key LIKE '%|%|%' THEN split_part(entity_key, '|', 1) || '|' || split_part(entity_key, '|', 2) ELSE entity_key END
+WHERE entity_name = 'ApiGatewayPartner';");
 
             migrationBuilder.DropTable(
                 name: "api_gateway_partner",
@@ -272,7 +276,11 @@ WHERE r.api_gateway_id IS NOT NULL
 
             migrationBuilder.Sql(@"DELETE FROM infolink.route WHERE api_gateway_id IS NOT NULL;");
 
-            migrationBuilder.Sql(@"UPDATE infolink.""AuditEntries"" SET entity_name = 'ApiGatewayPartner' WHERE entity_name = 'ApiGatewayCaller';");
+            migrationBuilder.Sql(@"UPDATE infolink.""AuditEntries"" a SET entity_name = 'ApiGatewayPartner',
+    entity_key = a.entity_key || COALESCE('|' || (SELECT MIN(p.subscription_id)::text FROM infolink.api_gateway_partner p
+        WHERE p.api_gateway_id::text = split_part(a.entity_key, '|', 1) AND p.partner_id::text = split_part(a.entity_key, '|', 2)), '')
+WHERE a.entity_name = 'ApiGatewayCaller' AND a.entity_key NOT LIKE '%|%|%';
+UPDATE infolink.""AuditEntries"" SET entity_name = 'ApiGatewayPartner' WHERE entity_name = 'ApiGatewayCaller';");
 
             migrationBuilder.DropTable(
                 name: "api_gateway_caller",

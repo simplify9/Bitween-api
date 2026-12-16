@@ -75,6 +75,11 @@ internal static class GatewayRouting
         }
 
         if (!route.AnswersCaller || route.Inactive) return;
+        // Two for every caller of one type clash on the first such caller, even before there is one.
+        if (route.Callers.Count == 0 && gateway.Routes.FirstOrDefault(r => r != route && r.AnswersCaller && !r.Inactive
+                && r.Callers.Count == 0 && (r.Subscription?.DocumentId ?? documentId) == documentId) is { } twin)
+            throw new SWValidationException("TWO_ANSWERING_ROUTES",
+                $"Another route for every caller of this type already answers them{(twin.Name != null ? $" ({twin.Name})" : "")}. A /sync call gets one answer.");
         var mine = Served(gateway, route, documentId).Select(c => c.PartnerId).ToHashSet();
         foreach (var other in gateway.Routes.Where(r => r != route && r.AnswersCaller && !r.Inactive))
         {

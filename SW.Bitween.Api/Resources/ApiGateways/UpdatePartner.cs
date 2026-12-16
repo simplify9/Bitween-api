@@ -28,15 +28,31 @@ namespace SW.Bitween.Resources.ApiGateways
             var caller = gateway.Callers.FirstOrDefault(c => c.PartnerId == model.PartnerId)
                          ?? throw new SWNotFoundException($"Partner with Id {model.PartnerId} not found in gateway {gatewayId}");
 
+            // Already answered by a route running it - its own, shared or for every caller: only the
+            // sync answers change.
+            var serving = gateway.Routes.FirstOrDefault(r => r.AnswersCaller && !r.Inactive
+                && GatewayRouting.Served(gateway, r, r.Subscription?.DocumentId ?? 0).Contains(caller));
+            if (serving?.SubscriptionId == subscription.Id)
+            {
+                SyncAnswerLevels.Apply(caller, model.SyncAnswers);
+                await dbContext.SaveChangesAsync();
+                return null;
+            }
+
             var own = gateway.Routes
                 .Where(r => r.Callers.Count == 1 && r.Callers.First().PartnerId == model.PartnerId)
                 .OrderByDescending(r => r.AnswersCaller).ThenBy(r => r.Inactive).ThenBy(r => r.Id)
                 .ToList();
             var route = own.FirstOrDefault();
-            // Its only route moving to another type takes the partner with it.
-            if (subscription.DocumentId != caller.DocumentId
-                && gateway.Routes.Count(r => r.Callers.Any(c => c.PartnerId == model.PartnerId)) <= 1)
+            // Its only route moving to another type takes the partner with it. Named on another route too,
+            // it would leave that one running what it no longer sends.
+            if (subscription.DocumentId != caller.DocumentId)
+            {
+                if (gateway.Routes.Any(r => r != route && r.Callers.Any(c => c.PartnerId == model.PartnerId)))
+                    throw new SWValidationException("CALLER_TYPE_MISMATCH",
+                        "This partner is also named on other routes of this gateway, which run what it sends now. Change those routes first.");
                 caller.DocumentId = subscription.DocumentId;
+            }
 
             if (route == null)
             {

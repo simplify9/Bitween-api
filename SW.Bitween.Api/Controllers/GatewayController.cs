@@ -240,6 +240,9 @@ public class GatewayController(
             ? await new DuplicateArrivals(dbContext).CheckAsync(document, partner.Id, xchangeFile)
             : null;
 
+        // A replay or a dropped duplicate is answered with the exchange it repeats, whatever the routes say now.
+        var startedHere = false;
+        string createdId = null;
         if (xchangeId is not null)
         {
             Response.Headers["Idempotent-Replay"] = "true";
@@ -254,6 +257,7 @@ public class GatewayController(
         }
         else
         {
+            startedHere = true;
             if (duplicate != null && duplicate.FitsWith(xchangeReferences)) xchangeReferences.Add(duplicate.Reference);
 
             // The sets already read at the top of the request, from the cache.
@@ -279,6 +283,7 @@ public class GatewayController(
                 // The call's own exchange: the answering route's, else the first.
                 if (xchange == null || route == answering.Route) xchange = made;
             }
+            createdId = xchange.Id;
             if (resultSync && answering.Route != null)
             {
                 // Before the save publishes the exchange, so its result can't arrive unannounced. The
@@ -310,7 +315,7 @@ public class GatewayController(
         }
 
         // Routes ran, but none answers this caller: a /sync call is told so now, as the gateway says.
-        if (resultSync && answering.Route == null)
+        if (resultSync && answering.Route == null && startedHere && xchangeId == createdId)
         {
             if (xchangeId != null) Response.Headers[ExchangeIdHeader] = xchangeId;
             var (status, body) = GatewayAnswers.Unanswered(apiGateway, caller);
@@ -338,7 +343,8 @@ public class GatewayController(
     /// The values marked secret on the partner and in every global value set, which a shared error masks:
     /// enrichment writes them into the document a mapping error repeats. From the cache, as the call read them.
     /// </summary>
-    private async Task<IEnumerable<string>> SecretsAsync(int partnerId)
+    /// <param name="ranAs">The partner the answered exchange ran as, when a route runs it as another.</param>
+    private async Task<IEnumerable<string>> SecretsAsync(int partnerId, int? ranAs = null)
     {
         static IEnumerable<string> Of(IDictionary<string, string> values, IEnumerable<string> secret) =>
             values == null || secret == null
@@ -346,8 +352,10 @@ public class GatewayController(
                 : secret.Select(name => values.TryGetValue(name, out var value) ? value : null).Where(v => v != null);
 
         var partner = await cache.PartnerByIdAsync(partnerId);
+        var other = ranAs is { } id && id != partnerId ? await cache.PartnerByIdAsync(id) : null;
         var sets = await cache.ListGlobalAdapterValuesSetsAsync() ?? [];
         return Of(partner?.AdapterProperties, partner?.SecretProperties)
+            .Concat(Of(other?.AdapterProperties, other?.SecretProperties))
             .Concat(sets.SelectMany(s => Of(s.Values, s.SecretProperties)))
             .ToList();
     }
@@ -415,15 +423,16 @@ public class GatewayController(
                     // The retry, if any, is scheduled in the same save as the result, so it is there now.
                     var retryOn = await dbContext.Set<DelayedRetry>().AsNoTracking()
                         .Where(r => r.Id == xchangeId).Select(r => (DateTime?)r.On).FirstOrDefaultAsync();
-                    var hasMapper = await dbContext.Set<Xchange>().AsNoTracking()
-                        .Where(x => x.Id == xchangeId).Select(x => x.MapperId != null).FirstOrDefaultAsync();
+                    var ran = await dbContext.Set<Xchange>().AsNoTracking()
+                        .Where(x => x.Id == xchangeId).Select(x => new { HasMapper = x.MapperId != null, x.PartnerId }).FirstOrDefaultAsync();
+                    var hasMapper = ran?.HasMapper ?? false;
                     // Read only when the levels share it: the signal doesn't carry the error.
                     var detail = call.ErrorDetail == SyncErrorDetail.None
                         ? null
                         : GatewayFailureAnswers.Detail(
                             await dbContext.Set<XchangeResult>().AsNoTracking()
                                 .Where(r => r.Id == xchangeId).Select(r => r.Exception).FirstOrDefaultAsync(),
-                            call.ErrorDetail, await SecretsAsync(call.PartnerId));
+                            call.ErrorDetail, await SecretsAsync(call.PartnerId, ran?.PartnerId));
                     var answer = GatewayFailureAnswers.For(call.FailureAnswer, xchangeId, hasMapper,
                         mapped: ready.OutputSize > 0 || ready.OutputName != null, retryOn, detail);
                     return new ObjectResult(answer.Body) { StatusCode = answer.Status };
