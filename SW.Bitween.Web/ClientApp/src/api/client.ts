@@ -444,7 +444,7 @@ export interface ApiClient {
   // --- Scheduled jobs ---
   listScheduledJobs(): Promise<ScheduledJob[]>;
   getScheduledJob(id: number): Promise<ScheduledJob>;
-  createScheduledJob(input: ScheduledJobInput): Promise<ScheduledJob>;
+  createScheduledJob(input: ScheduledJobInput): Promise<number>;
   updateScheduledJob(id: number, input: ScheduledJobInput): Promise<void>;
   deleteScheduledJob(id: number): Promise<void>;
   receiveScheduledJobNow(id: number): Promise<void>;

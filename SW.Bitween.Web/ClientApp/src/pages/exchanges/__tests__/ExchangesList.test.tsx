@@ -130,7 +130,7 @@ describe("the exchanges list", () => {
     it("covers the whole filter, and the confirm says what will run", async () => {
       const list = exchanges({ total: 60 });
       const previews: unknown[] = [];
-      const { user } = renderApp("/exchanges?status=failed", {
+      const { user } = renderApp("/exchanges?group=flat&status=failed", {
         handlers: [
           list.handler,
           ...filterOptions,
@@ -179,7 +179,7 @@ describe("the exchanges list", () => {
     it("stays up while the next page loads, and what acts on it waits for the number", async () => {
       let pageIn!: () => void;
       const nextPage = new Promise<void>((resolve) => (pageIn = resolve));
-      const { user } = renderApp("/exchanges?status=failed", {
+      const { user } = renderApp("/exchanges?group=flat&status=failed", {
         handlers: [
           // Holds the second page, then leaves it to the list's own handler.
           http.get(/\/api\/xchanges(\?|$)/, async ({ request }) => {
@@ -218,7 +218,7 @@ describe("the exchanges list", () => {
         says: /^Nothing here can be retried\.$/,
       },
     ])("$answer, and offers only Close", async ({ plan, says }) => {
-      const { user } = renderApp("/exchanges?status=failed", {
+      const { user } = renderApp("/exchanges?group=flat&status=failed", {
         handlers: [
           exchanges({ total: 60 }).handler,
           ...filterOptions,
@@ -276,7 +276,7 @@ describe("the exchanges list", () => {
 
       it("sends the whole selection once, shows how far it has got, then says what ran", async () => {
         const retry = background(plan());
-        const { user } = renderApp("/exchanges?status=failed", {
+        const { user } = renderApp("/exchanges?group=flat&status=failed", {
           handlers: [exchanges({ total: 60 }).handler, ...filterOptions, preview, ...retry.handlers],
         });
 
@@ -301,7 +301,7 @@ describe("the exchanges list", () => {
 
       it("closed, carries on; cancelled from the header, says how far it got", async () => {
         const retry = background(plan({ willRetry: 2, stoppedAfter: 2, targets: [] }));
-        const { user } = renderApp("/exchanges?status=failed", {
+        const { user } = renderApp("/exchanges?group=flat&status=failed", {
           handlers: [exchanges({ total: 60 }).handler, ...filterOptions, preview, ...retry.handlers],
         });
 
@@ -336,7 +336,7 @@ describe("the exchanges list", () => {
     let countsIn!: () => void;
     const counted = new Promise<void>((resolve) => (countsIn = resolve));
     const list = exchanges({ total: 3 });
-    renderApp("/exchanges", {
+    renderApp("/exchanges?group=flat", {
       handlers: [
         http.get(apiPath("/xchanges/summary"), async () => {
           await counted;
@@ -368,14 +368,14 @@ describe("the exchanges list", () => {
       );
     const tabs = async () => within(await screen.findByRole("group", { name: "Status" }));
 
-    renderApp("/exchanges", { handlers: [summary(10_001), exchanges({ total: 3 }).handler, ...filterOptions] });
+    renderApp("/exchanges?group=flat", { handlers: [summary(10_001), exchanges({ total: 3 }).handler, ...filterOptions] });
     expect(await (await tabs()).findByRole("button", { name: "Failed 3" })).toBeVisible();
     expect((await tabs()).getByRole("button", { name: "Processing" })).toBeVisible();
     // The others already pass the cap, so all of them together is still "more than".
     expect((await tabs()).getByRole("button", { name: "All 10,000+" })).toBeVisible();
 
     cleanup();
-    renderApp("/exchanges", { handlers: [summary(5), exchanges({ total: 3 }).handler, ...filterOptions] });
+    renderApp("/exchanges?group=flat", { handlers: [summary(5), exchanges({ total: 3 }).handler, ...filterOptions] });
     // Under the cap, the one missing could hold any number, so all of them together has none either.
     expect(await (await tabs()).findByRole("button", { name: "Failed 3" })).toBeVisible();
     expect((await tabs()).getByRole("button", { name: "All" })).toBeVisible();
@@ -385,7 +385,7 @@ describe("the exchanges list", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       let counted = false;
-      renderApp("/exchanges", {
+      renderApp("/exchanges?group=flat", {
         handlers: [
           http.get(apiPath("/xchanges/summary"), () =>
             HttpResponse.json({
@@ -420,7 +420,7 @@ describe("the exchanges list", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       let asked = 0;
-      renderApp("/exchanges", {
+      renderApp("/exchanges?group=flat", {
         handlers: [
           http.get(apiPath("/xchanges/summary"), () =>
             HttpResponse.json(
@@ -451,7 +451,7 @@ describe("the exchanges list", () => {
       let timedOut = true;
       let listAsks = 0;
       const list = exchanges({ total: 3 });
-      renderApp("/exchanges?status=failed&latest=1", {
+      renderApp("/exchanges?group=flat&status=failed&latest=1", {
         handlers: [
           http.get(/\/api\/xchanges(\?|$)/, () => {
             listAsks++;
@@ -488,7 +488,7 @@ describe("the exchanges list", () => {
   it("can show only the newest attempt of each chain", async () => {
     const latest = (q: URLSearchParams) => q.getAll("filter").includes("LatestOnly:1:true");
     const list = exchanges({ total: (q) => (latest(q) ? 30 : 40) });
-    const { user, router } = renderApp("/exchanges?status=failed", { handlers: [list.handler, ...filterOptions] });
+    const { user, router } = renderApp("/exchanges?group=flat&status=failed", { handlers: [list.handler, ...filterOptions] });
 
     expect(await screen.findByText(/Showing 1-25 of 40/)).toBeVisible();
     const pill = screen.getByRole("button", { name: "Latest attempt only" });
@@ -527,7 +527,7 @@ describe("the exchanges list", () => {
       Attempt: "3",
       Manifest: "M-88214",
     };
-    const { user } = renderApp("/exchanges", {
+    const { user } = renderApp("/exchanges?group=flat", {
       handlers: [exchanges({ total: 3, properties }).handler, ...filterOptions],
     });
 
@@ -550,7 +550,7 @@ describe("the exchanges list", () => {
   it("pages through rows whose promoted values are null", async () => {
     // A promoted path that resolved to nothing arrives as null, not "".
     const list = exchanges({ total: 40, properties: { "Agent Code": null, "Trace Code": null, "First Time": "True" } });
-    const { user } = renderApp("/exchanges", { handlers: [list.handler, ...filterOptions] });
+    const { user } = renderApp("/exchanges?group=flat", { handlers: [list.handler, ...filterOptions] });
 
     expect(await screen.findByText(/Showing 1-25 of 40/)).toBeVisible();
     await user.click(screen.getAllByRole("button", { name: "Next" })[0]);
@@ -595,7 +595,7 @@ describe("the exchanges list", () => {
         followed.push(new URL(this.href).pathname);
       });
 
-      const { user } = renderApp("/exchanges", {
+      const { user } = renderApp("/exchanges?group=flat", {
         as: { permissions: ["exchanges.view"] },
         handlers: [exchanges({ total: 3 }).handler, ...filterOptions, exportCheck(), ...exportInBackground(exported)],
       });
@@ -617,7 +617,7 @@ describe("the exchanges list", () => {
       const exported: unknown[] = [];
       vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 
-      const { user } = renderApp("/exchanges", {
+      const { user } = renderApp("/exchanges?group=flat", {
         handlers: [exchanges({ total: 30 }).handler, ...filterOptions, exportCheck(0, 30), ...exportInBackground(exported)],
       });
 
@@ -634,7 +634,7 @@ describe("the exchanges list", () => {
       const exported: unknown[] = [];
       vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 
-      const { user } = renderApp("/exchanges", {
+      const { user } = renderApp("/exchanges?group=flat", {
         handlers: [exchanges({ total: 3 }).handler, ...filterOptions, exportCheck(1, 3), ...exportInBackground(exported)],
       });
 
@@ -655,7 +655,7 @@ describe("the exchanges list", () => {
 
     it("downloads nothing when none of the selection has files left, and says why", async () => {
       let exported = false;
-      const { user } = renderApp("/exchanges", {
+      const { user } = renderApp("/exchanges?group=flat", {
         handlers: [
           exchanges({ total: 3 }).handler,
           ...filterOptions,
@@ -679,7 +679,7 @@ describe("the exchanges list", () => {
     });
 
     it("past the limit, says why it can't rather than failing on the server", async () => {
-      const { user } = renderApp("/exchanges?status=failed", {
+      const { user } = renderApp("/exchanges?group=flat&status=failed", {
         handlers: [exchanges({ total: 60000 }).handler, ...filterOptions],
       });
 

@@ -85,7 +85,7 @@ const filters = (q: URLSearchParams | undefined) => q?.getAll("filter") ?? [];
 describe("status counts", () => {
   it("shows each status's count under the other filters, and asks for them without the status", async () => {
     const api = backend();
-    const { user, router } = renderApp("/exchanges?status=failed&subscriptionId=16", { handlers: api.handlers });
+    const { user, router } = renderApp("/exchanges?group=flat&status=failed&subscriptionId=16", { handlers: api.handlers });
 
     const failed = await screen.findByRole("button", { name: /^Failed 7$/ });
     expect(failed).toHaveAttribute("aria-pressed", "true");
@@ -100,7 +100,7 @@ describe("status counts", () => {
   });
 
   it("says 10,000+ past the cap", async () => {
-    renderApp("/exchanges", { handlers: backend({ counts: { processing: 0, success: 10_001, badResponse: 0, failed: 0 } }).handlers });
+    renderApp("/exchanges?group=flat", { handlers: backend({ counts: { processing: 0, success: 10_001, badResponse: 0, failed: 0 } }).handlers });
     expect(await screen.findByRole("button", { name: /^Success 10,000\+$/ })).toBeVisible();
   });
 });
@@ -108,7 +108,7 @@ describe("status counts", () => {
 describe("the volume chart", () => {
   it("covers the last 24 hours when the list has no time filter, and says so", async () => {
     const api = backend();
-    renderApp("/exchanges", { handlers: api.handlers });
+    renderApp("/exchanges?group=flat", { handlers: api.handlers });
     expect(await screen.findByText("in the last 24 hours")).toBeVisible();
     // Two questions: the counts over all time, the chart over the last day.
     await waitFor(() => expect(api.summarised.some((q) => filters(q).some((f) => f.startsWith("StartedOn:6:")))).toBe(true));
@@ -117,7 +117,7 @@ describe("the volume chart", () => {
 
   it("narrows the list to a bar that is clicked", async () => {
     const api = backend();
-    const { user, router } = renderApp("/exchanges?range=24h", { handlers: api.handlers });
+    const { user, router } = renderApp("/exchanges?group=flat&range=24h", { handlers: api.handlers });
 
     const chart = await screen.findByRole("region", { name: "Exchange volume over time" });
     const bars = within(chart).getAllByRole("button");
@@ -134,7 +134,7 @@ describe("the volume chart", () => {
 describe("the query bar", () => {
   it("opens a pasted exchange id beside the list", async () => {
     const api = backend();
-    const { user, router } = renderApp("/exchanges", { handlers: api.handlers });
+    const { user, router } = renderApp("/exchanges?group=flat", { handlers: api.handlers });
 
     const box = await screen.findByRole("combobox", { name: "Search exchanges" });
     await user.type(box, id(1));
@@ -149,7 +149,7 @@ describe("the query bar", () => {
 
   it("searches error text from the same box", async () => {
     const api = backend();
-    const { user } = renderApp("/exchanges", { handlers: api.handlers });
+    const { user } = renderApp("/exchanges?group=flat", { handlers: api.handlers });
 
     await user.type(await screen.findByRole("combobox", { name: "Search exchanges" }), "refused");
     await user.click(screen.getByRole("option", { name: /Error message contains/ }));
@@ -162,7 +162,7 @@ describe("the query bar", () => {
 
   it("adds a state filter from the menu", async () => {
     const api = backend();
-    const { user, router } = renderApp("/exchanges", { handlers: api.handlers });
+    const { user, router } = renderApp("/exchanges?group=flat", { handlers: api.handlers });
 
     await user.click(await screen.findByRole("button", { name: "Filter" }));
     await user.click(within(screen.getByRole("menu", { name: "Add a filter" })).getByRole("menuitem", { name: "Auto-retry scheduled" }));
@@ -174,7 +174,7 @@ describe("the query bar", () => {
 
   it("edits a filter from its chip", async () => {
     const api = backend();
-    const { user, router } = renderApp("/exchanges?correlationId=abc", { handlers: api.handlers });
+    const { user, router } = renderApp("/exchanges?group=flat&correlationId=abc", { handlers: api.handlers });
 
     await user.click(await screen.findByRole("button", { name: "Edit filter: Correlation id is abc" }));
     const input = screen.getByRole("textbox", { name: "Correlation id is" });
@@ -185,7 +185,7 @@ describe("the query bar", () => {
 
   it("picks a time range", async () => {
     const api = backend();
-    const { user, router } = renderApp("/exchanges", { handlers: api.handlers });
+    const { user, router } = renderApp("/exchanges?group=flat", { handlers: api.handlers });
 
     await user.click(await screen.findByRole("button", { name: "Time: Any time" }));
     await user.click(screen.getByRole("button", { name: "Last hour" }));
@@ -198,7 +198,7 @@ describe("the query bar", () => {
 describe("saved views", () => {
   it("applies a built-in view and saves the current filters as one of your own", async () => {
     const api = backend();
-    const { user, router } = renderApp("/exchanges?correlationId=abc", { handlers: api.handlers });
+    const { user, router } = renderApp("/exchanges?group=flat&correlationId=abc", { handlers: api.handlers });
 
     await user.click(await screen.findByRole("button", { name: "Saved views: Custom" }));
     await user.click(screen.getByRole("button", { name: "Save current filters as a view" }));
@@ -217,7 +217,7 @@ describe("saved views", () => {
 describe("the open exchange", () => {
   it("opens beside the list, narrows the list, and closes on Escape", async () => {
     const api = backend();
-    const { user, router } = renderApp("/exchanges", { handlers: api.handlers });
+    const { user, router } = renderApp("/exchanges?group=flat", { handlers: api.handlers });
 
     expect(await screen.findByRole("columnheader", { name: "Pipeline" })).toBeVisible();
     await user.click(screen.getAllByRole("row")[2]);
@@ -232,7 +232,7 @@ describe("the open exchange", () => {
 
   it("keeps the route and the pipeline in the narrowed list, folded into the columns that remain", async () => {
     const api = backend();
-    const { user } = renderApp("/exchanges", { handlers: api.handlers });
+    const { user } = renderApp("/exchanges?group=flat", { handlers: api.handlers });
 
     await user.click((await screen.findAllByRole("row"))[2]);
     await screen.findByRole("complementary", { name: `Exchange ${id(1)}` });
@@ -246,7 +246,7 @@ describe("the open exchange", () => {
   it("shows a stage in progress as one, in the list and in the open exchange", async () => {
     const running = { status: null, finishedOn: null, exception: null, inputKey: "in-1", inputFileName: "in.json", inputFileSize: 4 };
     const api = backend({ rows: 0 });
-    const { user } = renderApp("/exchanges", {
+    const { user } = renderApp("/exchanges?group=flat", {
       handlers: [
         http.get(apiPath("/xchanges"), () => HttpResponse.json({ result: [exchange(0, running)], totalCount: 1 })),
         http.get(apiPath("/bitweendocs"), () => HttpResponse.json({ key: "in-1", data: "{}" })),
@@ -267,7 +267,7 @@ describe("the open exchange", () => {
 
   it("moves through the list with J and K, and ticks the open one with X", async () => {
     const api = backend();
-    const { user } = renderApp("/exchanges", { handlers: api.handlers });
+    const { user } = renderApp("/exchanges?group=flat", { handlers: api.handlers });
     await screen.findAllByRole("checkbox", { name: /^Select (?!all\b)/ });
 
     await user.keyboard("j");
@@ -283,7 +283,7 @@ describe("the open exchange", () => {
 
   it("stays closed once closed, when a link to one exchange opened it", async () => {
     const api = backend({ rows: 1 });
-    const { user, router } = renderApp(`/exchanges?ids=${id(0)}`, { handlers: api.handlers });
+    const { user, router } = renderApp(`/exchanges?group=flat&ids=${id(0)}`, { handlers: api.handlers });
 
     expect(await screen.findByRole("complementary", { name: `Exchange ${id(0)}` })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Close exchange" }));
@@ -295,7 +295,7 @@ describe("the open exchange", () => {
 describe("pausing", () => {
   it("counts what arrives while paused instead of moving the rows", async () => {
     const api = backend({ total: (q) => (filters(q).some((f) => f.startsWith("StartedOn:6:")) ? 4 : 3) });
-    const { user } = renderApp("/exchanges", { handlers: api.handlers });
+    const { user } = renderApp("/exchanges?group=flat", { handlers: api.handlers });
 
     await user.click(await screen.findByRole("button", { name: "Pause live updates" }));
     expect(screen.getByRole("combobox", { name: "Refresh interval" })).toHaveValue("0");
@@ -309,7 +309,7 @@ describe("pausing", () => {
 describe("refresh", () => {
   it("asks for the list and the counts again at once, even paused", async () => {
     const api = backend();
-    const { user } = renderApp("/exchanges", { handlers: api.handlers });
+    const { user } = renderApp("/exchanges?group=flat", { handlers: api.handlers });
 
     // Paused, nothing else asks: every request after the click is the button's.
     await user.click(await screen.findByRole("button", { name: "Pause live updates" }));
@@ -326,7 +326,7 @@ describe("promoted property", () => {
   it("sends each property with its own key, so any part of that key's value matches", async () => {
     const api = backend();
     // How a link named its one property before there could be several.
-    renderApp("/exchanges?propertyKey=orderNo&property=1001", { handlers: api.handlers });
+    renderApp("/exchanges?group=flat&propertyKey=orderNo&property=1001", { handlers: api.handlers });
 
     await waitFor(() => expect(api.listed.length).toBeGreaterThan(0));
     expect(filters(api.listed.at(-1)!)).toEqual(["PromotedProperty:4:orderNo:1001"]);
@@ -334,7 +334,7 @@ describe("promoted property", () => {
 
   it("adds a second property beside the first from the search box", async () => {
     const api = backend();
-    const { user, router } = renderApp("/exchanges?prop=orderNo:1001", { handlers: api.handlers });
+    const { user, router } = renderApp("/exchanges?group=flat&prop=orderNo:1001", { handlers: api.handlers });
 
     await user.type(await screen.findByRole("combobox", { name: "Search exchanges" }), "city:paris{Enter}");
 
@@ -354,7 +354,7 @@ describe("promoted property", () => {
 describe("turning a filter round, and picking several", () => {
   it("turns a filter round from its chip, and the list and its counts ask for everything else", async () => {
     const api = backend();
-    const { user, router } = renderApp("/exchanges?subscriptionId=16", { handlers: api.handlers });
+    const { user, router } = renderApp("/exchanges?group=flat&subscriptionId=16", { handlers: api.handlers });
 
     await user.click(await screen.findByRole("button", { name: "How Subscription matches: is" }));
     await user.click(screen.getByRole("menuitemradio", { name: /is not/ }));
@@ -376,7 +376,7 @@ describe("turning a filter round, and picking several", () => {
         totalCount: 2,
       }),
     );
-    const { user, router } = renderApp("/exchanges", { handlers: [two, ...api.handlers] });
+    const { user, router } = renderApp("/exchanges?group=flat", { handlers: [two, ...api.handlers] });
 
     await user.click(await screen.findByRole("button", { name: "Filter" }));
     await user.click(within(screen.getByRole("menu", { name: "Add a filter" })).getByRole("menuitem", { name: "Subscription" }));
@@ -399,7 +399,7 @@ describe("turning a filter round, and picking several", () => {
 
   it("sends the server's own filters turned round", async () => {
     const api = backend();
-    renderApp("/exchanges?error=timeout&prop=!orderNo:1001&retry=1&not=error,retry", { handlers: api.handlers });
+    renderApp("/exchanges?group=flat&error=timeout&prop=!orderNo:1001&retry=1&not=error,retry", { handlers: api.handlers });
 
     await waitFor(() => expect(api.listed.length).toBeGreaterThan(0));
     expect(filters(api.listed.at(-1))).toEqual(

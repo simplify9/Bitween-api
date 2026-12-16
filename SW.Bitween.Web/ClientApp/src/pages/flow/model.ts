@@ -1,4 +1,5 @@
-import type { ApiGatewayRow, BusGatewayRow, InformationTypeRow, SubscriptionInfo } from "../../api";
+import type { ApiGatewayRow, BusGatewayRow, InformationTypeRow, ScheduledJob, SubscriptionInfo } from "../../api";
+import { receiverLabel } from "../scheduled-jobs/receivers";
 
 /**
  * The bus topology as a graph.
@@ -54,16 +55,18 @@ export interface FlowGraph {
 const JOB_TYPES = new Set(["Receiving", "Aggregation"]);
 
 const routeWord = (n: number) => `${n} ${n === 1 ? "route" : "routes"}`;
-const partnerWord = (n: number) => `${n} ${n === 1 ? "partner" : "partners"}`;
+const callerWord = (n: number) => `${n} ${n === 1 ? "caller" : "callers"}`;
 
 export function buildFlowGraph({
   apiGateways,
   busGateways,
+  scheduledJobs = [],
   informationTypes,
   subscriptions,
 }: {
   apiGateways: ApiGatewayRow[];
   busGateways: BusGatewayRow[];
+  scheduledJobs?: ScheduledJob[];
   informationTypes: InformationTypeRow[];
   subscriptions: SubscriptionInfo[];
 }): FlowGraph {
@@ -77,7 +80,7 @@ export function buildFlowGraph({
   const subscriptionById = new Map(subscriptions.map((i) => [i.id, i]));
   const typeById = new Map(informationTypes.map((t) => [t.id, t]));
 
-  /** Which node runs a subscription. A route or an attachment is drawn as its gateway. */
+  /** Which node runs a subscription. A route is drawn as its gateway or job. */
   const runBy = new Map<number, string>();
 
   // --- Gateways always appear, even with nothing attached: an idle gateway is a
@@ -87,12 +90,31 @@ export function buildFlowGraph({
       id: `apigw:${g.id}`,
       kind: "apiGateway",
       title: g.name,
-      detail: `${partnerWord(g.attachments.length)} posting in`,
+      detail: `${callerWord(g.callers.length)} · ${routeWord(g.routes.length)}`,
       code: g.urlName,
       href: `/api-gateways/${g.id}`,
-      ...(g.attachments.length === 0 ? { warning: "No partner is attached, so nothing can post to it." } : {}),
+      ...(g.callers.length === 0
+        ? { warning: "No partner may call it, so nothing can post to it." }
+        : g.routes.length === 0
+          ? { warning: "It has no routes, so every call is turned away." }
+          : {}),
     });
-    for (const a of g.attachments) runBy.set(a.subscriptionId, `apigw:${g.id}`);
+    for (const r of g.routes) runBy.set(r.subscriptionId, `apigw:${g.id}`);
+  }
+
+  // Jobs are entry points too: each reads its own source and hands what it finds to its routes.
+  for (const j of scheduledJobs) {
+    const type = typeById.get(j.informationTypeId);
+    nodes.set(`sj:${j.id}`, {
+      id: `sj:${j.id}`,
+      kind: "job",
+      title: j.name,
+      detail: `${receiverLabel(j.receiverId, j.dataSourceId)} · ${routeWord(j.routes.length)}`,
+      code: type?.code || type?.name,
+      href: `/scheduled-jobs/${j.id}`,
+      ...(j.routes.length === 0 ? { warning: "It has no routes, so nothing it picks up goes anywhere." } : {}),
+    });
+    for (const r of j.routes) runBy.set(r.subscriptionId, `sj:${j.id}`);
   }
 
   for (const g of busGateways) {
@@ -107,6 +129,7 @@ export function buildFlowGraph({
       // gateway cards would have shown a name where every other card shows a code.
       code: type?.code || g.informationTypeCode,
       href: `/bus-gateways/${g.id}`,
+      ...(g.dataSourceId != null ? { detail: `${routeWord(g.routes.length)} · from ${g.dataSourceName ?? "a data source"}` } : {}),
       ...(g.routes.length === 0 ? { warning: "It has no routes, so every message it receives is dropped." } : {}),
     });
     for (const r of g.routes) runBy.set(r.subscriptionId, `busgw:${g.id}`);
@@ -131,6 +154,9 @@ export function buildFlowGraph({
   }
 
   for (const g of busGateways) {
+    // A gateway on a customer's broker reads that broker only: nothing published on Bitween's own
+    // bus reaches it, so it is an entry point of its own and nothing points into it.
+    if (g.dataSourceId != null) continue;
     const type = typeById.get(g.informationTypeId);
     const message = type?.busMessageTypeName ? messageByName.get(type.busMessageTypeName.toLowerCase()) : undefined;
     if (message) edges.push({ id: `listens:${g.id}`, from: message, to: `busgw:${g.id}`, kind: "listens" });

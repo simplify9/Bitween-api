@@ -85,10 +85,12 @@ interface RawArrivalRow {
   badResponse: number;
   processing: number;
   onHold: number;
+  xchangeId?: string | null;
 }
 
-const toArrivalRow = ({ documentId, documentName, ...raw }: RawArrivalRow): ArrivalRow => ({
+const toArrivalRow = ({ documentId, documentName, xchangeId, ...raw }: RawArrivalRow): ArrivalRow => ({
   ...raw,
+  xchangeId: xchangeId ?? null,
   informationTypeId: documentId,
   informationTypeCode: documentName,
 });

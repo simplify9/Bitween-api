@@ -1216,7 +1216,7 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
               <strong className="font-medium text-ink-800">{g.name}</strong> {kind.deleteText}
             </>
           }
-          confirmLabel="Delete gateway"
+          confirmLabel={`Delete ${kind.noun.split(" ").pop()}`}
           onConfirm={async () => {
             await kind.deleteGateway(gatewayId);
             void queryClient.invalidateQueries({ queryKey: kind.keys.all });

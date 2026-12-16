@@ -108,6 +108,24 @@ public class ApiGatewayRouteTests(BitweenFixture fixture)
     }
 
     [Fact]
+    public async Task The_gateway_list_gives_each_gateway_its_callers_and_routes()
+    {
+        var w = await Arrange();
+        var routeId = await AddRoute(w, new ApiGatewayRouteCreate { SubscriptionId = w.Erp, AnswersCaller = true });
+
+        await using var scope = fixture.CreateScope();
+        Admin(scope);
+        var found = (SearchyResponse<ApiGatewayRow>)await ActivatorUtilities
+            .CreateInstance<Resources.ApiGateways.Search>(scope.ServiceProvider)
+            .Handle(new SearchyRequest($"filter=Id:1:{w.Gateway}") { PageSize = 10 });
+
+        var row = Assert.Single(found.Result);
+        Assert.Equal(new[] { w.Partner, w.Other }.OrderBy(id => id), row.Callers.Select(c => c.PartnerId).OrderBy(id => id));
+        var route = Assert.Single(row.Routes);
+        Assert.Equal((routeId, w.Erp, true), (route.Id, route.SubscriptionId!.Value, route.AnswersCaller));
+    }
+
+    [Fact]
     public async Task One_call_runs_every_route_it_meets_under_one_arrival()
     {
         var w = await Arrange();

@@ -220,6 +220,34 @@ public class ArrivalTests(BitweenFixture fixture)
         Assert.Equal(1, (await Row(arrivalId)).OnHold);
     }
 
+    [Fact]
+    public async Task Exchanges_from_before_arrivals_are_listed_on_their_own()
+    {
+        var (docId, _) = await Routes(2, failing: 1);
+        var arrival = await Submit(docId);
+        foreach (var x in (await ExchangesOf(arrival.Id)).Where(x => x.SubscriptionId != null)) await Run(x.Id);
+        var exchanges = await ExchangesOf(arrival.Id);
+        // As an upgrade leaves them: no arrival recorded.
+        await using (var scope = fixture.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+            await db.Set<Xchange>().Where(x => x.ArrivalId == arrival.Id)
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.ArrivalId, (string)null));
+            await db.Set<Arrival>().Where(a => a.Id == arrival.Id).ExecuteDeleteAsync();
+        }
+
+        var rows = await GroupedRows($"DocumentId:1:{docId}");
+        Assert.Equal(exchanges.Select(x => x.Id).Order(), rows.Select(r => r.Id).Order());
+        Assert.All(rows, r => Assert.Equal(("Exchange", r.Id), (r.Kind, r.XchangeId)));
+        var failing = exchanges.Single(x => x.SubscriptionId != null && x.Status == XchangeStatus.Failed);
+        Assert.Equal("Failed", rows.Single(r => r.Id == failing.Id).Status);
+        Assert.Equal(0, rows.Single(r => r.Id == exchanges.Single(x => x.SubscriptionId == null).Id).Deliveries);
+
+        Assert.Equal([failing.Id], await Grouped("StatusFilter:1:3", $"DocumentId:1:{docId}"));
+        Assert.DoesNotContain(failing.Id, await Grouped("StatusFilter:1:1", $"DocumentId:1:{docId}"));
+        Assert.Equal(2, (await Grouped("StatusFilter:1:1", $"DocumentId:1:{docId}")).Length);
+    }
+
     // --- arrange and run ---
 
     /// <summary>
@@ -300,7 +328,10 @@ public class ArrivalTests(BitweenFixture fixture)
             .Handle(arrivalId);
     }
 
-    private async Task<string[]> Grouped(params string[] filters)
+    private async Task<string[]> Grouped(params string[] filters) =>
+        (await GroupedRows(filters)).Select(r => r.Id).ToArray();
+
+    private async Task<List<ArrivalRow>> GroupedRows(params string[] filters)
     {
         await using var scope = fixture.CreateScope();
         var sp = scope.ServiceProvider;
@@ -310,7 +341,7 @@ public class ArrivalTests(BitweenFixture fixture)
         var response = (SearchyResponse<ArrivalRow>)await ActivatorUtilities.CreateInstance<Resources.Arrivals.Search>(sp)
             .Handle(new SearchyRequest(filters) { PageSize = 50, CountRows = true });
         Assert.Equal(response.Result.Count(), response.TotalCount);
-        return response.Result.Select(r => r.Id).ToArray();
+        return response.Result.ToList();
     }
 
     private static Dictionary<string, string> Props(params (string Key, string Value)[] pairs) =>

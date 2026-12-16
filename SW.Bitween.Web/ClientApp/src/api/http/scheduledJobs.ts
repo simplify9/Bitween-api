@@ -122,10 +122,9 @@ export const scheduledJobMethods = {
     return toScheduledJob(await get<RawScheduledJob>(`/scheduledjobs/${id}`));
   },
 
-  async createScheduledJob(input: ScheduledJobInput): Promise<ScheduledJob> {
-    // The server answers with the new job's id only.
-    const id = await post<number>("/scheduledjobs", jobBody(input));
-    return toScheduledJob(await get<RawScheduledJob>(`/scheduledjobs/${id}`));
+  /** The new job's id. */
+  async createScheduledJob(input: ScheduledJobInput): Promise<number> {
+    return post<number>("/scheduledjobs", jobBody(input));
   },
 
   async updateScheduledJob(id: number, input: ScheduledJobInput): Promise<void> {

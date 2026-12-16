@@ -62,7 +62,7 @@ const EXPIRED =
   "This file was deleted by the storage retention policy: files under temp30/ are kept 30 days, and this exchange started on 2026-08-01.";
 
 function openExchanges(documents: Record<string, string | typeof EXPIRED_FILE> = DOCUMENTS) {
-  return renderApp(`/exchanges?ids=${EXCHANGE_ID}`, {
+  return renderApp(`/exchanges?group=flat&ids=${EXCHANGE_ID}`, {
     handlers: [
       http.get(apiPath("/xchanges"), () => HttpResponse.json({ result: [EXCHANGE], totalCount: 1 })),
       http.get(apiPath("/bitweendocs"), ({ request }) => {

@@ -86,14 +86,83 @@ test("Receive now on the scheduled jobs list fetches the job's source once and d
     await expect.poll(() => sink.received.length, { message: "what was fetched never arrived", timeout: 60_000 }).toBe(1);
     expect(JSON.parse(sink.received[0].body)).toEqual(JSON.parse(document));
 
+    // The job's page, opened from its row, records the run under Runs.
     await expect(async () => {
-      await page.goto(`subscriptions/${id}`);
-      await expect(page.getByText("Received 1 item")).toBeVisible({ timeout: 2000 });
+      await page.goto("scheduled-jobs");
+      await page.getByRole("row").filter({ hasText: name }).click();
+      await page.getByRole("tab", { name: "Runs" }).click();
+      await expect(page.getByText("1 delivery")).toBeVisible({ timeout: 2000 });
     }).toPass({ timeout: 30_000 });
   } finally {
     await source.close();
     await sink.close();
     if (id !== null) await api.delete(`/subscriptions/${id}`);
+  }
+});
+
+test("a scheduled job with two routes hands what it fetched to both, and records both deliveries in one run", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(120_000);
+  const api = await AdminApi.signIn(request);
+  const s = stamp();
+  const document = JSON.stringify({ shipment: `fan-out-${s}` });
+  const source = await startEndpoint(document);
+  const erp = await startEndpoint();
+  const archive = await startEndpoint();
+  const name = `Playwright Fan-out Job ${s}`;
+  let jobId: number | null = null;
+  const routeTo = (label: string, url: string) => ({
+    name: label,
+    newIntegration: {
+      name: `${name} → ${label}`,
+      handlerId: "NativeHttpHandler",
+      handlerProperties: [{ key: "Url", value: url }],
+      validatorProperties: [],
+      mapperProperties: [],
+      receiverProperties: [],
+      documentFilter: [],
+    },
+    fallback: false,
+    inactive: false,
+  });
+
+  try {
+    jobId = await api.post<number>("/scheduledjobs", {
+      name,
+      documentId: await api.idOf("documents", SEED.informationType),
+      receiverId: "NativeHttpReceiver",
+      receiverProperties: [{ key: "Url", value: source.url }],
+      schedules: [farSchedule()],
+      inactive: false,
+      whenNoRoute: "Leave",
+    });
+    await api.post(`/scheduledjobs/${jobId}/addroute`, routeTo("ERP", erp.url));
+    await api.post(`/scheduledjobs/${jobId}/addroute`, routeTo("Archive", archive.url));
+
+    // Both routes are drawn on the job's canvas, side by side.
+    await page.goto(`scheduled-jobs/${jobId}`);
+    await expect(page.getByRole("button", { name: "Route: ERP" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Route: Archive" })).toBeVisible();
+
+    await runNow(page, "scheduled-jobs", name, "Receive now", "Receive now?");
+
+    await expect.poll(() => source.received.length, { message: "the source was never fetched", timeout: 60_000 }).toBe(1);
+    await expect.poll(() => erp.received.length, { message: "the ERP route never delivered", timeout: 60_000 }).toBe(1);
+    await expect.poll(() => archive.received.length, { message: "the Archive route never delivered", timeout: 60_000 }).toBe(1);
+    expect(JSON.parse(archive.received[0].body)).toEqual(JSON.parse(document));
+
+    await expect(async () => {
+      await page.goto(`scheduled-jobs/${jobId}`);
+      await page.getByRole("tab", { name: "Runs" }).click();
+      await expect(page.getByText("2 deliveries")).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 30_000 });
+  } finally {
+    await source.close();
+    await erp.close();
+    await archive.close();
+    if (jobId !== null) await api.delete(`/scheduledjobs/${jobId}`);
   }
 });
 

@@ -29,9 +29,12 @@ One call runs every route for its caller whose condition it meets, side by side,
 ### Setting one up
 
 1. Create the gateway with a name and a URL name. The URL name must be lowercase letters and digits, optionally separated by single `-` or `_` characters.
-2. Attach a partner, and pick or create an API gateway subscription for it. That makes the partner a caller, with a route of its own that answers it. Attach it again to another subscription to add a second route that runs beside the first.
-3. Give the partner a way to prove who it is: an API key on its partner page, or its login server identity if the gateway takes tokens. See [Authentication](#authentication).
-4. Activate the subscription.
+2. On the gateway's page, under **Callers**, add each partner allowed to call it, with the information type it sends.
+3. On the canvas, **Add route**: pick or create the API gateway subscription it runs, which callers it is for, whether it answers them, and an optional condition. Add more routes to run beside it.
+4. Give the partner a way to prove who it is: an API key on its partner page, or its login server identity if the gateway takes tokens. See [Authentication](#authentication).
+5. Activate the subscription.
+
+The older attach-partner endpoints still work: attaching a partner adds it as a caller with a route of its own that answers it.
 
 ### Calling a gateway
 
@@ -107,11 +110,11 @@ The claim named in the gateway's partner claim, `sub` unless set, must equal a p
   - `HmacSha256`: the header is HMAC-SHA256 of the body, in hex or base64, optionally after `sha256=`.
 - the **secret property**: the partner property holding the secret the sender signs with. Mark it secret on the partner page.
 
-The caller is the attached partner whose secret makes the signature, so each sender gets a partner of its own with its own secret. The signature is checked over the exact bytes received, and the exchange's input is that body.
+The caller is the partner whose secret makes the signature, so each sender gets a partner of its own with its own secret. The signature is checked over the exact bytes received, and the exchange's input is that body.
 
 - A signed gateway refuses keys and tokens, and key and token gateways ignore signatures.
 - A missing, wrong or stale signature gets 401. Some senders switch their webhook off after a 401, so check a new setup with one test call before relying on it.
-- Two attached partners holding the same secret can't be told apart, so their calls are refused and the log says so.
+- Two callers holding the same secret can't be told apart, so their calls are refused and the log says so.
 
 ### Async and sync
 

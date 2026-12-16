@@ -45,7 +45,7 @@ describe("the scheduled jobs list", () => {
             ]),
           ]),
         ),
-        ...empty("/documents", "/partners"),
+        ...empty("/documents", "/partners", "/subscriptions"),
         ...none("/subscriptions/lastruns", "/subscriptions/schedulehealth"),
       ],
     });

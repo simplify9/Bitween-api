@@ -13,11 +13,17 @@ namespace SW.Bitween.Model
 
         /// <summary>
         /// What it came in through: <c>ApiGateway</c>, <c>InternalBus</c>, <c>Broker</c>,
-        /// <c>ScheduledJob</c>, <c>PartnerEndpoint</c>, <c>ByHand</c> or <c>Rehearsal</c>.
+        /// <c>ScheduledJob</c>, <c>PartnerEndpoint</c>, <c>ByHand</c> or <c>Rehearsal</c>. <c>Exchange</c>
+        /// on the grouped list is an exchange from before arrivals were recorded, listed on its own.
         /// </summary>
         public string Kind { get; set; }
 
-        /// <summary>The API gateway, the broker's bus gateway, or the scheduled job's subscription.</summary>
+        /// <summary>
+        /// Set only on a <c>Exchange</c> row: the exchange it is. <see cref="Id"/> is the same.
+        /// </summary>
+        public string XchangeId { get; set; }
+
+        /// <summary>The API gateway, the broker's bus gateway, or the scheduled job.</summary>
         public int? EntryId { get; set; }
         public string EntryName { get; set; }
 

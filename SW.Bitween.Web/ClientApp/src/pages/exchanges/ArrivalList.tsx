@@ -27,6 +27,7 @@ const KIND: Record<ArrivalKind, string> = {
   PartnerEndpoint: "Partner endpoint call",
   ByHand: "Created by hand",
   Rehearsal: "Mirror rehearsal",
+  Exchange: "Exchange from before arrivals",
 };
 
 /** Where an arrival's entry point lives, for a link to it. */
@@ -35,6 +36,7 @@ function entryPath(a: ArrivalRow): string | null {
   if (a.kind === "ApiGateway") return `/api-gateways/${a.entryId}`;
   if (a.kind === "Broker") return `/bus-gateways/${a.entryId}`;
   if (a.kind === "ScheduledJob") return `/scheduled-jobs/${a.entryId}`;
+  if (a.kind === "Exchange") return `/subscriptions/${a.entryId}`;
   return null;
 }
 
@@ -49,6 +51,12 @@ export function ArrivalStatusBadge({ status }: { status: ArrivalStatus }) {
 
 /** "3 deliveries, 1 failed": the counts worth reading, the bad ones in their colour. */
 export function DeliveryCounts({ a }: { a: ArrivalRow }) {
+  if (a.xchangeId && a.deliveries === 0)
+    return (
+      <span className="text-[13px] text-ink-500" title="An exchange that ran no subscription, such as a bus document's routing step.">
+        No subscription
+      </span>
+    );
   const parts: { text: string; className: string }[] = [];
   if (a.failed) parts.push({ text: `${a.failed} failed`, className: "text-danger-700" });
   if (a.badResponse) parts.push({ text: `${a.badResponse} bad response`, className: "text-warn-700" });
@@ -160,27 +168,37 @@ function ArrivalRowView({
   selection: ListSelection;
   refreshMs: number;
 }) {
+  // An exchange from before arrivals has nothing under it: its row opens the exchange itself.
+  const single = a.xchangeId;
+  const isShown = single ? openId === single : isOpen;
   return (
     <>
       <tr
         data-arrival-id={a.id}
-        onClick={onToggle}
-        aria-expanded={isOpen}
-        className={`cursor-pointer border-b border-ink-50 transition-colors ${isOpen ? "bg-ink-50/70" : "hover:bg-ink-50/60"}`}
+        onClick={single ? () => onOpen(single) : onToggle}
+        aria-expanded={single ? undefined : isOpen}
+        className={`cursor-pointer border-b border-ink-50 transition-colors ${isShown ? "bg-ink-50/70" : "hover:bg-ink-50/60"}`}
       >
         <td className="py-2.5 pl-4 align-top">
-          <button
-            type="button"
-            aria-label={isOpen ? "Hide its deliveries" : "Show its deliveries"}
-            title={isOpen ? "Hide its deliveries" : "Show its deliveries"}
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggle();
-            }}
-            className="mt-0.5 rounded p-0.5 text-ink-500 hover:bg-ink-100 hover:text-ink-800"
-          >
-            {isOpen ? <ChevronDown className="size-4" aria-hidden /> : <ChevronRight className="size-4" aria-hidden />}
-          </button>
+          {single ? (
+            <span
+              className="mt-1.5 ml-1.5 block size-1.5 rounded-full bg-ink-300"
+              title="An exchange from before arrivals were recorded. Click the row to open it."
+            />
+          ) : (
+            <button
+              type="button"
+              aria-label={isOpen ? "Hide its deliveries" : "Show its deliveries"}
+              title={isOpen ? "Hide its deliveries" : "Show its deliveries"}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggle();
+              }}
+              className="mt-0.5 rounded p-0.5 text-ink-500 hover:bg-ink-100 hover:text-ink-800"
+            >
+              {isOpen ? <ChevronDown className="size-4" aria-hidden /> : <ChevronRight className="size-4" aria-hidden />}
+            </button>
+          )}
         </td>
         <td className={`${cell} max-w-[24rem]`}>
           <span className="flex min-w-0 flex-col gap-0.5">
@@ -233,7 +251,7 @@ function ArrivalRowView({
           </span>
         </td>
       </tr>
-      {isOpen && (
+      {isOpen && !single && (
         <tr className="border-b border-ink-100 bg-ink-50/40">
           <td />
           <td colSpan={5} className="py-2 pr-4">
