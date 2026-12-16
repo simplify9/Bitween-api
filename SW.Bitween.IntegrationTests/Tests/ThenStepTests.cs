@@ -143,6 +143,42 @@ public class ThenStepTests(BitweenFixture fixture)
     }
 
     [Fact]
+    public async Task A_save_of_the_steps_alone_keeps_them_and_two_steps_with_one_id_stay_two()
+    {
+        var w = await Arrange("{}");
+        var plain = new ThenStep { SubscriptionId = w.ReplyTarget };
+
+        // The steps sent twice, no response link beside them: both times the one step stays.
+        await Update(w.Source, new SubscriptionUpdate { Name = "Steps only", HandlerId = Responder, Then = [plain] });
+        await Update(w.Source, new SubscriptionUpdate { Name = "Steps only", HandlerId = Responder, Then = [plain] });
+        Assert.Equal(w.ReplyTarget, Assert.Single((await Read(w.Source)).Then!).SubscriptionId);
+
+        // Two steps sent with the same id are two steps.
+        var read = await Read(w.Source);
+        var kept = read.Then![0];
+        read.Then = [kept, new ThenStep { Id = kept.Id, SubscriptionId = w.OtherReplyTarget }];
+        read.ResponseSubscriptionId = null;
+        await Update(w.Source, read);
+        Assert.Equal([w.ReplyTarget, w.OtherReplyTarget], (await Read(w.Source)).Then!.Select(t => t.SubscriptionId));
+    }
+
+    [Fact]
+    public async Task A_loop_through_a_response_subscription_made_in_the_same_save_is_refused()
+    {
+        var w = await Arrange("{}");
+        // A new response subscription of the same type, whose own step runs the source again.
+        var created = new InlineIntegrationCreate
+        {
+            Name = Unique("Made in the save"), DocumentId = (await Read(w.Source)).DocumentId,
+            Then = [new ThenStep { SubscriptionId = w.Source, PassOn = ThenPassOn.Original }],
+        };
+
+        var failure = await Check(w.Source, new ThenStep { NewSubscription = created, PassOn = ThenPassOn.Original });
+
+        Assert.Contains("loop", failure);
+    }
+
+    [Fact]
     public async Task A_step_passing_on_the_original_file_runs_a_subscription_of_the_same_type()
     {
         var w = await Arrange("{}");

@@ -85,6 +85,9 @@ SET IDENTITY_INSERT [Routes] ON;
 INSERT INTO [Routes] ([Id], [BusGatewayId], [AfterSubscriptionId], [PassOn], [Name], [SubscriptionId], [PartnerId], [MatchExpression], [CreatedOn], [CreatedBy], [ModifiedOn], [ModifiedBy])
 SELECT [Id], [BusGatewayId], NULL, 0, [Name], [SubscriptionId], [PartnerId], [MatchExpression], [CreatedOn], [CreatedBy], [ModifiedOn], [ModifiedBy] FROM [BusGatewayRoutes];
 SET IDENTITY_INSERT [Routes] OFF;
+-- Past every id the old table ever gave, deleted ones too: their history stays under them.
+DECLARE @hw int = (SELECT MAX(v) FROM (VALUES (CAST(IDENT_CURRENT('BusGatewayRoutes') AS int)), ((SELECT MAX([Id]) FROM [Routes]))) t(v));
+IF @hw IS NOT NULL DBCC CHECKIDENT ('Routes', RESEED, @hw);
 INSERT INTO [Routes] ([AfterSubscriptionId], [PassOn], [SubscriptionId], [CreatedOn], [CreatedBy])
 SELECT [Id], 0, [ResponseSubscriptionId], SYSUTCDATETIME(), 'migration' FROM [Subscriptions] WHERE [ResponseSubscriptionId] IS NOT NULL ORDER BY [Id];
 UPDATE [AuditEntries] SET [EntityName] = 'Route' WHERE [EntityName] = 'BusGatewayRoute';");
@@ -109,6 +112,14 @@ UPDATE [AuditEntries] SET [EntityName] = 'Route' WHERE [EntityName] = 'BusGatewa
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            // Refused, before anything changes, while there are Then steps the older version has no way to
+            // keep: it would run them every time, as the delivery's partner, or drop them.
+            migrationBuilder.Sql(@"
+IF EXISTS (SELECT 1 FROM [Routes] WHERE [AfterSubscriptionId] IS NOT NULL
+           AND ([PassOn] <> 0 OR [MatchExpression] IS NOT NULL OR [PartnerId] IS NOT NULL))
+   OR EXISTS (SELECT 1 FROM [Routes] WHERE [AfterSubscriptionId] IS NOT NULL GROUP BY [AfterSubscriptionId] HAVING COUNT(*) > 1)
+    THROW 50000, 'Can''t go back to the version before Then steps: some subscriptions have Then steps it can''t keep (more than one, a condition, a partner, or passing on the original file). Change each to a single plain step, or remove them, first.', 1;");
+
             migrationBuilder.AddColumn<int>(
                 name: "ResponseSubscriptionId",
                 table: "Subscriptions",
@@ -188,6 +199,8 @@ SET IDENTITY_INSERT [BusGatewayRoutes] ON;
 INSERT INTO [BusGatewayRoutes] ([Id], [BusGatewayId], [PartnerId], [SubscriptionId], [CreatedBy], [CreatedOn], [MatchExpression], [ModifiedBy], [ModifiedOn], [Name])
 SELECT [Id], [BusGatewayId], [PartnerId], [SubscriptionId], [CreatedBy], [CreatedOn], [MatchExpression], [ModifiedBy], [ModifiedOn], [Name] FROM [Routes] WHERE [BusGatewayId] IS NOT NULL;
 SET IDENTITY_INSERT [BusGatewayRoutes] OFF;
+DECLARE @hw int = (SELECT MAX(v) FROM (VALUES (CAST(IDENT_CURRENT('Routes') AS int)), ((SELECT MAX([Id]) FROM [BusGatewayRoutes]))) t(v));
+IF @hw IS NOT NULL DBCC CHECKIDENT ('BusGatewayRoutes', RESEED, @hw);
 UPDATE s SET [ResponseSubscriptionId] = (SELECT TOP 1 r.[SubscriptionId] FROM [Routes] r WHERE r.[AfterSubscriptionId] = s.[Id] AND r.[PassOn] = 0 ORDER BY r.[Id]) FROM [Subscriptions] s;
 UPDATE [AuditEntries] SET [EntityName] = 'BusGatewayRoute' WHERE [EntityName] = 'Route';");
 

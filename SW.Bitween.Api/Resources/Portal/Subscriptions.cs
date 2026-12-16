@@ -116,7 +116,8 @@ public class SubscriptionSteps(
             Transformation = await NameAsync(s.MapperId),
             Delivery = await NameAsync(s.HandlerId),
             ResponseTo = thenTo.Count == 0 ? null : string.Join(", ", thenTo),
-            ResponsePublished = !steps.Any(t => t.From == s.Id) && !string.IsNullOrEmpty(s.ResponseMessageTypeName),
+            // Put on the bus whatever Then steps it has: they don't stop it.
+            ResponsePublished = !string.IsNullOrEmpty(s.ResponseMessageTypeName),
             MappingHere = place is not null
         };
     }

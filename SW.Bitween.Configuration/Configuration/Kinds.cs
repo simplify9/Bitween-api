@@ -478,6 +478,11 @@ public class Subscriptions : Kind
         }
         if (want.ContainsKey("then") && want["responseSubscription"] != null)
             yield return "responseSubscription and then: name the response subscription as a step of then instead";
+        // A list of steps, or nothing: anything else read as no steps would delete the ones Bitween has.
+        if (want.ContainsKey("then") && want["then"] is not (null or JsonArray))
+            yield return "then: a list of steps, each naming the subscription it runs";
+        if ((want["then"] as JsonArray ?? []).Any(step => step is not JsonObject))
+            yield return "then: every step is a block naming the subscription it runs";
         foreach (var step in (want["then"] as JsonArray ?? []).OfType<JsonObject>())
         {
             var s = (string)step["subscription"];
@@ -524,7 +529,9 @@ public class Subscriptions : Kind
         if (want.ContainsKey("notifications") && !Rows(want["notifications"]).SequenceEqual(Rows(have.File["notifications"])))
             differ.Add("notifications");
         // Against every step Bitween has, a single plain one included, which the file may name either way.
-        if (want.ContainsKey("then") && !Values.Same(FileSteps(want["then"]), Steps(ctx, have.Api)))
+        // Whole steps: a member taken out of one (passOn, a name, a partner, a condition) is a change too.
+        if (want.ContainsKey("then") && FileSteps(want["then"]) is var filed && Steps(ctx, have.Api) is var held
+            && !(Values.Same(filed, held) && Values.Same(held, filed)))
             differ.Add("then");
         return differ;
     }

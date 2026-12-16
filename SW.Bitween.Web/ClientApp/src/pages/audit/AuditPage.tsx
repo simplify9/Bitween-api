@@ -63,7 +63,8 @@ const ENTITY_LINK: Record<string, (key: string) => string> = {
 };
 
 const readQuery = (sp: URLSearchParams): AuditQuery => ({
-  entityName: sp.get("entityName") ?? undefined,
+  // Bus gateway routes are recorded as Route now: an older link still finds them.
+  entityName: (sp.get("entityName") === "BusGatewayRoute" ? "Route" : sp.get("entityName")) ?? undefined,
   entityKey: sp.get("entityKey") ?? undefined,
   userId: sp.get("userId") ?? undefined,
   correlationId: sp.get("correlationId") ?? undefined,

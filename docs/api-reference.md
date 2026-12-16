@@ -181,10 +181,10 @@ The retry tree returns `{ rootId, nodes, truncated }`. Each node has its id, `re
 
 A subscription's `then` is the list of what runs after it delivers: `[{ id, name, subscriptionId, subscriptionName, passOn, matchExpression, partnerId }]`, with `passOn` either `Reply` or `Original`. On a save:
 
-- Left out or `null`, the steps stay as they are. A list, even empty, replaces them. A step whose `id` is one of the subscription's keeps that row and its history.
+- Left out or `null`, `then` changes nothing, and `responseSubscriptionId` is read the older way: it is the one plain step, so `null` removes it. A list, even empty, replaces the steps. A step whose `id` is one of the subscription's keeps that row and its history; two steps with the same `id` are still two steps.
 - A step can define the response subscription it runs as `newSubscription`, created in the same save; that needs `subscriptions.create`.
 - `responseSubscriptionId` still works, for clients made before Then steps. It reads as the target of the subscription's only step, when that step passes on the reply, every time, as the delivery's partner; otherwise as `null`. Saving a different one replaces that step. Saving one on a subscription with any other kind of step is refused: change `then` instead.
-- A client that reads a subscription, changes `responseSubscriptionId` and posts it all back sends `then` back unchanged, so the change to `responseSubscriptionId` is applied.
+- Beside a `then` that changes the steps, `responseSubscriptionId` is ignored: a client that edits the steps posts back the link it read. Beside an unchanged `then`, a different `responseSubscriptionId` replaces the plain step: a client that reads a subscription, changes the link and posts it all back. Left out or `null` there, it changes nothing. So send one or the other: a `then` and a link that disagree are read by which of the two differs from what is saved.
 
 A scheduled job that pulls files from S3:
 

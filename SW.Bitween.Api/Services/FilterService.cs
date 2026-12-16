@@ -135,7 +135,9 @@ namespace SW.Bitween
             var routes = rehearsing && Services.Mirror.MirrorTraffic.SwitchedOffGateways is { } switchedOff
                 ? await _cache.ListBusGatewayRoutesByDocumentAsync(documentId, switchedOff)
                 : await _cache.ListBusGatewayRoutesByDocumentAsync(documentId);
-            var fromHere = await _cache.BusGatewaysFedByAsync(documentId, brokerGatewayId);
+            // Only the gateways of the source it came from. Not in a rehearsal: a sample doesn't say
+            // which source it came in by on prod, so every gateway of its type runs, as before.
+            var fromHere = rehearsing ? null : await _cache.BusGatewaysFedByAsync(documentId, brokerGatewayId);
             foreach (var route in routes.Where(r => fromHere == null || (r.BusGatewayId is { } id && fromHere.Contains(id))))
             {
                 if (route.MatchExpression == null || (propReader != null && route.MatchExpression.IsMatch(propReader)))

@@ -55,14 +55,20 @@ internal static class ThenSteps
     /// The steps a save asks for, or null when it leaves them as they are.
     /// </summary>
     /// <remarks>
-    /// <see cref="SubscriptionConfiguration.Then"/>, when it differs from the steps there are, is the
-    /// list. Otherwise the save is read the way it was before Then steps: a
-    /// <see cref="SubscriptionConfiguration.ResponseSubscriptionId"/> other than the one it reads as
-    /// replaces that one plain step. That covers every client that reads a subscription, changes the
-    /// response link and sends the whole thing back - the steps it read come back unchanged. Older
-    /// clients send back what they read too, so on a subscription with other steps - which reads as
-    /// none - they send none and change nothing; only naming one there is refused, since it can't
-    /// say which step it means.
+    /// <para>
+    /// <see cref="SubscriptionConfiguration.Then"/> sent, it is the list. When it differs from the
+    /// steps there are, it replaces them, whatever link is sent beside it: a client that edits the
+    /// steps sends back the link it read. When it is the steps there are, a response link other than
+    /// the one they read as replaces that one plain step: a client that reads a subscription, changes
+    /// the link and sends it all back. A link left out beside them changes nothing, so a client that
+    /// sends only the steps keeps them.
+    /// </para>
+    /// <para>
+    /// <see cref="SubscriptionConfiguration.Then"/> left out, the save is read the way it was before
+    /// Then steps: the link is the one plain step, and null removes it. On a subscription with other
+    /// steps - which reads as none - older clients send none and change nothing; only naming one there
+    /// is refused, since it can't say which step it means.
+    /// </para>
     /// </remarks>
     private static List<ThenStep> Wanted(SubscriptionConfiguration model, IReadOnlyCollection<Route> existing)
     {
@@ -71,7 +77,9 @@ internal static class ThenSteps
             if (model.NewResponseSubscription != null)
                 throw new SWValidationException(ResponseRoutingValidation.Code,
                     "Define the new response subscription on its Then step, not beside the steps.");
+            // Changed steps win over the link sent beside them: it is the one the client read.
             if (!Same(model.Then, existing)) return model.Then;
+            if (model.ResponseSubscriptionId == null) return null;
         }
 
         var current = PlainReplyTarget(existing);
@@ -134,7 +142,13 @@ internal static class ThenSteps
 
             int targetDocument;
             if (step.NewSubscription != null)
+            {
                 targetDocument = step.NewSubscription.DocumentId;
+                // Its own steps are checked when it is created, before it has an id to find a loop by.
+                if (selfId != null && await NewLeadsBackTo(dbContext, step.NewSubscription, selfId.Value))
+                    return "That would hand the response round in a loop: the chain from that response " +
+                           "subscription leads back to this one.";
+            }
             else
             {
                 // A step the subscription already has is left alone, as a response link always was.
@@ -152,6 +166,18 @@ internal static class ThenSteps
         return null;
     }
 
+    /// <summary>Whether a subscription defined in the save, through its own steps, ever runs <paramref name="self"/> again.</summary>
+    private static async Task<bool> NewLeadsBackTo(BitweenDbContext dbContext, SubscriptionConfiguration created, int self)
+    {
+        var targets = (created.Then ?? []).Where(t => t != null).ToList();
+        foreach (var step in targets)
+            if (step.NewSubscription != null
+                    ? await NewLeadsBackTo(dbContext, step.NewSubscription, self)
+                    : await ResponseRoutingValidation.LeadsBackTo(dbContext, step.SubscriptionId, self))
+                return true;
+        return created.ResponseSubscriptionId is { } legacy && await ResponseRoutingValidation.LeadsBackTo(dbContext, legacy, self);
+    }
+
     /// <summary>
     /// Brings the subscription's steps to what the save asks for. Not saved: the caller's one save
     /// writes them with the subscription, and a new response subscription a step defines before both.
@@ -167,8 +193,10 @@ internal static class ThenSteps
 
         // A step naming one of the rows keeps it; the others take the rows left in order, so a step
         // changed in place keeps its id and history.
-        var claimed = wanted.Select(s => s.Id is { } id ? existing.FirstOrDefault(r => r.Id == id) : null).ToList();
-        var left = new Queue<Route>(existing.Where(r => !claimed.Contains(r)));
+        // Each row once: two steps sent with the same id are two steps, not one.
+        var taken = new HashSet<Route>();
+        var claimed = wanted.Select(s => s.Id is { } id && existing.FirstOrDefault(r => r.Id == id) is { } row && taken.Add(row) ? row : null).ToList();
+        var left = new Queue<Route>(existing.Where(r => !taken.Contains(r)));
         for (var i = 0; i < wanted.Count; i++)
         {
             var step = wanted[i];

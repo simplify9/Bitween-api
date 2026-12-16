@@ -23,7 +23,7 @@ These behaviours were found while documenting Bitween from its source code, and 
 | Pausing only holds messages routed by content, to internal subscriptions and bus gateway routes. Other entry points still create exchanges on a paused subscription. | `Services/XchangeService.cs` |
 | Validators only run for API gateways and the legacy API call endpoint. | `Services/XchangeService.cs` |
 | Exchanges created by fan-out do not carry the parent's references. | `XchangeService.CreateXchangesForHits` |
-| A retry without reset drops the response message type name. Its Then steps are the subscription's current ones. | `Domain/Xchange/Xchange.cs` |
+| A retry without reset keeps the response message type name of the exchange it retries. Its Then steps are the subscription's current ones. | `Domain/Xchange/Xchange.cs` |
 | Mappers other than the rules-based mapper overwrite payload keys named `__partner__` or `__globals__`. | `XchangeService.RunMapper` |
 | An API gateway attached to an inactive subscription returns 404. | `Controllers/GatewayController.cs` |
 | Bulk retry includes exchanges that have no result yet, so work still in flight can run twice. Deliberate: after a broker outage those are the exchanges a bulk retry is for. | `Resources/Xchanges/BulkRetryPlanner.cs` |

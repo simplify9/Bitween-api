@@ -275,12 +275,15 @@ export interface Subscription {
   [more: string]: unknown;
 }
 
-/** One thing that runs after a subscription delivers. */
-export interface ThenStep {
+/** One thing that runs after a subscription delivers: an existing response subscription, or one made with it. */
+export type ThenStep = ThenStepFields & (
+  | { /** The response subscription it runs. */ subscriptionId: number; newSubscription?: null }
+  | { /** A response subscription made in the same save, which it runs. */ newSubscription: Subscription; subscriptionId?: number }
+);
+
+interface ThenStepFields {
   id?: number | null;
   name?: string | null;
-  /** The response subscription it runs. */
-  subscriptionId: number;
   subscriptionName?: string | null;
   /** The delivery's reply (default), or the file the delivery was given. */
   passOn?: "Reply" | "Original";

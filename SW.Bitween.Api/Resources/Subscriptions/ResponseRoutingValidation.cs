@@ -58,7 +58,7 @@ internal static class ResponseRoutingValidation
     }
 
     /// <summary>Whether following Then steps on from <paramref name="start"/> ever reaches <paramref name="self"/>.</summary>
-    private static async Task<bool> LeadsBackTo(BitweenDbContext dbContext, int start, int self)
+    internal static async Task<bool> LeadsBackTo(BitweenDbContext dbContext, int start, int self)
     {
         var next = (await dbContext.Set<Domain.Gateway.Route>().AsNoTracking()
                 .Where(r => r.AfterSubscriptionId != null)
