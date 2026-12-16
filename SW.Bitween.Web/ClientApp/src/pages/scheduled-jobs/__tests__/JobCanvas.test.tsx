@@ -91,10 +91,14 @@ describe("a scheduled job's canvas", () => {
     expect(await screen.findByRole("textbox", { name: "Email subject" })).toHaveValue("shipments_*");
   });
 
-  it("offers no pattern where items have no name", async () => {
-    renderApp("/scheduled-jobs/1?route=1&node=route", { handlers: backend("NativeHttpReceiver", routes) });
-    expect(await screen.findByText(/have no name a route can match/)).toBeVisible();
+  it("offers no pattern where items have no name, and shows one kept from before so it can go", async () => {
+    const { user } = renderApp("/scheduled-jobs/1?route=1&node=route", { handlers: backend("NativeHttpReceiver", routes) });
+    // Route 1 kept shipments_* from a file receiver: on HTTP it would take nothing.
+    expect(await screen.findByText(/so it takes nothing/)).toBeVisible();
     expect(screen.queryByRole("textbox", { name: "File name" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Clear the name pattern" }));
+    expect(screen.getByText(/have no name a route can match/)).toBeVisible();
   });
 
   it("saves a route's file name, and what happens when no route matches", async () => {

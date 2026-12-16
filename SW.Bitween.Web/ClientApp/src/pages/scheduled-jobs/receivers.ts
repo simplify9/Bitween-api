@@ -27,5 +27,13 @@ export const itemNameOf = (receiverId: string | null, dataSourceId: number | nul
 export const receiverLabel = (receiverId: string | null, dataSourceId: number | null): string =>
   dataSourceId !== null ? "Database" : receiverId === null ? "No receiver yet" : (LABELS[receiverId] ?? receiverId);
 
+/**
+ * Whether it moves past what it reads, so nothing can be left behind for the next run: a mailbox
+ * kept by a bookmark (IMAP), an HTTP API and a database. POP3 has no bookmark - an email left in the
+ * mailbox is listed again next run, like a file left in a folder.
+ */
+export const readsForward = (receiverId: string | null, dataSourceId: number | null): boolean =>
+  itemNameOf(receiverId, dataSourceId) !== "file" && !/Pop3/i.test(receiverId ?? "");
+
 /** An item and its kind in words: "file", "email", or "item". */
 export const itemNoun = (name: ItemName) => (name === "file" ? "file" : name === "subject" ? "email" : "item");

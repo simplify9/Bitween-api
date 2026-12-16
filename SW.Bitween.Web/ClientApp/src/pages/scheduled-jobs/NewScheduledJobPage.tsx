@@ -143,7 +143,10 @@ export function NewScheduledJobPage() {
         notifications: draft.notifications,
         enabled: draft.enable,
       });
-      const job = (await api.listScheduledJobs()).find((j) => j.routes.some((r) => r.subscriptionId === created.id));
+      // It is made either way: a failed lookup only means landing on the subscription instead,
+      // never an error that invites a second click and a second job.
+      const jobs = await api.listScheduledJobs().catch(() => []);
+      const job = jobs.find((j) => j.routes.some((r) => r.subscriptionId === created.id));
       return job ? `/scheduled-jobs/${job.id}` : subscriptionPath(created.id);
     },
     onSuccess: (path) => {
@@ -276,7 +279,10 @@ export function NewScheduledJobPage() {
               kind="receiver"
               adapterId={draft.receiverId}
               properties={draft.receiverProperties}
-              onChange={(receiverId, receiverProperties) => update({ receiverId, receiverProperties })}
+              onChange={(receiverId, receiverProperties) =>
+                // A connection belongs to receivers that read a data source; another receiver drops it.
+                update({ receiverId, receiverProperties, dataSourceId: bindsToDataSource(receiverId, "receiver") ? draft.dataSourceId : null })
+              }
               disabled={false}
               required
             />

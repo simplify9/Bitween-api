@@ -228,15 +228,16 @@ function AttemptExchanges({
  * Where a receiver that keeps a bookmark last got to - the next run takes only what came after it -
  * with a way to forget it and take everything again. Shown only when there is one.
  */
-export function BookmarkLine({ subscriptionId }: { subscriptionId: number }) {
+export function BookmarkLine({ subscriptionId, scheduledJobId }: { subscriptionId: number; scheduledJobId?: number }) {
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
+  const key = [...keys.subscriptions.bookmark(subscriptionId), scheduledJobId ?? null];
   const bookmark = useQuery({
-    queryKey: keys.subscriptions.bookmark(subscriptionId),
-    queryFn: () => api.getBookmark(subscriptionId),
+    queryKey: key,
+    queryFn: () => api.getBookmark(subscriptionId, scheduledJobId),
   });
   const forget = useMutation({
-    mutationFn: () => api.forgetBookmark(subscriptionId),
+    mutationFn: () => api.forgetBookmark(subscriptionId, scheduledJobId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.subscriptions.bookmark(subscriptionId) }),
   });
   const b = bookmark.data;
@@ -291,7 +292,7 @@ export function ReceiveAttemptsPanel({
 
   return (
     <div>
-      {kind === "receiving" && subscriptionId > 0 && <BookmarkLine subscriptionId={subscriptionId} />}
+      {kind === "receiving" && subscriptionId > 0 && <BookmarkLine subscriptionId={subscriptionId} scheduledJobId={scheduledJobId} />}
       <div className="mb-3 flex items-start justify-between gap-3">
         <div>
           <h2 className="text-[15px] font-semibold text-ink-900">Runs</h2>

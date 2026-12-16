@@ -19,7 +19,7 @@ import { RouteStudio } from "../bus-gateways/studio/RouteStudio";
 import { DataSourceBinding } from "../subscriptions/studio/DataSourceBinding";
 import { ReceiveAttemptsPanel } from "../subscriptions/studio/ReceiveAttemptsPanel";
 import { JobRouteFields } from "./JobRouteFields";
-import { itemNameOf, itemNoun, receiverLabel } from "./receivers";
+import { itemNameOf, itemNoun, readsForward, receiverLabel } from "./receivers";
 
 /**
  * A scheduled job, in the route studio: each run reads its source, and every item it picks up goes to
@@ -167,6 +167,8 @@ function JobPanels({ gateway: job, canEdit, settings, onSettings }: StudioPartPr
                 receiverId,
                 receiverProperties,
                 receiverVersion: receiverId === settings.receiverId ? settings.receiverVersion : null,
+                // A connection belongs to receivers that read a data source; another receiver drops it.
+                dataSourceId: bindsToDataSource(receiverId, "receiver") ? settings.dataSourceId : null,
               })
             }
             version={settings.receiverVersion}
@@ -210,7 +212,7 @@ function JobPanels({ gateway: job, canEdit, settings, onSettings }: StudioPartPr
               this only applies while it is off.
             </p>
           )}
-          {name !== "file" && (
+          {readsForward(settings.receiverId, settings.dataSourceId) && (
             <p className="rounded-lg bg-warn-100 px-2.5 py-2 text-[12.5px] text-warn-700">
               This receiver reads forward, so it can't leave a {itemNoun(name)} behind: one no route takes is skipped, and the
               next run carries on after it. Leave it shows the warning, Drop skips it quietly, and Fail the run still fails it.

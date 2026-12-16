@@ -438,9 +438,9 @@ export interface ApiClient {
   /** Saves a version's configuration as the subscription. Needs subscriptions.edit. */
   restoreSubscriptionRevision(id: number, number: number): Promise<void>;
   /** Where the subscription's receiver last got to, when it keeps a bookmark. */
-  getBookmark(subscriptionId: number): Promise<{ value: string | null; updatedOn: string | null }>;
+  getBookmark(subscriptionId: number, scheduledJobId?: number): Promise<{ value: string | null; updatedOn: string | null }>;
   /** Forgets it, so the receiver's next run starts from the beginning. */
-  forgetBookmark(subscriptionId: number): Promise<void>;
+  forgetBookmark(subscriptionId: number, scheduledJobId?: number): Promise<void>;
   // --- Scheduled jobs ---
   listScheduledJobs(): Promise<ScheduledJob[]>;
   getScheduledJob(id: number): Promise<ScheduledJob>;

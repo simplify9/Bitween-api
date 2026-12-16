@@ -203,7 +203,7 @@ internal static class JobReads
         var subscriptionIds = row.Routes.Select(r => r.SubscriptionId!.Value).Distinct().ToList();
         var subscriptions = await dbContext.Set<Subscription>().AsNoTracking()
             .Where(s => subscriptionIds.Contains(s.Id))
-            .Select(s => new { s.Id, s.MapperId, s.HandlerId, s.ResponseMessageTypeName })
+            .Select(s => new { s.Id, s.MapperId, s.HandlerId, s.ResponseMessageTypeName, s.PartnerId })
             .ToDictionaryAsync(s => s.Id);
         var own = (await dbContext.Set<PartnerMapping>().AsNoTracking()
                 .Where(m => subscriptionIds.Contains(m.SubscriptionId))
@@ -219,7 +219,9 @@ internal static class JobReads
                 route.HandlerId = s.HandlerId;
                 route.ResponseMessageTypeName = s.ResponseMessageTypeName;
             }
-            route.OwnMapping = route.PartnerId is { } partnerId && own.Contains((id, partnerId));
+            // A route with no partner of its own runs as its subscription's, mapping included.
+            var runsAs = route.PartnerId ?? (subscriptions.TryGetValue(id, out var sub) ? sub.PartnerId : null);
+            route.OwnMapping = runsAs is { } partnerId && own.Contains((id, partnerId));
             route.Then = (then.GetValueOrDefault(id) ?? []).Select(Subscriptions.ThenSteps.ToModel).ToList();
         }
     }

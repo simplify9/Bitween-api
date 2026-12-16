@@ -641,12 +641,14 @@ export const subscriptionMethods = {
     return get<SubscriptionRun[]>(`/subscriptions/runs?subscriptionId=${id}&limit=${limit}`);
   },
 
-  getBookmark(subscriptionId: number): Promise<{ value: string | null; updatedOn: string | null }> {
-    return get<{ value: string | null; updatedOn: string | null }>(`/subscriptions/bookmark?subscriptionId=${subscriptionId}`);
+  getBookmark(subscriptionId: number, scheduledJobId?: number): Promise<{ value: string | null; updatedOn: string | null }> {
+    const job = scheduledJobId ? `&scheduledJobId=${scheduledJobId}` : "";
+    return get<{ value: string | null; updatedOn: string | null }>(`/subscriptions/bookmark?subscriptionId=${subscriptionId}${job}`);
   },
 
-  async forgetBookmark(subscriptionId: number): Promise<void> {
-    await post(`/subscriptions/${subscriptionId}/forgetbookmark`, {});
+  /** A job's bookmark is its own: name the job when one subscription runs for more than one. */
+  async forgetBookmark(subscriptionId: number, scheduledJobId?: number): Promise<void> {
+    await post(`/subscriptions/${subscriptionId}/forgetbookmark`, scheduledJobId ? { scheduledJobId } : {});
   },
 
   async searchReceiveAttempts(

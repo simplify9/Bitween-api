@@ -44,7 +44,13 @@ export async function createSubscription(page: Page): Promise<string> {
   await page.getByRole("button", { name: /^(Create|Save)/ }).last().click();
   await page.waitForURL(SUBSCRIPTION_PAGE, { timeout: 15000 });
 
-  return page.url().match(/\/(\d+)$/)![1];
+  const id = page.url().match(/\/(\d+)$/)![1];
+  if (!page.url().includes("/scheduled-jobs/")) return id;
+  // A new job opens on its own page: the subscription is its route 1, under an id of its own.
+  const client = await adminApi();
+  const job = await client.get(`${API}/scheduledjobs/${id}`, { headers: { Authorization: `Bearer ${token}` } });
+  if (!job.ok()) throw new Error(`could not read scheduled job ${id}: ${job.status()}`);
+  return String((await job.json()).routes[0].subscriptionId);
 }
 
 export async function openMapper(page: Page, subscriptionId: string) {
