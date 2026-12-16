@@ -109,7 +109,7 @@ public class ReceivingJob(
                 keepsBookmark ? next => bookmarks.SetAsync(job.Id, job.ReceiverRef, next) : null, bookmark);
 
             if (unrouted.Count > 0 && job.WhenNoRoute == NoRouteAction.Fail)
-                throw new NoRouteForItemsException(unrouted);
+                throw new NoRouteForItemsException(unrouted, leftAtSource: !keepsBookmark);
 
             job.SetHealth();
             RecordAttempt(job.Id, startedOn,
@@ -252,8 +252,11 @@ public class ReceivingJob(
 }
 
 /// <summary>Items no route took, on a job set to fail the run for them.</summary>
-public class NoRouteForItemsException(IReadOnlyCollection<string> names)
-    : Exception($"{names.Count} item(s) matched no route and were left at the source:\n" + string.Join("\n", names));
+/// <remarks>A receiver that reads forward from a bookmark has moved past them; one that deletes what it takes has left them.</remarks>
+public class NoRouteForItemsException(IReadOnlyCollection<string> names, bool leftAtSource = true)
+    : Exception($"{names.Count} item(s) matched no route and " +
+                (leftAtSource ? "were left at the source" : "were skipped: this receiver reads on from where it stopped") +
+                ":\n" + string.Join("\n", names));
 
 /// <summary>
 /// Some items of a run could not be received. Thrown once the rest have been, so the run is

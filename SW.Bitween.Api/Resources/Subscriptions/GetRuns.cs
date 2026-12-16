@@ -50,11 +50,16 @@ public class GetRuns(
             return new List<SubscriptionRunModel>();
 
         var job = scheduleRepo.GetJobDefinitions().Single(d => d.JobType == jobType);
+        // A scheduled job's runs are kept under the job, which a subscription created since the move
+        // doesn't share its id with.
+        var runsOf = type == SubscriptionType.Receiving
+            ? await ScheduledJobs.JobLinks.JobIdOf(dbContext, request.SubscriptionId) ?? request.SubscriptionId
+            : request.SubscriptionId;
         var manualPrefix = SubscriptionRunHistory.ManualPrefix(job);
         var since = DateTime.UtcNow.AddDays(-schedulerOptions.RetentionDays);
 
         return await SubscriptionRunHistory
-            .Query(dbContext, job, request.SubscriptionId, since)
+            .Query(dbContext, job, runsOf, since)
             .Take(limit)
             .Select(j => new SubscriptionRunModel
             {

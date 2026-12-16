@@ -133,6 +133,28 @@ public class ScheduledJobRouteTests(BitweenFixture fixture)
     }
 
     [Fact]
+    public async Task Saving_a_later_routes_subscription_the_old_way_leaves_the_job_alone()
+    {
+        await using var scope = fixture.CreateScope();
+        scope.Superuser();
+        var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+        var (job, _) = await JobSetup.AddAsync(db, await NewDocument(db), nameof(NativeNamedTestReceiver));
+        var (_, second) = await JobSetup.AddRouteAsync(db, job);
+        var jobName = await db.Set<Domain.ScheduledJobs.ScheduledJob>().AsNoTracking()
+            .Where(j => j.Id == job.Id).Select(j => j.Name).SingleAsync();
+
+        var read = (SubscriptionGet)await ActivatorUtilities
+            .CreateInstance<Resources.Subscriptions.Get>(scope.ServiceProvider).Handle(second.Id);
+        read.Name = $"Returns {Guid.NewGuid():N}";
+        read.Inactive = true;
+        await ActivatorUtilities.CreateInstance<Resources.Subscriptions.Update>(scope.ServiceProvider).Handle(second.Id, read);
+
+        var saved = await db.Set<Domain.ScheduledJobs.ScheduledJob>().AsNoTracking().SingleAsync(j => j.Id == job.Id);
+        Assert.Equal(jobName, saved.Name);
+        Assert.False(saved.Inactive);
+    }
+
+    [Fact]
     public async Task A_subscription_created_the_old_way_is_a_job_with_it_as_its_first_route()
     {
         await using var scope = fixture.CreateScope();

@@ -164,7 +164,9 @@ SELECT Id, Name, DocumentId, ReceiverId, ReceiverVersion, ReceiverProperties, Da
     ReceiveOn, IsRunning, RunningSince, ConsecutiveFailures, LastException, UTC_TIMESTAMP()
 FROM Subscriptions WHERE Type = 4;
 
-SET @next_job = (SELECT COALESCE(MAX(Id), 0) + 1 FROM Subscriptions);
+SET SESSION information_schema_stats_expiry = 0;
+SET @next_job = GREATEST((SELECT COALESCE(MAX(Id), 0) + 1 FROM Subscriptions),
+    COALESCE((SELECT `AUTO_INCREMENT` FROM information_schema.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = 'Subscriptions'), 1));
 SET @reseed = CONCAT('ALTER TABLE ScheduledJobs AUTO_INCREMENT = ', @next_job);
 PREPARE reseed FROM @reseed; EXECUTE reseed; DEALLOCATE PREPARE reseed;
 
@@ -181,6 +183,9 @@ UPDATE ReceiveAttempts a JOIN Subscriptions s ON s.Id = a.SubscriptionId
 SET a.ScheduledJobId = a.SubscriptionId, a.SubscriptionId = NULL WHERE s.Type = 4;
 
 UPDATE Subscriptions SET IsRunning = 0, RunningSince = NULL WHERE Type = 4;
+
+-- The job is on or off now; its routes' subscriptions run whenever it does.
+UPDATE Subscriptions SET Inactive = 0 WHERE Type = 4;
 ");
 
             migrationBuilder.DropColumn(
@@ -203,6 +208,23 @@ UPDATE Subscriptions SET IsRunning = 0, RunningSince = NULL WHERE Type = 4;
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            // Refused, before anything changes, while there is something the older version has no way to
+            // keep: it would drop it, or run what is left of it differently.
+            migrationBuilder.Sql("DROP PROCEDURE IF EXISTS `bitween_jobs_down_check`;");
+            migrationBuilder.Sql(@"
+CREATE PROCEDURE `bitween_jobs_down_check`()
+BEGIN
+  IF EXISTS (SELECT 1 FROM ScheduledJobs j WHERE j.WhenNoRoute <> 0
+             OR (SELECT COUNT(*) FROM Routes r WHERE r.ScheduledJobId = j.Id) <> 1)
+     OR EXISTS (SELECT 1 FROM Routes WHERE Fallback
+             OR (ScheduledJobId IS NOT NULL AND (NamePattern IS NOT NULL OR MatchExpression IS NOT NULL OR Inactive)))
+     OR EXISTS (SELECT 1 FROM Routes WHERE ScheduledJobId IS NOT NULL GROUP BY SubscriptionId HAVING COUNT(*) > 1) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Can''t go back to the version before scheduled jobs had routes: some jobs or routes use what it can''t keep (a job with other than one route, a name pattern, a fallback route, a condition or a route switched off on a job, or a setting for items no route takes). Change each job to a single plain route, and take fallback off every route, first.';
+  END IF;
+END;");
+            migrationBuilder.Sql("CALL `bitween_jobs_down_check`();");
+            migrationBuilder.Sql("DROP PROCEDURE `bitween_jobs_down_check`;");
+
             migrationBuilder.AddColumn<DateTime>(
                 name: "ReceiveOn",
                 table: "Subscriptions",
@@ -237,12 +259,13 @@ UPDATE Subscriptions SET IsRunning = 0, RunningSince = NULL WHERE Type = 4;
             // jobs with none, have nowhere to go back to.
             migrationBuilder.Sql(@"
 CREATE TEMPORARY TABLE JobFirst AS
-SELECT r.ScheduledJobId AS JobId, r.SubscriptionId FROM Routes r
+SELECT r.ScheduledJobId AS JobId, r.SubscriptionId, r.PartnerId FROM Routes r
 JOIN (SELECT MIN(Id) AS Id FROM Routes WHERE ScheduledJobId IS NOT NULL GROUP BY ScheduledJobId) f ON f.Id = r.Id;
 
 UPDATE Subscriptions s JOIN JobFirst f ON s.Id = f.SubscriptionId JOIN ScheduledJobs j ON j.Id = f.JobId
 SET s.ReceiverId = j.ReceiverId, s.ReceiverVersion = j.ReceiverVersion, s.ReceiverProperties = j.ReceiverProperties,
-    s.ReceiveOn = j.ReceiveOn, s.DataSourceId = j.DataSourceId, s.Inactive = j.Inactive;
+    s.ReceiveOn = j.ReceiveOn, s.DataSourceId = j.DataSourceId, s.Inactive = j.Inactive, s.PartnerId = f.PartnerId,
+    s.ConsecutiveFailures = j.ConsecutiveFailures, s.LastException = j.LastException;
 
 INSERT INTO SubscriptionSchedules (SubscriptionId, Recurrence, `On`, Backwards)
 SELECT f.SubscriptionId, js.Recurrence, js.`On`, js.Backwards

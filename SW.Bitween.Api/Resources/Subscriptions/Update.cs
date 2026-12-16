@@ -2,6 +2,7 @@
 using Microsoft.EntityFrameworkCore;
 using SW.EfCoreExtensions;
 using SW.Bitween.Domain;
+using SW.Bitween.Domain.Gateway;
 using SW.Bitween.Model;
 using SW.PrimitiveTypes;
 using System;
@@ -36,14 +37,21 @@ namespace SW.Bitween.Resources.Subscriptions
             // And before SetProperties copies the model's adapter ids over the stored ones.
             var storedAdapters = SubscriptionConfigurationApplier.StoredAdapters.Of(entity, job);
 
+            var oldPartnerId = entity.PartnerId;
             // Name and the runtime-state fields, which only an update may set.
             _dbContext.Entry(entity).SetProperties(model);
-            if (job != null)
+            // Saved the old way, a job's first route's subscription stands for the job: on and off, and
+            // named, together. Another route's is only itself.
+            if (job != null && await ScheduledJobs.JobLinks.LeadsAsync(_dbContext, job.Id, key))
             {
-                // Saved the old way, the subscription stands for its job: on and off, and named, together.
                 job.Name = model.Name;
                 job.Inactive = model.Inactive;
             }
+            // Its partner, set the old way, is what its job routes run as, as it was before routes.
+            if (entity.Type == SubscriptionType.Receiving && entity.PartnerId != oldPartnerId)
+                await _dbContext.Set<Route>()
+                    .Where(r => r.ScheduledJobId != null && r.SubscriptionId == key && r.PartnerId == oldPartnerId)
+                    .ForEachAsync(r => r.PartnerId = entity.PartnerId);
 
             if (model.CustomRetryPolicy == null && model.RetryPolicyId != null &&
                 !await _dbContext.Set<RetryPolicy>().AnyAsync(p => p.Id == model.RetryPolicyId))

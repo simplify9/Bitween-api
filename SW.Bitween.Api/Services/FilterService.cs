@@ -143,9 +143,14 @@ namespace SW.Bitween
                          .Where(r => !r.Inactive && (fromHere == null || (r.BusGatewayId is { } id && fromHere.Contains(id))))
                          .GroupBy(r => r.BusGatewayId))
             {
-                var taken = gateway.Where(r => !r.Fallback &&
+                // A route whose subscription is switched off takes nothing, so the fallback still can,
+                // as on API gateways, jobs and Then steps.
+                var running = new List<Domain.Gateway.Route>();
+                foreach (var r in gateway)
+                    if (await _cache.SubscriptionByIdAsync(r.SubscriptionId) != null) running.Add(r);
+                var taken = running.Where(r => !r.Fallback &&
                     (r.MatchExpression == null || (propReader != null && r.MatchExpression.IsMatch(propReader)))).ToList();
-                if (taken.Count == 0 && gateway.FirstOrDefault(r => r.Fallback) is { } fallback)
+                if (taken.Count == 0 && running.FirstOrDefault(r => r.Fallback) is { } fallback)
                     taken.Add(fallback);
 
                 foreach (var route in taken)

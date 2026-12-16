@@ -20,6 +20,12 @@ internal static class JobLinks
             .Select(r => r.ScheduledJobId)
             .FirstOrDefaultAsync();
 
+    /// <summary>Whether the subscription is the job's first route: the one that stands for the job when saved the old way.</summary>
+    public static async Task<bool> LeadsAsync(BitweenDbContext dbContext, int jobId, int subscriptionId) =>
+        await dbContext.Set<Route>().AsNoTracking()
+            .Where(r => r.ScheduledJobId == jobId).OrderBy(r => r.Id)
+            .Select(r => r.SubscriptionId).FirstOrDefaultAsync() == subscriptionId;
+
     public static async Task<ScheduledJob> JobOf(BitweenDbContext dbContext, int subscriptionId)
     {
         var id = await JobIdOf(dbContext, subscriptionId);

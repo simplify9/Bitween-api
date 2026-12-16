@@ -173,7 +173,8 @@ SELECT id, name, document_id, receiver_id, receiver_version, receiver_properties
 FROM infolink.subscription WHERE type = 4;
 
 SELECT setval(pg_get_serial_sequence('infolink.scheduled_job', 'id'),
-    (SELECT COALESCE(MAX(id), 0) + 1 FROM infolink.subscription), false);
+    GREATEST((SELECT COALESCE(MAX(id), 0) FROM infolink.subscription),
+        COALESCE(pg_sequence_last_value(pg_get_serial_sequence('infolink.subscription', 'id')::regclass), 0)) + 1, false);
 
 INSERT INTO infolink.scheduled_job_schedule (scheduled_job_id, recurrence, ""on"", backwards)
 SELECT ss.subscription_id, ss.recurrence, ss.""on"", ss.backwards
@@ -191,6 +192,9 @@ UPDATE infolink.receive_attempt a SET scheduled_job_id = a.subscription_id, subs
 FROM infolink.subscription s WHERE s.id = a.subscription_id AND s.type = 4;
 
 UPDATE infolink.subscription SET is_running = false, running_since = NULL WHERE type = 4;
+
+-- The job is on or off now; its routes' subscriptions run whenever it does.
+UPDATE infolink.subscription SET inactive = false WHERE type = 4;
 ");
 
             migrationBuilder.DropColumn(
@@ -217,6 +221,19 @@ UPDATE infolink.subscription SET is_running = false, running_since = NULL WHERE 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            // Refused, before anything changes, while there is something the older version has no way to
+            // keep: it would drop it, or run what is left of it differently.
+            migrationBuilder.Sql(@"
+DO $$ BEGIN
+IF EXISTS (SELECT 1 FROM infolink.scheduled_job j WHERE j.when_no_route <> 0
+           OR (SELECT COUNT(*) FROM infolink.route r WHERE r.scheduled_job_id = j.id) <> 1)
+   OR EXISTS (SELECT 1 FROM infolink.route WHERE fallback
+           OR (scheduled_job_id IS NOT NULL AND (name_pattern IS NOT NULL OR match_expression IS NOT NULL OR inactive)))
+   OR EXISTS (SELECT 1 FROM infolink.route WHERE scheduled_job_id IS NOT NULL GROUP BY subscription_id HAVING COUNT(*) > 1) THEN
+  RAISE EXCEPTION 'Can''t go back to the version before scheduled jobs had routes: some jobs or routes use what it can''t keep (a job with other than one route, a name pattern, a fallback route, a condition or a route switched off on a job, or a setting for items no route takes). Change each job to a single plain route, and take fallback off every route, first.';
+END IF;
+END $$;");
+
             migrationBuilder.AddColumn<DateTime>(
                 name: "receive_on",
                 schema: "infolink",
@@ -251,12 +268,13 @@ UPDATE infolink.subscription SET is_running = false, running_since = NULL WHERE 
             // jobs with none, have nowhere to go back to.
             migrationBuilder.Sql(@"
 CREATE TEMP TABLE job_first AS
-SELECT DISTINCT ON (scheduled_job_id) scheduled_job_id AS job_id, subscription_id
+SELECT DISTINCT ON (scheduled_job_id) scheduled_job_id AS job_id, subscription_id, partner_id
 FROM infolink.route WHERE scheduled_job_id IS NOT NULL ORDER BY scheduled_job_id, id;
 
 UPDATE infolink.subscription s SET receiver_id = j.receiver_id, receiver_version = j.receiver_version,
     receiver_properties = j.receiver_properties, receive_on = j.receive_on, data_source_id = j.data_source_id,
-    inactive = j.inactive
+    inactive = j.inactive, partner_id = f.partner_id, consecutive_failures = j.consecutive_failures,
+    last_exception = j.last_exception
 FROM job_first f JOIN infolink.scheduled_job j ON j.id = f.job_id WHERE s.id = f.subscription_id;
 
 INSERT INTO infolink.subscription_schedule (subscription_id, recurrence, ""on"", backwards)

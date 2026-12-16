@@ -154,8 +154,13 @@ SELECT Id, Name, DocumentId, ReceiverId, ReceiverVersion, ReceiverProperties, Da
 FROM Subscriptions WHERE Type = 4;
 SET IDENTITY_INSERT ScheduledJobs OFF;
 
-DECLARE @next_job INT = (SELECT COALESCE(MAX(Id), 0) FROM Subscriptions);
+-- Past every id Subscriptions ever gave, deleted ones too: a job never finds an old one's cursor.
+DECLARE @next_job INT = (SELECT MAX(v) FROM (VALUES ((SELECT COALESCE(MAX(Id), 0) FROM Subscriptions)),
+    (CAST(IDENT_CURRENT('Subscriptions') AS int))) t(v));
 IF @next_job > 0 DBCC CHECKIDENT ('ScheduledJobs', RESEED, @next_job);
+-- A table never given a row starts at the reseed value itself, not the one after it.
+DECLARE @after_job INT = @next_job + 1;
+IF NOT EXISTS (SELECT 1 FROM ScheduledJobs) AND @next_job > 0 DBCC CHECKIDENT ('ScheduledJobs', RESEED, @after_job);
 
 INSERT INTO ScheduledJobSchedules (ScheduledJobId, Recurrence, [On], Backwards)
 SELECT ss.SubscriptionId, ss.Recurrence, ss.[On], ss.Backwards
@@ -170,6 +175,9 @@ UPDATE a SET ScheduledJobId = a.SubscriptionId, SubscriptionId = NULL
 FROM ReceiveAttempts a JOIN Subscriptions s ON s.Id = a.SubscriptionId WHERE s.Type = 4;
 
 UPDATE Subscriptions SET IsRunning = 0, RunningSince = NULL WHERE Type = 4;
+
+-- The job is on or off now; its routes' subscriptions run whenever it does.
+UPDATE Subscriptions SET Inactive = 0 WHERE Type = 4;
 ");
 
             migrationBuilder.DropColumn(
@@ -192,6 +200,16 @@ UPDATE Subscriptions SET IsRunning = 0, RunningSince = NULL WHERE Type = 4;
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            // Refused, before anything changes, while there is something the older version has no way to
+            // keep: it would drop it, or run what is left of it differently.
+            migrationBuilder.Sql(@"
+IF EXISTS (SELECT 1 FROM ScheduledJobs j WHERE j.WhenNoRoute <> 0
+           OR (SELECT COUNT(*) FROM Routes r WHERE r.ScheduledJobId = j.Id) <> 1)
+   OR EXISTS (SELECT 1 FROM Routes WHERE Fallback = 1
+           OR (ScheduledJobId IS NOT NULL AND (NamePattern IS NOT NULL OR MatchExpression IS NOT NULL OR Inactive = 1)))
+   OR EXISTS (SELECT 1 FROM Routes WHERE ScheduledJobId IS NOT NULL GROUP BY SubscriptionId HAVING COUNT(*) > 1)
+    THROW 50000, 'Can''t go back to the version before scheduled jobs had routes: some jobs or routes use what it can''t keep (a job with other than one route, a name pattern, a fallback route, a condition or a route switched off on a job, or a setting for items no route takes). Change each job to a single plain route, and take fallback off every route, first.', 1;");
+
             migrationBuilder.AddColumn<DateTime>(
                 name: "ReceiveOn",
                 table: "Subscriptions",
@@ -222,11 +240,12 @@ UPDATE Subscriptions SET IsRunning = 0, RunningSince = NULL WHERE Type = 4;
             // Each job's first route's subscription carries it again. Routes past the first, and
             // jobs with none, have nowhere to go back to.
             migrationBuilder.Sql(@"
-SELECT r.ScheduledJobId AS JobId, r.SubscriptionId INTO #JobFirst FROM Routes r
+SELECT r.ScheduledJobId AS JobId, r.SubscriptionId, r.PartnerId INTO #JobFirst FROM Routes r
 JOIN (SELECT MIN(Id) AS Id FROM Routes WHERE ScheduledJobId IS NOT NULL GROUP BY ScheduledJobId) f ON f.Id = r.Id;
 
 UPDATE s SET ReceiverId = j.ReceiverId, ReceiverVersion = j.ReceiverVersion, ReceiverProperties = j.ReceiverProperties,
-    ReceiveOn = j.ReceiveOn, DataSourceId = j.DataSourceId, Inactive = j.Inactive
+    ReceiveOn = j.ReceiveOn, DataSourceId = j.DataSourceId, Inactive = j.Inactive, PartnerId = f.PartnerId,
+    ConsecutiveFailures = j.ConsecutiveFailures, LastException = j.LastException
 FROM Subscriptions s JOIN #JobFirst f ON s.Id = f.SubscriptionId JOIN ScheduledJobs j ON j.Id = f.JobId;
 
 INSERT INTO SubscriptionSchedules (SubscriptionId, Recurrence, [On], Backwards)
