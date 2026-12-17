@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using SW.Bitween.Domain.Cluster;
+using SW.Bitween.Services.Adapters;
 using SW.Serverless.Runtimes;
 
 namespace SW.Bitween.Services.Cluster;
@@ -114,8 +115,10 @@ public class NodeHeartbeat(IServiceScopeFactory scopes, BitweenOptions options, 
     {
         var detector = services.GetService<AdapterRuntimes>();
         if (detector == null) return "";
-        var available = await Task.WhenAll(new[] { "dotnet", "python", "node" }
-            .Select(async name => (await detector.StatusAsync(name)).Available ? name : null));
+        // A runtime this host can't run adapters on isn't offered, even when it is installed.
+        var available = await Task.WhenAll(HostRuntimeSupport.Reported
+            .Select(async name => HostRuntimeSupport.UnsupportedReason(name) == null &&
+                                  (await detector.StatusAsync(name)).Available ? name : null));
         return string.Join(",", available.Where(n => n != null));
     }
 }

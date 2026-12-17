@@ -273,6 +273,11 @@ namespace SW.Bitween.Web
                     case "LOCAL":
                         services.AddLocalTestsCloudFiles();
                         break;
+                    case "FILESYSTEM":
+                        // A folder on a disk or share, for servers with no object store. It deletes
+                        // temp-prefix files by age itself, with a hosted service of its own.
+                        services.AddFileSystemCloudFiles();
+                        break;
                     default:
                         services.AddS3CloudFiles();
                         break;
@@ -285,10 +290,17 @@ namespace SW.Bitween.Web
                 throw new StartupProblemException(problems.ToString());
             }
 
+            var adapterCache = AdapterCache.Resolve(bitweenOptions.AdapterCachePath, Environment.ContentRootPath, WindowsHost.IsService);
+            // The folder actually used, for the Settings and About pages.
+            bitweenOptions.AdapterCachePath = adapterCache;
+            if (AdapterCache.Problem(adapterCache) is { } adapterCacheProblem) problems.Add(adapterCacheProblem);
+            else if (WindowsHost.IsService && OperatingSystem.IsWindows() && AdapterCache.Secure(adapterCache) is { } unsecured)
+                problems.Add(unsecured);
             services.AddServerless(configure =>
             {
                 configure.CommandTimeout = bitweenOptions.ServerlessCommandTimeout;
                 configure.AdapterRemotePath = bitweenOptions.AdapterPath;
+                configure.AdapterLocalPath = adapterCache;
             });
 
             // Describes what each bus provider accepts, read from the adapter packages. Not

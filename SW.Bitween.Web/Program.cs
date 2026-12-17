@@ -29,6 +29,7 @@ namespace SW.Bitween.Web
             {
                 // No database to check further, and no logger yet: the list is all there is to say.
                 Console.Error.WriteLine(ex.Message);
+                WindowsHost.ReportToEventLog(ex.Message);
                 Environment.ExitCode = 1;
                 return;
             }
@@ -98,6 +99,11 @@ namespace SW.Bitween.Web
 
         public static IHostBuilder CreateHostBuilder(string[] args) =>
             Host.CreateDefaultBuilder(args)
+                // Does nothing unless the Windows service manager started the process. Then it
+                // reports start and stop to the service manager, which otherwise stops a service
+                // that never says it started, takes the install folder as the content root, and
+                // logs warnings and errors to the Application event log as well.
+                .UseWindowsService(service => service.ServiceName = "Bitween")
                 .ConfigureWebHostDefaults(webBuilder =>
                 {
                     webBuilder.UseStartup<Startup>();

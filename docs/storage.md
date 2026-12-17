@@ -21,6 +21,7 @@ is the authority on those differences; this page notes where Bitween depends on 
 | `S3` (default, also any unknown value) | `AddS3CloudFiles` | Amazon S3 and S3-compatible stores |
 | `AS` | `AddAsCloudFiles` | also starts `PrivateAzureContainer` |
 | `OC` | `AddOracleCloudFiles` | |
+| `FileSystem` | `AddFileSystemCloudFiles` | a folder on a disk or share; deletes temp-prefix files by age itself |
 | `Local` | `AddLocalTestsCloudFiles` | refused unless `ASPNETCORE_ENVIRONMENT` is `Development` |
 
 A failure while the provider is registered (unreachable store, wrong bucket, missing permission)

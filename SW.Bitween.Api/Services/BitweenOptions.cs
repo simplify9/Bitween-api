@@ -59,6 +59,20 @@ namespace SW.Bitween
         public string AdapterPath { get; set; }
 
         /// <summary>
+        /// The local folder downloaded adapter packages are unpacked into and run from. Passed to
+        /// <c>ServerlessOptions.AdapterLocalPath</c>; a relative path is taken from the folder Bitween
+        /// is installed in. Unset, it is <c>adapters</c> there, except under a Windows service, where
+        /// it is <c>%ProgramData%\Bitween\adapters</c>.
+        /// </summary>
+        /// <remarks>
+        /// SW-Serverless resolves its own default, <c>./adapters</c>, against the working directory,
+        /// which for a Windows service is <c>C:\Windows\System32</c>: adapters would be unpacked
+        /// into the system folder, or fail to unpack there under an account that can't write it.
+        /// The install folder is no better under Program Files, which a service account can't write.
+        /// </remarks>
+        public string AdapterCachePath { get; set; }
+
+        /// <summary>
         /// Serves the API description and the Swagger interface. Off unless switched on.
         /// </summary>
         /// <remarks>

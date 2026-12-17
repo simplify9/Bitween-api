@@ -53,6 +53,7 @@ These behaviours were found while documenting Bitween from its source code, and 
 | With `Bitween:AdapterEditorDependencies` on, the editor's builds fetch packages from the index while holding one of its two build slots; a slow or unreachable index holds the slot until pip or npm gives up. | `Services/Adapters/AdapterWorkshop.cs` |
 | The editor's memory limit is a hard ceiling for Python on Linux. Elsewhere, and for Node beyond its own heap ceiling, the run is sampled every second and stopped once over it, so a fast allocation can briefly exceed it. | SW-Serverless `LocalAdapterLimits` |
 | On Windows the CLI's profile file is not restricted to its owner; on Linux and macOS it is made readable by its owner only. | `SW.Bitween.Cli/Profiles.cs` |
+| On a Windows server only .NET adapters built for .NET 10 are supported, and the adapter editor, which writes Python and JavaScript, isn't usable. A .NET adapter built for another version is only reported when it fails to start. | [Deployment](deployment.md#windows-server) |
 
 ## Data sources
 
