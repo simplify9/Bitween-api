@@ -9,7 +9,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Npgsql;
 using SW.Bitween.Services;
 using SW.Logger;
 
@@ -44,11 +43,11 @@ namespace SW.Bitween.Web
             catch (Exception ex)
             {
                 var connectionString = host.Services.GetRequiredService<IConfiguration>()
-                    .GetConnectionString("BitweenDb");
-                var b = new NpgsqlConnectionStringBuilder(connectionString);
+                    .GetConnectionString(BitweenDbContext.ConnectionString);
+                var target = DatabaseTarget.Of(connectionString, host.Services.GetRequiredService<BitweenOptions>().DatabaseType);
                 host.Services.GetRequiredService<ILogger<Program>>().LogCritical(ex,
                     "Database migration failed on startup against {Host}:{Port}/{Database}",
-                    b.Host, b.Port, b.Database);
+                    target.Host, target.Port, target.Database);
                 throw;
             }
 
