@@ -507,24 +507,15 @@ export const exchangeMethods = {
     subscriptionId?: number;
     informationTypeId?: number;
     data: string;
-  }): Promise<{ id: string }> {
-    const filter =
-      input.target === "subscription"
-        ? `SubscriptionId:1:${input.subscriptionId}`
-        : `DocumentId:1:${input.informationTypeId}`;
-    await post("/xchanges", {
+  }): Promise<{ arrivalId: string }> {
+    const res = await post<{ arrivalId: string }>("/xchanges", {
       option: input.target === "subscription" ? "SubscriberId" : "DocumentId",
       subscriberId: input.target === "subscription" ? input.subscriptionId : null,
       documentId: input.target === "informationType" ? input.informationTypeId : null,
       data: input.data,
     });
-    // Create.cs returns null too - look up the exchange it just created. When
-    // addressed at an information type, every matching subscription gets its
-    // own exchange; we can only link to one, so take the newest.
-    const res = await get<SearchyResponse<RawXchangeRow>>(
-      `/xchanges?filter=${encodeURIComponent(filter)}&sort=StartedOn:2&size=1`,
-    );
-    return { id: res.result[0]?.id ?? "" };
+    // One arrival, however many exchanges it led to.
+    return { arrivalId: res.arrivalId };
   },
 
   async searchScheduledRetries(query: ScheduledRetryQuery): Promise<Paged<ScheduledRetryRow>> {

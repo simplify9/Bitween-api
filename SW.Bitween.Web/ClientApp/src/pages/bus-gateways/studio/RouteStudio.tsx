@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Radar, Trash2 } from "lucide-react";
-import { api, type InlineSubscriptionDraft, type SubscriptionDetail } from "../../../api";
+import { api, type InlineSubscriptionDraft, type MatchGroup, type SubscriptionDetail } from "../../../api";
 import { useSessionCan } from "../../../auth/useSessionCan";
 import { Badge, Button, EmptyState, FormError, LoadError, LoadingBlock } from "../../../components/ui/basics";
 import { isNotFound } from "../../../components/ui/isNotFound";
@@ -25,7 +25,7 @@ import {
   newThenStep,
 } from "../../subscriptions/studio/model";
 import { adapterIncomplete } from "../../subscriptions/studio/faces";
-import { Canvas, type Hop, type RouteView } from "./Canvas";
+import { Canvas, type Hop, type RouteView, type WhenView } from "./Canvas";
 import { CanvasFilters } from "./CanvasFilters";
 import {
   DeliveryBody,
@@ -51,6 +51,7 @@ import {
   OWNER,
   busDestination,
   conditionText,
+  conditionLinesOf,
   nodeDirty,
   routeDirty,
   routeDraftOf,
@@ -193,18 +194,22 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
   /** The response subscription a hop's followed step runs; null for none, or one not picked yet. */
   const followed = (d: SubscriptionDraft | null, hop: number) => d?.then[stepAt(hop)]?.subscriptionId || null;
 
-  const setQuery = (patch: Record<string, string | null>) =>
-    setParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        for (const [k, v] of Object.entries(patch)) {
-          if (v === null) next.delete(k);
-          else next.set(k, v);
-        }
-        return next;
-      },
-      { replace: true },
-    );
+  // Stable, so an effect can call it without running on every render.
+  const setQuery = useCallback(
+    (patch: Record<string, string | null>) =>
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          for (const [k, v] of Object.entries(patch)) {
+            if (v === null) next.delete(k);
+            else next.set(k, v);
+          }
+          return next;
+        },
+        { replace: true },
+      ),
+    [setParams],
+  );
 
   // --- drafts ---
 
@@ -382,6 +387,7 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
           routeEdit.draft.subscriptionId !== routeEdit.saved.subscriptionId && "subscription",
           JSON.stringify(routeEdit.draft.callers) !== JSON.stringify(routeEdit.saved.callers) && "callers",
           routeEdit.draft.answersCaller !== routeEdit.saved.answersCaller && "answers the caller",
+          routeEdit.draft.answersCaller && routeEdit.draft.takeAnswer && "takes the answer from the other route",
           routeEdit.draft.inactive !== routeEdit.saved.inactive && (routeEdit.draft.inactive ? "off" : "on"),
         ].filter((x): x is string => typeof x === "string"));
   const subscriptionChanges = (e: SubscriptionEdit) =>
@@ -576,7 +582,7 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
   const missing = [
     ...(g && settings !== null && kind.settings?.missing ? kind.settings.missing(settings, g) : []),
     ...(routeEdit && (isNewRoute || routeIsDirty) && kind.routeMissing
-      ? kind.routeMissing(g, routeEdit.draft, routeEdit.draft.subscriptionId === NEW_SUBSCRIPTION_ID)
+      ? kind.routeMissing(g, routeEdit.draft, routeEdit.draft.subscriptionId === NEW_SUBSCRIPTION_ID, routeEdit.routeId)
       : []),
     ...(routeEdit?.draft.subscriptionId === NEW_SUBSCRIPTION_ID && defining
       ? [
@@ -630,6 +636,12 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
 
   const properties = ownType?.promotedProperties ?? [];
   const every = `Every ${kind.arrivals.replace(/s$/, "")}`;
+  const whenOf = (d: { fallback: boolean; matchExpression: MatchGroup | null }): WhenView => ({
+    ...conditionLinesOf(d.matchExpression, properties),
+    fallback: d.fallback,
+    every,
+    otherwise: OTHERWISE,
+  });
   /** The partner list's name, or the one the route came with while that list loads. */
   const partnerNameOf = (id: number | "none", fallback: string | null = null) =>
     id === "none" ? null : (partners.data?.find((p) => p.id === id)?.name ?? fallback ?? "…");
@@ -648,11 +660,11 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
     ...g.routes.map((r) => {
       // The open route reads from its draft, so a rename or a new filter shows as it is typed.
       const draft = routeEdit?.routeId === r.id ? routeEdit.draft : routeDraftOf(r);
-      const named = draft.name.trim() !== "";
       const v = {
         id: r.id,
-        title: routeTitle(draft, properties, every),
-        condition: named ? (draft.fallback ? OTHERWISE : conditionText(draft.matchExpression, properties, every)) : undefined,
+        title: draft.name.trim() || r.subscriptionName || `#${r.subscriptionId}`,
+        condition: draft.fallback ? OTHERWISE : conditionText(draft.matchExpression, properties, every),
+        when: whenOf(draft),
         fallback: draft.fallback,
         partnerName: partnerNameOf(draft.partner, draft.partner === r.partnerId ? r.partnerName : null),
         noPartner: kind.noPartner.card,
@@ -675,12 +687,9 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
       ? [
           {
             id: "new" as const,
-            title: routeTitle(routeEdit.draft, properties, every),
-            condition: routeEdit.draft.name.trim()
-              ? routeEdit.draft.fallback
-                ? OTHERWISE
-                : conditionText(routeEdit.draft.matchExpression, properties, every)
-              : undefined,
+            title: routeEdit.draft.name.trim() || "New route",
+            condition: routeEdit.draft.fallback ? OTHERWISE : conditionText(routeEdit.draft.matchExpression, properties, every),
+            when: whenOf(routeEdit.draft),
             fallback: routeEdit.draft.fallback,
             partnerName: partnerNameOf(routeEdit.draft.partner),
             noPartner: kind.noPartner.card,
@@ -742,6 +751,7 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
           {kind.RouteFields && (
             <kind.RouteFields
               gateway={g}
+              routeId={routeEdit.routeId}
               draft={routeEdit.draft}
               onChange={(patch) => setRouteEdit((r) => (r ? { ...r, draft: { ...r.draft, ...patch } } : r))}
               disabled={!canEdit}

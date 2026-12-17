@@ -1,18 +1,21 @@
 import type { ApiGatewayDetail } from "../../api";
+import { Button } from "../../components/ui/basics";
 import { Checkbox, Field, Select } from "../../components/ui/forms";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import type { StudioRouteFieldsProps } from "../bus-gateways/studio/kind";
+import { andList, answerClashes, routeLabel } from "./answerClash";
 
 /**
  * What only a route on an API gateway answers: which callers it is for, whether its result answers
  * them, whether it runs at all, and - for a new one - what its subscription carries.
  */
-export function ApiRouteFields({ gateway: g, draft, onChange, disabled, isNew }: StudioRouteFieldsProps<ApiGatewayDetail>) {
+export function ApiRouteFields({ gateway: g, routeId, draft, onChange, disabled, isNew }: StudioRouteFieldsProps<ApiGatewayDetail>) {
   // What its callers send: the types a route here can run.
   const types = [...new Map(g.callers.map((c) => [c.informationTypeId, c.informationTypeName])).entries()];
   const typeId = draft.informationTypeId ?? types[0]?.[0] ?? null;
   const ofType = g.callers.filter((c) => c.informationTypeId === typeId);
   const named = draft.callers.length > 0;
+  const clashes = answerClashes(g, routeId, draft, typeId);
 
   return (
     <div className="space-y-5">
@@ -49,8 +52,44 @@ export function ApiRouteFields({ gateway: g, draft, onChange, disabled, isNew }:
             description="Its result is what a /sync call from its callers gets back. One route per caller."
             checked={draft.answersCaller}
             disabled={disabled}
-            onChange={(e) => onChange({ answersCaller: e.target.checked })}
+            onChange={(e) => onChange({ answersCaller: e.target.checked, takeAnswer: false })}
           />
+          {clashes.length > 0 && (
+            <div
+              role="status"
+              className={`space-y-2 rounded-lg px-2.5 py-2 text-[12px] ${draft.takeAnswer ? "bg-ink-100 text-ink-700" : "bg-warn-100 text-warn-700"}`}
+            >
+              {clashes.map((c) => (
+                <p key={c.route.id}>
+                  {draft.takeAnswer ? (
+                    <>
+                      On save, "{routeLabel(c.route)}" stops answering {andList(c.shared)}
+                      {c.alsoLoses.length > 0 && <>, and {andList(c.alsoLoses)} too, so they get the gateway's no-route answer</>}.
+                    </>
+                  ) : (
+                    <>
+                      "{routeLabel(c.route)}" answers {andList(c.shared)} now. A /sync call gets one answer.
+                      {c.alsoLoses.length > 0 && <> It also answers {andList(c.alsoLoses)}, who would lose their answer.</>}
+                    </>
+                  )}
+                </p>
+              ))}
+              {!disabled &&
+                (draft.takeAnswer ? (
+                  <Button size="sm" title="Keep the other route answering. This route then can't answer too." onClick={() => onChange({ takeAnswer: false })}>
+                    Undo
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    title="The other route stops answering these callers when you save. Both changes save together."
+                    onClick={() => onChange({ takeAnswer: true })}
+                  >
+                    Make this route answer {andList(clashes.flatMap((c) => c.shared).filter((n, i, all) => all.indexOf(n) === i))} instead
+                  </Button>
+                ))}
+            </div>
+          )}
           <Checkbox
             label="Runs"
             description="Off keeps the route, but it runs nothing."

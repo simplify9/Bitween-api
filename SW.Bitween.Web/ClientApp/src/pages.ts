@@ -96,7 +96,7 @@ export const PAGES = definePages({
     nav: { group: "operate", icon: ArrowLeftRight },
     keywords: ["documents", "messages", "traffic"],
   },
-  exchangeNew: { path: "exchanges/new", title: "New exchange", permission: "exchanges.operate", parent: "exchanges" },
+  exchangeNew: { path: "exchanges/new", title: "Send in", permission: "exchanges.operate", parent: "exchanges" },
   scheduledRetries: {
     path: "scheduled-retries",
     title: "Scheduled retries",

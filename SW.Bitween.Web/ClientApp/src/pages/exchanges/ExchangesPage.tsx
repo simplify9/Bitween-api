@@ -155,7 +155,11 @@ export function ExchangesPage() {
     placeholderData: keepPreviousData,
     enabled: !grouped,
   });
-  const [expandedArrivals, setExpandedArrivals] = useState<Set<string>>(new Set());
+  // A link to one arrival - Send in lands on one - opens it, so what it led to shows at once.
+  const [expandedArrivals, setExpandedArrivals] = useState<Set<string>>(() => {
+    const one = searchParams.get("arrivalId");
+    return new Set(one ? [one] : []);
+  });
   const toggleArrival = (id: string) =>
     setExpandedArrivals((prev) => {
       const next = new Set(prev);
@@ -511,10 +515,10 @@ export function ExchangesPage() {
               fetching={grouped ? arrivals.isFetching : isFetching}
             />
             <Can permission="exchanges.operate">
-              <Link to="/exchanges/new">
+              <Link to="/exchanges/new" title="Send a document into Bitween by hand, as if it had arrived.">
                 <Button variant="primary">
                   <Plus className="size-4" aria-hidden />
-                  New exchange
+                  Send in
                 </Button>
               </Link>
             </Can>

@@ -20,7 +20,7 @@ An API gateway gives partners one HTTP endpoint. It has **callers**, the partner
 - **A route** runs one API gateway subscription of its callers' type. It has:
   - **callers**: the partners it is for, or none for every caller of its subscription's type;
   - a **condition** over the call's promoted properties, optional;
-  - **answers the caller**: its result is what a `/sync` call from its callers gets back. At most one route answers each caller;
+  - **answers the caller**: its result is what a `/sync` call from its callers gets back. At most one route answers each caller; a route can take the answer from another in one save;
   - **runs as**: whose `{{partner.…}}` values it runs with. Empty runs as the caller;
   - **off**: kept, but runs nothing.
 
