@@ -279,6 +279,10 @@ public static class SettingsCatalog
             "The cloud-storage key prefix custom adapter packages are downloaded from. Handed to the serverless runner when it's configured at startup.",
             SettingKind.String, t => t.Bitween.AdapterPath),
 
+        View("Bitween.AdapterCachePath", "Adapters", "Adapter cache folder",
+            "The folder on this server custom adapter packages are unpacked into and run from. Under a Windows service it defaults to %ProgramData%\\Bitween\\adapters.",
+            SettingKind.String, t => t.Bitween.AdapterCachePath),
+
         View("Bitween.ServerlessCommandTimeout", "Adapters", "Custom adapter timeout (seconds)",
             "How long a custom adapter may run before the serverless runner gives up on it.",
             SettingKind.Number, t => t.Bitween.ServerlessCommandTimeout.ToString(CultureInfo.InvariantCulture)),

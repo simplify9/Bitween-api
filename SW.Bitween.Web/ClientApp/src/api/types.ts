@@ -2016,11 +2016,20 @@ export interface InstanceAbout {
   build: string | null;
   node: { name: string; startedOn: string; runtime: string; os: string; dataSources: boolean };
   database: string;
-  storage: { provider: string; adapterPath: string; documentPrefix: string };
+  storage: { provider: string; adapterPath: string; adapterCachePath: string | null; documentPrefix: string };
   broker: { queuePrefix: string; managementConfigured: boolean };
   health: { name: string; status: string; durationMs: number; description: string | null; error: string | null }[];
   adapters: {
-    runtimes: { name: string; available: boolean; version: string | null; reason: string | null }[];
+    runtimes: {
+      name: string;
+      /** False when adapters on it can't run on this host at all, such as Python on Windows. */
+      supported: boolean;
+      available: boolean;
+      version: string | null;
+      reason: string | null;
+      /** What to know even when it runs, such as which .NET version adapters need. */
+      note: string | null;
+    }[];
     pip: { available: boolean; version: string | null; reason: string | null };
     npm: { available: boolean; version: string | null; reason: string | null };
     commandTimeoutSeconds: number;

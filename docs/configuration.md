@@ -78,12 +78,13 @@ applications the same `Token` values. Until they match, `Bus:OnInvalidUserToken`
 | `AdminDatabaseName` | `defaultdb` | PostgreSQL maintenance database, used when the target database has to be created. |
 | `UseAzureManagedIdentity` | `false` | Authenticate to Azure SQL or Azure Database for PostgreSQL with a managed identity. |
 | `AzureManagedIdentityClientId` | | Client id of a user-assigned identity. Falls back to `AZURE_CLIENT_ID` or `MSI_CLIENT_ID`. |
-| `StorageProvider` | `S3` | `S3`, `AS` for Azure Blob, `OC` for Oracle Cloud, or `Local`. `Local` is refused outside Development. |
+| `StorageProvider` | `S3` | `S3`, `AS` for Azure Blob, `OC` for Oracle Cloud, `FileSystem` for a folder on the server, or `Local`. `Local` is refused outside Development. |
 | `DocumentPrefix` | `temp30/Bitweendocs` | First value of the runtime setting: the storage key prefix new exchange files are written under. |
 | `PublicUrl` | | The address partners reach Bitween on, such as `https://bitween.example.com`. The chart sets it from its host name. Exchange file links are built on it, including aggregation roll-ups. Without it, roll-ups link through the instance's own address, which only adapters running in Bitween can open. Password reset emails need it too. AI apps signing in to `/mcp` with OAuth are given addresses built on it too. An app can start a [connection's approval](connection-approval.md) only when it is set: it is where the provider sends the person back to. |
 | `ExchangeRetentionDays`, `ArchiveExchanges`, `ExchangeRetentionCron` | `0`, `true`, `0 0 4 * * ?` | First values of the retention settings. |
 | `Version` | | Leave it unset. A Bitween's release, as `10.0.93`, is stamped on its build by CI, so every image knows it wherever it runs: **Settings, About** shows it, with the commit as the build (`10.0.93+<commit>`), and an adapter's or connector's "needs Bitween X or later" is checked against it. A build CI didn't stamp, as a local one, is `10.0.0`. Set this only to override the stamped version. |
 | `AdapterPath` | `adapters` | Storage key prefix for custom adapter packages. |
+| `AdapterCachePath` | `adapters` in the install folder; `%ProgramData%\Bitween\adapters` under a Windows service | The local folder custom adapter packages are unpacked into and run from. A relative path is taken from the install folder. Bitween won't start if it can't write it. |
 | `ServerlessCommandTimeout` | `300` | Seconds a custom adapter may run. |
 | `NativeAdapterTimeout` | `900` | Seconds one call to a built-in adapter may take. Past it the exchange fails as a timeout, which a retry policy can retry, and the adapter's connection is closed. Without it, a server that accepts a connection and never answers held its place in the processing queue for good. The call can't be stopped, only left, so it may still finish: a retry can deliver twice what a hung partner did receive. `0` for no limit. |
 | `CircuitBreakerFailures` | `5` | Failures in a row (timeouts, refused or dropped connections, 429, any 5xx but 501) after which the built-in HTTP, SMTP, SFTP and FTP handlers stop calling that destination for a while and fail its deliveries at once, as a 503. Counted per destination (scheme, host and port) and per replica. `0` switches it off. See [Adapters](adapters.md#when-a-destination-keeps-failing). |
@@ -141,6 +142,7 @@ Storage credentials live in the `CloudFiles` section and are read by the `Simply
 | `S3` | `AccessKeyId`, `SecretAccessKey`, `ServiceUrl`, `BucketName` |
 | `AS` | `AccountName`, `AccessKeyId`, `SecretAccessKey`, `ServiceUrl`, `BucketName`, `Managed`, `ManagedIdentityClientId`, `PublicServiceUrl`, and for deleting files by age `SubscriptionId`, `ResourceGroupName`, optionally `StorageAccountName` |
 | `OC` | `TenantId`, `FingerPrint`, `UserId`, `RSAKey`, `Region`, `NamespaceName`, `BucketName` |
+| `FileSystem` | `RootPath` (an absolute folder or UNC path), optionally `BucketName` (a folder under it), `DisableAutoLifecycle`, `SweepInterval` (`01:00:00`) |
 | `Local` | `BucketName`, and optionally `StoragePath` |
 
 S3-compatible stores other than AWS work with the S3 keys and their own `ServiceUrl`. Recent AWS SDKs upload with a trailing checksum by default, which some of these stores save into the file itself. SimplyWorks.CloudFiles 10.0.2 and later (the `releases/r10.0` line) turn that off. On the `releases/r8.0` line, set `AWS_REQUEST_CHECKSUM_CALCULATION` and `AWS_RESPONSE_CHECKSUM_VALIDATION` to `when_required`.
