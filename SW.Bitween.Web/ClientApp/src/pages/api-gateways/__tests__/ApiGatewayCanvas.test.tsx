@@ -76,4 +76,42 @@ describe("an API gateway's canvas", () => {
     await expect.poll(() => sent.length).toBe(1);
     expect(sent[0]).toMatchObject({ routeId: 1, subscriptionId: 41, callers: [7, 8], answersCaller: false, inactive: false });
   });
+
+  it("warns when a route would answer a caller another route answers, and switches it in one save", async () => {
+    const sent: Record<string, unknown>[] = [];
+    const { user } = openGateway(detail, [
+      http.post(apiPath("/apigateways/15/updateroute"), async ({ request }) => {
+        sent.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json(null);
+      }),
+      http.get(apiPath("/subscriptions/42"), () => new HttpResponse(null, { status: 404 })),
+    ]);
+
+    await user.click(await screen.findByRole("button", { name: "Route: Notify Globex" }, { timeout: 5000 }));
+    await user.click(await screen.findByRole("checkbox", { name: /Answers the caller/ }));
+    const warning = screen.getByRole("status");
+    expect(warning).toHaveTextContent('"Save to ERP" answers Globex now');
+    expect(warning).toHaveTextContent("It also answers Acme");
+    expect(screen.getByText(/Save to ERP" answers them now/)).toBeVisible();
+
+    await user.click(within(warning).getByRole("button", { name: "Make this route answer Globex instead" }));
+    expect(warning).toHaveTextContent('On save, "Save to ERP" stops answering Globex, and Acme too');
+    expect(screen.getByText(/takes the answer from the other route/)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await expect.poll(() => sent.length).toBe(1);
+    expect(sent[0]).toMatchObject({ routeId: 2, answersCaller: true, takeAnswer: true });
+  });
+
+  it("filters by a partner that calls, or that a route runs as", async () => {
+    const { user } = openGateway({
+      ...detail,
+      routes: [...detail.routes, route(4, { name: "Runs as Initech", partnerId: 9, partnerName: "Initech" })],
+    });
+
+    await user.click(await screen.findByRole("combobox", { name: "Partner" }, { timeout: 5000 }));
+    expect(screen.getByRole("option", { name: /Acme.*calls this gateway/ })).toBeVisible();
+    await user.click(screen.getByRole("option", { name: /Initech.*a route runs as it/ }));
+    expect(screen.getByText("1 of 4 routes")).toBeVisible();
+  });
 });

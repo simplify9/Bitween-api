@@ -111,6 +111,8 @@ export interface RouteDraft {
   fallback: boolean;
   /** Scheduled job only: the item names it takes, e.g. returns_*. "" takes every name. */
   namePattern: string;
+  /** API gateway only: on save, routes answering any of its callers stop answering. */
+  takeAnswer?: boolean;
 }
 
 export const routeDraftOf = (r: StudioRoute): RouteDraft => ({

@@ -387,6 +387,7 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
           routeEdit.draft.subscriptionId !== routeEdit.saved.subscriptionId && "subscription",
           JSON.stringify(routeEdit.draft.callers) !== JSON.stringify(routeEdit.saved.callers) && "callers",
           routeEdit.draft.answersCaller !== routeEdit.saved.answersCaller && "answers the caller",
+          routeEdit.draft.answersCaller && routeEdit.draft.takeAnswer && "takes the answer from the other route",
           routeEdit.draft.inactive !== routeEdit.saved.inactive && (routeEdit.draft.inactive ? "off" : "on"),
         ].filter((x): x is string => typeof x === "string"));
   const subscriptionChanges = (e: SubscriptionEdit) =>
@@ -581,7 +582,7 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
   const missing = [
     ...(g && settings !== null && kind.settings?.missing ? kind.settings.missing(settings, g) : []),
     ...(routeEdit && (isNewRoute || routeIsDirty) && kind.routeMissing
-      ? kind.routeMissing(g, routeEdit.draft, routeEdit.draft.subscriptionId === NEW_SUBSCRIPTION_ID)
+      ? kind.routeMissing(g, routeEdit.draft, routeEdit.draft.subscriptionId === NEW_SUBSCRIPTION_ID, routeEdit.routeId)
       : []),
     ...(routeEdit?.draft.subscriptionId === NEW_SUBSCRIPTION_ID && defining
       ? [
@@ -750,6 +751,7 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
           {kind.RouteFields && (
             <kind.RouteFields
               gateway={g}
+              routeId={routeEdit.routeId}
               draft={routeEdit.draft}
               onChange={(patch) => setRouteEdit((r) => (r ? { ...r, draft: { ...r.draft, ...patch } } : r))}
               disabled={!canEdit}

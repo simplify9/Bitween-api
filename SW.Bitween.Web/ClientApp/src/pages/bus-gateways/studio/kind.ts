@@ -59,6 +59,8 @@ export interface StudioPartProps<G extends StudioGateway, S = undefined> {
 /** A route's own fields only some kinds have, above the ones every route has. */
 export interface StudioRouteFieldsProps<G extends StudioGateway> {
   gateway: G;
+  /** The route being edited; "new" before it is saved. */
+  routeId: number | "new";
   draft: RouteDraft;
   onChange: (patch: Partial<RouteDraft>) => void;
   disabled: boolean;
@@ -118,13 +120,14 @@ export interface StudioKind<G extends StudioGateway, S = undefined> {
   /** What a route's card says beyond its name, filter and partner. */
   routeFacts?: (gateway: G, draft: RouteDraft) => { callers?: string; answers?: boolean; off?: boolean; pattern?: string };
   /** What still blocks saving a route. */
-  routeMissing?: (gateway: G, draft: RouteDraft, definingSubscription: boolean) => string[];
+  routeMissing?: (gateway: G, draft: RouteDraft, definingSubscription: boolean, routeId: number | "new") => string[];
   /** The partners the canvas filter offers, and whether a route is theirs. */
   filter: {
     label: string;
     /** An option for routes with no partner of their own, where that means something. */
     none?: string;
-    partners: (gateway: G) => { id: number; name: string }[];
+    /** A hint says how the partner is tied to the routes, where there is more than one way. */
+    partners: (gateway: G) => { id: number; name: string; hint?: string }[];
     has: (gateway: G, route: StudioRoute, partnerId: number) => boolean;
   };
   settings?: StudioSettings<G, S>;

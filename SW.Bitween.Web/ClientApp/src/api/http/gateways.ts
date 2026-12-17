@@ -147,6 +147,7 @@ const apiRouteBody = (r: ApiGatewayRouteInput) => ({
     : { subscriptionId: r.subscriptionId }),
   callers: r.callers,
   answersCaller: r.answersCaller,
+  takeAnswer: r.takeAnswer ?? false,
   inactive: r.inactive,
   fallback: r.fallback,
   partnerId: r.partnerId,
