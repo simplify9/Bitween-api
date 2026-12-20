@@ -24,6 +24,8 @@ export function CanvasFilters({
   onJump,
   panelsHidden,
   onShowPanels,
+  view,
+  onView,
 }: {
   value: RouteFilters;
   onChange: (next: RouteFilters) => void;
@@ -39,6 +41,9 @@ export function CanvasFilters({
   onJump: () => void;
   panelsHidden: boolean;
   onShowPanels: () => void;
+  /** Routes drawn on the canvas, or listed as table rows. */
+  view?: "canvas" | "table";
+  onView?: (view: "canvas" | "table") => void;
 }) {
   const filtering = value.query.trim() !== "" || value.partner !== "" || value.state !== "all";
   return (
@@ -94,6 +99,29 @@ export function CanvasFilters({
           </button>
         ))}
       </div>
+      {onView && (
+        <div className="flex rounded-lg border border-ink-200 bg-white p-0.5" role="group" aria-label="Show routes as">
+          {(
+            [
+              { value: "canvas", label: "Canvas", title: "Every route drawn on the canvas, with its pipeline" },
+              { value: "table", label: "Table", title: "Every route as a row: sortable, for many routes" },
+            ] as const
+          ).map((v) => (
+            <button
+              key={v.value}
+              type="button"
+              onClick={() => onView(v.value)}
+              aria-pressed={(view ?? "canvas") === v.value}
+              title={v.title}
+              className={`rounded-md px-2 py-1 text-[12px] font-medium ${
+                (view ?? "canvas") === v.value ? "bg-ink-800 text-white" : "text-ink-600 hover:bg-ink-100"
+              }`}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
+      )}
       <span className="px-1 text-[12px] text-ink-500 tabular-nums" title="Routes matching the search and filters">
         {`${filtering ? `${shown} of ${total}` : total} route${total === 1 ? "" : "s"}`}
       </span>
