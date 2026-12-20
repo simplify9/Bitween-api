@@ -254,6 +254,12 @@ function buildExchangeFilters(query: ExchangeQuery): URLSearchParams {
     params.append("filter", `ReceiveAttemptId:1:${query.receiveAttemptId}`);
   if (query.correlationId?.trim()) params.append("filter", `CorrelationId:1:${query.correlationId.trim()}`);
   if (query.arrivalId?.trim()) params.append("filter", `ArrivalId:1:${query.arrivalId.trim()}`);
+  // The deliveries of every arrival on a page of the grouped list, in one read.
+  if (query.arrivalIds?.length)
+    params.append(
+      "filter",
+      query.arrivalIds.length === 1 ? `ArrivalId:1:${query.arrivalIds[0]}` : `ArrivalId:9:text|${query.arrivalIds.join("|")}`,
+    );
   if (query.latest) params.append("filter", "LatestOnly:1:true");
   // Each named property carries its own key and text, so the server looks for the text inside that
   // key's value, and every one has to hold. Text to find in any property has no key to pair with.

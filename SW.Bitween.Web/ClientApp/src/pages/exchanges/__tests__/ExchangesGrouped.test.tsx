@@ -95,14 +95,21 @@ describe("grouping by arrival", () => {
     });
 
     const first = (await screen.findByText("orders.json")).closest("tr")!;
-    expect(within(first).getByText("3 deliveries")).toBeTruthy();
-    expect(within(first).getByText(", 1 failed")).toBeTruthy();
     expect(within(first).getByText("Failed")).toBeTruthy();
     expect(within(screen.getByText("unrouted.json").closest("tr")!).getByText("No route")).toBeTruthy();
+    // Where it went and how, worst first, and the error that failed it - without opening it.
+    const chips = await within(first).findAllByRole("button", { name: /^Open the .* delivery/ });
+    expect(chips.map((c) => c.getAttribute("aria-label"))).toEqual([
+      "Open the Map to System C delivery: Failed",
+      "Open the Save to ERP delivery: Success",
+    ]);
+    expect(within(first).getByText("Connection refused")).toBeTruthy();
+    // One read for every arrival on the page; the one nothing matched isn't asked about.
+    expect(asked.some((q) => q.getAll("filter").includes("ArrivalId:1:a-1") && q.getAll("filter").includes("LatestOnly:1:true"))).toBe(true);
 
     await user.click(within(first).getByRole("button", { name: "Show its deliveries" }));
-    expect(await screen.findByText(/Map to System C/)).toBeTruthy();
-    expect(asked.some((q) => q.getAll("filter").includes("ArrivalId:1:a-1"))).toBe(true);
+    // The arrival's own row, and its delivery's under it.
+    await vi.waitFor(() => expect(screen.getAllByRole("row", { name: /Map to System C/ }).length).toBeGreaterThan(1));
   });
 
   it("groups by default, and shows the flat list on its own while the server can't group yet", async () => {
@@ -172,8 +179,9 @@ describe("grouping by arrival", () => {
           arrivalsAsked++;
           return HttpResponse.json({ result: [arrival("a-1")], totalCount: 0 });
         }),
-        http.get(/\/api\/xchanges(\?|$)/, () => {
-          flatAsked++;
+        http.get(/\/api\/xchanges(\?|$)/, ({ request }) => {
+          // The page's own read of its arrivals' deliveries isn't the flat list.
+          if (!new URL(request.url).searchParams.getAll("filter").some((f) => f.startsWith("ArrivalId:"))) flatAsked++;
           return HttpResponse.json({ result: [], totalCount: 0 });
         }),
       ],
@@ -198,5 +206,33 @@ describe("grouping by arrival", () => {
 
     await user.click(await screen.findByRole("button", { name: "Edit filter: Arrival is a-1" }));
     expect(await screen.findByDisplayValue("a-1")).toBeTruthy();
+  });
+
+  it("opens an arrival with one delivery in one click, showing its values, route and pipeline", async () => {
+    const { user, router } = renderApp("/exchanges", {
+      handlers: [
+        ...around,
+        http.get(apiPath("/arrivals"), () =>
+          HttpResponse.json({ result: [arrival("a-1", { deliveries: 1, failed: 1 })], totalCount: 0 }),
+        ),
+        http.get(/\/api\/xchanges(\?|$)/, () =>
+          HttpResponse.json({
+            result: [{ ...delivery("x-2", "Map to System C", false), promotedProperties: { awb: "AWB-1" } }],
+            totalCount: 0,
+          }),
+        ),
+        http.get(apiPath("/xchanges/x-2"), () => HttpResponse.json(null, { status: 404 })),
+        http.get(apiPath("/arrivals/a-1"), () => HttpResponse.json(arrival("a-1", { deliveries: 1, failed: 1 }))),
+      ],
+    });
+
+    const row = await screen.findByRole("row", { name: "Open exchange x-2" });
+    expect(within(row).getByText("AWB-1")).toBeTruthy();
+    expect(within(row).getByText("Map to System C")).toBeTruthy();
+    expect(within(row).getByText(/^Failed while/)).toBeTruthy();
+    expect(within(row).queryByRole("button", { name: "Show its deliveries" })).toBeNull();
+
+    await user.click(row);
+    expect(router.state.location.search).toContain("x-2");
   });
 });

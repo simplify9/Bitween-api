@@ -328,6 +328,24 @@ public class ArrivalTests(BitweenFixture fixture)
             .Handle(arrivalId);
     }
 
+    [Fact]
+    public async Task The_deliveries_of_a_page_of_arrivals_are_read_in_one_search()
+    {
+        var (docId, subs) = await Routes(2);
+        var first = await Submit(docId);
+        var second = await Submit(docId);
+
+        await using var scope = fixture.CreateScope();
+        var search = new SW.Bitween.Resources.Xchanges.Search(scope.ServiceProvider.GetRequiredService<BitweenDbContext>(),
+            scope.ServiceProvider.GetRequiredService<XchangeService>(), scope.Superuser());
+        var response = (SearchyResponse<XchangeRow>)await search.Handle(
+            new SearchyRequest([$"ArrivalId:9:text|{first.Id}|{second.Id}", "LatestOnly:1:true"]) { PageSize = 50 });
+
+        var rows = response.Result.Where(r => r.SubscriptionId != null).ToList();
+        Assert.Equal(4, rows.Count);
+        Assert.Equal(new[] { first.Id, second.Id }.Order(), rows.Select(r => r.ArrivalId).Distinct().Order());
+    }
+
     private async Task<string[]> Grouped(params string[] filters) =>
         (await GroupedRows(filters)).Select(r => r.Id).ToArray();
 
