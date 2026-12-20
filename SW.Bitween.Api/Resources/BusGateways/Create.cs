@@ -32,6 +32,7 @@ public class Create(BitweenDbContext dbContext, RequestContext requestContext, I
                 Endpoint = model.DataSourceId == null ? null : model.Endpoint,
                 EndpointProperties = model.EndpointProperties ?? new()
             };
+            Services.EntryCheck.Apply(entity, model.Checks);
 
             _dbContext.Add(entity);
             await _dbContext.SaveChangesAsync();

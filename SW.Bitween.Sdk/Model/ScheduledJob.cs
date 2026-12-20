@@ -45,6 +45,9 @@ namespace SW.Bitween.Model
         public bool Inactive { get; set; }
 
         public NoRouteAction WhenNoRoute { get; set; }
+
+        /// <summary>What every item is checked against before its routes run. Left out on update, kept.</summary>
+        public EntryChecks? Checks { get; set; }
     }
 
     public class ScheduledJobUpdate : ScheduledJobCreate

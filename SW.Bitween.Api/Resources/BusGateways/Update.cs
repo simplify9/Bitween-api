@@ -33,6 +33,7 @@ public class Update(BitweenDbContext dbContext, RequestContext requestContext, I
             entity.Endpoint = model.DataSourceId == null ? null : model.Endpoint;
             // A secret the form sent back masked keeps what is stored; one never stored is dropped.
             entity.EndpointProperties = DataSources.Secrets.Merge(entity.EndpointProperties, model.EndpointProperties ?? new());
+            Services.EntryCheck.Apply(entity, model.Checks);
 
             await _dbContext.SaveChangesAsync();
             await cache.BroadcastRevoke();

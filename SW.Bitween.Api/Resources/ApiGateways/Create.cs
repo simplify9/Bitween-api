@@ -26,6 +26,7 @@ public class Create(BitweenDbContext dbContext, RequestContext requestContext)
                 GatewayAuthentication.Apply(entity, model.Authentication);
             SyncAnswerLevels.Apply(entity, model.SyncAnswers);
             GatewayAnswers.Apply(entity, model.Answers);
+            Services.EntryCheck.Apply(entity, model.Checks);
 
             dbContext.Add(entity);
             await dbContext.SaveChangesAsync();

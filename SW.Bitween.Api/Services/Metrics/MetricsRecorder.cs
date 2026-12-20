@@ -11,7 +11,7 @@ namespace SW.Bitween.Services.Metrics;
 public enum ExchangeOutcome { Succeeded, BadResponse, Failed }
 
 /// <summary>Where in its run a failed exchange failed.</summary>
-public enum FailedAt { Elsewhere, Mapper, Handler }
+public enum FailedAt { Elsewhere, Mapper, Handler, Checks }
 
 public enum AdapterFailure { None, Error, Timeout, LimitStop, Crash }
 

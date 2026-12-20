@@ -24,5 +24,8 @@ namespace SW.Bitween.Model
     {
         public int SubscriptionId { get; set; }
         public int? PartnerId { get; set; }
+
+        /// <summary>The route that took it, for its delivery to carry.</summary>
+        public int? RouteId { get; set; }
     }
 }

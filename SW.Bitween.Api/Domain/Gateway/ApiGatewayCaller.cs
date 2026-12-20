@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using SW.Bitween.Model;
 using SW.PrimitiveTypes;
 
@@ -33,6 +34,15 @@ public class ApiGatewayCaller : IAudited, ISyncAnswerLevel, IGatewayAnswers
     public string NoRouteBody { get; set; }
     public int? UnansweredStatus { get; set; }
     public string UnansweredBody { get; set; }
+
+    /// <summary>Whether the schema is checked on its calls; null does as the gateway does.</summary>
+    public bool? SchemaCheck { get; set; }
+
+    /// <summary>How its own rules sit with the gateway's.</summary>
+    public CheckRulesMode RulesMode { get; set; }
+
+    /// <summary>Its own rules, for Add and Replace.</summary>
+    public List<CheckRule> CheckRules { get; set; } = new();
 
     public DateTime CreatedOn { get; set; }
     public string CreatedBy { get; set; }

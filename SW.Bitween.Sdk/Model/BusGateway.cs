@@ -31,6 +31,9 @@ namespace SW.Bitween.Model
         /// adapter - see BusGateway.EndpointProperties on the entity.
         /// </summary>
         public Dictionary<string, string> EndpointProperties { get; set; } = new();
+
+        /// <summary>What every message is checked against before its routes run. Left out on update, kept.</summary>
+        public EntryChecks? Checks { get; set; }
     }
 
     public class BusGatewayUpdate : BusGatewayCreate

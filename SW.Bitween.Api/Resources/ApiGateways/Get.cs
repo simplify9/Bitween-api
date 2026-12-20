@@ -46,6 +46,7 @@ namespace SW.Bitween.Resources.ApiGateways
                 SyncAnswers = SyncAnswerLevels.Read(gateway),
                 DefaultSyncAnswers = SyncAnswerLevels.Defaults(options),
                 Answers = GatewayAnswers.Read(gateway),
+                Checks = Services.EntryCheck.Read(gateway),
                 Authentication = GatewayAuthentication.Read(gateway),
                 DefaultKeyHeader = options.PartnerKeyHeader,
                 PartnersCount = gateway.Callers.Count,
@@ -59,6 +60,7 @@ namespace SW.Bitween.Resources.ApiGateways
                     DocumentName = c.Document.Name,
                     SyncAnswers = SyncAnswerLevels.Read(c),
                     Answers = GatewayAnswers.Read(c),
+                    Checks = Services.EntryCheck.Read(c),
                 }).ToList(),
                 Routes = gateway.Routes.OrderBy(r => r.Id).Select(r => new ApiGatewayRouteDto
                 {

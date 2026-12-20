@@ -130,6 +130,7 @@ public class BitweenDbContext(DbContextOptions options, RequestContext requestCo
                 ag.Property(p => p.PartnerKeyHeader).HasMaxLength(100);
                 ag.Property(p => p.NoRouteBody).HasMaxLength(GatewayAnswers.BodyMaxLength);
                 ag.Property(p => p.UnansweredBody).HasMaxLength(GatewayAnswers.BodyMaxLength);
+                ag.Property(p => p.CheckRules).HasCheckRulesConversion();
                 ag.HasMany(p => p.Callers).WithOne(p => p.ApiGateway).HasForeignKey(p => p.ApiGatewayId)
                     .OnDelete(DeleteBehavior.Restrict);
             });
@@ -146,6 +147,8 @@ public class BitweenDbContext(DbContextOptions options, RequestContext requestCo
                     .OnDelete(DeleteBehavior.Restrict);
                 agc.Property(p => p.NoRouteBody).HasMaxLength(GatewayAnswers.BodyMaxLength);
                 agc.Property(p => p.UnansweredBody).HasMaxLength(GatewayAnswers.BodyMaxLength);
+                agc.Property(p => p.RulesMode).HasConversion<byte>();
+                agc.Property(p => p.CheckRules).HasCheckRulesConversion();
             });
 
             modelBuilder.Entity<RouteCaller>(rc =>
@@ -327,6 +330,7 @@ public class BitweenDbContext(DbContextOptions options, RequestContext requestCo
                     .OnDelete(DeleteBehavior.Restrict);
                 bg.HasMany(p => p.Routes).WithOne(p => p.BusGateway).HasForeignKey(p => p.BusGatewayId)
                     .OnDelete(DeleteBehavior.Restrict);
+                bg.Property(p => p.CheckRules).HasCheckRulesConversion();
             });
 
             modelBuilder.Entity<Route>(bgr =>
@@ -934,6 +938,7 @@ public class BitweenDbContext(DbContextOptions options, RequestContext requestCo
                 b.Property(p => p.ReceiverVersion).HasMaxLength(50);
                 b.Property(p => p.ReceiverProperties).EncryptedJsonb();
                 b.Property(p => p.WhenNoRoute).HasConversion<byte>();
+                b.Property(p => p.CheckRules).HasCheckRulesConversion();
                 b.HasOne<Document>().WithMany().HasForeignKey(p => p.DocumentId).OnDelete(DeleteBehavior.Restrict);
                 b.HasOne<DataSource>().WithMany().HasForeignKey(p => p.DataSourceId).IsRequired(false)
                     .OnDelete(DeleteBehavior.Restrict);

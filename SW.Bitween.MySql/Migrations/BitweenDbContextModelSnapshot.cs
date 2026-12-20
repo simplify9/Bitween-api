@@ -1258,6 +1258,9 @@ namespace SW.Bitween.MySql.Migrations
                     b.Property<int>("AuthMethod")
                         .HasColumnType("int");
 
+                    b.Property<string>("CheckRules")
+                        .HasColumnType("longtext");
+
                     b.Property<string>("CreatedBy")
                         .HasColumnType("longtext");
 
@@ -1310,6 +1313,9 @@ namespace SW.Bitween.MySql.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)");
 
+                    b.Property<bool>("SchemaCheck")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<string>("SignatureHeader")
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)");
@@ -1352,6 +1358,9 @@ namespace SW.Bitween.MySql.Migrations
                     b.Property<int>("PartnerId")
                         .HasColumnType("int");
 
+                    b.Property<string>("CheckRules")
+                        .HasColumnType("longtext");
+
                     b.Property<string>("CreatedBy")
                         .HasColumnType("longtext");
 
@@ -1380,6 +1389,12 @@ namespace SW.Bitween.MySql.Migrations
                     b.Property<int?>("NoRouteStatus")
                         .HasColumnType("int");
 
+                    b.Property<byte>("RulesMode")
+                        .HasColumnType("tinyint unsigned");
+
+                    b.Property<bool?>("SchemaCheck")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<string>("UnansweredBody")
                         .HasMaxLength(4000)
                         .HasColumnType("varchar(4000)");
@@ -1403,6 +1418,9 @@ namespace SW.Bitween.MySql.Migrations
                         .HasColumnType("int");
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CheckRules")
+                        .HasColumnType("longtext");
 
                     b.Property<string>("CreatedBy")
                         .HasColumnType("longtext");
@@ -1437,6 +1455,9 @@ namespace SW.Bitween.MySql.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("varchar(200)");
+
+                    b.Property<bool>("SchemaCheck")
+                        .HasColumnType("tinyint(1)");
 
                     b.HasKey("Id");
 
@@ -1966,6 +1987,9 @@ namespace SW.Bitween.MySql.Migrations
                         .HasMaxLength(1024)
                         .HasColumnType("varchar(1024)");
 
+                    b.Property<int?>("RouteId")
+                        .HasColumnType("int");
+
                     b.Property<string>("SourceValues")
                         .HasColumnType("longtext");
 
@@ -2395,6 +2419,9 @@ namespace SW.Bitween.MySql.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("CheckRules")
+                        .HasColumnType("longtext");
+
                     b.Property<int>("ConsecutiveFailures")
                         .HasColumnType("int");
 
@@ -2448,6 +2475,9 @@ namespace SW.Bitween.MySql.Migrations
 
                     b.Property<DateTime?>("RunningSince")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("SchemaCheck")
+                        .HasColumnType("tinyint(1)");
 
                     b.Property<byte>("WhenNoRoute")
                         .HasColumnType("tinyint unsigned");
@@ -2815,6 +2845,9 @@ namespace SW.Bitween.MySql.Migrations
                         .HasMaxLength(50)
                         .IsUnicode(false)
                         .HasColumnType("varchar(50)");
+
+                    b.Property<int?>("RouteId")
+                        .HasColumnType("int");
 
                     b.Property<string>("SourceValues")
                         .HasColumnType("longtext");

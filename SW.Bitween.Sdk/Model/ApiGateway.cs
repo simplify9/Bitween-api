@@ -38,6 +38,9 @@ namespace SW.Bitween.Model
         /// on update, the gateway keeps what it has; each answer left empty answers the default.
         /// </summary>
         public GatewayAnswerSettings? Answers { get; set; }
+
+        /// <summary>What every call is checked against before any route runs. Left out on update, kept.</summary>
+        public EntryChecks? Checks { get; set; }
     }
 
     /// <summary>A status and an optional body an API gateway answers a call with.</summary>
@@ -74,6 +77,9 @@ namespace SW.Bitween.Model
 
         /// <summary>Its own no-route and unanswered answers; empty follows the gateway's. Left out on update, kept.</summary>
         public GatewayAnswerSettings? Answers { get; set; }
+
+        /// <summary>Its checks over the gateway's. Left out on update, kept.</summary>
+        public CallerChecks? Checks { get; set; }
     }
 
     public class ApiGatewayCallerDto : ApiGatewayCallerCreate

@@ -121,6 +121,7 @@ namespace SW.Bitween
                 ag.Property(p => p.PartnerKeyHeader).HasMaxLength(100);
                 ag.Property(p => p.NoRouteBody).HasMaxLength(GatewayAnswers.BodyMaxLength);
                 ag.Property(p => p.UnansweredBody).HasMaxLength(GatewayAnswers.BodyMaxLength);
+                ag.Property(p => p.CheckRules).HasCheckRulesConversion();
                 ag.HasMany(p => p.Callers).WithOne(p => p.ApiGateway).HasForeignKey(p => p.ApiGatewayId)
                     .OnDelete(DeleteBehavior.Restrict);
             });
@@ -137,6 +138,8 @@ namespace SW.Bitween
                     .OnDelete(DeleteBehavior.Restrict);
                 agc.Property(p => p.NoRouteBody).HasMaxLength(GatewayAnswers.BodyMaxLength);
                 agc.Property(p => p.UnansweredBody).HasMaxLength(GatewayAnswers.BodyMaxLength);
+                agc.Property(p => p.RulesMode).HasConversion<byte>();
+                agc.Property(p => p.CheckRules).HasCheckRulesConversion();
             });
 
             modelBuilder.Entity<RouteCaller>(rc =>
@@ -167,6 +170,7 @@ namespace SW.Bitween
                     .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
                 bg.Property(p => p.Endpoint).HasMaxLength(500).IsUnicode(false);
                 bg.Property(p => p.EndpointProperties).StoreAsJson();
+                bg.Property(p => p.CheckRules).HasCheckRulesConversion();
             });
 
             modelBuilder.Entity<DataSource>(ds =>
@@ -582,6 +586,7 @@ namespace SW.Bitween
                 b.Property(p => p.ReceiverVersion).HasMaxLength(50).IsUnicode(false);
                 b.Property(p => p.ReceiverProperties).StoreAsJson().Encrypted();
                 b.Property(p => p.WhenNoRoute).HasConversion<byte>();
+                b.Property(p => p.CheckRules).HasCheckRulesConversion();
                 b.Property(p => p.LastException);
                 b.HasOne<Document>().WithMany().HasForeignKey(p => p.DocumentId).OnDelete(DeleteBehavior.Restrict);
                 // Restrict, as for subscriptions: a data source a job still reads can't just vanish.

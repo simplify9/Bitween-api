@@ -98,6 +98,7 @@ namespace SW.Bitween.Domain
             RetryFor = xchange.Id;
             CorrelationId = xchange.CorrelationId;
             ArrivalId = xchange.ArrivalId;
+            RouteId = xchange.RouteId;
         }
 
         //retry with reset subscription properties
@@ -123,6 +124,7 @@ namespace SW.Bitween.Domain
             RetryFor = xchange.Id;
             CorrelationId = xchange.CorrelationId;
             ArrivalId = xchange.ArrivalId;
+            RouteId = xchange.RouteId;
         }
 
         public int? SubscriptionId { get; private set; }
@@ -174,6 +176,17 @@ namespace SW.Bitween.Domain
 
         /// <summary>Puts this exchange under an arrival. Set once, when it is created.</summary>
         public void JoinArrival(string arrivalId) => ArrivalId ??= arrivalId;
+
+        /// <summary>
+        /// The route that started it: an API gateway's, a bus gateway's, a scheduled job's, or a Then
+        /// step. Its retries carry it too. Null for what no route started - by-type subscriptions,
+        /// exchanges made by hand, routing exchanges - and for any made before routes were recorded.
+        /// Set once, at creation, never updated. Its entry point's checks are what the delivery is
+        /// checked against.
+        /// </summary>
+        public int? RouteId { get; private set; }
+
+        public void FromRoute(int? routeId) => RouteId ??= routeId;
 
         /// <summary>
         /// The outcome, copied from the result so the Exchanges page and dashboard can find the

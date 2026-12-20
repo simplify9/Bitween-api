@@ -336,6 +336,28 @@ export interface ApiGatewayAuthentication {
   signatureToleranceSeconds?: number | null;
 }
 
+/** A rule a document must meet to get in, and what the sender is told when it doesn't. */
+export interface CheckRule {
+  expression: MatchExpression;
+  message?: string | null;
+}
+
+/** What an entry point checks everything arriving at it against. Left out on an update, kept. */
+export interface EntryChecks {
+  /** The information type's schema. On unless switched off. */
+  schemaCheck: boolean;
+  rules: CheckRule[];
+}
+
+/** A caller's checks over its gateway's. Left out on an update, kept. */
+export interface CallerChecks {
+  /** Null does as the gateway does. */
+  schemaCheck?: boolean | null;
+  /** The gateway's rules, the gateway's and its own, its own instead, or none. */
+  rulesMode: "Same" | "Add" | "Replace" | "None";
+  rules: CheckRule[];
+}
+
 export interface ApiGateway {
   name: string;
   urlName: string;
@@ -345,6 +367,7 @@ export interface ApiGateway {
   partners?: { partnerId: number; subscriptionId: number; partnerName: string; subscriptionName: string }[];
   /** What a call is answered when it runs no route, or none that answers its caller. Empty answers the default. */
   answers?: GatewayAnswerSettings | null;
+  checks?: EntryChecks | null;
   callers?: (ApiGatewayCaller & { partnerName: string; documentName: string })[];
   routes?: (ApiGatewayRoute & { id: number; subscriptionName: string; partnerName: string | null })[];
   [more: string]: unknown;
@@ -369,6 +392,7 @@ export interface ApiGatewayCaller {
   documentId: number;
   syncAnswers?: { errorDetail?: string | null; longestWaitSeconds?: number | null } | null;
   answers?: GatewayAnswerSettings | null;
+  checks?: CallerChecks | null;
 }
 
 export interface ApiGatewayRoute {
@@ -417,6 +441,7 @@ export interface BusGateway {
   name: string;
   documentId: number;
   inactive?: boolean;
+  checks?: EntryChecks | null;
   routes?: (BusGatewayRoute & {
     id: number;
     subscriptionName: string;
@@ -464,6 +489,7 @@ export interface ScheduledJob {
   /** Off: never scheduled. A job has no pause. */
   inactive?: boolean;
   whenNoRoute?: NoRouteAction;
+  checks?: EntryChecks | null;
   [more: string]: unknown;
 }
 

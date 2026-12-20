@@ -127,6 +127,7 @@ namespace SW.Bitween.Resources.ApiGateways
             var caller = new ApiGatewayCaller { ApiGatewayId = gatewayId, PartnerId = model.PartnerId, DocumentId = model.DocumentId };
             SyncAnswerLevels.Apply(caller, model.SyncAnswers);
             GatewayAnswers.Apply(caller, model.Answers);
+            Services.EntryCheck.Apply(caller, model.Checks);
             dbContext.Add(caller);
             await dbContext.SaveChangesAsync();
             return null;
@@ -162,6 +163,7 @@ namespace SW.Bitween.Resources.ApiGateways
             }
             SyncAnswerLevels.Apply(caller, model.SyncAnswers);
             GatewayAnswers.Apply(caller, model.Answers);
+            Services.EntryCheck.Apply(caller, model.Checks);
             await dbContext.SaveChangesAsync();
             return null;
         }
