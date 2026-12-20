@@ -147,6 +147,24 @@ public class EntryCheckTests(BitweenFixture fixture)
     }
 
     [Fact]
+    public async Task A_body_that_cant_be_read_is_refused_for_its_schema_not_by_a_crash()
+    {
+        var w = await ArrangeApi(withSchema: true);
+
+        var (status, body) = await Call(w, w.Key, "{");
+
+        Assert.Equal(400, status);
+        Assert.Contains("SCHEMA_MISMATCH", body);
+    }
+
+    [Fact]
+    public void A_rule_that_is_null_is_refused_as_a_rule_without_a_condition()
+    {
+        var refused = Assert.Throws<SWValidationException>(() => EntryCheck.Valid([null!]));
+        Assert.Contains("needs a condition", refused.Message);
+    }
+
+    [Fact]
     public async Task A_callers_rules_add_to_the_gateways_or_switch_them_off()
     {
         var w = await ArrangeApi(

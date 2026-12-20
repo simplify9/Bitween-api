@@ -76,13 +76,25 @@ public static class EntryCheck
         {
             var (rule, from) = checks.Rules[i];
             var message = string.IsNullOrWhiteSpace(rule.Message) ? $"Rule {i + 1} isn't met" : rule.Message.Trim();
-            var passed = rule.Expression == null || await filter.Matches(document.Id, file, rule.Expression);
+            string unreadable = null;
+            bool passed;
+            try
+            {
+                passed = rule.Expression == null || await filter.Matches(document.Id, file, rule.Expression);
+            }
+            catch (Exception ex) when (ex is Newtonsoft.Json.JsonException or System.Text.Json.JsonException
+                                           or System.Xml.XmlException or System.Xml.XPath.XPathException)
+            {
+                // A document that can't be read meets no rule; the schema has usually said why already.
+                passed = false;
+                unreadable = $"{message} (the document can't be read: {ex.Message})";
+            }
             outcomes.Add(new EntryCheckOutcome
             {
                 From = from,
                 Check = message,
                 Passed = passed,
-                Errors = passed ? [] : [message],
+                Errors = passed ? [] : [unreadable ?? message],
             });
         }
 
@@ -135,6 +147,8 @@ public static class EntryCheck
             throw new SWValidationException("TOO_MANY_RULES", $"At most {CheckRule.MaxRules} rules.");
         foreach (var rule in rules)
         {
+            if (rule == null)
+                throw new SWValidationException("RULE_WITHOUT_CONDITION", "Every rule needs a condition.");
             if (rule.Expression == null)
                 throw new SWValidationException("RULE_WITHOUT_CONDITION", "Every rule needs a condition.");
             if (rule.Message?.Length > CheckRule.MessageMaxLength)
@@ -152,10 +166,8 @@ public enum RouteEntryKind { ApiGateway, BusGateway, ScheduledJob, ThenStep }
 /// <summary>
 /// The checks a route's deliveries are held to. An API gateway's are run at the door, while the caller
 /// waits, so its deliveries aren't checked again; a Then step's are the schema only, as before.
-/// <paramref name="ValidatedAtDoor"/>: the route answers its caller on an API gateway, so its
-/// subscription's validator ran at the door too.
 /// </summary>
-public record RouteEntry(RouteEntryKind Kind, EffectiveChecks Checks, bool ValidatedAtDoor = false);
+public record RouteEntry(RouteEntryKind Kind, EffectiveChecks Checks);
 
 /// <summary>An entry point's checks as read for the cache, without the rest of it.</summary>
 public class StoredEntryChecks : IEntryChecks

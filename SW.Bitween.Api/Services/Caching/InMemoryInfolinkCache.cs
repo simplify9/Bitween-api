@@ -102,7 +102,7 @@ public class InMemoryBitweenCache(IMemoryCache memoryCache, IServiceScopeFactory
                 foreach (var r in g.Routes ?? []) routeEntries[r.Id] = checks;
             }
             foreach (var r in cachedApiGateways.SelectMany(g => g.Routes ?? []))
-                routeEntries[r.Id] = new RouteEntry(RouteEntryKind.ApiGateway, null, r.AnswersCaller);
+                routeEntries[r.Id] = new RouteEntry(RouteEntryKind.ApiGateway, null);
             foreach (var j in jobChecks)
             {
                 var checks = new RouteEntry(RouteEntryKind.ScheduledJob, EntryCheck.For(j.Checks));
@@ -363,6 +363,7 @@ public class InMemoryBitweenCache(IMemoryCache memoryCache, IServiceScopeFactory
         _cache.Remove(nameof(Partner));
         _cache.Remove(nameof(ApiGateway));
         _cache.Remove(nameof(PartnerMapping));
+        _cache.Remove(nameof(RouteEntry));
         // Load() caches this one too. Leaving it out here meant no write of any kind could
         // clear a global value: it sat for its full ten minutes regardless.
         _cache.Remove(nameof(GlobalAdapterValuesSet));

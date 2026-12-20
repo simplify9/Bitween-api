@@ -36,6 +36,8 @@ public class Create(BitweenDbContext dbContext, RequestContext requestContext, I
 
             _dbContext.Add(entity);
             await _dbContext.SaveChangesAsync();
+            // This node's cache now, even if the broadcast to the others fails.
+            cache.Revoke();
             await cache.BroadcastRevoke();
             return entity.Id;
         }

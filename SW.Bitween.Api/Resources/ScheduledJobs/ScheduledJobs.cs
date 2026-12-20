@@ -53,7 +53,8 @@ public class Create(BitweenDbContext dbContext, RequestContext requestContext, A
         await JobWrites.Apply(dbContext, adapterRequirements, job, model);
         dbContext.Add(job);
         await dbContext.SaveChangesAsync();
-        // Its deliveries read its checks from the cache.
+        // Its deliveries read its checks from the cache: this node's now, even if the broadcast fails.
+        cache.Revoke();
         await cache.BroadcastRevoke();
         await scheduler.Sync(job, Array.Empty<Schedule>());
         return job.Id;
@@ -76,6 +77,7 @@ public class Update(BitweenDbContext dbContext, RequestContext requestContext, A
         job.Name = JobWrites.Name(model.Name);
         await JobWrites.Apply(dbContext, adapterRequirements, job, model);
         await dbContext.SaveChangesAsync();
+        cache.Revoke();
         await cache.BroadcastRevoke();
         await scheduler.Sync(job, oldSchedules);
         return null;

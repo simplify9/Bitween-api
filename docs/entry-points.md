@@ -60,7 +60,7 @@ Bitween checks each call in this order.
 | Some route runs: active, for this caller, of its type, its condition met, or else the caller's fallback route | The gateway's no-route answer, 422 `{"error":"NO_ROUTE"}` by default |
 | The validator of the route that answers the caller accepts the body | Validation error |
 
-The other routes' validators run in their own deliveries: one that refuses the body fails that delivery only, and the rest still deliver.
+Every route's validator also runs in its own delivery, the answering route's included: one that refuses the body fails that delivery only, and the rest still deliver.
 
 A **fallback route** takes only the calls no other route of their caller took. A caller has at most one, and it has no condition of its own; it can be the route that answers the caller. To make one, tick **Fallback** in the route's panel on the gateway's canvas.
 
@@ -90,7 +90,7 @@ A **rule** is a condition built like a route's filter, and the message the sende
 
 Where a refusal shows:
 
-- **API gateway:** at the door, while the caller waits: 400 `SCHEMA_MISMATCH` or `CHECKS_FAILED`, counted under the gateway's turned-away calls (`schema`, `checks`). Nothing is delivered. The validator of the route that answers the caller also runs at the door, as before.
+- **API gateway:** at the door, while the caller waits: 400 `SCHEMA_MISMATCH` or `CHECKS_FAILED`, counted under the gateway's turned-away calls (`schema`, `checks`). Nothing is delivered. The validator of the route that answers the caller also runs at the door, as before. A body that can't be read meets no rule.
 - **Bus gateway and scheduled job:** nobody is on the line, so each delivery the message or item started fails, with `Refused by checks:` and every rule it didn't meet. It can be retried once the rule or the data is fixed.
 - **Route:** its subscription's validator fails that delivery only.
 

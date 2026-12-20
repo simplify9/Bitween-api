@@ -406,9 +406,11 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
             await EntryCheck.Enforce(filterService, document, inputFile, entry?.Checks ?? EffectiveChecks.SchemaOnly);
 
         // The route's own check. Only for what a route started: by-type subscriptions never ran theirs.
-        // An API gateway's answering route ran it at the door.
-        if (xchange.RouteId == null || entry?.ValidatedAtDoor == true) return;
-        var subscription = await BitweenCache.SubscriptionByIdAsync(xchange.SubscriptionId.Value);
+        // An API gateway's answering route also ran it at the door; it runs again here, so a delivery
+        // can never skip it on the strength of what the route is set to now. Read even when the
+        // subscription has been switched off since: its queued work still runs its handler.
+        if (xchange.RouteId == null) return;
+        var subscription = await SubscriptionOf(xchange);
         if (subscription?.ValidatorId == null) return;
         var partner = xchange.PartnerId is { } partnerId ? await BitweenCache.PartnerByIdAsync(partnerId) : null;
         try
