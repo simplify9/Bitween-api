@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { Badge } from "../../../components/ui/basics";
 import { clickableRow, clickableRowClass } from "../../../components/ui/clickableRow";
-import type { RouteView } from "./Canvas";
+import { StatsLine, type RouteView } from "./Canvas";
 import { HEALTH_DOT, HEALTH_LABEL, HEALTH_TITLE, type RouteHealth } from "./model";
 
 type SortKey = "route" | "subscription" | "health";
@@ -56,12 +56,15 @@ export function RouteTable({
             </th>
             <Header {...header} id="subscription" label="Runs" title="The subscription it runs. Click to sort." />
             <Header {...header} id="health" label="Health" title="How its subscription's recent deliveries went, worst first when sorted. Click to sort." />
+            <th className="px-3 py-2 font-medium uppercase" title="Its subscription's last 7 days: delivered, failed, and when the latest was">
+              Last 7 days
+            </th>
           </tr>
         </thead>
         <tbody>
           {shown.length === 0 && (
             <tr>
-              <td colSpan={5} className="px-3 py-6 text-center text-[13px] text-ink-500">
+              <td colSpan={6} className="px-3 py-6 text-center text-[13px] text-ink-500">
                 No route matches the search and filters.
               </td>
             </tr>
@@ -107,6 +110,7 @@ export function RouteTable({
                     {HEALTH_LABEL[r.health]}
                   </span>
                 </td>
+                <td className="px-3 py-2.5 align-top">{r.stats ? <StatsLine stats={r.stats} /> : <span className="text-[13px] text-ink-400">-</span>}</td>
               </tr>
             );
           })}
