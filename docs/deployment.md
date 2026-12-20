@@ -82,55 +82,104 @@ RabbitMQ as another service and files in a folder on the server instead of an ob
 - **Python and Node.js adapters don't run on Windows.** Their SDKs connect to Bitween over a Unix domain
   socket, and on Windows Bitween offers a named pipe. **Settings, About** shows them as *Not supported
   here*, and the node doesn't offer them to the cluster. The adapter editor writes only those
-  languages, so it isn't usable here either.
+  languages, so **New adapter** is turned off here.
 - Built-in adapters, the admin UI and everything else run as on Linux.
 
-**Install.**
+**Install.** Run every command in PowerShell as administrator.
 
 1. Install the [ASP.NET Core 10 Hosting Bundle](https://dotnet.microsoft.com/download/dotnet/10.0),
    [RabbitMQ](https://www.rabbitmq.com/docs/install-windows) (which installs Erlang and runs as a
-   service), and one of the [databases](#databases), or point Bitween at one elsewhere.
-2. Build Bitween on a machine with the .NET 10 SDK, Node 22 and Yarn 1; the UI is built into the output:
+   service), and one of the [databases](#databases), or point Bitween at one elsewhere. The Erlang
+   installer asks to open the Windows firewall for `epmd` and `erl`: cancel both when Bitween and
+   RabbitMQ are on the same server.
+2. Give Bitween its own RabbitMQ user. The RabbitMQ service keeps its Erlang cookie in SYSTEM's profile,
+   and `rabbitmqctl` can't reach it without a copy. Open a new window after installing, so that
+   `ERLANG_HOME` is set:
+
+   ```powershell
+   Copy-Item "$env:windir\System32\config\systemprofile\.erlang.cookie" "$env:USERPROFILE\.erlang.cookie" -Force
+   cd "C:\Program Files\RabbitMQ Server\rabbitmq_server-*\sbin"
+   .\rabbitmq-plugins.bat enable rabbitmq_management
+   Restart-Service RabbitMQ
+   .\rabbitmqctl.bat add_user bitween "<password>"
+   .\rabbitmqctl.bat set_permissions -p / bitween ".*" ".*" ".*"
+   .\rabbitmqctl.bat set_user_tags bitween management
+   ```
+
+3. Create the database and a login that owns it. On SQL Server, with SQL logins enabled:
+
+   ```sql
+   CREATE DATABASE bitween;
+   CREATE LOGIN bitween WITH PASSWORD = '<password>';
+   USE bitween;
+   CREATE USER bitween FOR LOGIN bitween;
+   ALTER ROLE db_owner ADD MEMBER bitween;
+   ```
+
+   Bitween creates its tables on first start.
+4. Build Bitween on a machine with the .NET 10 SDK, Node 22 and Yarn 1; the UI is built into the output:
 
    ```powershell
    dotnet publish SW.Bitween.Web/SW.Bitween.Web.csproj -c Release -r win-x64 --self-contained false -o C:\Bitween\publish
    ```
 
    Copy the output to the server, for example to `C:\Program Files\Bitween`.
-3. Create the storage folder and allow only the service and administrators to use it. Bitween runs the
-   adapter packages kept there, so anyone who can write the folder can run code as Bitween:
+5. Create the service, without starting it, as the virtual account `NT SERVICE\Bitween`. The account
+   exists from here on, which the next steps need. Register the event log source Bitween writes under:
 
    ```powershell
-   New-Item -ItemType Directory D:\BitweenData
-   icacls D:\BitweenData /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F" "NT SERVICE\Bitween:(OI)(CI)M"
+   sc.exe create Bitween binPath= "C:\Program Files\Bitween\SW.Bitween.Web.exe" start= delayed-auto obj= "NT SERVICE\Bitween"
+   sc.exe failure Bitween reset= 86400 actions= restart/60000/restart/60000/restart/60000
+   sc.exe failureflag Bitween 1
+   New-EventLog -LogName Application -Source Bitween
    ```
 
-4. Put the configuration in `appsettings.Production.json` beside `SW.Bitween.Web.exe`. Restrict that
+   Delayed start lets RabbitMQ and the database start first. `failureflag` restarts Bitween also when it
+   stops itself with an error, not only when it crashes.
+6. Create the storage folder and allow only the service and administrators to use it. Bitween runs the
+   adapter packages kept there, so anyone who can write the folder can run code as Bitween. Use a
+   permanent disk: on an Azure VM `D:` is a temporary disk, emptied when the VM is resized or moved.
+
+   ```powershell
+   New-Item -ItemType Directory C:\BitweenData
+   icacls C:\BitweenData /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F" "NT SERVICE\Bitween:(OI)(CI)M"
+   icacls C:\BitweenData /remove:g "Authenticated Users" "Users"
+   icacls C:\BitweenData
+   ```
+
+   The last command should list exactly those three accounts.
+7. Put the configuration in `appsettings.Production.json` beside `SW.Bitween.Web.exe`. Restrict that
    file the same way, as it holds the database password and token key. At least:
 
    ```json
    {
      "Urls": "http://localhost:8080",
      "ConnectionStrings": {
-       "BitweenDb": "Host=localhost;Database=bitween;Username=bitween;Password=...",
+       "BitweenDb": "Server=localhost;Database=bitween;User Id=bitween;Password=...;TrustServerCertificate=True",
        "RabbitMQ": "amqp://bitween:...@localhost:5672/"
      },
      "Token": { "Key": "...", "Issuer": "bitween", "Audience": "bitween" },
-     "Bitween": { "DatabaseType": "PgSql", "StorageProvider": "FileSystem", "InitialAdminPassword": "..." },
-     "CloudFiles": { "RootPath": "D:\\BitweenData", "BucketName": "bitween" }
+     "Bitween": { "DatabaseType": "MsSql", "StorageProvider": "FileSystem", "InitialAdminPassword": "..." },
+     "CloudFiles": { "RootPath": "C:\\BitweenData", "BucketName": "bitween" }
    }
    ```
 
-5. Create and start the service, as the virtual account `NT SERVICE\Bitween`:
+   That is SQL Server's connection string; for PostgreSQL use `Host=...;Username=...` and `PgSql`. Pick
+   a port nothing else on the server uses: other software, such as Tomcat, often has 8080.
 
    ```powershell
-   sc.exe create Bitween binPath= "C:\Program Files\Bitween\SW.Bitween.Web.exe" start= delayed-auto obj= "NT SERVICE\Bitween"
-   sc.exe failure Bitween reset= 86400 actions= restart/60000/restart/60000/restart/60000
+   icacls "C:\Program Files\Bitween\appsettings.Production.json" /inheritance:r /grant:r "SYSTEM:F" "Administrators:F" "NT SERVICE\Bitween:R"
+   ```
+
+8. Start it:
+
+   ```powershell
    sc.exe start Bitween
    ```
 
-   Delayed start lets RabbitMQ and the database start first. Put IIS or another reverse proxy with a
-   certificate in front of `Urls` for HTTPS.
+   Put IIS or another reverse proxy with a certificate in front of `Urls` for HTTPS. If it doesn't stay
+   running, `sc.exe` only says error 1053; the reason is in the Application event log, under the source
+   `Bitween`.
 
 **Where things are.**
 
@@ -140,11 +189,24 @@ RabbitMQ as another service and files in a folder on the server instead of an ob
   each start Bitween creates the folder and lets only its own account, SYSTEM and administrators into
   it, since it runs what it finds there. If it can't write the folder, can't restrict it, or finds it
   made by another account, it [won't start](#when-bitween-wont-start) and says which folder it is.
-- Startup problems and other warnings go to the Application event log as well as the usual log. The
-  problems found before Bitween can log anything, such as a missing connection string, are written
-  under the source `.NET Runtime`.
+- Startup problems and other warnings and errors go to the Application event log under the source
+  `Bitween`. Without that source registered they go under `.NET Runtime`, prefixed `Bitween:`.
+- Bitween tells Windows it has started before it brings the database up to date and checks its
+  configuration, so a long upgrade migration isn't stopped by the service manager's 30-second start
+  limit. Until those finish, the service shows *Running* but the port doesn't answer.
 - Exchange files under `temp30/` and the other temp prefixes are deleted by age by the storage provider
-  itself, every hour. Back up the storage folder with the database: nothing else holds the files.
+  itself, every hour. Nothing else holds the files, so back up the storage folder with the database,
+  while the service is stopped so the two match:
+
+  ```powershell
+  Stop-Service Bitween
+  Invoke-Sqlcmd -ServerInstance localhost -Query "BACKUP DATABASE bitween TO DISK = N'bitween.bak' WITH COPY_ONLY, INIT"
+  Copy-Item C:\BitweenData "<backup folder>\BitweenData" -Recurse
+  Start-Service Bitween
+  ```
+
+  SQL Server writes `bitween.bak` to its own backup folder (`SERVERPROPERTY('InstanceDefaultBackupPath')`);
+  copy it from there to where the storage copy went.
 
 ## Databases
 
