@@ -28,7 +28,9 @@ public class Save(RequestContext requestContext, BitweenDbContext dbContext, IIn
         };
         EntryCheck.Apply(entry, request.Checks ?? throw new SWValidationException("NO_CHECKS", "Send the checks to save."));
         await dbContext.SaveChangesAsync();
-        // A bus gateway's or a job's deliveries read their checks from the cache.
+        // A bus gateway's or a job's deliveries read their checks from the cache: this node's now, even
+        // if the broadcast to the others fails.
+        cache.Revoke();
         await cache.BroadcastRevoke();
         return null;
     }
