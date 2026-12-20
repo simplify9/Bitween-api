@@ -34,6 +34,15 @@ export interface FlowNode {
    * one of these is a configuration that looks finished and moves nothing.
    */
   warning?: string;
+  /** Its last 24 hours: what it ran, and how much of it failed. A gateway's or job's is its routes'. */
+  stats?: { total: number; failed: number };
+}
+
+/** A subscription's numbers over the window the map shows. */
+export interface FlowStats {
+  total: number;
+  failed: number;
+  badResponse: number;
 }
 
 export type FlowEdgeKind = "publishes" | "listens" | "handsOff";
@@ -43,6 +52,8 @@ export interface FlowEdge {
   from: string;
   to: string;
   kind: FlowEdgeKind;
+  /** What it leads into failed in the last 24 hours: drawn red, so a broken path stands out. */
+  failing?: boolean;
 }
 
 export interface FlowGraph {
@@ -63,12 +74,15 @@ export function buildFlowGraph({
   scheduledJobs = [],
   informationTypes,
   subscriptions,
+  stats,
 }: {
   apiGateways: ApiGatewayRow[];
   busGateways: BusGatewayRow[];
   scheduledJobs?: ScheduledJob[];
   informationTypes: InformationTypeRow[];
   subscriptions: SubscriptionInfo[];
+  /** By subscription, when the numbers can be read. Without them the map is the wiring only. */
+  stats?: Map<number, FlowStats>;
 }): FlowGraph {
   const nodes = new Map<string, FlowNode>();
   const edges: FlowEdge[] = [];
@@ -231,11 +245,49 @@ export function buildFlowGraph({
     if (node.kind === "message" && !hasListener.has(node.id))
       node.warning = "No gateway listens for this, so anything published under it is dropped.";
 
+  // The live numbers: a gateway's or job's are its routes' subscriptions', a subscription's its own.
+  if (stats) {
+    const add = (node: FlowNode, s: FlowStats | undefined) => {
+      if (!s) return;
+      node.stats = { total: (node.stats?.total ?? 0) + s.total, failed: (node.stats?.failed ?? 0) + s.failed + s.badResponse };
+    };
+    for (const [subscriptionId, runners] of runBy)
+      for (const nodeId of runners) {
+        const node = nodes.get(nodeId);
+        if (node) add(node, stats.get(subscriptionId));
+      }
+    for (const node of nodes.values())
+      if (node.id.startsWith("int:") || node.id.startsWith("job:")) add(node, stats.get(Number(node.id.split(":")[1])));
+    for (const edge of edges) edge.failing = (nodes.get(edge.to)?.stats?.failed ?? 0) > 0;
+  }
+
   const omitted = subscriptions.filter(
     (i) => !runBy.has(i.id) && !nodes.has(`int:${i.id}`) && !nodes.has(`job:${i.id}`),
   );
 
   return { nodes: [...nodes.values()], edges, omitted };
+}
+
+/**
+ * One node and everything after it: what it publishes, hands off to, and what picks that up, as far
+ * as it goes. The map's focus, for following one path through a busy topology.
+ */
+export function downstreamOf(graph: FlowGraph, start: string): FlowGraph {
+  const keep = new Set([start]);
+  const queue = [start];
+  while (queue.length) {
+    const at = queue.shift()!;
+    for (const e of graph.edges)
+      if (e.from === at && !keep.has(e.to)) {
+        keep.add(e.to);
+        queue.push(e.to);
+      }
+  }
+  return {
+    nodes: graph.nodes.filter((n) => keep.has(n.id)),
+    edges: graph.edges.filter((e) => keep.has(e.from) && keep.has(e.to)),
+    omitted: [],
+  };
 }
 
 /** Whether a message node has anything publishing into it, for its subtitle. */

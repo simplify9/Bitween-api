@@ -17,15 +17,18 @@ const KINDS: Record<FlowNodeKind, { label: string; icon: LucideIcon }> = {
  * everything in the brand colour. On a diagram, colour is the strongest signal
  * available, and spending it on decoration leaves nothing to say "look here".
  */
-const EDGE_TONE: Record<"bus" | "handsOff" | "loop", { stroke: string; dash?: string; marker: string }> = {
+const EDGE_TONE: Record<"bus" | "handsOff" | "loop" | "failing", { stroke: string; dash?: string; marker: string }> = {
   bus: { stroke: "var(--color-ink-400)", marker: "flow-arrow-bus" },
   handsOff: { stroke: "var(--color-ink-300)", dash: "5 4", marker: "flow-arrow-hand" },
   loop: { stroke: "var(--color-danger-600)", dash: "5 4", marker: "flow-arrow-loop" },
+  // Into something that failed in the last 24 hours: a path that is broken right now.
+  failing: { stroke: "var(--color-danger-400)", marker: "flow-arrow-failing" },
 };
 
-const toneOf = (e: PlacedEdge) => (e.loop ? "loop" : e.kind === "handsOff" ? "handsOff" : "bus");
+const toneOf = (e: PlacedEdge) =>
+  e.loop ? "loop" : e.failing ? "failing" : e.kind === "handsOff" ? "handsOff" : "bus";
 
-export function FlowMap({ layout }: { layout: FlowLayout }) {
+export function FlowMap({ layout, dimmed }: { layout: FlowLayout; dimmed?: ReadonlySet<string> }) {
   const { nodes, edges, width, height, looping } = layout;
 
   return (
@@ -63,13 +66,14 @@ export function FlowMap({ layout }: { layout: FlowLayout }) {
               strokeWidth={1.5}
               strokeDasharray={tone.dash}
               markerEnd={`url(#${tone.marker})`}
+              opacity={dimmed && (dimmed.has(e.from) || dimmed.has(e.to)) ? 0.25 : 1}
             />
           );
         })}
       </svg>
 
       {nodes.map((n) => (
-        <NodeCard key={n.id} node={n} onLoop={looping.has(n.id)} entryPoint={isEntryPoint(n.id, edges)} />
+        <NodeCard key={n.id} node={n} onLoop={looping.has(n.id)} entryPoint={isEntryPoint(n.id, edges)} dimmed={dimmed?.has(n.id) ?? false} />
       ))}
 
       {/* The same relationships in words, for anyone who can't see the arrows. */}
@@ -95,11 +99,14 @@ function NodeCard({
   node,
   onLoop,
   entryPoint,
+  dimmed,
 }: {
   node: PlacedNode;
   onLoop: boolean;
   /** Nothing inside Bitween feeds it, so it starts the path. */
   entryPoint: boolean;
+  /** The search or filter leaves it out: faded, still where it was. */
+  dimmed: boolean;
 }) {
   const { label, icon: Icon } = KINDS[node.kind];
   const message = node.kind === "message";
@@ -128,7 +135,7 @@ function NodeCard({
       to={node.href}
       title={extra ? `${summary} - ${extra}` : summary}
       style={{ left: node.x, top: node.y, width: NODE_W, height: NODE_H }}
-      className={`absolute flex flex-col justify-center overflow-hidden rounded-xl border px-3.5 py-3 shadow-sm transition-shadow hover:shadow-md ${border}`}
+      className={`absolute flex flex-col justify-center overflow-hidden rounded-xl border px-3.5 py-3 shadow-sm transition hover:shadow-md ${border} ${dimmed ? "opacity-30" : ""}`}
     >
       <div className="flex items-center gap-2">
         <span
@@ -155,6 +162,21 @@ function NodeCard({
         {/* A message with no publisher isn't broken - most traffic starts outside. */}
         {message && entryPoint ? "published from outside" : node.detail}
       </p>
+      {node.stats && (
+        <p
+          className="mt-0.5 truncate text-[11px] tabular-nums"
+          title={`Last 24 hours: ${node.stats.total} exchanges, ${node.stats.failed} failed or answered with an error`}
+        >
+          {node.stats.total === 0 ? (
+            <span className="text-ink-400">Quiet for 24h</span>
+          ) : (
+            <>
+              <span className="text-ink-600">{node.stats.total.toLocaleString("en")} in 24h</span>
+              {node.stats.failed > 0 && <span className="text-danger-700"> · {node.stats.failed.toLocaleString("en")} failed</span>}
+            </>
+          )}
+        </p>
+      )}
     </Link>
   );
 }
@@ -168,6 +190,7 @@ export function FlowLegend() {
           ["bus", "on the bus"],
           ["handsOff", "handed straight on"],
           ["loop", "loops back"],
+          ["failing", "leads into failures (24h)"],
         ] as const
       ).map(([tone, text]) => (
         <span key={tone} className="flex items-center gap-1.5">
