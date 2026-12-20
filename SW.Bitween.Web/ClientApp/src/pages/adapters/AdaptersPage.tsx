@@ -886,7 +886,18 @@ function UploadPackageButton({ onPublished }: { onPublished: () => void }) {
   );
 }
 
+/** The runtime a draft in this language runs on, as Settings › About names it. */
+const LANGUAGE_RUNTIME: Record<string, string> = { python: "python", typescript: "node", node: "node" };
+
 function NewAdapterButton() {
+  // Drafts are Python or JavaScript, which can't run on every host, such as Windows. Offered only
+  // where they can: elsewhere the check after saving failed with an error about the draft's code.
+  const about = useQuery({ queryKey: keys.settings.about, queryFn: () => api.getAbout() });
+  const runtimes = about.data?.adapters.runtimes ?? [];
+  const runsHere = (language: string) => runtimes.find((r) => r.name === LANGUAGE_RUNTIME[language])?.supported !== false;
+  const languages = LANGUAGES.filter((l) => runsHere(l.value));
+  const notSupported = runtimes.find((r) => r.supported === false && (r.name === "python" || r.name === "node"));
+
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [language, setLanguage] = useState("python");
@@ -912,10 +923,27 @@ function NewAdapterButton() {
 
   return (
     <>
-      <Button variant="primary" onClick={() => setOpen(true)}>
-        <Plus className="size-4" aria-hidden />
-        New adapter
-      </Button>
+      {/* The tooltip on a wrapper: a disabled button shows none of its own. */}
+      <span
+        className="inline-flex"
+        title={
+          languages.length === 0
+            ? `${notSupported?.reason ?? "Python and JavaScript adapters can't run on this server."} Build .NET adapters with the bitween CLI instead.`
+            : "Write a Python, TypeScript or JavaScript adapter here, in the browser"
+        }
+      >
+        <Button
+          variant="primary"
+          disabled={languages.length === 0}
+          onClick={() => {
+            if (!languages.some((l) => l.value === language)) setLanguage(languages[0].value);
+            setOpen(true);
+          }}
+        >
+          <Plus className="size-4" aria-hidden />
+          New adapter
+        </Button>
+      </span>
       {open && (
         <Dialog title="New adapter" onClose={() => setOpen(false)}>
           <form
@@ -929,7 +957,7 @@ function NewAdapterButton() {
               <TextInput id="new-adapter-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
             </Field>
             <Field label="Language" htmlFor="new-adapter-language">
-              <Select id="new-adapter-language" value={language} onChange={(e) => setLanguage(e.target.value)} options={LANGUAGES} />
+              <Select id="new-adapter-language" value={language} onChange={(e) => setLanguage(e.target.value)} options={languages} />
             </Field>
             <Field label="Kind" htmlFor="new-adapter-kind">
               <Select

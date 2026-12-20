@@ -41,6 +41,8 @@ const sha = (text: string) => `h${text.length}-${[...text].reduce((a, c) => (a *
 
 const reads: string[] = [];
 const handlers = [
+  // Every language can run here: nothing in Settings › About says otherwise.
+  http.get(apiPath("/settings/about"), () => HttpResponse.json({ adapters: { runtimes: [] } })),
   // The editor's drafts, listed for whoever may write adapters: none here.
   http.get(apiPath("/adapterdrafts"), () => HttpResponse.json([])),
   http.get(apiPath("/adapters/Catalog"), ({ request }) =>

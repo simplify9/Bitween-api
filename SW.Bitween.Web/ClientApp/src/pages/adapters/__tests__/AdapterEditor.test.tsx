@@ -49,6 +49,8 @@ const record = (path: string) => async ({ request }: { request: Request }) => {
 };
 
 const editorHandlers = [
+  // Every language can run here: nothing in Settings › About says otherwise.
+  http.get(apiPath("/settings/about"), () => HttpResponse.json({ adapters: { runtimes: [] } })),
   http.get(apiPath("/adapterdrafts/7"), () => HttpResponse.json(DRAFT)),
   http.post(apiPath("/adapterdrafts/7"), async (info) => {
     await record("save")(info);
@@ -272,6 +274,30 @@ describe("the adapter editor", () => {
     expect(screen.queryByRole("tab", { name: "Publish" })).not.toBeInTheDocument();
   });
 
+  it("offers no New adapter where neither Python nor JavaScript can run, and says why", async () => {
+    const reason = "Python adapters are not supported on Windows: the host listens on a named pipe there.";
+    renderApp("/adapters?tab=installed", {
+      handlers: [
+        http.get(apiPath("/settings/about"), () =>
+          HttpResponse.json({
+            adapters: {
+              runtimes: [
+                { name: "dotnet", supported: true, available: true, version: "10.0.13", reason: null, note: null },
+                { name: "python", supported: false, available: false, version: null, reason, note: null },
+                { name: "node", supported: false, available: false, version: null, reason: "Node adapters are not supported on Windows.", note: null },
+              ],
+            },
+          }),
+        ),
+        ...editorHandlers,
+      ],
+    });
+
+    const button = await screen.findByRole("button", { name: "New adapter" }, LOADED);
+    await waitFor(() => expect(button).toBeDisabled());
+    expect(button.parentElement).toHaveAttribute("title", expect.stringContaining(reason));
+  });
+
   it("is refused, with no New adapter button, without adapter-source.edit", async () => {
     const permissions = ALL_PERMISSIONS.filter((p) => p !== "adapter-source.edit");
     renderApp("/adapters?tab=installed", { handlers: editorHandlers, as: { permissions } });
@@ -295,6 +321,8 @@ describe("published versions", () => {
     ],
   };
   const handlers = [
+    // Every language can run here: nothing in Settings › About says otherwise.
+    http.get(apiPath("/settings/about"), () => HttpResponse.json({ adapters: { runtimes: [] } })),
     http.get(apiPath("/adapters/Catalog"), ({ request }) =>
       HttpResponse.json(new URL(request.url).searchParams.get("prefix") === "handlers" ? [ORDERS] : []),
     ),
