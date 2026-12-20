@@ -64,19 +64,14 @@ export const STAGES: Record<StageId, { label: string; description: string; icon:
  * The pipeline, per subscription type - the shape of the rail and, with it,
  * which configuration the page offers at all.
  *
- * Two absences are deliberate:
+ * A validator runs in every delivery a route starts - a bus gateway's, a scheduled
+ * job's, a Then step's - and at the door for an API gateway's answering route. Two
+ * absences are deliberate:
  *
- * - **No Validation for BusGateway.** `RunValidator` is called from exactly one
- *   place, `Resources/Xchanges/Update.cs` (the partner-key API path). Bus-gateway
- *   subscriptions submit through `FilterService` and never reach it, so a
- *   validator saved here is stored and never executed. Offering the card would be
- *   offering a setting that does nothing.
+ * - **No Validation for Internal.** Nothing routes to it: it runs by information
+ *   type, and a validator saved here would never run.
  * - **No Validation for Aggregation.** Same reason: a roll-up exchange is created by
- *   `AggregationJob` and published on the bus, never through the partner-key API path
- *   that runs the validator.
- *
- * - **No Validation for Response.** Same again: a response exchange is created by
- *   `XchangeService` when the delivery that feeds it returns.
+ *   `AggregationJob`, never by a route.
  *
  * Aggregation gets Schedule and Transformation like any other pipeline. It used to have
  * neither - a single "Aggregation" node saying it was not editable - while the schedule
@@ -87,16 +82,15 @@ export const STAGES: Record<StageId, { label: string; description: string; icon:
 export function stagesFor(type: SubscriptionType): StageId[] {
   switch (type) {
     case "Receiving":
-      return ["source", "schedule", "transformation", "delivery", "response"];
+      return ["source", "schedule", "validation", "transformation", "delivery", "response"];
     case "Aggregation":
       return ["aggregation", "schedule", "transformation", "delivery", "response"];
     case "BusGateway":
-      return ["trigger", "transformation", "delivery", "response"];
+    case "Response":
     case "GatewayApiCall":
     case "ApiCall":
       return ["trigger", "validation", "transformation", "delivery", "response"];
     case "Internal":
-    case "Response":
       return ["trigger", "transformation", "delivery", "response"];
   }
 }

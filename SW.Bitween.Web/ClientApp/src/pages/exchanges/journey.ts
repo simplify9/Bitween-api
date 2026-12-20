@@ -7,7 +7,7 @@ import type { JourneyStage, StageState } from "./shared";
  * was never reached, the stage is named for the work rather than for a result it lacks.
  */
 function stageLabel(key: JourneyStage["key"], state: StageState): string {
-  if (key === "Input") return "Received";
+  if (key === "Input") return state === "failed" ? "Refused" : "Received";
   const finished = state === "done" || state === "bad" || state === "failed";
   if (key === "Mapped") return finished ? "Mapped" : "Mapping";
   return finished ? "Handled" : "Handling";
@@ -29,8 +29,28 @@ export function fileNotStored(x: Pick<ExchangeRow, "warning">, file: "output" | 
   return !!x.warning?.includes(`the ${file} file could not be stored`);
 }
 
+/**
+ * Whether the delivery was refused before mapping: by its entry point's checks, its route's validator,
+ * or its information type's schema. The server's own words start these failures.
+ */
+export function refusedByChecks(x: Pick<ExchangeRow, "status" | "exception">): boolean {
+  return (
+    x.status === "failed" &&
+    !!x.exception &&
+    (x.exception.includes("Refused by checks:") || x.exception.includes("does not match the schema of"))
+  );
+}
+
 /** Derives what happened at each pipeline stage from the row's fields. */
 export function journeyStages(x: ExchangeRow): JourneyStage[] {
+  if (refusedByChecks(x)) {
+    const refused: Omit<JourneyStage, "label">[] = [
+      { key: "Input", state: "failed", note: "Failed while checking" },
+      { key: "Mapped", state: "notReached", note: "Never reached" },
+      { key: "Handled", state: "notReached", note: "Never reached" },
+    ];
+    return refused.map((s) => ({ ...s, label: stageLabel(s.key, s.state) }));
+  }
   const mapped: Omit<JourneyStage, "label"> = x.mapperSkipped
     ? { key: "Mapped", state: "skipped", note: "No mapper configured" }
     : x.files.mapped
@@ -67,6 +87,7 @@ export function journeyStages(x: ExchangeRow): JourneyStage[] {
 
 /** One phrase for where an exchange got to, under its three-segment strip. */
 export function journeySummary(x: ExchangeRow): string {
+  if (refusedByChecks(x)) return "Failed while checking";
   const [, mapped, handled] = journeyStages(x);
   if (mapped.state === "failed") return "Failed while mapping";
   if (handled.state === "failed") return "Failed while handling";

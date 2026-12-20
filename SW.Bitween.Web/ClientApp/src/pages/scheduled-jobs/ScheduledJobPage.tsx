@@ -249,6 +249,7 @@ const jobKind: StudioKind<ScheduledJob, JobSettings> = {
   keys: { all: keys.scheduledJobs.all, detail: (id) => keys.scheduledJobs.detail(id) },
 
   load: (id) => api.getScheduledJob(id),
+  entryKind: "scheduledJob",
   saveName: (job, name) => api.updateScheduledJob(job.id, jobInput(job, { name })),
   setInactive: (job, inactive) => api.updateScheduledJob(job.id, jobInput(job, { inactive })),
   deleteGateway: (id) => api.deleteScheduledJob(id),
@@ -262,7 +263,8 @@ const jobKind: StudioKind<ScheduledJob, JobSettings> = {
   removeRoute: (job, routeId) => api.removeScheduledJobRoute(job.id, routeId),
   routeType: (job) => job.informationTypeId,
 
-  stages: ["transformation", "delivery", "response"],
+  // Its subscription's validator runs in each delivery a route starts.
+  stages: ["validation", "transformation", "delivery", "response"],
   noPartner: { field: "Runs as", label: "No partner", hint: "Runs without {{partner.…}} values", card: "No partner" },
   RouteFields: JobRouteFields,
   routeFacts: (job, draft) => {

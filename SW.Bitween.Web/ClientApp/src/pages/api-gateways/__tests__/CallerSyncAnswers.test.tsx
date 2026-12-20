@@ -62,6 +62,8 @@ describe("a caller's answers on one gateway", () => {
       documentId: 3,
       syncAnswers: { errorDetail: "None", longestWaitSeconds: null },
       answers: { noRoute: { status: 200, body: '{"accepted":false}' }, unanswered: null },
+      // Untouched: what it had, which is nothing of its own.
+      checks: { schemaCheck: null, rulesMode: "Same", rules: [] },
     });
   });
 
@@ -73,5 +75,22 @@ describe("a caller's answers on one gateway", () => {
     await dialog.findByRole("combobox", { name: "Error in failed answers" });
     expect(dialog.getByRole("option", { name: "As the partner or above" })).toBeInTheDocument();
     expect(dialog.getByRole("spinbutton", { name: "Longest sync wait" })).toHaveAttribute("placeholder", "");
+  });
+
+  it("switches the schema off for this caller only, with a warning, and saves it with the caller", async () => {
+    const { user, saved } = open();
+
+    await user.click(await screen.findByRole("button", { name: "Edit Acme" }, { timeout: 5000 }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Acme on this gateway" }));
+    const schema = within(dialog.getByRole("radiogroup", { name: "Schema for this caller" }));
+    expect(schema.getByRole("radio", { name: "As the gateway (checked)" })).toBeChecked();
+    await user.click(schema.getByRole("radio", { name: "Off" }));
+    expect(dialog.getByRole("status")).toHaveTextContent("Other callers are still checked");
+
+    await user.click(within(dialog.getByRole("radiogroup", { name: "Rules for this caller" })).getByRole("radio", { name: "None" }));
+    await user.click(dialog.getByRole("button", { name: "Save" }));
+
+    await expect.poll(() => saved.length).toBe(1);
+    expect(saved[0].checks).toEqual({ schemaCheck: false, rulesMode: "None", rules: [] });
   });
 });

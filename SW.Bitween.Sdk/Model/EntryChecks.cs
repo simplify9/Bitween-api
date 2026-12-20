@@ -79,6 +79,17 @@ namespace SW.Bitween.Model
         public CallerChecks? CallerChecks { get; set; }
     }
 
+    /// <summary>An entry point's checks, saved on their own.</summary>
+    public class EntryChecksSave
+    {
+        /// <summary>apiGateway, busGateway or scheduledJob.</summary>
+        public string EntryKind { get; set; } = null!;
+
+        public int EntryId { get; set; }
+
+        public EntryChecks Checks { get; set; } = null!;
+    }
+
     /// <summary>How one check went.</summary>
     public class EntryCheckOutcome
     {

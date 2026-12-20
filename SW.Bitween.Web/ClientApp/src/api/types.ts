@@ -1122,6 +1122,7 @@ export interface ScheduledJob {
   /** Off: never scheduled. A job has no pause. */
   inactive: boolean;
   whenNoRoute: NoRouteAction;
+  checks: EntryChecks;
   nextReceiveOn: string | null;
   isRunning: boolean;
   consecutiveFailures: number;
@@ -1283,6 +1284,41 @@ export interface GatewayAnswerSettings {
   unanswered: GatewayAnswer | null;
 }
 /** A partner allowed to call an API gateway, and the information type its calls carry. */
+/** A rule a document must meet to get in, and what the sender is told when it doesn't. */
+export interface CheckRule {
+  expression: MatchGroup | null;
+  message: string;
+}
+/** What an entry point checks everything arriving at it against, before any route runs. */
+export interface EntryChecks {
+  /** The information type's schema. On unless switched off. */
+  schemaCheck: boolean;
+  rules: CheckRule[];
+}
+/** How a caller's rules sit with its gateway's: the gateway's, both, its own instead, or none. */
+export type CheckRulesMode = "Same" | "Add" | "Replace" | "None";
+/** A caller's checks over its gateway's. */
+export interface CallerChecks {
+  /** Null does as the gateway does. */
+  schemaCheck: boolean | null;
+  rulesMode: CheckRulesMode;
+  rules: CheckRule[];
+}
+export type EntryKind = "apiGateway" | "busGateway" | "scheduledJob";
+export interface EntryCheckOutcome {
+  /** "Information type", or the entry point's or caller's name. */
+  from: string;
+  /** "Schema", or the rule's message. */
+  check: string;
+  isSchema: boolean;
+  passed: boolean;
+  errors: string[];
+}
+export interface EntryChecksTestResult {
+  passed: boolean;
+  outcomes: EntryCheckOutcome[];
+}
+
 export interface ApiGatewayCaller {
   partnerId: number;
   partnerName: string;
@@ -1291,6 +1327,7 @@ export interface ApiGatewayCaller {
   informationTypeName: string;
   syncAnswers: SyncAnswerSettings;
   answers: GatewayAnswerSettings;
+  checks: CallerChecks;
 }
 /** A route on an API gateway, with what the canvas draws of its subscription. */
 export interface ApiGatewayRoute {
@@ -1324,6 +1361,8 @@ export interface ApiGatewayCallerInput {
   informationTypeId: number;
   syncAnswers: SyncAnswerSettings;
   answers: GatewayAnswerSettings;
+  /** Left out keeps what the caller has. */
+  checks?: CallerChecks;
 }
 /** A route as the add and update endpoints take it: an existing subscription or one defined inline. */
 export interface ApiGatewayRouteInput {
@@ -1340,6 +1379,7 @@ export interface ApiGatewayRouteInput {
   matchExpression: MatchGroup | null;
 }
 export interface ApiGatewayDetail extends ApiGateway {
+  checks: EntryChecks;
   attachments: ApiGatewayAttachment[];
   callers: ApiGatewayCaller[];
   routes: ApiGatewayRoute[];
@@ -1569,6 +1609,7 @@ export interface BusGatewayRow extends BusGateway {
   routes: BusGatewayRoute[];
 }
 export interface BusGatewayDetail extends BusGateway {
+  checks: EntryChecks;
   informationTypeCode: string;
   informationTypeName: string;
   routes: BusGatewayRoute[];

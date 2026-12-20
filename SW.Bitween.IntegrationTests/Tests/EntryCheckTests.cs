@@ -454,6 +454,33 @@ public class EntryCheckTests(BitweenFixture fixture)
         }
     }
 
+    [Fact]
+    public async Task Saving_a_bus_gateways_checks_on_their_own_changes_what_its_next_delivery_is_held_to()
+    {
+        var (docId, sub) = await ArrangeBus(true, []);
+        int gatewayId;
+        await using (var scope = fixture.CreateScope())
+            gatewayId = await scope.ServiceProvider.GetRequiredService<BitweenDbContext>().Set<Route>().AsNoTracking()
+                .Where(r => r.SubscriptionId == sub).Select(r => r.BusGatewayId!.Value).SingleAsync();
+
+        Assert.True((await Publish(docId, sub, "{\"status\":\"x\"}")).Success);
+
+        await using (var scope = fixture.CreateScope())
+        {
+            scope.Superuser();
+            await ActivatorUtilities.CreateInstance<Resources.EntryChecks.Save>(scope.ServiceProvider).Handle(new EntryChecksSave
+            {
+                EntryKind = "busGateway",
+                EntryId = gatewayId,
+                Checks = new Model.EntryChecks { Rules = [Rule(new ExistsSpec("$.awb"), "awb is required")] },
+            });
+        }
+
+        var refused = await Publish(docId, sub, "{\"status\":\"x\"}");
+        Assert.False(refused.Success);
+        Assert.Contains("awb is required", refused.Exception);
+    }
+
     private async Task<int> ExchangeDocument(Api w)
     {
         await using var scope = fixture.CreateScope();

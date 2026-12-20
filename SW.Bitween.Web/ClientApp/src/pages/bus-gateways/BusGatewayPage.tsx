@@ -134,6 +134,7 @@ const busKind: StudioKind<BusGatewayDetail> = {
   keys: { all: keys.busGateways.all, detail: (id) => keys.busGateways.detail(id) },
 
   load: (id) => api.getBusGateway(id),
+  entryKind: "busGateway",
   // `inactive` is round-tripped, not edited here: Update replaces the record, so omitting it would
   // reactivate a deactivated gateway on a rename.
   saveName: async (g, name) => void (await api.updateBusGateway(g.id, { name, inactive: g.inactive })),
@@ -169,7 +170,8 @@ const busKind: StudioKind<BusGatewayDetail> = {
   removeRouteText: "Messages matching it stop reaching",
   deleteText: "stops listening and all its routes are removed. The subscriptions behind them are kept.",
 
-  stages: ["transformation", "delivery", "response"],
+  // Its subscription's validator runs in each delivery a route starts.
+  stages: ["validation", "transformation", "delivery", "response"],
   noPartner: { field: "Partner", label: "No partner", hint: "Runs without {{partner.…}} values", card: "No partner" },
   filter: {
     label: "Runs as",

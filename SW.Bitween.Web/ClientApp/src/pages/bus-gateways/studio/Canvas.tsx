@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../../../api";
 import { keys } from "../../../api/queryKeys";
 import { conditionLines, thenStepWhen, type ConditionLines } from "../../../lib/match";
-import { ArrowUpRight, ChevronLeft, ChevronRight, Filter, Plus, Radio, Radar, Workflow } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, ChevronRight, Filter, Plus, Radio, Radar, ShieldCheck, Workflow } from "lucide-react";
 import type { SubscriptionRow, ThenStep } from "../../../api";
 import { PanZoomCanvas } from "../../../components/ui/PanZoomCanvas";
 import { Connector, StageNode } from "../../subscriptions/studio/StageRail";
@@ -123,6 +123,7 @@ export interface RouteView {
  */
 export function Canvas({
   source,
+  checks,
   routes,
   selectedRoute,
   hops,
@@ -143,6 +144,8 @@ export function Canvas({
   routeChosen,
 }: {
   source: { title: string; detail: string; selected: boolean; onSelect: () => void };
+  /** What everything arriving is checked against: drawn between where it comes from and the routes. */
+  checks?: ChecksView;
   routes: RouteView[];
   selectedRoute: number | "new" | null;
   hops: Hop[];
@@ -173,6 +176,12 @@ export function Canvas({
       <div className="flex items-center px-6 pt-4 pb-24">
         <SourceNode {...source} />
         <Connector />
+        {checks && (
+          <>
+            <ChecksNode {...checks} />
+            <Connector />
+          </>
+        )}
         <div className="flex flex-col">
           {routes.map((r, i) => (
             <div
@@ -258,6 +267,76 @@ function Branch({ first, last }: { first: boolean; last: boolean }) {
       {!last && <span className="absolute bottom-0 left-0 h-1/2 w-0.5 bg-ink-300" />}
       <span className="absolute top-1/2 left-0 h-0.5 w-full -translate-y-1/2 bg-ink-300" />
     </span>
+  );
+}
+
+/** One check on the Checks card, and where it comes from. */
+export interface CheckLine {
+  text: string;
+  from: string;
+  /** A check switched off, which lets in what it would refuse. */
+  off?: boolean;
+}
+
+export interface ChecksView {
+  lines: CheckLine[];
+  /** The caller whose checks these are, when the partner filter picked one. */
+  caller?: string;
+  selected: boolean;
+  dirty: boolean;
+  onSelect: () => void;
+}
+
+const CHECK_LINES = 4;
+
+/**
+ * The checks everything arriving passes before any route runs, each with where it comes from: the
+ * information type's schema, the entry point's rules, a caller's own. So nobody has to open three
+ * pages to know what is checked.
+ */
+function ChecksNode({ lines, caller, selected, dirty, onSelect }: ChecksView) {
+  const shown = lines.slice(0, CHECK_LINES);
+  const more = lines.length - shown.length;
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-current={selected ? "true" : undefined}
+      aria-label={caller ? `Checks for ${caller}` : "Checks"}
+      title={lines.length ? lines.map((l) => `${l.text} (${l.from})`).join("\n") : "Nothing is checked"}
+      className={`w-60 shrink-0 cursor-pointer rounded-xl border bg-white px-4 py-3 text-left transition-shadow ${
+        selected
+          ? "border-crimson-400 shadow-md ring-2 ring-crimson-200"
+          : "border-ink-200 shadow-sm hover:border-ink-300 hover:shadow-md"
+      }`}
+    >
+      <div className="flex items-center gap-2">
+        <span
+          className={`grid size-7 shrink-0 place-items-center rounded-lg ${selected ? "bg-crimson-600 text-white" : "bg-ink-100 text-ink-500"}`}
+        >
+          <ShieldCheck className="size-4" aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1 truncate text-[11px] font-semibold tracking-wide text-ink-500 uppercase">
+          Checks{caller ? ` · ${caller}` : ""}
+        </span>
+        {dirty && <span className="size-2 shrink-0 rounded-full bg-warn-700" title="Unsaved changes" aria-label="Unsaved changes" />}
+      </div>
+      {lines.length === 0 ? (
+        <p className="mt-2 text-[13px] text-ink-500">Nothing is checked</p>
+      ) : (
+        <ul className="mt-2 space-y-1">
+          {shown.map((l, i) => (
+            <li key={i} className="flex items-center gap-1.5 text-[12px]">
+              <span className={`min-w-0 flex-1 truncate ${l.off ? "text-warn-700" : "text-ink-700"}`}>{l.text}</span>
+              <span className="max-w-[45%] shrink-0 truncate rounded bg-ink-100 px-1.5 py-0.5 text-[10px] text-ink-600">
+                {l.from}
+              </span>
+            </li>
+          ))}
+          {more > 0 && <li className="text-[12px] text-ink-500">and {more} more</li>}
+        </ul>
+      )}
+    </button>
   );
 }
 

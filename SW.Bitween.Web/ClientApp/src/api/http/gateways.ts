@@ -24,6 +24,7 @@ import type {
   SyncAnswerSettings,
   SyncErrorDetail,
 } from "../types";
+import { callerChecksBody, toCallerChecks, toEntryChecks, type RawCallerChecks, type RawEntryChecks } from "./entryChecks";
 import { toMatchGroup, toRawMatchExpression, type RawMatchSpec } from "./matchExpression";
 import { inlineSubscriptionBody, toThenSteps, type RawThenStep } from "./subscriptionBody";
 import { get, post, request } from "./request";
@@ -70,6 +71,7 @@ interface RawApiGateway {
   syncAnswers?: RawSyncAnswers | null;
   defaultSyncAnswers?: RawSyncAnswers | null;
   answers?: RawGatewayAnswers | null;
+  checks?: RawEntryChecks | null;
   callers?: {
     partnerId: number;
     partnerName: string;
@@ -78,6 +80,7 @@ interface RawApiGateway {
     documentName: string;
     syncAnswers?: RawSyncAnswers | null;
     answers?: RawGatewayAnswers | null;
+    checks?: RawCallerChecks | null;
   }[] | null;
   routes?: (Omit<RawBusGatewayRoute, "ownMapping"> & {
     callers?: number[] | null;
@@ -138,6 +141,7 @@ interface RawBusGateway {
   dataSourceState?: string | null;
   endpoint?: string | null;
   endpointProperties?: Record<string, string> | null;
+  checks?: RawEntryChecks | null;
 }
 
 const apiRouteBody = (r: ApiGatewayRouteInput) => ({
@@ -206,6 +210,7 @@ const toApiGatewayDetail = (raw: RawApiGateway): ApiGatewayDetail => ({
   createdOn: "",
   attachments: (raw.partners ?? []).map(toApiGatewayAttachment),
   answers: toGatewayAnswers(raw.answers),
+  checks: toEntryChecks(raw.checks),
   callers: (raw.callers ?? []).map((c) => ({
     partnerId: c.partnerId,
     partnerName: c.partnerName,
@@ -214,6 +219,7 @@ const toApiGatewayDetail = (raw: RawApiGateway): ApiGatewayDetail => ({
     informationTypeName: c.documentName,
     syncAnswers: toSyncAnswers(c.syncAnswers),
     answers: toGatewayAnswers(c.answers),
+    checks: toCallerChecks(c.checks),
   })),
   routes: (raw.routes ?? []).map(toApiGatewayRoute),
   authentication: {
@@ -281,6 +287,7 @@ const toBusGatewayDetail = (raw: RawBusGateway): BusGatewayDetail => ({
   createdOn: "",
   informationTypeCode: raw.documentName ?? "UNKNOWN",
   informationTypeName: raw.documentName ?? "Unknown",
+  checks: toEntryChecks(raw.checks),
   routes: (raw.routes ?? []).map(toBusGatewayRoute),
   ...toSource(raw),
 });
@@ -429,6 +436,7 @@ export const gatewayMethods = {
       documentId: caller.informationTypeId,
       syncAnswers: caller.syncAnswers,
       answers: answersBody(caller.answers),
+      ...(caller.checks ? { checks: callerChecksBody(caller.checks) } : {}),
     });
   },
 
