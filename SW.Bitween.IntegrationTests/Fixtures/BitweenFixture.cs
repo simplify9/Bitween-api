@@ -333,6 +333,7 @@ public sealed class BitweenFixture : IAsyncLifetime
                     services.AddSingleton<IScheduleRepository, RecordingScheduleRepository>();
                     services.AddScoped<SubscriptionSchedulerService>();
                     services.AddScoped<SubscriptionRevisions>();
+                    services.AddScoped<EntryPointRevisions>();
                     services.AddScoped<Services.Marketplace.RegistryClient>();
                     services.AddScoped<Services.Marketplace.MarketplaceInstaller>();
 

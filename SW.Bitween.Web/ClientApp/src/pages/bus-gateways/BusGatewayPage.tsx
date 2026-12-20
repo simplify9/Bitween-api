@@ -5,6 +5,7 @@ import { CodeBadge } from "../../components/ui/Panel";
 import { ConnectionBadge } from "../data-sources/ConnectionBadge";
 import { SourceDialog } from "./SourceDialog";
 import { GatewayPanels } from "./studio/Inspector";
+import { EntryVersionsPanel } from "./studio/EntryVersionsPanel";
 import type { StudioKind, StudioPartProps } from "./studio/kind";
 import type { RouteDraft } from "./studio/model";
 import { RouteStudio } from "./studio/RouteStudio";
@@ -101,7 +102,7 @@ function BusToolbar({ gateway: g, canEdit, informationTypes }: StudioPartProps<B
   );
 }
 
-function BusGatewayPanels({ gateway, canEdit, informationTypes }: StudioPartProps<BusGatewayDetail>) {
+function BusGatewayPanels({ gateway, canEdit, informationTypes, unsaved, onRestored }: StudioPartProps<BusGatewayDetail>) {
   const [, setEditing] = useSourceDialog();
   const ownType = informationTypes?.find((t) => t.id === gateway.informationTypeId);
   return (
@@ -112,6 +113,16 @@ function BusGatewayPanels({ gateway, canEdit, informationTypes }: StudioPartProp
         busMessageTypeName={ownType?.busMessageTypeName ?? null}
         onEditSource={canEdit ? () => setEditing(true) : undefined}
       />
+      <div className="mt-5">
+        <EntryVersionsPanel
+          entryKind="busGateway"
+          entryId={gateway.id}
+          noun="gateway"
+          editPermission="bus-gateways.edit"
+          unsaved={unsaved}
+          onRestored={onRestored}
+        />
+      </div>
     </>
   );
 }

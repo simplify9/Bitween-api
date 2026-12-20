@@ -771,6 +771,18 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
         : all,
     );
 
+  /** After a version is restored: the restored one first, so every draft seeds from it rather than from what was. */
+  const onRestored = async () => {
+    await queryClient.fetchQuery({ queryKey: kind.keys.detail(gatewayId), queryFn: () => kind.load(gatewayId), staleTime: 0 });
+    void queryClient.invalidateQueries({ queryKey: kind.keys.all });
+    setName(null);
+    setSettings(null);
+    setChecks(null);
+    setRouteEdit(null);
+    setEdits({});
+    setQuery({ route: null, node: null, hop: null, then: null });
+  };
+
   const renderNode = () => {
     if (node === "checks" && kind.entryKind && shownChecks)
       return (
@@ -793,6 +805,8 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
           informationTypes={informationTypes.data}
           settings={settings as S}
           onSettings={(patch: Partial<S>) => setSettings((x) => (x === null ? x : { ...x, ...patch }))}
+          unsaved={dirty}
+          onRestored={onRestored}
         />
       );
     if (node === "route")
@@ -1016,6 +1030,8 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
           informationTypes={informationTypes.data}
           settings={settings as S}
           onSettings={(patch: Partial<S>) => setSettings((x) => (x === null ? x : { ...x, ...patch }))}
+          unsaved={dirty}
+          onRestored={onRestored}
         />
 
         <span className="flex-1" />

@@ -11,7 +11,7 @@ namespace SW.Bitween.Resources.ApiGateways
     /// <summary>Adds a route: which callers it is for, when it runs, and the subscription it runs.</summary>
     [HandlerName(nameof(AddRoute))]
     public class AddRoute(BitweenDbContext dbContext, RequestContext requestContext,
-        AdapterRequirements adapterRequirements) : ICommandHandler<int, ApiGatewayRouteCreate, object>
+        AdapterRequirements adapterRequirements, EntryPointRevisions revisions = null) : ICommandHandler<int, ApiGatewayRouteCreate, object>
     {
         public async Task<object> Handle(int gatewayId, ApiGatewayRouteCreate model)
         {
@@ -54,12 +54,13 @@ namespace SW.Bitween.Resources.ApiGateways
             gateway.Routes.Add(route);
             dbContext.Add(route);
             await dbContext.SaveChangesAsync();
+            await (revisions?.RecordAsync(EntryPointKind.ApiGateway, gatewayId) ?? System.Threading.Tasks.Task.CompletedTask);
             return route.Id;
         }
     }
 
     [HandlerName(nameof(UpdateRoute))]
-    public class UpdateRoute(BitweenDbContext dbContext, RequestContext requestContext)
+    public class UpdateRoute(BitweenDbContext dbContext, RequestContext requestContext, EntryPointRevisions revisions = null)
         : ICommandHandler<int, ApiGatewayRouteUpdate, object>
     {
         public async Task<object> Handle(int gatewayId, ApiGatewayRouteUpdate model)
@@ -88,12 +89,13 @@ namespace SW.Bitween.Resources.ApiGateways
             if (model.TakeAnswer) GatewayRouting.TakeAnswer(gateway, route, subscription.DocumentId);
             await GatewayRouting.Check(dbContext, gateway, route, subscription.DocumentId);
             await dbContext.SaveChangesAsync();
+            await (revisions?.RecordAsync(EntryPointKind.ApiGateway, gatewayId) ?? System.Threading.Tasks.Task.CompletedTask);
             return null;
         }
     }
 
     [HandlerName(nameof(RemoveRoute))]
-    public class RemoveRoute(BitweenDbContext dbContext, RequestContext requestContext)
+    public class RemoveRoute(BitweenDbContext dbContext, RequestContext requestContext, EntryPointRevisions revisions = null)
         : ICommandHandler<int, RemoveRouteRequest, object>
     {
         public async Task<object> Handle(int gatewayId, RemoveRouteRequest request)
@@ -105,13 +107,14 @@ namespace SW.Bitween.Resources.ApiGateways
                         ?? throw new SWNotFoundException($"Route with Id {request.RouteId} not found in gateway {gatewayId}");
             dbContext.Remove(route);
             await dbContext.SaveChangesAsync();
+            await (revisions?.RecordAsync(EntryPointKind.ApiGateway, gatewayId) ?? System.Threading.Tasks.Task.CompletedTask);
             return null;
         }
     }
 
     /// <summary>Lets a partner call the gateway, sending one information type.</summary>
     [HandlerName(nameof(AddCaller))]
-    public class AddCaller(BitweenDbContext dbContext, RequestContext requestContext)
+    public class AddCaller(BitweenDbContext dbContext, RequestContext requestContext, EntryPointRevisions revisions = null)
         : ICommandHandler<int, ApiGatewayCallerCreate, object>
     {
         public async Task<object> Handle(int gatewayId, ApiGatewayCallerCreate model)
@@ -130,6 +133,7 @@ namespace SW.Bitween.Resources.ApiGateways
             Services.EntryCheck.Apply(caller, model.Checks);
             dbContext.Add(caller);
             await dbContext.SaveChangesAsync();
+            await (revisions?.RecordAsync(EntryPointKind.ApiGateway, gatewayId) ?? System.Threading.Tasks.Task.CompletedTask);
             return null;
         }
 
@@ -141,7 +145,7 @@ namespace SW.Bitween.Resources.ApiGateways
     }
 
     [HandlerName(nameof(UpdateCaller))]
-    public class UpdateCaller(BitweenDbContext dbContext, RequestContext requestContext)
+    public class UpdateCaller(BitweenDbContext dbContext, RequestContext requestContext, EntryPointRevisions revisions = null)
         : ICommandHandler<int, ApiGatewayCallerCreate, object>
     {
         public async Task<object> Handle(int gatewayId, ApiGatewayCallerCreate model)
@@ -165,13 +169,14 @@ namespace SW.Bitween.Resources.ApiGateways
             GatewayAnswers.Apply(caller, model.Answers);
             Services.EntryCheck.Apply(caller, model.Checks);
             await dbContext.SaveChangesAsync();
+            await (revisions?.RecordAsync(EntryPointKind.ApiGateway, gatewayId) ?? System.Threading.Tasks.Task.CompletedTask);
             return null;
         }
     }
 
     /// <summary>Stops a partner calling the gateway, and takes it off its routes.</summary>
     [HandlerName(nameof(RemoveCaller))]
-    public class RemoveCaller(BitweenDbContext dbContext, RequestContext requestContext)
+    public class RemoveCaller(BitweenDbContext dbContext, RequestContext requestContext, EntryPointRevisions revisions = null)
         : ICommandHandler<int, RemoveApiGatewayCallerRequest, object>
     {
         public async Task<object> Handle(int gatewayId, RemoveApiGatewayCallerRequest request)
@@ -183,6 +188,7 @@ namespace SW.Bitween.Resources.ApiGateways
                          ?? throw new SWNotFoundException($"Partner with Id {request.PartnerId} doesn't call gateway {gatewayId}");
             GatewayRouting.RemoveCaller(dbContext, gateway, caller);
             await dbContext.SaveChangesAsync();
+            await (revisions?.RecordAsync(EntryPointKind.ApiGateway, gatewayId) ?? System.Threading.Tasks.Task.CompletedTask);
             return null;
         }
     }

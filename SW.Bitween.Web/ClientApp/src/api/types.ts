@@ -1314,6 +1314,22 @@ export interface EntryCheckOutcome {
   passed: boolean;
   errors: string[];
 }
+/** One save in an entry point's history: who, when, and which parts it changed. */
+export interface EntryPointRevision {
+  number: number;
+  savedOn: string;
+  savedBy: string | null;
+  /** Setting names as the API calls them, "callers", and "a route added" and the like. */
+  changed: string[];
+}
+/** A revision beside the entry point as it is now, and what restoring it would change. */
+export interface EntryPointRevisionDetail {
+  number: number;
+  savedOn: string;
+  snapshot: { settings: Record<string, unknown>; callers: Record<string, unknown>[]; routes: Record<string, unknown>[] };
+  current: { settings: Record<string, unknown>; callers: Record<string, unknown>[]; routes: Record<string, unknown>[] };
+  restoring: string[];
+}
 export interface EntryChecksTestResult {
   passed: boolean;
   outcomes: EntryCheckOutcome[];

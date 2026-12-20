@@ -13,7 +13,7 @@ namespace SW.Bitween.Resources.ApiGateways
     /// </summary>
     [HandlerName(nameof(AddPartner))]
     public class AddPartner(BitweenDbContext dbContext, RequestContext requestContext,
-        AdapterRequirements adapterRequirements) : ICommandHandler<int, ApiGatewayPartnerCreate, object>
+        AdapterRequirements adapterRequirements, EntryPointRevisions revisions = null) : ICommandHandler<int, ApiGatewayPartnerCreate, object>
     {
         public async Task<object> Handle(int gatewayId, ApiGatewayPartnerCreate model)
         {
@@ -65,6 +65,7 @@ namespace SW.Bitween.Resources.ApiGateways
             dbContext.Add(route);
 
             await dbContext.SaveChangesAsync();
+            await (revisions?.RecordAsync(EntryPointKind.ApiGateway, gatewayId) ?? System.Threading.Tasks.Task.CompletedTask);
             return null;
         }
     }

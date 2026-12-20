@@ -11,7 +11,7 @@ namespace SW.Bitween.Resources.BusGateways
 {
     [HandlerName(nameof(AddRoute))]
     public class AddRoute(BitweenDbContext dbContext, RequestContext requestContext, IInfolinkCache cache,
-        AdapterRequirements adapterRequirements) : ICommandHandler<int, BusGatewayRouteCreate, object>
+        AdapterRequirements adapterRequirements, EntryPointRevisions revisions = null) : ICommandHandler<int, BusGatewayRouteCreate, object>
     {
         private readonly BitweenDbContext _dbContext = dbContext;
 
@@ -61,6 +61,7 @@ namespace SW.Bitween.Resources.BusGateways
             _dbContext.Add(route);
             await _dbContext.SaveChangesAsync();
             await cache.BroadcastRevoke();
+            await (revisions?.RecordAsync(EntryPointKind.BusGateway, gatewayId) ?? System.Threading.Tasks.Task.CompletedTask);
             return route.Id;
         }
 

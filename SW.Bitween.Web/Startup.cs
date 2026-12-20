@@ -148,6 +148,7 @@ namespace SW.Bitween.Web
             services.AddScoped<SW.Bitween.Services.Marketplace.UsageReporter>();
             services.AddHostedService<SW.Bitween.Services.Marketplace.RegistryUpdateChecker>();
             services.AddScoped<SubscriptionRevisions>();
+            services.AddScoped<EntryPointRevisions>();
             services.AddScoped<SW.Bitween.Services.Adapters.AdapterChanges>();
             services.AddSingleton<ServerlessAdapterDescriber>();
             services.AddScoped<AdapterStartupValues>();

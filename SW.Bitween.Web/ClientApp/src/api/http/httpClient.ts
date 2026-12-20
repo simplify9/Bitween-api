@@ -5,6 +5,7 @@ import { marketplaceMethods } from "./marketplace";
 import { auditMethods } from "./audit";
 import { categoryMethods } from "./categories";
 import { entryCheckMethods } from "./entryChecks";
+import { entryVersionMethods } from "./entryVersions";
 import { dashboardMethods } from "./dashboard";
 import { metricsMethods } from "./metrics";
 import { dataSourceMethods } from "./dataSources";
@@ -46,6 +47,7 @@ export const httpClient: ApiClient = {
   ...scheduledJobMethods,
   ...categoryMethods,
   ...entryCheckMethods,
+  ...entryVersionMethods,
   ...adapterMethods,
   ...adapterDraftMethods,
   ...marketplaceMethods,

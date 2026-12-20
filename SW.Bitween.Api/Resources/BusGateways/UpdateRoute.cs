@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 namespace SW.Bitween.Resources.BusGateways
 {
     [HandlerName(nameof(UpdateRoute))]
-public class UpdateRoute(BitweenDbContext dbContext, RequestContext requestContext, IInfolinkCache cache)
+public class UpdateRoute(BitweenDbContext dbContext, RequestContext requestContext, IInfolinkCache cache, EntryPointRevisions revisions = null)
         : ICommandHandler<int, BusGatewayRouteUpdate, object>
     {
         public async Task<object> Handle(int gatewayId, BusGatewayRouteUpdate model)
@@ -47,6 +47,7 @@ public class UpdateRoute(BitweenDbContext dbContext, RequestContext requestConte
 
             await dbContext.SaveChangesAsync();
             await cache.BroadcastRevoke();
+            await (revisions?.RecordAsync(EntryPointKind.BusGateway, gatewayId) ?? System.Threading.Tasks.Task.CompletedTask);
             return null;
         }
     }

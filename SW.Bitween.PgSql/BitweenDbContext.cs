@@ -898,6 +898,16 @@ public class BitweenDbContext(DbContextOptions options, RequestContext requestCo
                 b.HasIndex(p => new { p.AdapterId, p.OccurredOn });
             });
 
+            modelBuilder.Entity<Domain.Gateway.EntryPointRevision>(b =>
+            {
+                b.ToTable("entry_point_revision");
+                b.Property(p => p.Id).ValueGeneratedOnAdd();
+                b.Property(p => p.Kind).HasConversion<byte>();
+                b.Property(p => p.Snapshot).IsRequired();
+                b.Property(p => p.SavedBy).HasMaxLength(200);
+                b.HasIndex(p => new { p.Kind, p.EntryId, p.Number }).IsUnique();
+            });
+
             modelBuilder.Entity<SubscriptionRevision>(b =>
             {
                 //b.ToTable("SubscriptionRevisions");

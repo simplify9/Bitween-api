@@ -13,7 +13,8 @@ namespace SW.Bitween.Resources.EntryChecks;
 /// settings can't write back an older copy of those.
 /// </summary>
 [HandlerName("save")]
-public class Save(RequestContext requestContext, BitweenDbContext dbContext, IInfolinkCache cache)
+public class Save(RequestContext requestContext, BitweenDbContext dbContext, IInfolinkCache cache,
+    EntryPointRevisions revisions = null)
     : ICommandHandler<EntryChecksSave, object>
 {
     public async Task<object> Handle(EntryChecksSave request)
@@ -32,6 +33,7 @@ public class Save(RequestContext requestContext, BitweenDbContext dbContext, IIn
         // if the broadcast to the others fails.
         cache.Revoke();
         await cache.BroadcastRevoke();
+        await (revisions?.RecordAsync(EntryPointRevisions.KindOf(request.EntryKind), request.EntryId) ?? Task.CompletedTask);
         return null;
     }
 
