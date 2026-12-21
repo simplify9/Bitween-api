@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
-import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
+import { ALL_PERMISSIONS, apiPath, renderApp } from "../../../__tests__/support/renderApp";
 
 /**
  * What a canvas shows without a click: a source's facts, each route's last 7 days, and - zoomed out -
@@ -18,9 +18,19 @@ globalThis.ResizeObserver ??= class {
 const noRows = { result: [], totalCount: 0 };
 const lastHour = new Date(Date.now() - 3 * 3600_000).toISOString();
 
-const open = (path: string, recent: unknown[] = []) =>
+const open = (
+  path: string,
+  recent: unknown[] = [],
+  { stats = { total: 120, failed: 3, lastExchangeHour: lastHour }, permissions, partners = true }: {
+    stats?: { total: number; failed: number; lastExchangeHour: string | null };
+    permissions?: string[];
+    partners?: boolean;
+  } = {},
+) =>
   renderApp(path, {
+    as: permissions ? { permissions } : {},
     handlers: [
+      ...(partners ? [] : [http.get(apiPath("/partners"), () => new HttpResponse(null, { status: 403 }))]),
       http.get(apiPath("/busgateways/1"), () =>
         HttpResponse.json({
           id: 1,
@@ -47,7 +57,7 @@ const open = (path: string, recent: unknown[] = []) =>
         HttpResponse.json({
           since: null,
           days: 7,
-          subscriptions: [{ subscriptionId: 41, name: "ERP", type: "BusGateway", status: "ok", total: 120, failed: 3, badResponse: 0, lastExchangeHour: lastHour, daily: [] }],
+          subscriptions: [{ subscriptionId: 41, name: "ERP", type: "BusGateway", status: "ok", ...stats, badResponse: 0, daily: [] }],
         }),
       ),
       http.get(/\/api\/xchanges(\?|$)/, () => HttpResponse.json({ result: recent, totalCount: 0 })),
@@ -100,5 +110,30 @@ describe("a richer canvas", () => {
     expect(await within(recent).findByText("AWB-9")).toBeTruthy();
     expect(within(recent).getByRole("link", { name: /AWB-9/ })).toHaveAttribute("href", "/exchanges?ids=x-1&group=flat");
     expect(within(recent).getByRole("link", { name: "See all" })).toHaveAttribute("href", "/exchanges?subscriptionId=41");
+  });
+
+  it("says when an idle route last ran, even before the 7 days counted", async () => {
+    const tenDaysAgo = new Date(Date.now() - 10 * 24 * 3600_000).toISOString();
+    open("/bus-gateways/1", [], { stats: { total: 0, failed: 0, lastExchangeHour: tenDaysAgo } });
+
+    const card = await screen.findByRole("button", { name: "Route: Save to ERP" }, { timeout: 5000 });
+    expect(await within(card).findByText("Nothing in 7 days")).toBeTruthy();
+    expect(within(card).getByText(/^· .*ago$/)).toBeTruthy();
+  });
+
+  it("leaves out a route's latest exchanges for someone who can't see exchanges", async () => {
+    open("/bus-gateways/1?route=5&node=route", [], { permissions: ALL_PERMISSIONS.filter((p) => p !== "exchanges.view") });
+
+    expect(await screen.findByRole("button", { name: "Close this step" }, { timeout: 5000 })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Recent exchanges" })).toBeNull();
+  });
+
+  it("reads a route's latest exchanges without the right to list partners", async () => {
+    open("/bus-gateways/1?route=5&node=route", [{ id: "x-1", subscriptionId: 41, documentId: 3, status: true, startedOn: lastHour, promotedProperties: { awb: "AWB-9" }, retryFor: null }], {
+      partners: false,
+    });
+
+    const recent = await screen.findByRole("region", { name: "Recent exchanges" }, { timeout: 5000 });
+    expect(await within(recent).findByText("AWB-9")).toBeTruthy();
   });
 });

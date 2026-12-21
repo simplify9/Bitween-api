@@ -123,6 +123,8 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
   const canEdit = useSessionCan(kind.permissions.edit);
   const canDelete = useSessionCan(kind.permissions.delete);
   const canEditSubscription = useSessionCan("subscriptions.edit");
+  // A route's latest exchanges, in its panel, only for people who may see exchanges.
+  const canSeeExchanges = useSessionCan("exchanges.view");
   const narrow = useTooNarrowForEditor();
   const [params, setParams] = useSearchParams();
 
@@ -914,9 +916,10 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
                 : undefined
             }
           />
-          {typeof routeEdit.routeId === "number" && routeEdit.saved?.subscriptionId != null && routeEdit.saved.subscriptionId > 0 && (
-            <RecentExchanges subscriptionId={routeEdit.saved.subscriptionId} />
-          )}
+          {canSeeExchanges &&
+            typeof routeEdit.routeId === "number" &&
+            routeEdit.saved?.subscriptionId != null &&
+            routeEdit.saved.subscriptionId > 0 && <RecentExchanges subscriptionId={routeEdit.saved.subscriptionId} />}
           {typeof routeEdit.routeId === "number" && <RouteHistory routeId={routeEdit.routeId} />}
           </div>
         )

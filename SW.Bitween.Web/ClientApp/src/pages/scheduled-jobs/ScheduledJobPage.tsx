@@ -339,11 +339,10 @@ const jobKind: StudioKind<ScheduledJob, JobSettings> = {
         : !job.inactive && job.nextReceiveOn
           ? [`Next run ${timeUntil(job.nextReceiveOn)}`]
           : []),
+      // Only failures: a job that hasn't run yet has no failures either, so none isn't a run that went through.
       ...(job.consecutiveFailures > 0
         ? [`Last ${job.consecutiveFailures === 1 ? "run" : `${job.consecutiveFailures} runs`} failed`]
-        : job.nextReceiveOn || job.isRunning
-          ? ["Last run went through"]
-          : []),
+        : []),
     ],
   }),
   Toolbar: JobToolbar,

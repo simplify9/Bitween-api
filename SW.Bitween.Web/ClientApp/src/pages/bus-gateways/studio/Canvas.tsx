@@ -139,9 +139,10 @@ export function StatsLine({ stats, className = "" }: { stats: RouteStats; classN
           <span className="text-ok-700">{ok} ok</span>
           {stats.failed > 0 && <span className="text-danger-700">· {stats.failed} failed</span>}
           {stats.badResponse > 0 && <span className="text-warn-700">· {stats.badResponse} bad</span>}
-          {stats.lastExchangeHour && <span className="text-ink-500">· {timeAgo(stats.lastExchangeHour)}</span>}
         </>
       )}
+      {/* Its latest can be older than the 7 days counted: an idle route still says when it last ran. */}
+      {stats.lastExchangeHour && <span className="text-ink-500">· {timeAgo(stats.lastExchangeHour)}</span>}
     </span>
   );
 }
@@ -399,7 +400,7 @@ function SourceNode({
   return (
     <div className="flex w-60 shrink-0 flex-col">
       <StageNode
-        face={{ title, detail, state: "set", dirty: false }}
+        face={{ title, detail: compact ? undefined : detail, state: "set", dirty: false }}
         label="Source"
         icon={Radar}
         selected={selected}
@@ -454,6 +455,12 @@ function RouteNode({ route, selected, onSelect }: { route: RouteView; selected: 
         </span>
         {route.dirty && (
           <span className="size-2 shrink-0 rounded-full bg-warn-700" title="Unsaved changes" aria-label="Unsaved changes" />
+        )}
+        {/* Zoomed out the badges below are hidden; an off route still says so, whatever its health. */}
+        {compact && route.off && (
+          <span className="shrink-0 rounded bg-ink-100 px-1 text-[11px] font-medium text-ink-700" title="Kept, but runs nothing.">
+            Off
+          </span>
         )}
         {route.id !== "new" && (
           <span

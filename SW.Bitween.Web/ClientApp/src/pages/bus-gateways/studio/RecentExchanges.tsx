@@ -15,7 +15,7 @@ const SHOWN = 5;
 export function RecentExchanges({ subscriptionId }: { subscriptionId: number }) {
   const recent = useQuery({
     queryKey: keys.exchanges.search(`recent=${subscriptionId}`),
-    queryFn: () => api.searchExchanges({ subscriptionIds: [subscriptionId], offset: 0, limit: SHOWN }, { count: false }),
+    queryFn: () => api.searchExchanges({ subscriptionIds: [subscriptionId], offset: 0, limit: SHOWN }, { count: false, partnerNames: false }),
     retry: false,
   });
   const rows = recent.data?.result ?? [];
