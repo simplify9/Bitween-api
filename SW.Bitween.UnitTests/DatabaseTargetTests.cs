@@ -31,6 +31,14 @@ public class DatabaseTargetTests
     }
 
     [TestMethod]
+    public void MySQL_names_its_server_with_DataSource_too()
+    {
+        // MySqlConnector takes DataSource, without the space, for the server.
+        Assert.AreEqual("mysql01", new MySqlConnectionStringBuilder("DataSource=mysql01;Database=bitween").Server);
+        Assert.AreEqual(new DatabaseTarget("mysql01", "3306", "bitween"), DatabaseTarget.Of("DataSource=mysql01;Database=bitween", "MySql"));
+    }
+
+    [TestMethod]
     public void PostgreSQL_and_MySQL_connection_strings_are_read_as_before()
     {
         Assert.AreEqual(new DatabaseTarget("pg.example.local", "6432", "bitween"),

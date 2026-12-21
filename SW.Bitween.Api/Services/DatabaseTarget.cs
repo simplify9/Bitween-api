@@ -15,7 +15,7 @@ namespace SW.Bitween.Services;
 /// </remarks>
 public sealed record DatabaseTarget(string Host, string Port, string Database)
 {
-    private static readonly string[] HostKeys = ["Host", "Server", "Data Source", "Address", "Addr", "Network Address"];
+    private static readonly string[] HostKeys = ["Host", "Server", "Data Source", "Address", "Addr", "Network Address", "DataSource"];
     private static readonly string[] PortKeys = ["Port"];
     private static readonly string[] DatabaseKeys = ["Database", "Initial Catalog", "DB"];
 
