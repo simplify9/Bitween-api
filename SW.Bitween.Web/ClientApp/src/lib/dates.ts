@@ -23,6 +23,13 @@ export const timeAgo = (iso: string): string => {
   return formatDate(iso);
 };
 
+/**
+ * For a time known to the hour only - the hour a count was taken in, as the health metrics keep it:
+ * "this hour" rather than "44m ago", which would claim a precision it doesn't have.
+ */
+export const hourAgo = (hourStart: string): string =>
+  Date.now() - new Date(hourStart).getTime() < 3_600_000 ? "this hour" : timeAgo(hourStart);
+
 /** "in 34m", "in 2h" for the future; "overdue by 3d" once a schedule has been missed a while. */
 export const timeUntil = (iso: string): string => {
   const d = asDate(iso);

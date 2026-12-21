@@ -30,7 +30,7 @@ import { HealthStatusBadge } from "../../components/metrics/HealthStatus";
 import { Sparkline } from "../../components/charts/Sparkline";
 import { percent } from "../../lib/numbers";
 import { Panel } from "../../components/ui/Panel";
-import { timeAgo } from "../../lib/dates";
+import { hourAgo } from "../../lib/dates";
 
 const STATUS_OPTIONS = [
   { value: "", label: "Any status" },
@@ -186,7 +186,7 @@ export function SubscriptionsPage() {
                       {h.name}
                     </Link>
                     <span className="text-xs text-ink-500">
-                      {h.lastExchangeHour ? `latest exchange ${timeAgo(h.lastExchangeHour)}` : "no exchanges in 30 days"}
+                      {h.lastExchangeHour ? `latest exchange ${hourAgo(h.lastExchangeHour)}` : "no exchanges in 30 days"}
                     </span>
                   </li>
                 ))}

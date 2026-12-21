@@ -4,7 +4,7 @@ import { keys } from "../../../api/queryKeys";
 import { TimeBars, type BarSeries } from "../../../components/charts/TimeBars";
 import { HealthStatusBadge } from "../../../components/metrics/HealthStatus";
 import { Panel } from "../../../components/ui/Panel";
-import { formatDurationMs, timeAgo } from "../../../lib/dates";
+import { formatDurationMs, hourAgo, timeAgo } from "../../../lib/dates";
 import { bytes, compact, percent } from "../../../lib/numbers";
 
 const DAYS = 7;
@@ -78,7 +78,7 @@ export function HealthPanel({ subscriptionId }: { subscriptionId: number }) {
         <Figure
           label="Exchanges"
           value={compact(t.total)}
-          sub={m.lastExchangeHour ? `latest ${timeAgo(m.lastExchangeHour)}` : undefined}
+          sub={m.lastExchangeHour ? `latest ${hourAgo(m.lastExchangeHour)}` : undefined}
         />
         <Figure
           label="Succeeded"

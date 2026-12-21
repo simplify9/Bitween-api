@@ -8,7 +8,7 @@ import { ArrowUpRight, ChevronLeft, ChevronRight, Filter, Plus, Radio, Radar, Sh
 import type { SubscriptionRow, ThenStep } from "../../../api";
 import { PanZoomCanvas } from "../../../components/ui/PanZoomCanvas";
 import { CanvasZoom, COMPACT_BELOW } from "../../../components/ui/canvasZoom";
-import { timeAgo } from "../../../lib/dates";
+import { hourAgo } from "../../../lib/dates";
 import { Connector, StageNode } from "../../subscriptions/studio/StageRail";
 import { faceOf, type AdapterCatalogs } from "../../subscriptions/studio/faces";
 import {
@@ -142,7 +142,7 @@ export function StatsLine({ stats, className = "" }: { stats: RouteStats; classN
         </>
       )}
       {/* Its latest can be older than the 7 days counted: an idle route still says when it last ran. */}
-      {stats.lastExchangeHour && <span className="text-ink-500">· {timeAgo(stats.lastExchangeHour)}</span>}
+      {stats.lastExchangeHour && <span className="text-ink-500">· {hourAgo(stats.lastExchangeHour)}</span>}
     </span>
   );
 }
