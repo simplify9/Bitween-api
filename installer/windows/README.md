@@ -1,4 +1,24 @@
-# Windows installer scripts
+# Bitween for Windows
+
+**Bitween Setup** (`Bitween-Setup-<version>.exe`, on the repository's GitHub releases tagged
+`windows-v<version>`) is the way to install: a window that checks the server, asks where the data
+goes and a few settings, and installs or upgrades Bitween with everything it needs. Remove it in
+Settings › Apps. For IT tools, it runs silently:
+
+```powershell
+Bitween-Setup.exe /quiet                                  # install or upgrade, choosing by itself
+Bitween-Setup.exe /quiet DATABASE=InstallPostgreSql PORT=8081 ADMINPASSWORD=...
+Bitween-Setup.exe /quiet DATABASE=ConnectionString DATABASETYPE=MsSql CONNECTIONSTRING="Server=...;..."
+Bitween-Setup.exe /uninstall /quiet REMOVEDATA=1
+```
+
+Setup runs the two scripts below, which also work on their own. `setup/` holds Setup itself: the
+window (`Bitween.Setup`, WPF on .NET Framework 4.8), the WiX v5 files package and bundle, and
+`build.ps1`, which builds it on Windows (`./build.ps1 -Version 10.0.196`). The
+`.github/workflows/windows-installer.yml` workflow builds it for every pull request that changes
+it, and releases it with each Bitween release.
+
+# The install scripts
 
 `Install-Bitween.ps1` installs Bitween as a Windows service with everything it needs, or upgrades an
 installed one. `Uninstall-Bitween.ps1` removes it and keeps the data. Both run in Windows PowerShell

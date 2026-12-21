@@ -1,0 +1,23 @@
+<!--
+  Bitween Setup. Burn runs the setup window (BitweenSetup.exe, from Bitween.Setup), which runs the
+  install scripts that travel with it. The chain is the files package; the bundle is what Settings ›
+  Apps lists as "Bitween", and removing it there runs the window's Remove page.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Bundle Name="Bitween" Manufacturer="Simplify9" Version="$(var.Version)"
+          UpgradeCode="90FC8C79-4038-4B83-B8E8-6E8047B527EA"
+          IconSourceFile="$(var.Icon)" AboutUrl="https://bitween.io" HelpUrl="https://bitween.io/docs"
+          DisableModify="yes">
+    <BootstrapperApplication SourceFile="$(var.UiDir)\BitweenSetup.exe">
+      <Payload SourceFile="$(var.UiDir)\BitweenSetup.exe.config" />
+      <Payload SourceFile="$(var.UiDir)\mbanative.dll" />
+      <Payload SourceFile="$(var.UiDir)\WixToolset.BootstrapperApplicationApi.dll" />
+      <Payload SourceFile="$(var.ScriptsDir)\Install-Bitween.ps1" />
+      <Payload SourceFile="$(var.ScriptsDir)\Uninstall-Bitween.ps1" />
+    </BootstrapperApplication>
+
+    <Chain>
+      <MsiPackage SourceFile="$(var.MsiPath)" />
+    </Chain>
+  </Bundle>
+</Wix>

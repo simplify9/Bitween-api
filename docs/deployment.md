@@ -85,8 +85,13 @@ RabbitMQ as another service and files in a folder on the server instead of an ob
   languages, so **New adapter** is turned off here.
 - Built-in adapters, the admin UI and everything else run as on Linux.
 
-**Install with the script.** [`installer/windows/Install-Bitween.ps1`](../installer/windows/README.md)
-does every step below by itself: it installs what's missing (the .NET runtime, RabbitMQ, and
+**Install with Bitween Setup.** Download `Bitween-Setup-<version>.exe` from the `windows-v<version>`
+GitHub release and run it on the server: it checks what the server has, asks where the data goes and
+a few settings, and does everything below. Run a newer one to upgrade; remove Bitween in Settings ›
+Apps. See [installer/windows](../installer/windows/README.md), also for silent installs.
+
+**Install with the script.** [`installer/windows/Install-Bitween.ps1`](../installer/windows/README.md),
+which Bitween Setup runs, does every step below by itself: it installs what's missing (the .NET runtime, RabbitMQ, and
 PostgreSQL when the server has no database), sets up the database, folders, service and
 configuration, and starts Bitween. Run it again with a newer build to upgrade.
 
