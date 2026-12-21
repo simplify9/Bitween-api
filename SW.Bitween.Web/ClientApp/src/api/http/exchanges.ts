@@ -1,5 +1,8 @@
 import type { ApiClient } from "../client";
 import type {
+  ArrivalKind,
+  ArrivalRow,
+  ArrivalStatus,
   BulkRetryPlan,
   BulkRetrySelection,
   ExchangeBreakdown,
@@ -47,6 +50,8 @@ interface RawXchangeRow {
   sourceXchangeId?: string | null;
   sourceValues?: Record<string, string | null> | null;
   retryFor: string | null;
+  /** Absent from servers that predate arrivals. */
+  arrivalId?: string | null;
   aggregationXchangeId: string | null;
   responseBad: boolean | null;
   correlationId: string | null;
@@ -60,6 +65,33 @@ interface RawXchangeRow {
   outputUrl?: string | null;
   responseUrl?: string | null;
 }
+
+interface RawArrivalRow {
+  id: string;
+  kind: ArrivalKind;
+  entryId: number | null;
+  entryName: string | null;
+  documentId: number;
+  documentName: string | null;
+  partnerId: number | null;
+  partnerName: string | null;
+  receivedOn: string;
+  inputName: string | null;
+  inputSize: number;
+  correlationId: string | null;
+  status: ArrivalStatus;
+  deliveries: number;
+  failed: number;
+  badResponse: number;
+  processing: number;
+  onHold: number;
+}
+
+const toArrivalRow = ({ documentId, documentName, ...raw }: RawArrivalRow): ArrivalRow => ({
+  ...raw,
+  informationTypeId: documentId,
+  informationTypeCode: documentName,
+});
 
 interface RawRetryNode {
   id: string;
@@ -143,6 +175,7 @@ const toExchangeRow = (raw: RawXchangeRow, partnerNameById: Map<number, string>,
   startedOn: raw.startedOn,
   finishedOn: raw.finishedOn,
   correlationId: raw.correlationId,
+  arrivalId: raw.arrivalId ?? null,
   retryFor: raw.retryFor,
   hasRetry: raw.hasRetry,
   aggregationXchangeId: raw.aggregationXchangeId,
@@ -218,6 +251,7 @@ function buildExchangeFilters(query: ExchangeQuery): URLSearchParams {
   if (query.receiveAttemptId !== undefined)
     params.append("filter", `ReceiveAttemptId:1:${query.receiveAttemptId}`);
   if (query.correlationId?.trim()) params.append("filter", `CorrelationId:1:${query.correlationId.trim()}`);
+  if (query.arrivalId?.trim()) params.append("filter", `ArrivalId:1:${query.arrivalId.trim()}`);
   if (query.latest) params.append("filter", "LatestOnly:1:true");
   // Each named property carries its own key and text, so the server looks for the text inside that
   // key's value, and every one has to hold. Text to find in any property has no key to pair with.
@@ -339,6 +373,20 @@ export const exchangeMethods = {
       portal ? Promise.resolve(new Map<number, string>()) : partnerNameMap(),
     ]);
     return { result: res.result.map((r) => toExchangeRow(r, partnerNameById, portal)), total: res.totalCount };
+  },
+
+  /**
+   * The list grouped by arrival: the arrivals any of whose exchanges match the filter, newest first.
+   * The Success tab means every delivery succeeded. Refused with `ARRIVALS_NOT_READY` while the
+   * server is still building what it finds them by.
+   */
+  async searchArrivals(query: ExchangeQuery, { count = false }: { count?: boolean } = {}): Promise<Paged<ArrivalRow>> {
+    const res = await get<SearchyResponse<RawArrivalRow>>(`/arrivals?${buildExchangeQuery(query)}${count ? "" : "&count=false"}`);
+    return { result: res.result.map(toArrivalRow), total: res.totalCount };
+  },
+
+  async getArrival(id: string): Promise<ArrivalRow> {
+    return toArrivalRow(await get<RawArrivalRow>(`/arrivals/${encodeURIComponent(id)}`));
   },
 
   /**

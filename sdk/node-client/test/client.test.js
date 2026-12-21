@@ -45,7 +45,7 @@ test("searches with the Exchanges page's filters, signed in once for calls made 
   const bitween = client();
   await Promise.all([
     bitween.exchanges.search({
-      status: "failed", partnerIds: [7], subscriptionIds: [1, 2], latestOnly: true, errorContains: " timeout ",
+      status: "failed", partnerIds: [7], subscriptionIds: [1, 2], arrivalId: " a1 ", latestOnly: true, errorContains: " timeout ",
       promotedProperties: { order: "SO-1", store: null }, from: new Date("2026-11-01T00:00:00Z"), filters: ["IsRetry:1:true"],
     }, { page: 2, size: 10, count: false }),
     bitween.exchanges.search(),
@@ -56,7 +56,7 @@ test("searches with the Exchanges page's filters, signed in once for calls made 
   assert.strictEqual(search.path, "/api/xchanges");
   assert.strictEqual(search.auth, "Bearer session-1");
   assert.deepStrictEqual(search.filters, [
-    "StatusFilter:1:3", "PartnerId:1:7", "SubscriptionId:9:numeric|1|2", "LatestOnly:1:true", "ErrorContains:4:timeout",
+    "StatusFilter:1:3", "PartnerId:1:7", "SubscriptionId:9:numeric|1|2", "ArrivalId:1:a1", "LatestOnly:1:true", "ErrorContains:4:timeout",
     "PromotedProperty:4:order:SO-1", "PromotedProperty:1:store", "StartedOn:6:2026-11-01T00:00:00.000Z", "IsRetry:1:true",
   ]);
   assert.deepStrictEqual([search.query.page, search.query.size, search.query.count], ["2", "10", "false"]);

@@ -1,0 +1,9 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <!-- Bitween-Setup.exe: the setup window, the install scripts and the files package. -->
+  <PropertyGroup>
+    <OutputType>Bundle</OutputType>
+    <OutputName>Bitween-Setup</OutputName>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <DefineConstants>Version=$(BitweenVersion);UiDir=$(UiDir);ScriptsDir=$(ScriptsDir);MsiPath=$(MsiPath);Icon=$(Icon)</DefineConstants>
+  </PropertyGroup>
+</Project>

@@ -51,6 +51,8 @@
     <PackageReference Include="SimplyWorks.CloudFiles.OC.Extensions" />
     <PackageReference Include="SimplyWorks.CloudFiles.S3.Extensions" />
     <PackageReference Include="SimplyWorks.CloudFiles.LocalTests.Extensions" />
+    <PackageReference Include="SimplyWorks.CloudFiles.FileSystem.Extensions" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
     <PackageReference Include="SimplyWorks.CqApi" />
     <PackageReference Include="SimplyWorks.Logger.Console" />
     <PackageReference Include="SimplyWorks.PrimitiveTypes" />

@@ -11,6 +11,7 @@ import { hasRetryChain, retryTreeQuery } from "./retryTree";
 import { OurPageLink, useExchangeSource } from "./exchangeSource";
 import { journeyStages, journeySummary } from "./journey";
 import { JourneyStrip, StatusBadge, WarningBadge } from "./shared";
+import { ROUTING_TITLE, routeName } from "./routing";
 
 /**
  * Where an exchange got to: the three-segment strip and the phrase under it. While a stage is
@@ -125,7 +126,7 @@ export function ExchangeList({
               </div>
               <PromotedProps properties={x.promotedProperties} fallbackId={x.id} />
               <span className="text-[13px] text-ink-600">
-                {x.subscriptionName ?? "No subscription"}
+                {routeName(x)}
                 {x.partnerName && <span className="text-ink-500"> · {x.partnerName}</span>}
               </span>
               {x.exception && <ExceptionLine text={x.exception} icon className={`font-mono text-[11.5px] ${errorTone(x)}`} />}
@@ -202,7 +203,7 @@ export function ExchangeList({
                           along here instead of disappearing. */}
                       {compact && (
                         <span className="min-w-0 truncate">
-                          · {x.subscriptionName ?? "No subscription"}
+                          · {routeName(x)}
                           {x.partnerName && <span className="text-ink-400"> · {x.partnerName}</span>}
                         </span>
                       )}
@@ -242,6 +243,10 @@ export function ExchangeList({
                         >
                           {x.subscriptionName}
                         </OurPageLink>
+                      ) : x.arrivalId ? (
+                        <span className="text-ink-600" title={ROUTING_TITLE}>
+                          Routing
+                        </span>
                       ) : (
                         <span className="text-ink-500">-</span>
                       )}

@@ -1,0 +1,105 @@
+name: Bitween for Windows
+
+# Builds Bitween-Setup.exe (installer/windows/setup) and, when the CI run that publishes this
+# repository calls it, puts it on a GitHub release, like the CLI:
+#   a release, 10.0.61                                  windows-v10.0.61          the latest release
+#   a prerelease, 10.0.61 with prerelease and run 121   windows-v10.0.61-dev.121  a pre-release, to try out
+# A pull request that changes the installer builds it too, as an artifact to download and try.
+on:
+  pull_request:
+    paths:
+      - "installer/**"
+      - ".github/workflows/windows-installer.yml"
+  workflow_call:
+    inputs:
+      version:
+        description: "The version the calling run computed"
+        type: string
+        required: true
+      prerelease:
+        description: "Release as a pre-release, named after the run"
+        type: boolean
+        default: false
+      run-number:
+        description: "The calling run's number, for a pre-release"
+        type: string
+        default: ""
+
+# Write only for the job that publishes: the build runs the build tools and their dependencies.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.channel.outputs.version }}
+      prerelease: ${{ steps.channel.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Yarn
+        shell: bash
+        run: command -v yarn >/dev/null || npm install -g yarn@1.22.22
+      - name: Channel
+        id: channel
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          RUN_NUMBER: ${{ inputs.run-number }}
+        run: |
+          v="$VERSION"
+          if [ -z "$v" ]; then
+            # A pull request: a test build, newer than the one before it.
+            v="10.0.0-pr.${GITHUB_RUN_NUMBER}"
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          elif [ "$PRERELEASE" = "true" ]; then
+            v="${v%%-*}-dev.${RUN_NUMBER:-${GITHUB_RUN_NUMBER}}"
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$v" == *-* ]]; then
+            v="${v%%-*}-dev.${v##*.}"
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Build
+        shell: pwsh
+        run: ./installer/windows/setup/build.ps1 -Version "${{ steps.channel.outputs.version }}" -Output dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Bitween-Setup
+          path: dist/*.exe
+
+  release:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Bitween-Setup
+          path: dist
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          v="${{ needs.build.outputs.version }}"
+          if [ "${{ needs.build.outputs.prerelease }}" = "true" ]; then
+            gh release create "windows-v$v" dist/* --title "Bitween for Windows $v (pre-release)" --target "${{ github.sha }}" --prerelease \
+              --notes "A pre-release of Bitween Setup for Windows, built from ${{ github.ref_name }}, to try out. Run Bitween-Setup-$v.exe on a Windows server and follow the window; check it against SHA256SUMS."
+          else
+            gh release create "windows-v$v" dist/* --title "Bitween for Windows $v" --target "${{ github.sha }}" --latest=false \
+              --notes "Bitween Setup for Windows. Run Bitween-Setup-$v.exe on a Windows server: it installs Bitween as a service with what it needs, or upgrades the one installed. Check it against SHA256SUMS."
+          fi

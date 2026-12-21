@@ -13,9 +13,11 @@ using Elastic.Transport;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.EventLog;
 using Nest;
 using Serilog;
 using Serilog.Events;
+using Serilog.Extensions.Logging;
 using Serilog.Formatting.Compact;
 
 namespace SW.Bitween.Web
@@ -145,6 +147,20 @@ namespace SW.Bitween.Web
                                         options.ElasticsearchCertificatePath)));
                         }
                     });
+            }
+
+            // A Windows service has no console anyone reads, and AddSerilog below replaces the
+            // logger factory, so the event log provider UseWindowsService adds never gets a
+            // message. Warnings and errors go to the Application event log through it instead.
+            if (WindowsHost.IsService && OperatingSystem.IsWindows())
+            {
+                var eventLog = new LoggerProviderCollection();
+                eventLog.AddProvider(new EventLogLoggerProvider(new EventLogSettings
+                {
+                    SourceName = WindowsHost.EventLogSource,
+                    Filter = (_, level) => level >= Microsoft.Extensions.Logging.LogLevel.Warning
+                }));
+                logger = logger.WriteTo.Providers(eventLog);
             }
 
             var serilogLogger = logger.CreateLogger();

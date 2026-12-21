@@ -319,6 +319,7 @@ public class BitweenDbContext(DbContextOptions options, RequestContext requestCo
                 bgr.ToTable("bus_gateway_route");
                 bgr.HasKey(i => i.Id);
                 bgr.Property(i => i.Id).ValueGeneratedOnAdd();
+                bgr.Property(i => i.Name).HasMaxLength(BusGatewayRouteCreate.NameMaxLength);
                 bgr.HasOne(p => p.BusGateway).WithMany(p => p.Routes).HasForeignKey(p => p.BusGatewayId)
                     .OnDelete(DeleteBehavior.Restrict);
                 bgr.HasOne(p => p.Subscription).WithMany().HasForeignKey(p => p.SubscriptionId)
@@ -406,6 +407,8 @@ public class BitweenDbContext(DbContextOptions options, RequestContext requestCo
                 b.Property(p => p.InputContentType).HasMaxLength(200);
                 b.Property(p => p.ResponseMessageTypeName).HasMaxLength(500);
                 b.Property(p => p.FilesPrefix).HasMaxLength(200);
+                b.Property(p => p.ArrivalId).HasMaxLength(50);
+                // ArrivalId's index is built by a job, never by a migration: see XchangeArrivalIndex.
 
                 b.HasIndex(i => i.InputHash);
                 b.HasIndex(i => i.SubscriptionId);
@@ -436,7 +439,21 @@ public class BitweenDbContext(DbContextOptions options, RequestContext requestCo
                 b.Property(p => p.References); //.IsSeparatorDelimited().HasMaxLength(1024);
                 b.Property(p => p.SourceValues).HasColumnType("jsonb");
                 b.Property(p => p.SourceXchangeId).HasMaxLength(50);
+                b.Property(p => p.ArrivalId).HasMaxLength(50);
                 b.HasIndex(i => i.SubscriptionId);
+                b.HasIndex(i => i.ArrivalId);
+            });
+
+            modelBuilder.Entity<Arrival>(b =>
+            {
+                b.Property(p => p.Id).HasMaxLength(50);
+                b.Property(p => p.Kind).HasConversion<byte>();
+                b.Property(p => p.InputName).HasMaxLength(200);
+                b.Property(p => p.CorrelationId).HasMaxLength(100);
+                b.Ignore(p => p.Events);
+                // Newest first, and an entry point's newest first.
+                b.HasIndex(i => i.ReceivedOn);
+                b.HasIndex(i => new { i.Kind, i.EntryId, i.ReceivedOn });
             });
 
             modelBuilder.Entity<XchangeResult>(b =>

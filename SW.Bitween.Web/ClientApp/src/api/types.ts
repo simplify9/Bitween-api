@@ -1194,6 +1194,8 @@ export type GatewayFailureAnswer = "Legacy" | "Accurate";
 
 export interface BusGatewayRoute {
   id: number;
+  /** Optional label; the canvas shows the filter when there is none. */
+  name: string | null;
   subscriptionId: number;
   subscriptionName: string;
   partnerId: number | null;
@@ -1202,6 +1204,12 @@ export interface BusGatewayRoute {
   matchExpression: MatchGroup | null;
   /** The route's partner maps its subscription their own way, made in the partner portal. */
   ownMapping: boolean;
+  /** The subscription's steps, so every route can be drawn without loading each one. */
+  mapperId: string | null;
+  handlerId: string | null;
+  responseSubscriptionId: number | null;
+  responseSubscriptionName: string | null;
+  responseMessageTypeName: string | null;
 }
 export interface BusGateway {
   id: number;
@@ -1565,6 +1573,11 @@ export interface ExchangeRow {
   /** null while still processing. */
   finishedOn: string | null;
   correlationId: string | null;
+  /**
+   * The arrival this exchange came from - the call, message or file - shared by its arrival's
+   * other deliveries, retries and responses. Null on exchanges from before arrivals were recorded.
+   */
+  arrivalId: string | null;
   /** Set when this exchange is a retry of another one. */
   retryFor: string | null;
   /**
@@ -1700,6 +1713,43 @@ export interface ExchangePropertyFilter {
   negated: boolean;
 }
 
+/** What an arrival came in through. */
+export type ArrivalKind =
+  | "ApiGateway"
+  | "InternalBus"
+  | "Broker"
+  | "ScheduledJob"
+  | "PartnerEndpoint"
+  | "ByHand"
+  | "Rehearsal";
+
+/** The worst of an arrival's deliveries; `NoRoute` when nothing matched it. */
+export type ArrivalStatus = "Failed" | "BadResponse" | "OnHold" | "Processing" | "Success" | "NoRoute";
+
+/** One thing that came in - a call, a message, a file - with how its deliveries went. */
+export interface ArrivalRow {
+  id: string;
+  kind: ArrivalKind;
+  entryId: number | null;
+  entryName: string | null;
+  informationTypeId: number;
+  informationTypeCode: string | null;
+  partnerId: number | null;
+  partnerName: string | null;
+  receivedOn: string;
+  inputName: string | null;
+  inputSize: number;
+  correlationId: string | null;
+  status: ArrivalStatus;
+  /** Exchanges that ran a subscription, latest attempt of each. */
+  deliveries: number;
+  failed: number;
+  badResponse: number;
+  processing: number;
+  /** Waiting for a paused subscription; not exchanges yet. */
+  onHold: number;
+}
+
 export interface ExchangeQuery {
   status?: ExchangeStatus;
   /** One is "is", several are "is any of" - or, turned round by `not`, "is not" and "is none of". */
@@ -1720,6 +1770,8 @@ export interface ExchangeQuery {
    */
   receiveAttemptId?: number;
   correlationId?: string;
+  /** The exchanges of one arrival: every delivery, retry and response one call, message or file led to. */
+  arrivalId?: string;
   /**
    * Only the newest attempt of each retry chain. A chain is one piece of work however many
    * attempts it took, so this turns a list of failures into a list of things still to deal with.
@@ -2016,11 +2068,20 @@ export interface InstanceAbout {
   build: string | null;
   node: { name: string; startedOn: string; runtime: string; os: string; dataSources: boolean };
   database: string;
-  storage: { provider: string; adapterPath: string; documentPrefix: string };
+  storage: { provider: string; adapterPath: string; adapterCachePath: string | null; documentPrefix: string };
   broker: { queuePrefix: string; managementConfigured: boolean };
   health: { name: string; status: string; durationMs: number; description: string | null; error: string | null }[];
   adapters: {
-    runtimes: { name: string; available: boolean; version: string | null; reason: string | null }[];
+    runtimes: {
+      name: string;
+      /** False when adapters on it can't run on this host at all, such as Python on Windows. */
+      supported: boolean;
+      available: boolean;
+      version: string | null;
+      reason: string | null;
+      /** What to know even when it runs, such as which .NET version adapters need. */
+      note: string | null;
+    }[];
     pip: { available: boolean; version: string | null; reason: string | null };
     npm: { available: boolean; version: string | null; reason: string | null };
     commandTimeoutSeconds: number;

@@ -4,6 +4,9 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { ArrowUp, Download, Pause, Play, Plus, RefreshCw, RotateCcw, TriangleAlert, X } from "lucide-react";
 import {
   api,
+  type ApiRequestError,
+  type ArrivalRow,
+  type Paged,
   type BulkRetrySelection,
   type ExchangeBreakdown,
   type ExchangeStatus,
@@ -23,7 +26,8 @@ import { keys } from "../../api/queryKeys";
 import { NONE } from "../../lib/none";
 import { RetryDialog } from "./shared";
 import { useExchangeSource } from "./exchangeSource";
-import { ExchangeList } from "./ExchangeList";
+import { ExchangeList, type ListSelection } from "./ExchangeList";
+import { ArrivalList } from "./ArrivalList";
 import { ExchangeDetailPanel } from "./ExchangeDetailPanel";
 import { AskedLine, type AskedQuestion } from "./AskExchanges";
 import { QueryBar, type FilterOptions } from "./QueryBar";
@@ -88,6 +92,8 @@ export function ExchangesPage() {
   const { partner } = source;
   const [searchParams, setSearchParams] = useSearchParams();
   const query = useMemo(() => readQuery(searchParams), [searchParams]);
+  /** One row per arrival rather than per exchange. Ours only: a partner's list has no arrivals. */
+  const grouped = !partner && searchParams.get("group") === "arrival";
   const [refreshMs, setRefreshMs] = useState(15_000);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   /**
@@ -122,7 +128,26 @@ export function ExchangesPage() {
     // the database busy with the same query for as long as the page stayed open.
     refetchInterval: (q) => (q.state.status === "error" && q.state.data === undefined ? false : refreshMs || false),
     placeholderData: keepPreviousData,
+    enabled: !grouped,
   });
+  // The same filters, as arrivals. Refreshed like the flat list: a failure with nothing to show, such
+  // as the refusal while the index is still being built, isn't asked again until Try again.
+  const arrivals = useQuery({
+    queryKey: keys.exchanges.arrivals(viewSearch(searchParams) + `&offset=${query.offset}`),
+    queryFn: () => api.searchArrivals(readQuery(searchParams)),
+    enabled: grouped,
+    refetchInterval: (q) => (q.state.status === "error" && q.state.data === undefined ? false : refreshMs || false),
+    placeholderData: keepPreviousData,
+  });
+  const arrivalsNotReady = (arrivals.error as ApiRequestError | null)?.code === "ARRIVALS_NOT_READY";
+  const [expandedArrivals, setExpandedArrivals] = useState<Set<string>>(new Set());
+  const toggleArrival = (id: string) =>
+    setExpandedArrivals((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   // Loads someone is waiting on: a changed filter or page (the old rows stay up meanwhile), or the
   // Refresh button. Not the background ticks of live refresh, which would dim the list every 15s.
   const [refreshing, setRefreshing] = useState(false);
@@ -168,7 +193,8 @@ export function ExchangesPage() {
   // refetch would run it anyway, against no parameters.
   const refresh = () => {
     setRefreshing(true);
-    void Promise.all([refetch(), breakdown.refetch(), chartParams ? chartBreakdown.refetch() : null]).finally(() =>
+    // The list on screen: the flat one's query is off while grouped, but refetch would run it anyway.
+    void Promise.all([grouped ? arrivals.refetch() : refetch(), breakdown.refetch(), chartParams ? chartBreakdown.refetch() : null]).finally(() =>
       setRefreshing(false),
     );
   };
@@ -249,7 +275,9 @@ export function ExchangesPage() {
   };
 
   const filterCount = activeFilterCount(searchParams);
-  const rows = data?.result ?? [];
+  // None while grouped: the flat query is off then, and its cached rows are another view's - j and k
+  // walked them, opening exchanges that weren't on screen.
+  const rows = grouped ? [] : (data?.result ?? []);
   // How many match: the selected status's count, or every status's together - none while they're
   // still being counted, still the last filter's, or the rows on screen are still the last view's.
   const counts = breakdown.isPlaceholderData || isPlaceholderData ? undefined : breakdown.data?.counts;
@@ -462,9 +490,9 @@ export function ExchangesPage() {
             <LiveControl
               refreshMs={refreshMs}
               onChange={setRefreshMs}
-              updatedAt={dataUpdatedAt}
+              updatedAt={grouped ? arrivals.dataUpdatedAt : dataUpdatedAt}
               onRefresh={refresh}
-              fetching={isFetching}
+              fetching={grouped ? arrivals.isFetching : isFetching}
             />
             <Can permission="exchanges.operate">
               <Link to="/exchanges/new">
@@ -485,6 +513,17 @@ export function ExchangesPage() {
           onPick={pickStatus}
           latest={!!query.latest}
           onToggleLatest={() => apply({ latest: query.latest ? null : "1" })}
+          grouped={grouped}
+          onToggleGrouped={
+            partner
+              ? undefined
+              : () => {
+                  // "All matching" is a filter over exchanges, and an opened arrival shows ones
+                  // outside it: carried across, they read as selected.
+                  clearSelection();
+                  apply({ group: grouped ? null : "arrival" });
+                }
+          }
         />
 
         <QueryBar searchParams={searchParams} apply={apply} options={filterOptions} lookups={lookups} onAsked={setAsked} />
@@ -526,7 +565,31 @@ export function ExchangesPage() {
 
         <div className="flex items-start gap-4">
           <div className="flex min-w-0 flex-1 flex-col gap-3">
-            {isLoading ? (
+            {grouped ? (
+              <GroupedList
+                arrivals={arrivals}
+                notReady={arrivalsNotReady}
+                offset={query.offset}
+                filtered={filterCount > 0}
+                expanded={expandedArrivals}
+                onToggle={toggleArrival}
+                openId={openId}
+                onOpen={toggleOpen}
+                selection={{
+                  enabled: source.canSelect,
+                  isSelected,
+                  toggle: toggleSelected,
+                  allOnPage: false,
+                  toggleAllOnPage: () => undefined,
+                }}
+                onFlat={() => {
+                  clearSelection();
+                  apply({ group: null });
+                }}
+                refreshMs={refreshMs}
+                onPage={(offset) => apply({ offset: String(offset) }, { resetOffset: false })}
+              />
+            ) : isLoading ? (
               <LoadingBlock />
             ) : isError && !data ? (
               /* Without it, a list that couldn't be read said "No exchanges match", as if there were none. */
@@ -878,3 +941,82 @@ function LiveControl({
   );
 }
 
+
+/** The list grouped by arrival, with its own paging: the exchange counts don't say how many arrivals there are. */
+function GroupedList({
+  arrivals,
+  notReady,
+  offset,
+  filtered,
+  expanded,
+  onToggle,
+  openId,
+  onOpen,
+  selection,
+  onFlat,
+  onPage,
+  refreshMs,
+}: {
+  arrivals: { data?: Paged<ArrivalRow>; isLoading: boolean; isError: boolean; error: Error | null; isPlaceholderData: boolean; refetch: () => unknown };
+  notReady: boolean;
+  offset: number;
+  filtered: boolean;
+  expanded: ReadonlySet<string>;
+  onToggle: (id: string) => void;
+  openId: string | null;
+  onOpen: (id: string) => void;
+  selection: ListSelection;
+  onFlat: () => void;
+  onPage: (offset: number) => void;
+  /** The page's live refresh, for the opened arrivals' exchanges. 0 is paused. */
+  refreshMs: number;
+}) {
+  if (arrivals.isLoading) return <LoadingBlock />;
+  if (arrivals.isError && !arrivals.data)
+    return notReady ? (
+      <EmptyState title="Grouping by arrival isn't ready yet" action={<Button onClick={onFlat}>Show the flat list</Button>}>
+        Bitween is still building what it finds arrivals by. That takes a few minutes after an upgrade.
+      </EmptyState>
+    ) : (
+      <LoadError error={arrivals.error} what="the arrivals" onRetry={() => void arrivals.refetch()} />
+    );
+  const rows = arrivals.data?.result ?? [];
+  if (rows.length === 0)
+    return (
+      <EmptyState
+        title={offset > 0 ? "Nothing on this page" : "No arrivals match"}
+        action={
+          offset > 0 ? (
+            <Button onClick={() => onPage(Math.max(0, offset - PAGE_SIZE))}>Back a page</Button>
+          ) : (
+            <Button onClick={onFlat}>Show the flat list</Button>
+          )
+        }
+      >
+        {offset > 0
+          ? "The list ends before this page."
+          : `${filtered ? "Try removing some filters. " : ""}Exchanges from before arrivals were recorded only show on the flat list.`}
+      </EmptyState>
+    );
+  return (
+    <div className="relative rounded-xl border border-ink-200 bg-white" aria-busy={arrivals.isPlaceholderData}>
+      {arrivals.isPlaceholderData && <div className="absolute inset-x-0 top-0 z-10 h-0.5 animate-pulse bg-crimson-500" title="Loading…" />}
+      <div className={`transition-opacity ${arrivals.isPlaceholderData ? "opacity-50" : ""}`}>
+        <ArrivalList rows={rows} expanded={expanded} onToggle={onToggle} openId={openId} onOpen={onOpen} selection={selection} refreshMs={refreshMs} />
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-100 px-4 py-2.5 text-[13px] text-ink-500">
+        <span title="Exchanges from before arrivals were recorded aren't here: switch grouping off to see them.">
+          Arrivals {offset + 1}-{offset + rows.length}
+        </span>
+        <span className="flex gap-1.5">
+          <Button size="sm" disabled={offset === 0} onClick={() => onPage(Math.max(0, offset - PAGE_SIZE))}>
+            Previous
+          </Button>
+          <Button size="sm" disabled={rows.length < PAGE_SIZE} onClick={() => onPage(offset + PAGE_SIZE)}>
+            Next
+          </Button>
+        </span>
+      </div>
+    </div>
+  );
+}

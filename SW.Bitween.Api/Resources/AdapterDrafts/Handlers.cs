@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using SW.Bitween.Domain;
 using SW.Bitween.Services.Adapters;
 using SW.PrimitiveTypes;
+using SW.Serverless.Contract.Catalog;
 
 namespace SW.Bitween.Resources.AdapterDrafts;
 
@@ -100,6 +101,23 @@ public class Delete(BitweenDbContext dbContext, RequestContext requestContext) :
 }
 
 /// <summary>Builds the draft and checks it against its contracts, as serverless test would.</summary>
+/// <summary>
+/// Whether the languages the editor writes can run on this server, for its New adapter button. Here
+/// rather than only on the About page, which needs Settings access an adapter editor may not have.
+/// </summary>
+[HandlerName("languages")]
+public class Languages(BitweenDbContext dbContext, RequestContext requestContext) : IQueryHandler<object>
+{
+    public async Task<object> Handle()
+    {
+        await requestContext.EnsurePermission(dbContext, Model.Permissions.AdapterSource.Edit);
+        return new[] { AdapterManifest.PythonRuntime, AdapterManifest.NodeRuntime }
+            .Select(name => (Name: name, Reason: HostRuntimeSupport.UnsupportedReason(name)))
+            .Select(r => new { r.Name, Supported = r.Reason == null, r.Reason })
+            .ToArray();
+    }
+}
+
 [HandlerName("build")]
 public class Build(BitweenDbContext dbContext, RequestContext requestContext, AdapterWorkshop workshop)
     : ICommandHandler<int, AdapterDraftRun, object>

@@ -9,6 +9,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using SW.PrimitiveTypes;
+using SW.Bitween.Services.Adapters;
 using SW.Serverless.Runtimes;
 
 namespace SW.Bitween.Resources.Settings;
@@ -46,7 +47,7 @@ public class About(BitweenDbContext dbContext, RequestContext requestContext, Bi
                 DataSources = options.BusProvidersEnabled,
             },
             Database = options.DatabaseType,
-            Storage = new { Provider = options.StorageProvider, options.AdapterPath, options.DocumentPrefix },
+            Storage = new { Provider = options.StorageProvider, options.AdapterPath, options.AdapterCachePath, options.DocumentPrefix },
             Broker = new
             {
                 options.QueuePrefix,
@@ -57,10 +58,14 @@ public class About(BitweenDbContext dbContext, RequestContext requestContext, Bi
             {
                 Runtimes = runtimes == null
                     ? []
-                    : await Task.WhenAll(new[] { "dotnet", "python", "node" }.Select(async name =>
+                    : await Task.WhenAll(HostRuntimeSupport.Reported.Select(async name =>
                     {
+                        var note = HostRuntimeSupport.Note(name);
+                        // Installed or not, it can't run here: say why, not what version is installed.
+                        if (HostRuntimeSupport.UnsupportedReason(name) is { } unsupported)
+                            return new { Name = name, Supported = false, Available = false, Version = (string)null, Reason = unsupported, Note = note };
                         var status = await runtimes.StatusAsync(name);
-                        return new { Name = name, status.Available, status.Version, status.Reason };
+                        return new { Name = name, Supported = true, status.Available, status.Version, status.Reason, Note = note };
                     })),
                 Pip = await ToolAsync("pip", "python3", "-m", "pip", "--version"),
                 Npm = await ToolAsync("npm", "npm", "--version"),

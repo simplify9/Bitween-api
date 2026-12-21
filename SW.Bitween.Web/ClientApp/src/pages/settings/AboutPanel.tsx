@@ -78,6 +78,7 @@ export function AboutPanel() {
         <Item label="Database">{a.database}</Item>
         <Item label="Storage">{a.storage.provider}</Item>
         <Item label="Adapter packages">{a.storage.adapterPath}</Item>
+        {a.storage.adapterCachePath && <Item label="Adapter cache on this node">{a.storage.adapterCachePath}</Item>}
         <Item label="Queue prefix">{a.broker.queuePrefix}</Item>
         <Item label="Queue health from RabbitMQ">{yesNo(a.broker.managementConfigured, "Configured", "Not configured")}</Item>
         <Item label="OpenTelemetry export">{yesNo(a.telemetry.openTelemetry)}</Item>
@@ -93,10 +94,11 @@ export function AboutPanel() {
               </>
             ) : (
               <>
-                <Badge tone="danger">Missing</Badge>
+                {r.supported === false ? <Badge tone="neutral">Not supported here</Badge> : <Badge tone="danger">Missing</Badge>}
                 {r.reason && <span className="ml-1.5 text-[12px] text-ink-500">{r.reason}</span>}
               </>
             )}
+            {r.note && <div className="mt-0.5 text-[12px] text-ink-500">{r.note}</div>}
           </Item>
         ))}
         <Item label="Call timeout">{a.adapters.commandTimeoutSeconds} s</Item>

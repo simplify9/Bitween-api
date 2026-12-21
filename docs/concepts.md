@@ -80,10 +80,19 @@ An exchange is one message travelling through one pipeline. The code calls it an
 - Up to three stored files: **input** is what arrived, **output** is what the mapper produced, and **response** is what the handler returned.
 - **References**, free-text tags such as `partnerkey: acme-prod`.
 - A **correlation id** shared by exchanges of one flow, such as a request and the exchange created from its response.
+- An **arrival**, shared by every exchange one call, message or picked-up item led to. See [Arrivals](#arrivals).
 - **Retry for**, the id of the exchange it retries. Each exchange can be retried once, so retries form a chain, and later retries continue from its newest attempt.
 - A snapshot of the mapper and handler ids and properties, taken when it was created.
 
 An exchange without a subscription is a *document-level* exchange. Processing it fans the document out to matching subscriptions.
+
+## Arrivals
+
+An **arrival** is one thing that came in: an API gateway call, a message from the internal bus or a customer's broker, an item a scheduled job picked up, a call to the partner endpoint, or an exchange created by hand. Every exchange it leads to carries its id: its deliveries, the document-level exchange that routed it, their retries, and the response exchanges after them. Aggregations, which roll up many arrivals, carry none.
+
+An arrival has no status of its own. Its status is the worst of its exchanges' latest attempts: *Failed* if any delivery failed, then *Bad response*, *On hold* (waiting for a paused subscription), *Processing*, and *Success* when every delivery succeeded. An arrival nothing matched is *No route*. A failed delivery that a retry then delivered counts as delivered.
+
+Exchanges from before arrivals were recorded have none.
 
 ## Result
 
@@ -113,7 +122,7 @@ A global value set is a named dictionary shared by all adapters. Adapters refere
 ## Gateways
 
 - An **API gateway** is an HTTP endpoint at `/api/gateway/{urlName}/sync` or `/async`. Each attached partner is paired with the subscription that runs when that partner calls.
-- A **bus gateway** listens for one information type, either on Bitween's internal bus or on a queue of a customer's broker. Each of its **routes** has an optional match expression, an optional partner and a bus gateway subscription to run.
+- A **bus gateway** listens for one information type, either on Bitween's internal bus or on a queue of a customer's broker. Each of its **routes** has an optional name, an optional match expression, an optional partner and a bus gateway subscription to run.
 
 ## Other terms
 

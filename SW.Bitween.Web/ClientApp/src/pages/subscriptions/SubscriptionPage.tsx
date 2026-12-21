@@ -8,7 +8,7 @@ import { Button, EmptyState, FormError, LoadError, LoadingBlock, ProblemText } f
 import { isNotFound } from "../../components/ui/isNotFound";
 import { ConfirmDialog } from "../../components/ui/overlays";
 import { DeleteDialog, counted } from "../../components/ui/DeleteDialog";
-import { MoreActionsMenu, RunStateControl, type RunStateOption } from "../../components/layout/HeaderActions";
+import { MoreActionsMenu } from "../../components/layout/HeaderActions";
 import { dialogsOpen } from "../../components/ui/dialogStack";
 import { CodeBadge, EditableTitle, Panel, UnsavedBar } from "../../components/ui/Panel";
 import { AdapterConfig } from "../../components/config/AdapterConfig";
@@ -42,24 +42,7 @@ import { PAGES, pathOf } from "../../pages";
 import { usePageTitle } from "../../lib/pageTitle";
 import { ProdBadge, ProdSection } from "../mirror/ProdSection";
 import { PartnerMappings } from "./studio/PartnerMappings";
-
-type RunState = "running" | "paused" | "off";
-
-// Paused and Off as the server treats them: a paused subscription is still matched and its
-// exchanges are kept on hold; a disabled one is neither matched nor scheduled.
-const runStates: RunStateOption<RunState>[] = [
-  { value: "running", label: "Running", caption: "Running: accepts work and delivers it." },
-  {
-    value: "paused",
-    label: "Paused",
-    caption: "Paused: keeps accepting work and holds every exchange until you resume.",
-  },
-  {
-    value: "off",
-    label: "Off",
-    caption: "Off: not matched or scheduled. Work that arrives meanwhile is not kept.",
-  },
-];
+import { SubscriptionRunState } from "./studio/SubscriptionRunState";
 
 /**
  * Keyed by id. Going from one subscription's page straight to another's - down a response
@@ -124,10 +107,6 @@ function SubscriptionStudio() {
 
   const [draft, setDraft] = useState<Draft | null>(null);
   const [deleting, setDeleting] = useState(false);
-  // The state being asked for, not a flag: the dialog then confirms and writes the
-  // move the operator actually opened it for, rather than re-deriving it from a
-  // `s.enabled` that a refetch could have flipped underneath the open dialog.
-  const [moving, setMoving] = useState<RunState | null>(null);
   const [confirmingReceive, setConfirmingReceive] = useState(false);
   const [confirmingAggregate, setConfirmingAggregate] = useState(false);
   /** The response subscription asked to be opened while this page had unsaved changes. */
@@ -214,24 +193,6 @@ function SubscriptionStudio() {
     },
   });
 
-  const pause = useMutation({
-    mutationFn: () => api.pauseSubscription(subscriptionId),
-    onSuccess: invalidate,
-  });
-
-  // Its own one-field write rather than a draft edit ridden along on the save
-  // bar: this is the switch that drops work on the floor, so it applies when
-  // asked for and not at some later save of unrelated configuration. The draft
-  // is patched to match so an operator's half-finished edits below survive it -
-  // and so the value doesn't immediately read back as unsaved.
-  const setEnabled = useMutation({
-    mutationFn: (enabled: boolean) => api.updateSubscription(subscriptionId, { enabled }),
-    onSuccess: async (updated) => {
-      await invalidate();
-      setDraft((d) => (d ? { ...d, enabled: updated.enabled } : d));
-    },
-  });
-
   const aggregate = useMutation({
     mutationFn: () => api.aggregateNow(subscriptionId),
     onSuccess: async () => {
@@ -301,9 +262,6 @@ function SubscriptionStudio() {
   const aggregationSource =
     allSubscriptions.data?.find((x) => x.id === s.aggregationForId) ?? null;
   const paused = s.pausedOn !== null;
-  // Off wins over Paused: a disabled subscription is not matched at all, so whether
-  // it would hold work is moot until it is turned back on.
-  const runState: RunState = !s.enabled ? "off" : paused ? "paused" : "running";
   // A response subscription has no gateway of its own; what feeds it is the subscriptions
   // that hand it their response.
   const entryPoints = isResponse ? feedersOf(s.id, allSubscriptions.data) : entryPointsOf(s);
@@ -693,17 +651,7 @@ function SubscriptionStudio() {
                 <Play className="size-4" /> Roll up now
               </Button>
             )}
-            {/* Pause and Disable as one control: the two questions an operator has
-                are the same shape - stop it, or hold it - and the answer differs only
-                in whether the work survives, which the caption says for the state it
-                is in. Shown read-only to a session that can change neither. */}
-            <RunStateControl
-              label="Running state"
-              options={runStates}
-              value={runState}
-              onChange={setMoving}
-              disabled={!canOperate && !canEdit}
-            />
+            <SubscriptionRunState s={s} onEnabledChanged={(enabled) => setDraft((d) => (d ? { ...d, enabled } : d))} />
             <MoreActionsMenu
               actions={[
                 // Creating the aggregation from here rather than from a type picker: the
@@ -792,60 +740,7 @@ function SubscriptionStudio() {
         />
       )}
 
-      {/* Within the enabled states, moving is the pause toggle alone. */}
-      {moving !== null && moving !== "off" && runState !== "off" && (
-        <ConfirmDialog
-          title={moving === "running" ? "Resume this subscription?" : "Pause this subscription?"}
-          body={
-            moving === "running"
-              ? `${s.name} releases its held exchanges and starts processing again.`
-              : `${s.name} keeps accepting work but holds every exchange until you resume it.`
-          }
-          confirmLabel={moving === "running" ? "Resume" : "Pause"}
-          confirmDisabled={!canOperate}
-          onConfirm={async () => {
-            await pause.mutateAsync();
-          }}
-          onClose={() => setMoving(null)}
-        />
-      )}
 
-      {/* Into or out of Off is the enabled switch, with the pause toggled alongside
-          when the state asked for needs it: Off to Running releases anything still
-          held from before, Off to Paused holds first so nothing slips through between
-          the two writes. */}
-      {moving !== null && (moving === "off" || runState === "off") && (
-        <ConfirmDialog
-          title={moving === "off" ? "Turn this subscription off?" : moving === "paused" ? "Turn this subscription on, paused?" : "Turn this subscription on?"}
-          body={
-            moving === "off" ? (
-              <>
-                <strong className="font-medium text-ink-800">{s.name}</strong> stops being matched
-                and stops being scheduled. Anything that arrives for it while it is off is{" "}
-                <strong className="font-medium text-ink-800">not kept</strong> - pause it instead to
-                hold that work and release it later.
-              </>
-            ) : moving === "paused" ? (
-              `${s.name} starts being matched and scheduled again, and holds every exchange until you resume it.`
-            ) : (
-              `${s.name} starts being matched and scheduled again.`
-            )
-          }
-          confirmLabel={moving === "off" ? "Turn off" : "Turn on"}
-          // Paused on either side of the switch also takes the pause toggle.
-          confirmDisabled={!canEdit || (moving !== "off" && paused !== (moving === "paused") && !canOperate)}
-          onConfirm={async () => {
-            if (moving === "off") {
-              await setEnabled.mutateAsync(false);
-              return;
-            }
-            if (moving === "paused" && !paused) await pause.mutateAsync();
-            await setEnabled.mutateAsync(true);
-            if (moving === "running" && paused) await pause.mutateAsync();
-          }}
-          onClose={() => setMoving(null)}
-        />
-      )}
 
       {confirmingReceive && (
         <ConfirmDialog

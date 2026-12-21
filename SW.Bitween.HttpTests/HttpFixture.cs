@@ -215,7 +215,7 @@ public sealed class HttpFixture : IAsyncLifetime
         protected override IHost CreateHost(IHostBuilder builder)
         {
             var host = builder.Build();
-            // As Program.Main does before Run.
+            // As StartupWork does before Kestrel starts.
             host.MigrateDatabase<BitweenDbContext>();
             host.SecureSeededAdministrator().SecureSystemPartnerKey().HashStoredPartnerKeys().ApplyStoredSettings();
             // Production retries a failed message five times a minute apart. Twice, a second apart, is

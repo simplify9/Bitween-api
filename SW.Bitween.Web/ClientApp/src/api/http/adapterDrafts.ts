@@ -5,6 +5,8 @@ import { get, post, request } from "./request";
 export const adapterDraftMethods = {
   listAdapterDrafts: () => get<AdapterDraftSummary[]>("/adapterdrafts"),
 
+  getAdapterLanguages: () => get<{ name: string; supported: boolean; reason: string | null }[]>("/adapterdrafts/languages"),
+
   getAdapterDraft: (id: number) => get<AdapterDraft>(`/adapterdrafts/${id}`),
 
   createAdapterDraft: (input) => post<number>("/adapterdrafts", input),

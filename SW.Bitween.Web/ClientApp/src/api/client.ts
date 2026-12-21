@@ -59,6 +59,7 @@ import type {
   LatestFailure,
   RetrySummary,
   ExchangeBreakdown,
+  ArrivalRow,
   ExchangeQuery,
   ExchangeRow,
   ExportFilesCheck,
@@ -419,7 +420,8 @@ export interface ApiClient {
   ): Promise<Subscription>;
   deleteSubscription(id: number): Promise<void>;
   /** Toggles paused: paused subscriptions accept work but hold it. */
-  pauseSubscription(id: number): Promise<Subscription>;
+  /** Sets the paused state - never a toggle, so a stale click can't undo an auto-pause. */
+  pauseSubscription(id: number, paused: boolean): Promise<Subscription>;
   receiveNow(id: number): Promise<Subscription>;
   clearRunning(id: number): Promise<{ cleared: boolean }>;
   /** Runs an aggregation's roll-up now instead of waiting for its schedule. */
@@ -481,6 +483,8 @@ export interface ApiClient {
 
   // - the adapter editor (adapter-source.edit; publishing and promoting need adapter-source.operate) -
   listAdapterDrafts(): Promise<AdapterDraftSummary[]>;
+  /** Whether the languages the adapter editor writes can run on this server. */
+  getAdapterLanguages(): Promise<{ name: string; supported: boolean; reason: string | null }[]>;
   getAdapterDraft(id: number): Promise<AdapterDraft>;
   /** A new adapter from the template; resolves to the draft's id. */
   createAdapterDraft(input: { name: string; language: DraftLanguage; kind: string; adapterId?: string }): Promise<number>;
@@ -665,7 +669,7 @@ export interface ApiClient {
   updateBusRoute(
     id: number,
     routeId: number,
-    input: { subscriptionId: number; partnerId: number | null; matchExpression: MatchGroup | null },
+    input: { name: string | null; subscriptionId: number; partnerId: number | null; matchExpression: MatchGroup | null },
   ): Promise<void>;
   removeBusRoute(id: number, routeId: number): Promise<void>;
 
@@ -808,6 +812,9 @@ export interface ApiClient {
   /** With `portal`, the signed-in partner's own, through the partner portal's API. */
   searchExchanges(query: ExchangeQuery, opts?: { count?: boolean; portal?: boolean }): Promise<Paged<ExchangeRow>>;
   getExchangeBreakdown(query: ExchangeQuery, opts?: { portal?: boolean }): Promise<ExchangeBreakdown>;
+  /** The list grouped by arrival. Our team's only. */
+  searchArrivals(query: ExchangeQuery, opts?: { count?: boolean }): Promise<Paged<ArrivalRow>>;
+  getArrival(id: string): Promise<ArrivalRow>;
   /** A file of a partner's exchange, by its signed link. */
   readExchangeFileLink(url: string): Promise<string>;
 

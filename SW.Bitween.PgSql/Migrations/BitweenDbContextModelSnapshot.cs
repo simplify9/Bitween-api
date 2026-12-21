@@ -701,6 +701,59 @@ namespace SW.Bitween.PgSql.Migrations
                     b.ToTable("api_key_use", "infolink");
                 });
 
+            modelBuilder.Entity("SW.Bitween.Domain.Arrival", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CorrelationId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("correlation_id");
+
+                    b.Property<int>("DocumentId")
+                        .HasColumnType("integer")
+                        .HasColumnName("document_id");
+
+                    b.Property<int?>("EntryId")
+                        .HasColumnType("integer")
+                        .HasColumnName("entry_id");
+
+                    b.Property<string>("InputName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("input_name");
+
+                    b.Property<int>("InputSize")
+                        .HasColumnType("integer")
+                        .HasColumnName("input_size");
+
+                    b.Property<byte>("Kind")
+                        .HasColumnType("smallint")
+                        .HasColumnName("kind");
+
+                    b.Property<int?>("PartnerId")
+                        .HasColumnType("integer")
+                        .HasColumnName("partner_id");
+
+                    b.Property<DateTime>("ReceivedOn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_on");
+
+                    b.HasKey("Id")
+                        .HasName("pk_arrival");
+
+                    b.HasIndex("ReceivedOn")
+                        .HasDatabaseName("ix_arrival_received_on");
+
+                    b.HasIndex("Kind", "EntryId", "ReceivedOn")
+                        .HasDatabaseName("ix_arrival_kind_entry_id_received_on");
+
+                    b.ToTable("arrival", "infolink");
+                });
+
             modelBuilder.Entity("SW.Bitween.Domain.AuditEntry", b =>
                 {
                     b.Property<string>("Id")
@@ -1709,6 +1762,11 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("modified_on");
 
+                    b.Property<string>("Name")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
                     b.Property<int?>("PartnerId")
                         .HasColumnType("integer")
                         .HasColumnName("partner_id");
@@ -2228,6 +2286,11 @@ namespace SW.Bitween.PgSql.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("ArrivalId")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("arrival_id");
+
                     b.Property<bool>("BadData")
                         .HasColumnType("boolean")
                         .HasColumnName("bad_data");
@@ -2267,6 +2330,9 @@ namespace SW.Bitween.PgSql.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_on_hold_xchange");
+
+                    b.HasIndex("ArrivalId")
+                        .HasDatabaseName("ix_on_hold_xchange_arrival_id");
 
                     b.HasIndex("SubscriptionId")
                         .HasDatabaseName("ix_on_hold_xchange_subscription_id");
@@ -3133,6 +3199,11 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
                         .HasColumnName("id");
+
+                    b.Property<string>("ArrivalId")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("arrival_id");
 
                     b.Property<string>("CorrelationId")
                         .HasColumnType("text")

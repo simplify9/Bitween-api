@@ -69,6 +69,158 @@ to its cache of downloaded adapter packages, `/app/adapters`, which the chart mo
 space: created empty with the pod and gone with it, as the container's own layer was, and not persistent
 volumes. `scratch.tmpSizeLimit` and `scratch.adapterCacheSizeLimit` cap them, as `2Gi`.
 
+## Windows Server
+
+For a site with modest traffic and no container platform, Bitween runs as a Windows service, with
+RabbitMQ as another service and files in a folder on the server instead of an object store.
+
+**What runs on Windows, and what doesn't.**
+
+- **Custom .NET adapters must be built for .NET 10.** The container image carries the .NET 6 and 8
+  runtimes for older adapters; a Windows server is set up with .NET 10 alone. A .NET adapter runs only
+  on the runtime it was built for, so rebuild older ones for .NET 10 before moving them over.
+- **Python and Node.js adapters don't run on Windows.** Their SDKs connect to Bitween over a Unix domain
+  socket, and on Windows Bitween offers a named pipe. **Settings, About** shows them as *Not supported
+  here*, and the node doesn't offer them to the cluster. The adapter editor writes only those
+  languages, so **New adapter** is turned off here.
+- Built-in adapters, the admin UI and everything else run as on Linux.
+
+**Install with Bitween Setup.** Download `Bitween-Setup-<version>.exe` from the `windows-v<version>`
+GitHub release and run it on the server: it checks what the server has, asks where the data goes and
+a few settings, and does everything below. Run a newer one to upgrade; remove Bitween in Settings ›
+Apps. See [installer/windows](../installer/windows/README.md), also for silent installs.
+
+**Install with the script.** [`installer/windows/Install-Bitween.ps1`](../installer/windows/README.md),
+which Bitween Setup runs, does every step below by itself: it installs what's missing (the .NET runtime, RabbitMQ, and
+PostgreSQL when the server has no database), sets up the database, folders, service and
+configuration, and starts Bitween. Run it again with a newer build to upgrade.
+
+**Install by hand.** Run every command in PowerShell as administrator.
+
+1. Install the [ASP.NET Core 10 Hosting Bundle](https://dotnet.microsoft.com/download/dotnet/10.0),
+   [RabbitMQ](https://www.rabbitmq.com/docs/install-windows) (which installs Erlang and runs as a
+   service), and one of the [databases](#databases), or point Bitween at one elsewhere. The Erlang
+   installer asks to open the Windows firewall for `epmd` and `erl`: cancel both when Bitween and
+   RabbitMQ are on the same server.
+2. Give Bitween its own RabbitMQ user. The RabbitMQ service keeps its Erlang cookie in SYSTEM's profile,
+   and `rabbitmqctl` can't reach it without a copy. Open a new window after installing, so that
+   `ERLANG_HOME` is set:
+
+   ```powershell
+   Copy-Item "$env:windir\System32\config\systemprofile\.erlang.cookie" "$env:USERPROFILE\.erlang.cookie" -Force
+   cd "C:\Program Files\RabbitMQ Server\rabbitmq_server-*\sbin"
+   .\rabbitmq-plugins.bat enable rabbitmq_management
+   Restart-Service RabbitMQ
+   .\rabbitmqctl.bat add_user bitween "<password>"
+   .\rabbitmqctl.bat set_permissions -p / bitween ".*" ".*" ".*"
+   .\rabbitmqctl.bat set_user_tags bitween management
+   ```
+
+3. Create the database and a login that owns it. On SQL Server, with SQL logins enabled:
+
+   ```sql
+   CREATE DATABASE bitween;
+   CREATE LOGIN bitween WITH PASSWORD = '<password>';
+   USE bitween;
+   CREATE USER bitween FOR LOGIN bitween;
+   ALTER ROLE db_owner ADD MEMBER bitween;
+   ```
+
+   Bitween creates its tables on first start.
+4. Build Bitween on a machine with the .NET 10 SDK, Node 22 and Yarn 1; the UI is built into the output:
+
+   ```powershell
+   dotnet publish SW.Bitween.Web/SW.Bitween.Web.csproj -c Release -r win-x64 --self-contained false -o C:\Bitween\publish
+   ```
+
+   Copy the output to the server, for example to `C:\Program Files\Bitween`.
+5. Create the service, without starting it, as the virtual account `NT SERVICE\Bitween`. The account
+   exists from here on, which the next steps need. Register the event log source Bitween writes under:
+
+   ```powershell
+   sc.exe create Bitween binPath= "C:\Program Files\Bitween\SW.Bitween.Web.exe" start= delayed-auto obj= "NT SERVICE\Bitween"
+   Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\Bitween ImagePath '"C:\Program Files\Bitween\SW.Bitween.Web.exe"'
+   sc.exe failure Bitween reset= 86400 actions= restart/60000/restart/60000/restart/60000
+   sc.exe failureflag Bitween 1
+   New-EventLog -LogName Application -Source Bitween
+   ```
+
+   The `ImagePath` line puts the program's path in quotes, which `sc.exe` leaves out: unquoted, Windows
+   could run a program at a shorter path up to a space. Delayed start lets RabbitMQ and the database
+   start first. `failureflag` restarts Bitween also when it
+   stops itself with an error, not only when it crashes.
+6. Create the storage folder and allow only the service and administrators to use it. Bitween runs the
+   adapter packages kept there, so anyone who can write the folder can run code as Bitween. Use a
+   permanent disk: on an Azure VM `D:` is a temporary disk, emptied when the VM is resized or moved.
+
+   ```powershell
+   New-Item -ItemType Directory C:\BitweenData
+   icacls C:\BitweenData /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F" "NT SERVICE\Bitween:(OI)(CI)M"
+   icacls C:\BitweenData /remove:g "Authenticated Users" "Users"
+   icacls C:\BitweenData
+   ```
+
+   The last command should list exactly those three accounts.
+7. Put the configuration in `appsettings.Production.json` beside `SW.Bitween.Web.exe`. Restrict that
+   file the same way, as it holds the database password and token key. At least:
+
+   ```json
+   {
+     "Urls": "http://localhost:8080",
+     "ConnectionStrings": {
+       "BitweenDb": "Server=localhost;Database=bitween;User Id=bitween;Password=...;TrustServerCertificate=True",
+       "RabbitMQ": "amqp://bitween:...@localhost:5672/"
+     },
+     "Token": { "Key": "...", "Issuer": "bitween", "Audience": "bitween" },
+     "Bitween": { "DatabaseType": "MsSql", "StorageProvider": "FileSystem", "InitialAdminPassword": "..." },
+     "CloudFiles": { "RootPath": "C:\\BitweenData", "BucketName": "bitween" }
+   }
+   ```
+
+   That is SQL Server's connection string; for PostgreSQL use `Host=...;Username=...` and `PgSql`. Pick
+   a port nothing else on the server uses: other software, such as Tomcat, often has 8080.
+
+   ```powershell
+   icacls "C:\Program Files\Bitween\appsettings.Production.json" /inheritance:r /grant:r "SYSTEM:F" "Administrators:F" "NT SERVICE\Bitween:R"
+   ```
+
+8. Start it:
+
+   ```powershell
+   sc.exe start Bitween
+   ```
+
+   Put IIS or another reverse proxy with a certificate in front of `Urls` for HTTPS. If it doesn't stay
+   running, `sc.exe` only says error 1053; the reason is in the Application event log, under the source
+   `Bitween`.
+
+**Where things are.**
+
+- The service starts in `C:\Windows\System32`, so every path in the configuration must be absolute.
+  `CloudFiles:RootPath` refuses a relative one, and configuration is read from the install folder.
+- Custom adapters are unpacked into `%ProgramData%\Bitween\adapters` (`Bitween:AdapterCachePath`). At
+  each start Bitween creates the folder and lets only its own account, SYSTEM and administrators into
+  it, since it runs what it finds there. If it can't write the folder, can't restrict it, or finds it
+  made by another account, it [won't start](#when-bitween-wont-start) and says which folder it is.
+- Startup problems and other warnings and errors go to the Application event log under the source
+  `Bitween`. Without that source registered they go under `.NET Runtime`, prefixed `Bitween:`.
+- Bitween tells Windows it has started before it brings the database up to date and checks its
+  configuration, so a long upgrade migration isn't stopped by the service manager's 30-second start
+  limit. Until those finish, the service shows *Running* but the port doesn't answer.
+- Exchange files under `temp30/` and the other temp prefixes are deleted by age by the storage provider
+  itself, every hour. Nothing else holds the files, so back up the storage folder with the database,
+  while the service is stopped so the two match:
+
+  ```powershell
+  Stop-Service Bitween
+  Invoke-Sqlcmd -ServerInstance localhost -Query "BACKUP DATABASE bitween TO DISK = N'bitween.bak' WITH COPY_ONLY, INIT"
+  Copy-Item C:\BitweenData "<backup folder>\BitweenData" -Recurse
+  Start-Service Bitween
+  ```
+
+  SQL Server writes `bitween.bak` to its own backup folder (`SERVERPROPERTY('InstanceDefaultBackupPath')`);
+  copy it from there to where the storage copy went.
+
 ## Databases
 
 Set `Bitween:DatabaseType` and `ConnectionStrings:BitweenDb`.
@@ -100,6 +252,7 @@ Set `Bitween:StorageProvider` and the matching `CloudFiles` keys. See [Configura
 - Keep the bucket private: Bitween reads and writes with its own credentials and serves file links itself. On Azure it switches its container to private at startup; with a managed identity, give it a role that can change the container's access level, or set it to Private yourself.
 - The chart sets Bitween's public address from its first host name (`ingress.hosts`, or `gateway.hostnames`), `https` unless the Ingress has no TLS for it. Exchange file links are built on it, so a partner handed a roll-up's links can open them. Without a host, roll-ups link through the instance's own address, which only adapters running in Bitween can open.
 - `Local` writes files to disk and only starts in Development.
+- `FileSystem` keeps files in a folder on a local disk or a network share, for a server with no object store, such as a [Windows server](#windows-server). It deletes files under the temp prefixes by age itself, at startup and every hour.
 
 ## RabbitMQ
 

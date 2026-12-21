@@ -1,0 +1,23 @@
+<!--
+  The files of one Bitween release, in C:\Program Files\Bitween Setup\bitween. Install-Bitween.ps1
+  copies them into C:\Program Files\Bitween, where the service runs them; a newer package replaces
+  these without touching the running service.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Bitween Setup files" Manufacturer="Simplify9" Version="$(var.Version)"
+           UpgradeCode="8B60B2F3-F25E-40E5-84D5-8D2D18112779">
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="Newer Bitween files are already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="SetupFolder" Name="Bitween Setup">
+        <Directory Id="AppFolder" Name="bitween" />
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Files">
+      <Files Include="$(var.AppDir)\**" Directory="AppFolder" />
+    </Feature>
+  </Package>
+</Wix>

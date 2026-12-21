@@ -61,3 +61,20 @@ jobs:
         with:
           name: test-results
           path: TestResults
+
+  # Bitween also runs as a Windows service, where the adapter cache's permissions are set by code
+  # that only does anything on Windows. Its tests run here; the rest of the suite runs above.
+  windows-host:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: '10.0.x'
+      - run: >
+          dotnet test SW.Bitween.UnitTests/SW.Bitween.UnitTests.csproj
+          --configuration Release -p:SkipClientBuild=true
+          --filter "FullyQualifiedName~WindowsHostingTests"

@@ -50,7 +50,17 @@ const settingName = (key: string) => SETTING_NAMES[key] ?? key;
  * so restoring keeps the ones the subscription has now - unless the version points at another
  * destination, in which case they have to be entered again, as with any such save.
  */
-export function VersionsPanel({ subscriptionId }: { subscriptionId: number }) {
+export function VersionsPanel({
+  subscriptionId,
+  onRestored,
+  unsaved = false,
+}: {
+  subscriptionId: number;
+  /** Called once the restored version has been fetched, so a page holding its own copy can drop it. */
+  onRestored?: () => void;
+  /** The page holds unsaved changes to this subscription, which a restore drops. */
+  unsaved?: boolean;
+}) {
   const queryClient = useQueryClient();
   const revisions = useQuery({
     queryKey: keys.subscriptions.revisions(subscriptionId),
@@ -132,11 +142,13 @@ export function VersionsPanel({ subscriptionId }: { subscriptionId: number }) {
               The subscription is saved with version #{restoring.number}'s configuration, checked like any save, and
               recorded as a new version. Whether it is active doesn't change, and secrets are kept, unless the version
               points at another destination: then they have to be entered again.
+              {unsaved && " Your unsaved changes to this subscription on this page are dropped."}
             </p>
           }
           onConfirm={async () => {
             await api.restoreSubscriptionRevision(subscriptionId, restoring.number);
             await queryClient.invalidateQueries({ queryKey: keys.subscriptions.all });
+            onRestored?.();
           }}
           onClose={() => setRestoring(null)}
         />

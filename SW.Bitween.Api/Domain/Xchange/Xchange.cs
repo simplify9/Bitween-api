@@ -98,6 +98,7 @@ namespace SW.Bitween.Domain
             ResponseMessageTypeName = xchange.ResponseMessageTypeName;
             RetryFor = xchange.Id;
             CorrelationId = xchange.CorrelationId;
+            ArrivalId = xchange.ArrivalId;
         }
 
         //retry with reset subscription properties
@@ -123,6 +124,7 @@ namespace SW.Bitween.Domain
             ResponseMessageTypeName = subscription.ResponseMessageTypeName;
             RetryFor = xchange.Id;
             CorrelationId = xchange.CorrelationId;
+            ArrivalId = xchange.ArrivalId;
         }
 
         public int? SubscriptionId { get; private set; }
@@ -160,6 +162,16 @@ namespace SW.Bitween.Domain
         public IReadOnlyDictionary<string, string> SourceValues { get; private set; }
 
         public string RetryFor { get; private set; }
+
+        /// <summary>
+        /// The <see cref="Arrival"/> this exchange came from. Its retries and the response exchanges
+        /// after it carry the same one. Blank on exchanges from before arrivals were recorded, and on
+        /// aggregations, which roll up many arrivals.
+        /// </summary>
+        public string ArrivalId { get; private set; }
+
+        /// <summary>Puts this exchange under an arrival. Set once, when it is created.</summary>
+        public void JoinArrival(string arrivalId) => ArrivalId ??= arrivalId;
 
         /// <summary>
         /// The outcome, copied from the result so the Exchanges page and dashboard can find the

@@ -30,12 +30,17 @@ export function StatusTabs({
   onPick,
   latest,
   onToggleLatest,
+  grouped,
+  onToggleGrouped,
 }: {
   status: ExchangeStatus | undefined;
   counts: ExchangeBreakdown["counts"] | undefined;
   onPick: (status: ExchangeStatus | null) => void;
   latest: boolean;
   onToggleLatest: () => void;
+  /** Offered only where arrivals can be listed: our team's list, once the server can group. */
+  grouped?: boolean;
+  onToggleGrouped?: () => void;
 }) {
   // A status still being counted shows no number, as while it loads, rather than a mark that reads
   // as something broken.
@@ -79,18 +84,33 @@ export function StatusTabs({
       {/* A switch rather than another status: those pick one of a set, this narrows whatever they
           picked. A chain is one piece of work however many attempts it took, so this is what
           turns a list of failures into a list of things still to deal with. */}
-      <button
-        type="button"
-        aria-pressed={latest}
-        onClick={onToggleLatest}
-        title="Hide attempts that have since been retried, leaving the newest attempt of each chain - the one that is still the state of that work."
-        className="inline-flex items-center gap-2 py-1.5 text-[13px] text-ink-700"
-      >
-        <span className={`relative inline-block h-[18px] w-[30px] rounded-full transition-colors ${latest ? "bg-crimson-600" : "bg-ink-300"}`} aria-hidden>
-          <span className={`absolute top-0.5 size-3.5 rounded-full bg-white transition-all ${latest ? "left-[14px]" : "left-0.5"}`} />
-        </span>
-        Latest attempt only
-      </button>
+      <span className="flex flex-wrap items-center gap-x-4">
+        {onToggleGrouped && (
+          <Switch
+            on={!!grouped}
+            onClick={onToggleGrouped}
+            label="Group by arrival"
+            title="One row per call, message or file that came in, with its deliveries underneath. Its status is the worst of its deliveries. The counts on the tabs are still of exchanges, and exchanges from before arrivals were recorded only show ungrouped."
+          />
+        )}
+        <Switch
+          on={latest}
+          onClick={onToggleLatest}
+          label="Latest attempt only"
+          title="Hide attempts that have since been retried, leaving the newest attempt of each chain - the one that is still the state of that work."
+        />
+      </span>
     </div>
+  );
+}
+
+function Switch({ on, onClick, label, title }: { on: boolean; onClick: () => void; label: string; title: string }) {
+  return (
+    <button type="button" aria-pressed={on} onClick={onClick} title={title} className="inline-flex items-center gap-2 py-1.5 text-[13px] text-ink-700">
+      <span className={`relative inline-block h-[18px] w-[30px] rounded-full transition-colors ${on ? "bg-crimson-600" : "bg-ink-300"}`} aria-hidden>
+        <span className={`absolute top-0.5 size-3.5 rounded-full bg-white transition-all ${on ? "left-[14px]" : "left-0.5"}`} />
+      </span>
+      {label}
+    </button>
   );
 }
