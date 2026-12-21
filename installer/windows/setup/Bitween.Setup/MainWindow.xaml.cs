@@ -379,6 +379,11 @@ namespace Bitween.Setup
                 ShowFailed(setup.LastError ?? $"Windows Installer stopped with error 0x{status:X8}. The Setup log in %TEMP% has the details.");
                 return false;
             }
+            // Done, and nothing running until the script names its first step: what it says before
+            // that belongs to no step on the list.
+            steps["unpack"].State = StepState.Done;
+            currentStep = null;
+            ProgressBar.Value = steps.Values.Count(r => r.State == StepState.Done);
             return true;
         }
 
@@ -519,6 +524,7 @@ namespace Bitween.Setup
                 return;
             }
             ExitCode = 0;
+            SetRail(UninstallRail, 1);
             ShowMessage("Bitween is removed",
                 "Its database, settings and keys stayed, so you can install it again on the same data." +
                 (options.RemoveData ? "" : " So did the data folder with its exchange files."));
