@@ -36,7 +36,8 @@ public class Get(BitweenDbContext dbContext, RequestContext requestContext, Adap
                   ?? throw new SWNotFoundException(key.ToString());
         var row = await JobReads.Row(dbContext, job);
         await JobReads.AddSteps(dbContext, row);
-        row.ReceiverProperties = await Subscriptions.Get.Mask(startupValues, job.ReceiverId, row.ReceiverProperties);
+        // By the pinned version's settings: a secret the current version dropped is still a secret.
+        row.ReceiverProperties = await Subscriptions.Get.Mask(startupValues, job.ReceiverRef, row.ReceiverProperties);
         return row;
     }
 }
@@ -80,10 +81,16 @@ public class Update(BitweenDbContext dbContext, RequestContext requestContext, A
         await dbContext.SaveChangesAsync();
         cache.Revoke();
         await cache.BroadcastRevoke();
-        await scheduler.Sync(job, oldSchedules);
+        if (SyncSchedules) await scheduler.Sync(job, oldSchedules);
         await (revisions?.RecordAsync(EntryPointKind.ScheduledJob, key) ?? System.Threading.Tasks.Task.CompletedTask);
         return null;
     }
+
+    /// <summary>
+    /// Off while a restore saves: the scheduler's store isn't in the restore's transaction, so the
+    /// restore syncs it once that has committed.
+    /// </summary>
+    internal bool SyncSchedules { get; set; } = true;
 }
 
 /// <summary>The job and its routes. The subscriptions the routes ran stay: others may run them too.</summary>

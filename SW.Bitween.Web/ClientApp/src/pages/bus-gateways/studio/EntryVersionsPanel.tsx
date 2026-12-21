@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type EntryKind, type EntryPointRevision, type PermissionKey } from "../../../api";
 import { Can } from "../../../auth/guards";
-import { Button, LoadingBlock } from "../../../components/ui/basics";
+import { keys } from "../../../api/queryKeys";
+import { Button, LoadError, LoadingBlock } from "../../../components/ui/basics";
 import { ConfirmDialog, Dialog } from "../../../components/ui/overlays";
 import { Panel } from "../../../components/ui/Panel";
 import { MiniTable } from "../../../components/ui/Table";
@@ -29,7 +30,12 @@ const PART_NAMES: Record<string, string> = {
 };
 const partName = (key: string) => PART_NAMES[key] ?? key;
 
-const ENTRY_KEYS = (kind: EntryKind, id: number) => ["entryPointRevisions", kind, id] as const;
+/**
+ * Under the entry point's own keys, so every save that refreshes it (settings, callers, routes,
+ * checks, its source) refreshes its versions too, and the newest one is marked Current.
+ */
+const KIND_KEYS = { apiGateway: keys.apiGateways.all, busGateway: keys.busGateways.all, scheduledJob: keys.scheduledJobs.all };
+const ENTRY_KEYS = (kind: EntryKind, id: number) => [...KIND_KEYS[kind], "revisions", id] as const;
 
 /**
  * Every save that changed this entry point - its settings, checks, callers or routes - newest first.
@@ -70,6 +76,8 @@ export function EntryVersionsPanel({
     >
       {revisions.isLoading ? (
         <LoadingBlock />
+      ) : revisions.isError ? (
+        <LoadError error={revisions.error} what="its versions" onRetry={() => void revisions.refetch()} />
       ) : (
         <MiniTable
           rows={revisions.data ?? []}
@@ -187,7 +195,9 @@ function CompareDialog({
     <Dialog title={`Version #${number} compared with now`} onClose={onClose} wide>
       {data.isLoading ? (
         <LoadingBlock />
-      ) : !d || parts.length === 0 ? (
+      ) : data.isError || !d ? (
+        <LoadError error={data.error} what="this version" onRetry={() => void data.refetch()} />
+      ) : parts.length === 0 ? (
         <p className="text-sm text-ink-600">It is the same as it is now.</p>
       ) : (
         <div className="space-y-4">

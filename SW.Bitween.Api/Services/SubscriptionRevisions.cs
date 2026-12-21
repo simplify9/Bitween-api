@@ -75,7 +75,12 @@ public class SubscriptionRevisions(BitweenDbContext dbContext, AdapterStartupVal
     /// JSON however the subscription's own columns are protected. Restoring the sentinel keeps the
     /// value the subscription has, so all a revision loses by it is showing that value's history.
     /// </summary>
-    async Task<ICollection<KeyAndValue>> OnlyWhatIsNotSecret(string adapterId, ICollection<KeyAndValue> properties)
+    Task<ICollection<KeyAndValue>> OnlyWhatIsNotSecret(string adapterId, ICollection<KeyAndValue> properties) =>
+        OnlyWhatIsNotSecret(startupValues, adapterId, properties);
+
+    /// <inheritdoc cref="OnlyWhatIsNotSecret(string, ICollection{KeyAndValue})"/>
+    public static async Task<ICollection<KeyAndValue>> OnlyWhatIsNotSecret(AdapterStartupValues startupValues,
+        string adapterId, ICollection<KeyAndValue> properties)
     {
         if (properties == null || properties.Count == 0) return properties;
 

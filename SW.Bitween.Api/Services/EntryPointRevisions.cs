@@ -49,28 +49,37 @@ public class EntryPointRevisions(BitweenDbContext dbContext, AdapterStartupValue
         if (Paused) return;
         try
         {
-            var snapshot = await SnapshotAsync(kind, entryId);
-            if (snapshot == null) return;
-            var last = await dbContext.Set<EntryPointRevision>().AsNoTracking()
-                .Where(r => r.Kind == kind && r.EntryId == entryId)
-                .OrderByDescending(r => r.Number)
-                .Select(r => new { r.Number, r.Snapshot })
-                .FirstOrDefaultAsync();
-            if (last != null && JToken.DeepEquals(JToken.Parse(last.Snapshot), snapshot)) return;
-
-            var number = (last?.Number ?? 0) + 1;
-            dbContext.Add(new EntryPointRevision(kind, entryId, number, snapshot.ToString(Formatting.None),
-                requestContext.GetNameIdentifier()));
-            await dbContext.SaveChangesAsync();
-            if (number - Keep > 0)
-                await dbContext.Set<EntryPointRevision>()
-                    .Where(r => r.Kind == kind && r.EntryId == entryId && r.Number <= number - Keep)
-                    .ExecuteDeleteAsync();
+            await RecordOrThrowAsync(kind, entryId);
         }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "{Kind} {EntryId} was saved, but its revision could not be recorded.", kind, entryId);
         }
+    }
+
+    /// <summary>
+    /// Records the entry point as it is now, failing if it can't: for a restore, which records inside
+    /// its own transaction, so it is never put back without the revision that says so.
+    /// </summary>
+    public async Task RecordOrThrowAsync(EntryPointKind kind, int entryId)
+    {
+        var snapshot = await SnapshotAsync(kind, entryId);
+        if (snapshot == null) return;
+        var last = await dbContext.Set<EntryPointRevision>().AsNoTracking()
+            .Where(r => r.Kind == kind && r.EntryId == entryId)
+            .OrderByDescending(r => r.Number)
+            .Select(r => new { r.Number, r.Snapshot })
+            .FirstOrDefaultAsync();
+        if (last != null && JToken.DeepEquals(JToken.Parse(last.Snapshot), snapshot)) return;
+
+        var number = (last?.Number ?? 0) + 1;
+        dbContext.Add(new EntryPointRevision(kind, entryId, number, snapshot.ToString(Formatting.None),
+            requestContext.GetNameIdentifier()));
+        await dbContext.SaveChangesAsync();
+        if (number - Keep > 0)
+            await dbContext.Set<EntryPointRevision>()
+                .Where(r => r.Kind == kind && r.EntryId == entryId && r.Number <= number - Keep)
+                .ExecuteDeleteAsync();
     }
 
     /// <summary><c>{ settings, callers, routes }</c> as it is now; null when there is no such entry point.</summary>
@@ -178,7 +187,9 @@ public class EntryPointRevisions(BitweenDbContext dbContext, AdapterStartupValue
             DocumentId = job.DocumentId,
             ReceiverId = job.ReceiverId,
             ReceiverVersion = job.ReceiverVersion,
-            ReceiverProperties = await Resources.Subscriptions.Get.Mask(startupValues, job.ReceiverId,
+            // Stored, so as a subscription's revision is: only what the pinned receiver version says
+            // isn't secret. The sentinel keeps the job's value on restore.
+            ReceiverProperties = await SubscriptionRevisions.OnlyWhatIsNotSecret(startupValues, job.ReceiverRef,
                 job.ReceiverProperties.ToKeyAndValueCollection()),
             DataSourceId = job.DataSourceId,
             Schedules = job.Schedules.Select(s => new ScheduleView

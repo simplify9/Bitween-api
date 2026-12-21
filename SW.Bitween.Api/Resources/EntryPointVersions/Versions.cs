@@ -147,6 +147,10 @@ public class Restore(BitweenDbContext dbContext, RequestContext requestContext, 
                        ?? throw new SWNotFoundException($"{request.EntryKind}/{request.EntryId}/{request.Number}");
         var target = JObject.Parse(revision.Snapshot);
         var id = request.EntryId;
+        // A job's schedules as they are, for its triggers to be moved from once the restore has committed.
+        var oldSchedules = kind == EntryPointKind.ScheduledJob
+            ? (await dbContext.Set<ScheduledJob>().AsNoTracking().FirstOrDefaultAsync(j => j.Id == id))?.Schedules.ToList()
+            : null;
 
         revisions.Paused = true;
         try
@@ -158,6 +162,8 @@ public class Restore(BitweenDbContext dbContext, RequestContext requestContext, 
                 case EntryPointKind.BusGateway: await RestoreBusGateway(id, target); break;
                 default: await RestoreScheduledJob(id, target); break;
             }
+            // In the transaction: put back with the revision that says so, or not at all.
+            await revisions.RecordOrThrowAsync(kind, id);
             await transaction.CommitAsync();
         }
         finally
@@ -168,7 +174,11 @@ public class Restore(BitweenDbContext dbContext, RequestContext requestContext, 
 
         cache.Revoke();
         await cache.BroadcastRevoke();
-        await revisions.RecordAsync(kind, id);
+        if (oldSchedules != null)
+        {
+            var job = await dbContext.Set<ScheduledJob>().AsNoTracking().FirstAsync(j => j.Id == id);
+            await services.GetRequiredService<SubscriptionSchedulerService>().Sync(job, oldSchedules);
+        }
         return null;
     }
 
@@ -178,6 +188,17 @@ public class Restore(BitweenDbContext dbContext, RequestContext requestContext, 
         Converters = { new JsonConverters.PropertyMatchSpecificationJsonConverter(), new Newtonsoft.Json.Converters.StringEnumConverter() },
     }));
     static List<JObject> Items(JObject target, string name) => (target[name] as JArray ?? []).OfType<JObject>().ToList();
+
+    /// <summary>
+    /// A revision's routes, a missing name as an empty one: the save handlers keep the name they have
+    /// when given none, and a route unnamed then has to lose the name it was given since.
+    /// </summary>
+    static List<T> Routes<T>(JObject target, Func<T, string> name, Action<T> clearName) where T : class
+    {
+        var routes = Items(target, "routes").Select(Model<T>).ToList();
+        foreach (var route in routes.Where(r => name(r) == null)) clearName(route);
+        return routes;
+    }
 
     async Task RestoreApiGateway(int id, JObject target)
     {
@@ -189,19 +210,21 @@ public class Restore(BitweenDbContext dbContext, RequestContext requestContext, 
         await Handler<ApiGateways.Update>().Handle(id, settings);
 
         var callers = Items(target, "callers").Select(Model<ApiGatewayCallerCreate>).ToList();
+        var routes = Routes<ApiGatewayRouteUpdate>(target, r => r.Name, r => r.Name = "");
+        var existing = gateway.Routes.Select(r => r.Id).ToHashSet();
+        foreach (var gone in existing.Where(r => routes.All(t => t.RouteId != r)))
+            await Handler<ApiGateways.RemoveRoute>().Handle(id, new RemoveRouteRequest { RouteId = gone });
+        // The routes kept, with no answer, fallback or callers for now: none clashes with one not yet
+        // put back, and a caller can go back to the type it sent then without a route naming it.
+        foreach (var route in routes.Where(r => existing.Contains(r.RouteId)))
+            await Handler<ApiGateways.UpdateRoute>().Handle(id, With(route, answers: false, fallback: false, callers: []));
+
         foreach (var caller in callers)
             if (gateway.Callers.Any(c => c.PartnerId == caller.PartnerId))
                 await Handler<ApiGateways.UpdateCaller>().Handle(id, caller);
             else
                 await Handler<ApiGateways.AddCaller>().Handle(id, caller);
 
-        var routes = Items(target, "routes").Select(Model<ApiGatewayRouteUpdate>).ToList();
-        var existing = gateway.Routes.Select(r => r.Id).ToHashSet();
-        foreach (var gone in existing.Where(r => routes.All(t => t.RouteId != r)))
-            await Handler<ApiGateways.RemoveRoute>().Handle(id, new RemoveRouteRequest { RouteId = gone });
-        // Answers and fallbacks off first, so none clashes with one not yet put back.
-        foreach (var route in routes.Where(r => existing.Contains(r.RouteId)))
-            await Handler<ApiGateways.UpdateRoute>().Handle(id, With(route, answers: false, fallback: false));
         foreach (var route in routes)
         {
             route.TakeAnswer = true;
@@ -213,12 +236,12 @@ public class Restore(BitweenDbContext dbContext, RequestContext requestContext, 
             await Handler<ApiGateways.RemoveCaller>().Handle(id, new RemoveApiGatewayCallerRequest { PartnerId = gone.PartnerId });
     }
 
-    static ApiGatewayRouteUpdate With(ApiGatewayRouteUpdate route, bool answers, bool fallback) => new()
+    static ApiGatewayRouteUpdate With(ApiGatewayRouteUpdate route, bool answers, bool fallback, List<int> callers) => new()
     {
         RouteId = route.RouteId,
         Name = route.Name,
         SubscriptionId = route.SubscriptionId,
-        Callers = route.Callers,
+        Callers = callers,
         AnswersCaller = answers && route.AnswersCaller,
         Inactive = route.Inactive,
         PartnerId = route.PartnerId,
@@ -235,7 +258,7 @@ public class Restore(BitweenDbContext dbContext, RequestContext requestContext, 
         settings.Inactive = gateway.Inactive;
         await Handler<BusGateways.Update>().Handle(id, settings);
 
-        var routes = Items(target, "routes").Select(Model<BusGatewayRouteUpdate>).ToList();
+        var routes = Routes<BusGatewayRouteUpdate>(target, r => r.Name, r => r.Name = "");
         var existing = (gateway.Routes ?? []).Select(r => r.Id).ToHashSet();
         foreach (var gone in existing.Where(r => routes.All(t => t.RouteId != r)))
             await Handler<BusGateways.RemoveRoute>().Handle(id, new RemoveRouteRequest { RouteId = gone });
@@ -258,9 +281,18 @@ public class Restore(BitweenDbContext dbContext, RequestContext requestContext, 
                   ?? throw new SWNotFoundException($"Scheduled job {id} not found");
         var settings = Model<ScheduledJobUpdate>(target["settings"]);
         settings.Inactive = job.Inactive;
-        await Handler<ScheduledJobs.Update>().Handle(id, settings);
+        var update = Handler<ScheduledJobs.Update>();
+        update.SyncSchedules = false;
+        await update.Handle(id, settings);
+        // An empty list keeps a job's schedules when it's off; the revision had none, so it has none.
+        if ((settings.Schedules ?? []).Count == 0 && job.Schedules.Count > 0)
+        {
+            var tracked = await dbContext.Set<ScheduledJob>().FirstAsync(j => j.Id == id);
+            tracked.ClearSchedules();
+            await dbContext.SaveChangesAsync();
+        }
 
-        var routes = Items(target, "routes").Select(Model<ScheduledJobRouteUpdate>).ToList();
+        var routes = Routes<ScheduledJobRouteUpdate>(target, r => r.Name, r => r.Name = "");
         var existing = (job.Routes ?? []).Select(r => r.Id).ToHashSet();
         foreach (var gone in existing.Where(r => routes.All(t => t.RouteId != r)))
             await Handler<ScheduledJobs.RemoveRoute>().Handle(id, new RemoveScheduledJobRoute { RouteId = gone });

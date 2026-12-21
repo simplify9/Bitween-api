@@ -222,12 +222,20 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
 
   const g: G | undefined = gateway.data;
 
+  // When a restore committed, until the page has loaded what it put back. The drafts stay empty till
+  // then, so a reload that fails can't leave them on what was there before, where a save would undo it.
+  const [restoredAt, setRestoredAt] = useState<number | null>(null);
   useEffect(() => {
-    if (g && name === null) setName(g.name);
-  }, [g, name]);
+    if (restoredAt !== null && gateway.isSuccess && gateway.dataUpdatedAt >= restoredAt) setRestoredAt(null);
+  }, [restoredAt, gateway.isSuccess, gateway.dataUpdatedAt]);
+  const seed = restoredAt === null ? g : undefined;
+
   useEffect(() => {
-    if (g && kind.settings && settings === null) setSettings(kind.settings.of(g));
-  }, [g, kind.settings, settings]);
+    if (seed && name === null) setName(seed.name);
+  }, [seed, name]);
+  useEffect(() => {
+    if (seed && kind.settings && settings === null) setSettings(kind.settings.of(seed));
+  }, [seed, kind.settings, settings]);
 
   useEffect(() => {
     if (selection === null) {
@@ -771,16 +779,19 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
         : all,
     );
 
-  /** After a version is restored: the restored one first, so every draft seeds from it rather than from what was. */
+  /**
+   * After a version is restored: the drafts are dropped and seed again from the restored one once it
+   * has loaded, however many tries that takes, never from what was there before.
+   */
   const onRestored = async () => {
-    await queryClient.fetchQuery({ queryKey: kind.keys.detail(gatewayId), queryFn: () => kind.load(gatewayId), staleTime: 0 });
-    void queryClient.invalidateQueries({ queryKey: kind.keys.all });
+    setRestoredAt(Date.now());
     setName(null);
     setSettings(null);
     setChecks(null);
     setRouteEdit(null);
     setEdits({});
     setQuery({ route: null, node: null, hop: null, then: null });
+    await queryClient.invalidateQueries({ queryKey: kind.keys.all });
   };
 
   const renderNode = () => {
