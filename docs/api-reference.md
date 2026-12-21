@@ -283,8 +283,8 @@ Publishing a package, promoting, withdrawing, and publishing from a draft are re
 | `POST /api/busgateways` | `bus-gateways.create`. `{ name, documentId, dataSourceId, endpoint }` |
 | `POST /api/busgateways/{id}` | `bus-gateways.edit` |
 | `DELETE /api/busgateways/{id}` | `bus-gateways.delete` |
-| `POST /api/busgateways/{id}/addroute` | `bus-gateways.edit`. `{ subscriptionId or newIntegration, partnerId, matchExpression }` |
-| `POST /api/busgateways/{id}/updateroute` | `bus-gateways.edit` |
+| `POST /api/busgateways/{id}/addroute` | `bus-gateways.edit`. `{ name?, subscriptionId or newIntegration, partnerId, matchExpression }` |
+| `POST /api/busgateways/{id}/updateroute` | `bus-gateways.edit`. `{ routeId, name?, subscriptionId, partnerId, matchExpression }`. Leaving `name` out keeps it; `""` clears it. |
 | `POST /api/busgateways/{id}/removeroute` | `bus-gateways.edit` |
 
 ## Data sources

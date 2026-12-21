@@ -164,7 +164,7 @@ keys masked, and sending those back keeps the stored values.
 | `ApiGateways.DetachPartnerAsync(id, partnerId)` | `apiGateways.detachPartner(id, partnerId)` | Detaches it |
 | `ApiGateways.CallAddress(urlName, sync)` | `apiGateways.callAddress(urlName, { sync })` | The address partners call it at, such as the callback to give a webhook sender. `/async` unless `sync`. No call is made. |
 | `BusGateways.AddRouteAsync(id, route)` | `busGateways.addRoute(id, route)` | Adds a route and answers with its id |
-| `BusGateways.UpdateRouteAsync(id, route)` | `busGateways.updateRoute(id, route)` | Replaces a route's subscription, partner and expression |
+| `BusGateways.UpdateRouteAsync(id, route)` | `busGateways.updateRoute(id, route)` | Replaces a route's subscription, partner and expression. Its name is kept unless `name` is given (`""` clears it) |
 | `BusGateways.RemoveRouteAsync(id, routeId)` | `busGateways.removeRoute(id, routeId)` | Removes it |
 | `NotificationChannels.TestAsync(id)` | `notificationChannels.test(id)` | Sends one made-up notification and answers `{ sent, error }` |
 

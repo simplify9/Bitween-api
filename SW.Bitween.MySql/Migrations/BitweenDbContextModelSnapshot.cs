@@ -1445,6 +1445,10 @@ namespace SW.Bitween.MySql.Migrations
                     b.Property<DateTime?>("ModifiedOn")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<string>("Name")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
                     b.Property<int?>("PartnerId")
                         .HasColumnType("int");
 

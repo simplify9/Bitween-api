@@ -122,7 +122,7 @@ A global value set is a named dictionary shared by all adapters. Adapters refere
 ## Gateways
 
 - An **API gateway** is an HTTP endpoint at `/api/gateway/{urlName}/sync` or `/async`. Each attached partner is paired with the subscription that runs when that partner calls.
-- A **bus gateway** listens for one information type, either on Bitween's internal bus or on a queue of a customer's broker. Each of its **routes** has an optional match expression, an optional partner and a bus gateway subscription to run.
+- A **bus gateway** listens for one information type, either on Bitween's internal bus or on a queue of a customer's broker. Each of its **routes** has an optional name, an optional match expression, an optional partner and a bus gateway subscription to run.
 
 ## Other terms
 

@@ -214,7 +214,7 @@ adapters:
 | `adapters` | the package | `package:` a zip, published unless that version already is; or `install:` a connector's id with `version:`, installed from the [marketplace](adapters.md#installing-from-the-marketplace) unless this Bitween has that version. `current: true` makes it the one that runs. |
 | `subscriptions` | `name` | `type`, `informationType`, `partner`, `receiver`/`validator`/`mapper`/`handler` blocks, `paused`, `expectTraffic` compared whole (a member left out is unset), `notifications` compared whole (a tick left out is off) |
 | `apiGateways` | `urlName` | `partners` attached, each `{ partner, subscription }` |
-| `busGateways` | `name` | `routes`, each `{ subscription, partner, matchExpression }` |
+| `busGateways` | `name` | `routes`, each `{ name, subscription, partner, matchExpression }`. A route without `name` keeps the name it has. |
 | `notifiers` | `name` | legacy, kept for those still in use: `handler`, `properties`, `subscriptions` |
 
 - **Names, not ids.** Items refer to each other by name, so one file works on any Bitween. A name Bitween has

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { PanelLeftClose, PanelLeftOpen, Trash2 } from "lucide-react";
+import { Radar, Trash2 } from "lucide-react";
 import { api, type BusGatewayDetail, type InlineSubscriptionDraft, type SubscriptionDetail } from "../../api";
 import { useSessionCan } from "../../auth/useSessionCan";
 import { Badge, Button, EmptyState, FormError, LoadError, LoadingBlock } from "../../components/ui/basics";
@@ -11,7 +11,6 @@ import { DeleteDialog, counted } from "../../components/ui/DeleteDialog";
 import { MoreActionsMenu, RunStateControl, type RunStateOption } from "../../components/layout/HeaderActions";
 import { dialogsOpen } from "../../components/ui/dialogStack";
 import { CodeBadge, EditableTitle } from "../../components/ui/Panel";
-import { SearchSelect } from "../../components/ui/SearchSelect";
 import { useAdapterCatalog } from "../../components/config/adapterCatalog";
 import { useSubscriptionRowsById, useSubscriptionsCache } from "../../components/config/lookups";
 import { useSourceDocument } from "../../components/config/sourceValues";
@@ -19,21 +18,26 @@ import {
   EMPTY_SUBSCRIPTION,
   NEW_SUBSCRIPTION_ID,
   draftOf,
+  entryPointsOf,
+  feedersOf,
   isNewResponseSubscriptionId,
   newResponseSubscriptionId,
 } from "../subscriptions/studio/model";
 import { adapterIncomplete } from "../subscriptions/studio/faces";
-import { Canvas, type Hop } from "./studio/Canvas";
+import { Canvas, type Hop, type RouteView } from "./studio/Canvas";
+import { CanvasFilters } from "./studio/CanvasFilters";
 import {
   DeliveryBody,
-  Inspector,
-  SubscriptionBody,
+  GatewayPanels,
+  Panels,
   ResponseBody,
   RouteBody,
+  RouteHistory,
+  SubscriptionBody,
+  SubscriptionPanels,
   TransformationBody,
 } from "./studio/Inspector";
 import { PartnerDialog } from "../../components/config/PartnerDialog";
-import { RouteList, type Selection } from "./studio/RouteList";
 import { RouteCards } from "./studio/RouteCards";
 import { useTooNarrowForEditor } from "../../lib/useMediaQuery";
 import { SourceDialog } from "./SourceDialog";
@@ -46,17 +50,25 @@ import {
   NEW_ROUTE,
   OWNER,
   busDestination,
+  conditionText,
   nodeDirty,
   routeDirty,
   routeDraftOf,
-  routeFace,
+  routeHealth,
+  routeTitle,
+  NO_FILTERS,
+  type RouteFilters,
   type BusNodeId,
   type SubscriptionDraft,
   type RouteDraft,
 } from "./studio/model";
 import { usePageTitle } from "../../lib/pageTitle";
 
-const LIST_KEY = "bitween-bus-studio-list";
+const PANEL_HEIGHT_KEY = "bitween-bus-studio-panel-height";
+const PANELS_HIDDEN_KEY = "bitween-bus-studio-panels-hidden";
+
+/** Which route is open: a saved one's id, the one being added, or none. */
+type Selection = number | "new" | null;
 
 // No Paused for a bus gateway: switched off, it is not listening, so there is nothing to hold.
 const busGatewayRunStates: RunStateOption<"running" | "off">[] = [
@@ -149,8 +161,13 @@ function BusGatewayStudio() {
    * moving between the two loses neither.
    */
   const [edits, setEdits] = useState<Record<number, SubscriptionEdit>>({});
-  const [collapsedInspector, setCollapsedInspector] = useState(false);
-  const [listOpen, setListOpen] = useState(() => localStorage.getItem(LIST_KEY) !== "0");
+  const [panelHeight, setPanelHeight] = useState(() => Number(localStorage.getItem(PANEL_HEIGHT_KEY)) || 380);
+  const [panelsHidden, setPanelsHidden] = useState(() => localStorage.getItem(PANELS_HIDDEN_KEY) === "1");
+  const hidePanels = (hidden: boolean) => {
+    localStorage.setItem(PANELS_HIDDEN_KEY, hidden ? "1" : "0");
+    setPanelsHidden(hidden);
+  };
+  const [filters, setFilters] = useState<RouteFilters>(NO_FILTERS);
   /** undefined = closed, null = creating, number = editing that partner's values. */
   const [partnerDialog, setPartnerDialog] = useState<number | null | undefined>(undefined);
   const [removingRoute, setRemovingRoute] = useState<number | null>(null);
@@ -165,6 +182,11 @@ function BusGatewayStudio() {
   const nodeParam = params.get("node");
   const node = nodeParam && nodeParam in BUS_NODES ? (nodeParam as BusNodeId) : null;
   const activeHop = Math.min(2, Math.max(0, Number(params.get("hop") ?? 0)));
+  // How many Then steps are open on the canvas. At least as deep as the hop being edited, so a
+  // node is never selected out of sight.
+  // Up to 3: the third hop (index 2) opens onto what follows it - its bus destination, or a
+  // link to the next subscription - which the canvas draws but doesn't load.
+  const openDepth = Math.max(activeHop, Math.min(3, Math.max(0, Number(params.get("then") ?? 0))));
 
   const setQuery = (patch: Record<string, string | null>) =>
     setParams(
@@ -186,12 +208,6 @@ function BusGatewayStudio() {
   useEffect(() => {
     if (g && name === null) setName(g.name);
   }, [g, name]);
-
-  // Land on something: an empty canvas teaches nothing about the gateway.
-  useEffect(() => {
-    if (g && selection === null && g.routes.length > 0) setQuery({ route: String(g.routes[0].id) });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [g, selection]);
 
   useEffect(() => {
     if (selection === null) {
@@ -322,6 +338,7 @@ function BusGatewayStudio() {
     routeEdit?.saved === null || !routeEdit
       ? []
       : ([
+          routeEdit.draft.name.trim() !== routeEdit.saved.name.trim() && "name",
           JSON.stringify(routeEdit.draft.matchExpression) !==
             JSON.stringify(routeEdit.saved.matchExpression) && "filter",
           routeEdit.draft.partner !== routeEdit.saved.partner && "partner",
@@ -347,21 +364,28 @@ function BusGatewayStudio() {
     setName(g?.name ?? null);
     setRouteEdit(null);
     setEdits({});
-    if (isNewRoute) setQuery({ route: g?.routes[0] ? String(g.routes[0].id) : null, node: null, hop: null });
+    if (isNewRoute) setQuery({ route: null, node: null, hop: null, then: null });
   };
 
   /** Anything that would leave unsaved edits behind asks first. */
   const guard = (what: string, go: () => void) => (dirty ? setGuarded({ what, go }) : go());
 
-  const select = (next: Selection) =>
+  /**
+   * A node on the canvas, on any route. Moving to another route asks first if this one holds
+   * unsaved edits; moving within it never does - every hop keeps its own edits.
+   */
+  const select = (next: Selection, nextNode: BusNodeId | null = "route", hop = 0) => {
+    hidePanels(false);
+    if (next === selection) {
+      setQuery({ node: nextNode, hop: hop ? String(hop) : null });
+      return;
+    }
     guard("this route", () => {
       setRouteEdit(null);
       setEdits({});
-      setQuery({ route: next === null ? null : String(next), hop: null });
+      setQuery({ route: next === null ? null : String(next), node: nextNode, hop: hop ? String(hop) : null, then: null });
     });
-
-  // No guard: every hop keeps its own edits, so moving between them loses nothing.
-  const selectHop = (index: number) => setQuery({ hop: String(index) });
+  };
 
   /**
    * Hop `index` in the shape the API takes, with a response subscription being defined after it
@@ -429,6 +453,7 @@ function BusGatewayStudio() {
         if (isNewRoute) {
           const before = new Set((g?.routes ?? []).map((r) => r.id));
           await api.addBusRoute(gatewayId, {
+            name: routeEdit.draft.name.trim() || null,
             ...(definingSubscription
               ? { newSubscription: inlineHop(0) }
               : { subscriptionId: routeEdit.draft.subscriptionId! }),
@@ -438,6 +463,7 @@ function BusGatewayStudio() {
           return before;
         }
         await api.updateBusRoute(gatewayId, routeEdit.routeId as number, {
+          name: routeEdit.draft.name.trim() || null,
           subscriptionId: routeEdit.draft.subscriptionId!,
           partnerId,
           matchExpression: routeEdit.draft.matchExpression,
@@ -466,7 +492,7 @@ function BusGatewayStudio() {
       setName(fresh.name);
       if (before) {
         const created = fresh.routes.find((r) => !before.has(r.id));
-        setQuery({ route: created ? String(created.id) : null, hop: null });
+        setQuery({ route: created ? String(created.id) : null, hop: null, node: created ? "route" : null });
       }
     },
   });
@@ -486,10 +512,6 @@ function BusGatewayStudio() {
     );
 
   const ownType = informationTypes.data?.find((t) => t.id === g.informationTypeId);
-  const partnerName =
-    routeEdit && typeof routeEdit.draft.partner === "number"
-      ? partners.data?.find((p) => p.id === routeEdit.draft.partner)?.name
-      : undefined;
 
   const hops: Hop[] = chain.map((h) => ({
     subscriptionId: h.id,
@@ -562,11 +584,105 @@ function BusGatewayStudio() {
     .filter(([, props]) => Object.values(props ?? {}).some((v) => v.includes("{{partner.")))
     .map(([slot]) => slot);
 
+  // --- the canvas: every route, the open one drawn from its draft ---
+
+  const properties = ownType?.promotedProperties ?? [];
+  /** The partner list's name, or the one the route came with while that list loads. */
+  const partnerNameOf = (id: number | "none", fallback: string | null = null) =>
+    id === "none" ? null : (partners.data?.find((p) => p.id === id)?.name ?? fallback ?? "…");
+  const needle = filters.query.trim().toLowerCase();
+  const matches = (v: Omit<RouteView, "matches">) => {
+    const row = typeof v.id === "number" ? g.routes.find((r) => r.id === v.id) : undefined;
+    if (filters.partner && (row?.partnerId == null ? "none" : String(row.partnerId)) !== filters.partner) return false;
+    if (filters.state === "failing" && v.health !== "failing") return false;
+    if (filters.state === "held" && v.health !== "paused" && v.health !== "disabled") return false;
+    if (!needle) return true;
+    return [v.title, v.condition ?? "", v.partnerName ?? "", v.subscriptionName, row?.responseSubscriptionName ?? "", row?.responseMessageTypeName ?? ""]
+      .some((f) => f.toLowerCase().includes(needle));
+  };
+  const routeViews: RouteView[] = [
+    ...g.routes.map((r) => {
+      // The open route reads from its draft, so a rename or a new filter shows as it is typed.
+      const draft = routeEdit?.routeId === r.id ? routeEdit.draft : routeDraftOf(r);
+      const named = draft.name.trim() !== "";
+      const v = {
+        id: r.id,
+        title: routeTitle({ name: draft.name, matchExpression: draft.matchExpression }, properties),
+        condition: named ? conditionText(draft.matchExpression, properties) : undefined,
+        partnerName: partnerNameOf(draft.partner, draft.partner === r.partnerId ? r.partnerName : null),
+        ownMapping: r.ownMapping,
+        health: routeHealth(rowsById.get(r.subscriptionId)),
+        dirty: routeEdit?.routeId === r.id && routeIsDirty,
+        steps: {
+          mapperId: r.mapperId,
+          handlerId: r.handlerId,
+          responseSubscriptionId: r.responseSubscriptionId,
+          responseMessageTypeName: r.responseMessageTypeName,
+        },
+        subscriptionName: r.subscriptionName || `#${r.subscriptionId}`,
+      };
+      return { ...v, matches: matches(v) };
+    }),
+    ...(isNewRoute && routeEdit
+      ? [
+          {
+            id: "new" as const,
+            title: routeTitle({ name: routeEdit.draft.name, matchExpression: routeEdit.draft.matchExpression }, properties),
+            condition: routeEdit.draft.name.trim() ? conditionText(routeEdit.draft.matchExpression, properties) : undefined,
+            partnerName: partnerNameOf(routeEdit.draft.partner),
+            ownMapping: false,
+            health: "unknown" as const,
+            dirty: true,
+            matches: true,
+            steps: null,
+            subscriptionName: "",
+          },
+        ]
+      : []),
+  ];
+  const shownCount = routeViews.filter((r) => r.id !== "new" && r.matches).length;
+  const jumpToFirst = () => {
+    const first = routeViews.find((r) => r.matches && r.id !== "new");
+    if (!first) return;
+    select(first.id);
+    requestAnimationFrame(() =>
+      document.getElementById(`route-${first.id}`)?.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" }),
+    );
+  };
+  // The partners this gateway's routes run as, for the filter.
+  const routePartners = [...new Map(g.routes.filter((r) => r.partnerId !== null).map((r) => [r.partnerId!, r.partnerName ?? `#${r.partnerId}`])).entries()]
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  /** Keeps a hop's draft in step after its running state changed underneath it. */
+  const enabledChanged = (subscriptionId: number, enabled: boolean) =>
+    setEdits((all) =>
+      all[subscriptionId]
+        ? {
+            ...all,
+            [subscriptionId]: {
+              ...all[subscriptionId],
+              draft: { ...all[subscriptionId].draft, enabled },
+              saved: { ...all[subscriptionId].saved, enabled },
+            },
+          }
+        : all,
+    );
+
   const renderNode = () => {
-    if (!node) return null;
+    if (!node)
+      return (
+        <GatewayPanels
+          gateway={g}
+          informationTypeCode={g.informationTypeCode}
+          busMessageTypeName={ownType?.busMessageTypeName ?? null}
+          onEditSource={canEdit ? () => setEditingSource(true) : undefined}
+        />
+      );
     if (node === "route")
       return (
         routeEdit && (
+          <div className="space-y-6">
           <RouteBody
             draft={routeEdit.draft}
             onChange={(patch) => setRouteEdit((r) => (r ? { ...r, draft: { ...r.draft, ...patch } } : r))}
@@ -592,6 +708,8 @@ function BusGatewayStudio() {
                 : undefined
             }
           />
+          {typeof routeEdit.routeId === "number" && <RouteHistory routeId={routeEdit.routeId} />}
+          </div>
         )
       );
     if (!edit)
@@ -629,6 +747,31 @@ function BusGatewayStudio() {
         : undefined;
     switch (node) {
       case "subscription":
+        // A saved one gets its whole page's panels; one being defined here only has what
+        // creating it asks for.
+        if (!isNewHop && activeData && activeData.id === edit.subscriptionId)
+          return (
+            <SubscriptionPanels
+              s={activeData}
+              draft={edit.draft}
+              onChange={onChange}
+              disabled={!canEditSubscription}
+              entryPoints={
+                activeData.type === "Response" ? feedersOf(activeData.id, allSubscriptions.data) : entryPointsOf(activeData)
+              }
+              onEnabledChanged={(enabled) => enabledChanged(activeData.id, enabled)}
+              response={isResponseHop}
+              unsaved={editDirty(edit)}
+              // Drop this page's copy: it is seeded again from the restored version, so a later
+              // save can't write the old configuration back over it.
+              onRestored={() =>
+                setEdits((all) => {
+                  const { [activeData.id]: _restored, ...rest } = all;
+                  return rest;
+                })
+              }
+            />
+          );
         return (
           <SubscriptionBody
             draft={edit.draft}
@@ -704,18 +847,6 @@ function BusGatewayStudio() {
       <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink-200 bg-white px-4 py-2.5">
         <BackLink to="/bus-gateways" label="Bus gateways" className="shrink-0" />
         <span className="h-5 w-px shrink-0 bg-ink-200" aria-hidden />
-        <button
-          type="button"
-          onClick={() => {
-            localStorage.setItem(LIST_KEY, listOpen ? "0" : "1");
-            setListOpen(!listOpen);
-          }}
-          title={listOpen ? "Hide the route list and give the canvas the screen" : "Show the route list"}
-          className="hidden shrink-0 items-center gap-1.5 rounded-lg px-2 py-1 text-[13px] font-medium text-ink-600 hover:bg-ink-100 lg:inline-flex"
-        >
-          {listOpen ? <PanelLeftClose className="size-4" /> : <PanelLeftOpen className="size-4" />}
-          {g.routes.length} route{g.routes.length === 1 ? "" : "s"}
-        </button>
 
         <h1 className="min-w-0 shrink-0 text-[17px] font-semibold tracking-tight text-ink-900">
           <EditableTitle
@@ -780,25 +911,6 @@ function BusGatewayStudio() {
           )}
         </button>
 
-        {/* With the list hidden there still has to be a way to reach route 94 of
-            127, and scrolling isn't it. */}
-        {!listOpen && (
-          <div className="w-72 shrink-0">
-            <SearchSelect
-              size="sm"
-              aria-label="Jump to a route"
-              value={typeof selection === "number" ? String(selection) : ""}
-              placeholder="Jump to a route…"
-              onChange={(v) => v !== "" && select(Number(v))}
-              options={g.routes.map((r) => ({
-                value: String(r.id),
-                label: r.subscriptionName || `#${r.subscriptionId}`,
-                code: r.partnerName ?? undefined,
-                hint: r.partnerName ?? "Any partner",
-              }))}
-            />
-          </div>
-        )}
 
         <span className="flex-1" />
         {canEdit && typeof selection === "number" && (
@@ -833,68 +945,90 @@ function BusGatewayStudio() {
       {narrow ? (
         <RouteCards routes={g.routes} rowsById={rowsById} />
       ) : (
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          {/* Over the canvas rather than beside it: the panel is as tall as its
-              routes, and the path reserves a gutter so nothing hides under it. */}
-          {listOpen && (
-            <div className="pointer-events-none absolute inset-y-0 left-0 z-10 hidden p-3 lg:block">
-              <RouteList
-                routes={g.routes}
-                rowsById={rowsById}
-                selected={selection}
-                onSelect={select}
-                onAdd={() => guard("this route", () => setQuery({ route: "new", node: "route", hop: null }))}
-                pending={isNewRoute ? (routeEdit?.draft ?? null) : null}
-                dirtyRouteId={routeIsDirty && typeof routeEdit?.routeId === "number" ? routeEdit.routeId : null}
-                canEdit={canEdit}
+        <div className="flex min-h-0 flex-1 flex-col">
+          <Canvas
+            source={{
+              title: g.dataSourceId == null ? "Internal bus" : (g.dataSourceName ?? "Data source"),
+              detail:
+                g.dataSourceId == null
+                  ? (ownType?.busMessageTypeName ?? g.informationTypeCode)
+                  : (g.endpoint ?? g.informationTypeCode),
+              selected: node === null,
+              onSelect: () => {
+                hidePanels(false);
+                setQuery({ node: null });
+              },
+            }}
+            routes={routeViews}
+            selectedRoute={selection}
+            hops={hops}
+            openDepth={openDepth}
+            onOpenDepth={(depth) => {
+              setQuery({ then: depth ? String(depth) : null });
+              // What was opened is to the right of the screen more often than not.
+              if (depth > openDepth)
+                requestAnimationFrame(() =>
+                  document.getElementById(`hop-${depth}`)?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" }),
+                );
+            }}
+            activeHop={activeIndex}
+            selectedNode={node}
+            onSelect={(route, nextNode, hop) => select(route, nextNode, hop)}
+            onAddRoute={
+              canEdit && !isNewRoute
+                ? () =>
+                    guard("this route", () => {
+                      hidePanels(false);
+                      setRouteEdit(null);
+                      setEdits({});
+                      setQuery({ route: "new", node: "route", hop: null, then: null });
+                    })
+                : undefined
+            }
+            catalogs={catalogs}
+            subscriptionNames={[...(allSubscriptions.data ?? []), ...pendingResponses]}
+            onOpenListener={(l) =>
+              l.gatewayId === gatewayId
+                ? select(l.routeId)
+                : guard("this route", () => leave(() => navigate(`/bus-gateways/${l.gatewayId}?route=${l.routeId}&node=route`)))
+            }
+            routeChosen={routeEdit?.draft.subscriptionId != null}
+            resetKey={String(gatewayId)}
+            overlay={
+              <CanvasFilters
+                value={filters}
+                onChange={setFilters}
+                partners={routePartners}
+                shown={shownCount}
+                total={g.routes.length}
+                onJump={jumpToFirst}
+                panelsHidden={panelsHidden}
+                onShowPanels={() => hidePanels(false)}
               />
-            </div>
-          )}
-          {routeEdit === null ? (
-            <div className="flex min-h-0 flex-1 items-center justify-center bg-canvas p-8">
-              <EmptyState title={`No routes - every ${g.informationTypeCode} message here is ignored`}>
-                {canEdit && (
-                  <Button
-                    variant="primary"
-                    onClick={() => setQuery({ route: "new", node: "route", hop: null })}
-                  >
-                    Add the first route
-                  </Button>
-                )}
-              </EmptyState>
-            </div>
-          ) : (
-            <Canvas
-              routeFace={routeFace(routeEdit.draft, routeEdit.saved, partnerName)}
-              informationTypeId={g.informationTypeId}
-              hops={hops}
-              activeHop={activeIndex}
-              onSelectHop={selectHop}
-              selectedNode={node}
-              onSelectNode={(next) => setQuery({ node: next })}
-              catalogs={catalogs}
-              subscriptionNames={[...(allSubscriptions.data ?? []), ...pendingResponses]}
-              onOpenListener={(l) =>
-                l.gatewayId === gatewayId
-                  ? select(l.routeId)
-                  : guard("this route", () => leave(() => navigate(`/bus-gateways/${l.gatewayId}?route=${l.routeId}`)))
-              }
-              routeChosen={routeEdit.draft.subscriptionId !== null}
-              gutterRem={listOpen ? 21 : 0}
-              resetKey={`${selection}`}
-            />
-          )}
+            }
+          />
 
-          <Inspector
-            node={node}
-            dirty={nodeIsDirty}
-            collapsed={collapsedInspector}
-            onToggleCollapsed={() => setCollapsedInspector((c) => !c)}
-            onClose={() => setQuery({ node: null })}
-          >
-            {renderNode()}
-          </Inspector>
+          {!panelsHidden && (
+            <Panels
+              icon={node ? BUS_NODES[node].icon : Radar}
+              label={node ? BUS_NODES[node].label : g.name}
+              description={
+                node
+                  ? BUS_NODES[node].description
+                  : "The gateway itself. Pick a route or a step on the canvas to see its panels."
+              }
+              dirty={nodeIsDirty}
+              height={panelHeight}
+              onResize={(h) => {
+                setPanelHeight(h);
+                localStorage.setItem(PANEL_HEIGHT_KEY, String(h));
+              }}
+              onHide={() => hidePanels(true)}
+              onClose={node ? () => setQuery({ node: null }) : undefined}
+            >
+              {renderNode()}
+            </Panels>
+          )}
 
           {dirty && (canEdit || canEditSubscription) && (
             <div className="flex shrink-0 items-center justify-between gap-3 border-t border-ink-200 bg-ink-50 px-4 py-2.5">
@@ -929,7 +1063,6 @@ function BusGatewayStudio() {
             </div>
           )}
         </div>
-      </div>
       )}
 
       {/* --- dialogs --- */}
@@ -979,18 +1112,17 @@ function BusGatewayStudio() {
           confirmLabel="Remove route"
           onConfirm={async () => {
             await api.removeBusRoute(gatewayId, removingRoute);
-            const fresh = await queryClient.fetchQuery({
+            await queryClient.fetchQuery({
               queryKey: keys.busGateways.detail(gatewayId),
               queryFn: () => api.getBusGateway(gatewayId),
-              // As above: the cached copy still lists the route that was just removed, and
-              // fresh.routes[0] below would select it.
+              // As above: the cached copy still lists the route that was just removed.
               staleTime: 0,
             });
             void queryClient.invalidateQueries({ queryKey: keys.busGateways.all });
             void queryClient.invalidateQueries({ queryKey: keys.subscriptions.all });
             setRouteEdit(null);
             setEdits({});
-            setQuery({ route: fresh.routes[0] ? String(fresh.routes[0].id) : null, hop: null });
+            setQuery({ route: null, node: null, hop: null, then: null });
           }}
           onClose={() => setRemovingRoute(null)}
         />

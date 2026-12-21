@@ -9,6 +9,9 @@ public class BusGatewayRoute : BaseEntity, IAudited
     public BusGateway BusGateway { get; set; }
     public int BusGatewayId { get; set; }
     public Subscription Subscription { get; set; }
+
+    // Optional label shown on the canvas instead of the filter, e.g. "Item has no Nozzle ID yet".
+    public string Name { get; set; }
     public int SubscriptionId { get; set; }
 
     // Optional: supplies partner values (__partner__ / {{partner.KEY}}) to the assigned subscription.

@@ -243,6 +243,7 @@ namespace SW.Bitween
                 bgr.ToTable("BusGatewayRoutes");
                 bgr.HasKey(i => i.Id);
                 bgr.Property(i => i.Id).ValueGeneratedOnAdd();
+                bgr.Property(i => i.Name).HasMaxLength(SW.Bitween.Model.BusGatewayRouteCreate.NameMaxLength);
                 bgr.HasOne(p => p.BusGateway).WithMany(p => p.Routes).HasForeignKey(p => p.BusGatewayId)
                     .OnDelete(DeleteBehavior.Restrict);
                 bgr.HasOne(p => p.Subscription).WithMany().HasForeignKey(p => p.SubscriptionId)

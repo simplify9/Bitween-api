@@ -54,6 +54,10 @@ namespace SW.Bitween.Model
     public class BusGatewayRouteDto
     {
         public int Id { get; set; }
+
+        /// <summary>Optional label for the route. Null shows its filter instead.</summary>
+        public string? Name { get; set; }
+
         public int SubscriptionId { get; set; }
         public string SubscriptionName { get; set; } = null!;
         public int? PartnerId { get; set; }
@@ -66,10 +70,23 @@ namespace SW.Bitween.Model
 
         /// <summary>The route's partner maps its subscription their own way, made in the partner portal.</summary>
         public bool OwnMapping { get; set; }
+
+        /// <summary>The subscription's steps, so every route can be drawn without loading each subscription.</summary>
+        public string? MapperId { get; set; }
+        public string? HandlerId { get; set; }
+        public int? ResponseSubscriptionId { get; set; }
+        public string? ResponseSubscriptionName { get; set; }
+        public string? ResponseMessageTypeName { get; set; }
     }
 
     public class BusGatewayRouteCreate
     {
+        public const int NameMaxLength = 200;
+
+        /// <summary>Optional label for the route. On an update, null keeps the current one and
+        /// an empty string clears it, so callers that never send a name don't wipe one.</summary>
+        public string? Name { get; set; }
+
         /// <summary>An integration that already exists. Exactly one of this and
         /// <see cref="NewIntegration"/> is given.</summary>
         public int? SubscriptionId { get; set; }

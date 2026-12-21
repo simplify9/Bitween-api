@@ -1194,6 +1194,8 @@ export type GatewayFailureAnswer = "Legacy" | "Accurate";
 
 export interface BusGatewayRoute {
   id: number;
+  /** Optional label; the canvas shows the filter when there is none. */
+  name: string | null;
   subscriptionId: number;
   subscriptionName: string;
   partnerId: number | null;
@@ -1202,6 +1204,12 @@ export interface BusGatewayRoute {
   matchExpression: MatchGroup | null;
   /** The route's partner maps its subscription their own way, made in the partner portal. */
   ownMapping: boolean;
+  /** The subscription's steps, so every route can be drawn without loading each one. */
+  mapperId: string | null;
+  handlerId: string | null;
+  responseSubscriptionId: number | null;
+  responseSubscriptionName: string | null;
+  responseMessageTypeName: string | null;
 }
 export interface BusGateway {
   id: number;

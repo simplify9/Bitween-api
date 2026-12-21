@@ -33,6 +33,7 @@ namespace SW.Bitween.Resources.BusGateways
             var route = new BusGatewayRoute
             {
                 BusGatewayId = gatewayId,
+                Name = RouteName(model.Name),
                 PartnerId = model.PartnerId,
                 MatchExpression = model.MatchExpression
             };
@@ -73,6 +74,17 @@ namespace SW.Bitween.Resources.BusGateways
 
             if (subscription.DocumentId != gatewayDocumentId)
                 throw new SWException("Subscription must be bound to the same document as the bus gateway");
+        }
+
+        /// <summary>Trimmed, with blank meaning no name.</summary>
+        internal static string RouteName(string name)
+        {
+            var trimmed = name?.Trim();
+            if (string.IsNullOrEmpty(trimmed)) return null;
+            if (trimmed.Length > BusGatewayRouteCreate.NameMaxLength)
+                throw new SWValidationException("ROUTE_NAME_TOO_LONG",
+                    $"A route name can be at most {BusGatewayRouteCreate.NameMaxLength} characters.");
+            return trimmed;
         }
 
         internal static async Task ValidatePartner(BitweenDbContext dbContext, int? partnerId)

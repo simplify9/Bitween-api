@@ -3,6 +3,7 @@ using SW.Bitween.Domain;
 using SW.Bitween.Domain.Gateway;
 using SW.Bitween.Model;
 using SW.PrimitiveTypes;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
@@ -44,6 +45,12 @@ namespace SW.Bitween.Resources.BusGateways
                     .Select(m => new { m.SubscriptionId, m.PartnerId }).ToListAsync())
                 .Select(m => (m.SubscriptionId, (int?)m.PartnerId)).ToHashSet();
 
+            var responseIds = gateway.Routes.Select(r => r.Subscription?.ResponseSubscriptionId)
+                .OfType<int>().Distinct().ToList();
+            var responseNames = await dbContext.Set<Subscription>().AsNoTracking()
+                .Where(s => responseIds.Contains(s.Id))
+                .ToDictionaryAsync(s => s.Id, s => s.Name);
+
             return new BusGatewayRow
             {
                 Id = gateway.Id,
@@ -62,12 +69,19 @@ namespace SW.Bitween.Resources.BusGateways
                 Routes = gateway.Routes.Select(r => new BusGatewayRouteDto
                 {
                     Id = r.Id,
+                    Name = r.Name,
                     SubscriptionId = r.SubscriptionId,
                     SubscriptionName = r.Subscription != null ? r.Subscription.Name : null,
                     PartnerId = r.PartnerId,
                     PartnerName = r.Partner != null ? r.Partner.Name : null,
                     MatchExpression = r.MatchExpression,
-                    OwnMapping = r.PartnerId != null && own.Contains((r.SubscriptionId, r.PartnerId))
+                    OwnMapping = r.PartnerId != null && own.Contains((r.SubscriptionId, r.PartnerId)),
+                    MapperId = r.Subscription?.MapperId,
+                    HandlerId = r.Subscription?.HandlerId,
+                    ResponseSubscriptionId = r.Subscription?.ResponseSubscriptionId,
+                    ResponseSubscriptionName = r.Subscription?.ResponseSubscriptionId is { } next
+                        ? responseNames.GetValueOrDefault(next) : null,
+                    ResponseMessageTypeName = r.Subscription?.ResponseMessageTypeName,
                 }).ToList()
             };
         }

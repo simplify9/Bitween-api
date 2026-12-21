@@ -5,9 +5,9 @@ import type {
   InformationTypeRow,
   SubscriptionRow,
   MatchGroup,
+  MatchNode,
 } from "../../../api";
 import { matchSummary } from "../../../lib/match";
-import type { StageFace } from "../../subscriptions/studio/StageRail";
 import { STAGES, type StageId } from "../../subscriptions/studio/stages";
 import { stageDirty, type Draft as SubscriptionDraft } from "../../subscriptions/studio/model";
 
@@ -36,12 +36,14 @@ export const BUS_NODES: Record<BusNodeId, { label: string; description: string; 
   },
   subscription: {
     label: "Subscription",
-    description: "Its name, whether it runs at all, and which lane and retry policy it runs under.",
+    description: "Its name, running state, health, versions, history, notifications, lane and retry policy.",
     icon: Workflow,
   },
   transformation: STAGES.transformation,
   delivery: STAGES.delivery,
-  response: STAGES.response,
+  // "Then" here: it is what happens after the delivery, which may be a response subscription
+  // or a message on the bus.
+  response: { ...STAGES.response, label: "Then", description: "What happens after the delivery: a response subscription, or a message on the bus." },
 };
 
 /** Which record a node writes to - the studio saves the two separately. */
@@ -59,7 +61,18 @@ export const OWNER: Record<BusNodeId, "route" | "subscription"> = {
  * per field, wherever the field is edited.
  */
 export const SUBSCRIPTION_NODE_FIELDS: Partial<Record<BusNodeId, (keyof SubscriptionDraft)[]>> = {
-  subscription: ["name", "enabled", "workGroupId", "retryPolicyId"],
+  // Everything its panels edit that belongs to no pipeline step. Not `enabled`: on and off
+  // apply at once, from the running-state control, never through the save bar.
+  subscription: [
+    "name",
+    "workGroupId",
+    "retryPolicyId",
+    "categoryId",
+    "autoPauseAfterFailures",
+    "expectTraffic",
+    "notifications",
+    "runOnBadResponses",
+  ],
 };
 
 export const nodeDirty = (
@@ -74,14 +87,17 @@ export const nodeDirty = (
   return false;
 };
 
-/** The three questions a route answers. `partner` mirrors the pickers: "none" is a real answer. */
+/** The three questions a route answers, and its label. `partner` mirrors the pickers: "none" is a real answer. */
 export interface RouteDraft {
+  /** "" for no name - the canvas then shows the filter. */
+  name: string;
   matchExpression: MatchGroup | null;
   partner: number | "none";
   subscriptionId: number | null;
 }
 
 export const routeDraftOf = (r: BusGatewayRoute): RouteDraft => ({
+  name: r.name ?? "",
   matchExpression: structuredClone(r.matchExpression),
   partner: r.partnerId ?? "none",
   subscriptionId: r.subscriptionId,
@@ -92,7 +108,7 @@ export const routeDraftOf = (r: BusGatewayRoute): RouteDraft => ({
  * what lets the canvas draw it exactly like a real one - a modal asking the same
  * three questions would have hidden the diagram the answers are about.
  */
-export const NEW_ROUTE: RouteDraft = { matchExpression: null, partner: "none", subscriptionId: null };
+export const NEW_ROUTE: RouteDraft = { name: "", matchExpression: null, partner: "none", subscriptionId: null };
 
 export const routeDirty = (draft: RouteDraft, saved: RouteDraft): boolean =>
   JSON.stringify(draft) !== JSON.stringify(saved);
@@ -101,24 +117,29 @@ export const routeDirty = (draft: RouteDraft, saved: RouteDraft): boolean =>
  * A filter in words. `matchSummary` says "All messages" for an empty filter, which
  * is right in a table of many types but reads as a different answer sitting inches
  * from the node that says the same thing - so the studio picks one phrase.
+ *
+ * Paths read as the promoted property's name where there is one. A path no property
+ * carries (an array path, say) loses its `$.` and keeps the rest - "$.items[*].nozzleId"
+ * was the whole first line of a route card, and the part that says anything is the end.
  */
-export const conditionText = (expr: MatchGroup | null): string =>
-  !expr || expr.children.length === 0 ? "Every message" : matchSummary(expr);
+export const conditionText = (
+  expr: MatchGroup | null,
+  properties: { key: string; path: string }[] = [],
+): string => {
+  if (!expr || expr.children.length === 0) return "Every message";
+  const named = new Map(properties.map((p) => [p.path, p.key]));
+  const rename = (node: MatchNode): MatchNode =>
+    "path" in node
+      ? { ...node, path: named.get(node.path) ?? node.path.replace(/^\$\.?/, "") }
+      : { ...node, children: node.children.map(rename) };
+  return matchSummary(rename(expr) as MatchGroup);
+};
 
-export function routeFace(
-  draft: RouteDraft,
-  saved: RouteDraft | null,
-  partnerName: string | undefined,
-): Omit<StageFace, "id"> {
-  const all = !draft.matchExpression || draft.matchExpression.children.length === 0;
-  return {
-    title: conditionText(draft.matchExpression),
-    detail: draft.partner === "none" ? "no partner" : (partnerName ?? "…"),
-    // A filter-less route is a legitimate catch-all, so it is "none", not broken.
-    state: all ? "none" : "set",
-    dirty: saved !== null && routeDirty(draft, saved),
-  };
-}
+/** What a route card leads with: its name, or its filter when it has none. */
+export const routeTitle = (
+  route: { name: string | null; matchExpression: MatchGroup | null },
+  properties: { key: string; path: string }[] = [],
+): string => route.name?.trim() || conditionText(route.matchExpression, properties);
 
 /**
  * Who picks up a response published on the bus.
@@ -161,7 +182,7 @@ export function busDestination(
         routeId: r.id,
         subscriptionId: r.subscriptionId,
         subscriptionName: r.subscriptionName,
-        condition: conditionText(r.matchExpression),
+        condition: routeTitle(r),
       })),
     );
   return { informationType, listeners };
@@ -202,3 +223,15 @@ export const HEALTH_TITLE: Record<RouteHealth, string> = {
   paused: "Held without being disabled - matches still route here, but nothing runs until unpaused.",
   unknown: "No subscription data available for this route yet.",
 };
+
+/** The canvas's search and filters. Routes they leave out are faded, not hidden. */
+export type RouteStateFilter = "all" | "failing" | "held";
+
+export interface RouteFilters {
+  query: string;
+  /** A partner id, "none" for routes with no partner, or "" for any. */
+  partner: string;
+  state: RouteStateFilter;
+}
+
+export const NO_FILTERS: RouteFilters = { query: "", partner: "", state: "all" };

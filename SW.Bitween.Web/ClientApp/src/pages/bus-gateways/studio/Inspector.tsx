@@ -1,7 +1,8 @@
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, Plus, X } from "lucide-react";
-import { api, type InformationTypeFormat, type SubscriptionType } from "../../../api";
+import { useRef } from "react";
+import { PanelBottomClose, Plus, X, type LucideIcon } from "lucide-react";
+import { api, type BusGatewayDetail, type InformationTypeFormat, type SubscriptionDetail, type SubscriptionType } from "../../../api";
 import { useSessionCan } from "../../../auth/useSessionCan";
 import { Badge } from "../../../components/ui/basics";
 import { Checkbox, Field, TextInput } from "../../../components/ui/forms";
@@ -15,52 +16,73 @@ import { ResponseFields } from "../../subscriptions/studio/ResponseFields";
 import { keys } from "../../../api/queryKeys";
 import { workGroupQueueName } from "../../../lib/busMessageName";
 import { ExceptionBlock } from "../../../components/ui/Exception";
-import {
-  BUS_NODES,
-  type BusNodeId,
-  type SubscriptionDraft,
-  type RouteDraft,
-} from "./model";
+import { conditionText, type SubscriptionDraft, type RouteDraft } from "./model";
+import { HistoryCard } from "../../../components/config/HistoryCard";
+import { Overview } from "../../subscriptions/studio/Overview";
+import { Fact } from "../../subscriptions/studio/Fact";
+import { SubscriptionRunState } from "../../subscriptions/studio/SubscriptionRunState";
+import type { EntryPoint } from "../../subscriptions/studio/model";
+import { subscriptionPath } from "../../../lib/subscriptionPaths";
 
 /**
- * The configuration surface: one node's form, docked under the canvas.
+ * The panels under the canvas: the selected node's form, or the gateway's own panels when
+ * nothing is selected.
  *
- * Docked rather than a drawer over the diagram - the whole point of the canvas is
- * seeing where you are while you edit. It hides to give the canvas the screen,
- * but never while it holds unsaved edits: a panel that can conceal a half-finished
- * handler is how an operator loses work, which is why the drawer was rejected in
- * the first place.
+ * Docked rather than a drawer over the diagram - the point of the canvas is seeing where you
+ * are while you edit. The divider above them drags to give either side more room, and Hide
+ * gives the canvas the whole page - but never while they hold unsaved edits: a panel that can
+ * conceal a half-finished handler is how an operator loses work.
  */
-export function Inspector({
-  node,
+export function Panels({
+  icon: Icon,
+  label,
+  description,
   dirty,
-  collapsed,
-  onToggleCollapsed,
+  height,
+  onResize,
+  onHide,
   onClose,
   children,
 }: {
-  node: BusNodeId | null;
+  icon: LucideIcon;
+  label: string;
+  description: string;
   dirty: boolean;
-  collapsed: boolean;
-  onToggleCollapsed: () => void;
-  onClose: () => void;
+  height: number;
+  onResize: (height: number) => void;
+  onHide: () => void;
+  /** Absent on the gateway's own panels - there is nothing further out to close to. */
+  onClose?: () => void;
   children: React.ReactNode;
 }) {
-  if (node === null)
-    return (
-      <div className="shrink-0 border-t border-ink-200 bg-white px-4 py-2.5">
-        <p className="text-[13px] text-ink-500">
-          Pick a node on the canvas to configure it. Everything about this route - its filter, its
-          partner, and the subscription it runs - is edited here.
-        </p>
-      </div>
-    );
-
-  const { label, description, icon: Icon } = BUS_NODES[node];
-
+  const drag = useRef<{ y: number; height: number } | null>(null);
+  const clampHeight = (h: number) => Math.round(Math.min(window.innerHeight - 220, Math.max(160, h)));
   return (
-    <div className="flex max-h-[55vh] shrink-0 flex-col border-t border-ink-200 bg-white">
-      <div className="flex shrink-0 items-center gap-2.5 border-b border-ink-100 px-4 py-2.5">
+    <div className="flex shrink-0 flex-col border-t border-ink-200 bg-white" style={{ height }}>
+      <div
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Resize the panels"
+        title="Drag to resize the panels"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowUp") onResize(clampHeight(height + 40));
+          else if (e.key === "ArrowDown") onResize(clampHeight(height - 40));
+        }}
+        onPointerDown={(e) => {
+          drag.current = { y: e.clientY, height };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          if (drag.current) onResize(clampHeight(drag.current.height + drag.current.y - e.clientY));
+        }}
+        onPointerUp={() => (drag.current = null)}
+        onPointerCancel={() => (drag.current = null)}
+        className="group -mt-1.5 flex h-3 shrink-0 cursor-row-resize items-center justify-center focus:outline-none"
+      >
+        <span className="h-1 w-10 rounded-full bg-ink-200 group-hover:bg-ink-400 group-focus-visible:bg-focus-400" />
+      </div>
+      <div className="flex shrink-0 items-center gap-2.5 border-b border-ink-100 px-4 pb-2.5">
         <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-crimson-600 text-white">
           <Icon className="size-4" aria-hidden />
         </span>
@@ -73,31 +95,30 @@ export function Inspector({
         </div>
         <button
           type="button"
-          onClick={onToggleCollapsed}
-          disabled={dirty && !collapsed}
+          onClick={onHide}
+          disabled={dirty}
           title={
-            dirty && !collapsed
-              ? "Save or discard this step's changes first - hiding it would put them out of sight."
-              : collapsed
-                ? "Show this step"
-                : "Hide this step and give the canvas the screen"
+            dirty
+              ? "Save or discard these changes first - hiding them would put them out of sight."
+              : "Hide the panels and give the canvas the page. Clicking a card brings them back."
           }
-          aria-label={collapsed ? "Show this step" : "Hide this step"}
-          className="shrink-0 rounded-md p-1.5 text-ink-500 hover:bg-ink-100 hover:text-ink-700 disabled:cursor-not-allowed disabled:opacity-40"
+          className="flex shrink-0 items-center gap-1 rounded-md px-2 py-1.5 text-[12px] font-medium text-ink-500 hover:bg-ink-100 hover:text-ink-700 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {collapsed ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
+          <PanelBottomClose className="size-4" /> Hide panels
         </button>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close this step"
-          title="Close  Esc"
-          className="shrink-0 rounded-md p-1.5 text-ink-500 hover:bg-ink-100 hover:text-ink-700"
-        >
-          <X className="size-4" />
-        </button>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close this step"
+            title="Close and show the gateway's panels  Esc"
+            className="shrink-0 rounded-md p-1.5 text-ink-500 hover:bg-ink-100 hover:text-ink-700"
+          >
+            <X className="size-4" />
+          </button>
+        )}
       </div>
-      {!collapsed && <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">{children}</div>}
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">{children}</div>
     </div>
   );
 }
@@ -149,6 +170,21 @@ export function RouteBody({
 
   return (
     <div className="space-y-5">
+      <Field
+        label="Name"
+        htmlFor="bs-route-name"
+        hint="Optional. Shown on the canvas instead of the filter, e.g. what the filter means."
+      >
+        <TextInput
+          id="bs-route-name"
+          value={draft.name}
+          disabled={disabled}
+          maxLength={200}
+          placeholder={conditionText(draft.matchExpression, promotedProperties)}
+          onChange={(e) => onChange({ name: e.target.value })}
+          className="max-w-xl"
+        />
+      </Field>
       <Field
         label="Filter"
         hint={`Which ${informationTypeCode} messages this route picks up. No filter picks up every one of them.`}
@@ -267,7 +303,7 @@ export function SubscriptionBody({
 
   return (
     <div className="space-y-4">
-      <div className="grid max-w-5xl gap-5 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid max-w-5xl gap-5 sm:grid-cols-3">
         <Field label="Name" htmlFor="bs-int-name">
           <TextInput
             id="bs-int-name"
@@ -277,21 +313,6 @@ export function SubscriptionBody({
             placeholder="e.g. Coral orders to SAP"
             onChange={(e) => onChange({ name: e.target.value })}
           />
-        </Field>
-        <Field
-          label="Runs at all"
-          hint={response ? "Disabled, it skips every response handed to it." : "Disabled, no route ever reaches it."}
-        >
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => onChange({ enabled: !draft.enabled })}
-            className={`h-9.5 rounded-lg px-3 text-sm font-medium disabled:cursor-not-allowed ${
-              draft.enabled ? "bg-ok-100 text-ok-600" : "bg-ink-100 text-ink-700"
-            }`}
-          >
-            {draft.enabled ? "Active" : "Disabled"}
-          </button>
         </Field>
         <Field label="Work group" htmlFor="bs-int-wg" hint="Which queue lane its messages wait in.">
           <SearchSelect
@@ -482,6 +503,146 @@ function PanelLinks({
           <Plus className="size-3" /> {createLabel}
         </button>
       )}
+    </div>
+  );
+}
+
+/**
+ * A saved subscription's own panels, the same ones its page has: its name, its running state,
+ * and its overview - health, versions, history, notifications, lane and retry.
+ *
+ * Edits go into the canvas's draft of it, so the one save bar covers them with the rest of the
+ * route. The running state does not: it applies as soon as it is confirmed, as on its page.
+ */
+export function SubscriptionPanels({
+  s,
+  draft,
+  onChange,
+  disabled,
+  entryPoints,
+  onEnabledChanged,
+  response,
+  onRestored,
+  unsaved,
+}: {
+  s: SubscriptionDetail;
+  draft: SubscriptionDraft;
+  onChange: (patch: Partial<SubscriptionDraft>) => void;
+  disabled: boolean;
+  entryPoints: EntryPoint[];
+  onEnabledChanged: (enabled: boolean) => void;
+  /** A response subscription also says whether it runs on a bad response. */
+  response: boolean;
+  /** A version was restored: the page's copy of this subscription is now out of date. */
+  onRestored: () => void;
+  /** This page holds unsaved changes to it, which a restore drops. */
+  unsaved: boolean;
+}) {
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+        <div className="w-80">
+          <Field label="Name" htmlFor="bs-int-name">
+            <TextInput
+              id="bs-int-name"
+              value={draft.name}
+              disabled={disabled}
+              onChange={(e) => onChange({ name: e.target.value })}
+            />
+          </Field>
+        </div>
+        <div className="space-y-1.5">
+          <p className="text-[13px] font-medium text-ink-700">Running state</p>
+          <SubscriptionRunState s={s} onEnabledChanged={onEnabledChanged} />
+        </div>
+        <Link
+          to={subscriptionPath(s.id, s.type)}
+          className="pb-2 text-[13px] font-medium link"
+          title="Its own page, with the same panels and nothing else around them"
+        >
+          Open its page
+        </Link>
+      </div>
+      {response && (
+        <Checkbox
+          label="Also run on a bad response"
+          description="Off, it only runs when the delivery that fed it succeeded. On, it also gets the error bodies, so its mapper has to be able to read them."
+          checked={draft.runOnBadResponses}
+          disabled={disabled}
+          onChange={(e) => onChange({ runOnBadResponses: e.target.checked })}
+        />
+      )}
+      <Overview
+        s={s}
+        draft={draft}
+        set={(key, value) => onChange({ [key]: value } as Partial<SubscriptionDraft>)}
+        canEdit={!disabled}
+        entryPoints={entryPoints}
+        scheduled={false}
+        onRestored={onRestored}
+        unsaved={unsaved}
+      />
+    </div>
+  );
+}
+
+/** A route's own history: its filter, partner, name and subscription changes. */
+export function RouteHistory({ routeId }: { routeId: number }) {
+  return <HistoryCard entityName="BusGatewayRoute" entityKey={routeId} />;
+}
+
+/**
+ * The gateway's own panels, shown when nothing on the canvas is selected: what it carries,
+ * where from, how many routes, and what has changed on it.
+ */
+export function GatewayPanels({
+  gateway,
+  informationTypeCode,
+  busMessageTypeName,
+  onEditSource,
+}: {
+  gateway: BusGatewayDetail;
+  informationTypeCode: string;
+  busMessageTypeName: string | null;
+  onEditSource?: () => void;
+}) {
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start gap-x-10 gap-y-4 border-b border-ink-200 px-1 pb-5">
+        <Fact label="Carries">
+          <Link to={`/information-types/${gateway.informationTypeId}`} className="hover:link">
+            {informationTypeCode}
+          </Link>
+          {gateway.dataSourceId == null && busMessageTypeName && (
+            <code className="ml-1.5 font-mono text-[11px] text-ink-500">{busMessageTypeName}</code>
+          )}
+        </Fact>
+        <Fact label="Source">
+          <span className="flex items-center gap-2">
+            {gateway.dataSourceId == null ? (
+              "Bitween's internal bus"
+            ) : (
+              <>
+                {gateway.dataSourceName} <code className="font-mono text-[11px] text-ink-500">{gateway.endpoint}</code>
+              </>
+            )}
+            {onEditSource && (
+              <button type="button" onClick={onEditSource} className="text-[13px] font-medium link" title="Change where this gateway's messages come from">
+                Change
+              </button>
+            )}
+          </span>
+        </Fact>
+        <Fact label="Routes">
+          {gateway.routes.length === 0 ? (
+            <span className="text-ink-500">None - every message is ignored</span>
+          ) : (
+            `${gateway.routes.length}, all offered every message`
+          )}
+        </Fact>
+        <Fact label="State">{gateway.inactive ? "Off" : "Running"}</Fact>
+      </div>
+      <HistoryCard entityName="BusGateway" entityKey={gateway.id} />
     </div>
   );
 }

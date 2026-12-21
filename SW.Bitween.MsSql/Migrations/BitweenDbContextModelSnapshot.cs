@@ -1452,6 +1452,10 @@ namespace SW.Bitween.MsSql.Migrations
                     b.Property<DateTime?>("ModifiedOn")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("Name")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<int?>("PartnerId")
                         .HasColumnType("int");
 
