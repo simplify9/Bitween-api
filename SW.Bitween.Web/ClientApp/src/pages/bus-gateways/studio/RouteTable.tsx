@@ -40,34 +40,22 @@ export function RouteTable({
       return sort.down ? -by : by;
     });
 
-  const Header = ({ id, label, title }: { id: SortKey; label: string; title: string }) => (
-    <th className="px-3 py-2 font-medium" aria-sort={sort.key === id ? (sort.down ? "descending" : "ascending") : "none"}>
-      <button
-        type="button"
-        title={title}
-        onClick={() => setSort((s) => ({ key: id, down: s.key === id ? !s.down : false }))}
-        className="inline-flex items-center gap-1 uppercase hover:text-ink-800"
-      >
-        {label}
-        {sort.key === id && (sort.down ? <ArrowDown className="size-3" aria-hidden /> : <ArrowUp className="size-3" aria-hidden />)}
-      </button>
-    </th>
-  );
+  const header = { sort, onSort: (id: SortKey) => setSort((s) => ({ key: id, down: s.key === id ? !s.down : false })) };
 
   return (
     <div className="overflow-x-auto rounded-xl border border-ink-200 bg-white">
       <table className="w-full text-left text-sm">
         <thead>
           <tr className="border-b border-ink-100 text-[11px] font-medium tracking-wide text-ink-500">
-            <Header id="route" label="Route" title="Its name, or its subscription's. Click to sort." />
+            <Header {...header} id="route" label="Route" title="Its name, or its subscription's. Click to sort." />
             <th className="px-3 py-2 font-medium uppercase" title="What it takes: its filter, or Otherwise for the fallback">
               When
             </th>
             <th className="px-3 py-2 font-medium uppercase" title={forLabel === "Runs as" ? "Whose values it runs with" : "Who it is for, and whose values it runs with"}>
               {forLabel}
             </th>
-            <Header id="subscription" label="Runs" title="The subscription it runs. Click to sort." />
-            <Header id="health" label="Health" title="How its subscription's recent deliveries went, worst first when sorted. Click to sort." />
+            <Header {...header} id="subscription" label="Runs" title="The subscription it runs. Click to sort." />
+            <Header {...header} id="health" label="Health" title="How its subscription's recent deliveries went, worst first when sorted. Click to sort." />
           </tr>
         </thead>
         <tbody>
@@ -84,6 +72,8 @@ export function RouteTable({
             return (
               <tr
                 key={id}
+                // What "jump to" scrolls to, on the canvas a card and here this row.
+                id={`route-${id}`}
                 {...clickableRow(() => onSelect(id))}
                 aria-label={`Route: ${r.title}`}
                 aria-current={selected ? "true" : undefined}
@@ -123,5 +113,32 @@ export function RouteTable({
         </tbody>
       </table>
     </div>
+  );
+}
+
+/**
+ * A column that sorts. Out here, not inside the table, so sorting doesn't make a new component of it
+ * each time and take the keyboard's focus off the button just pressed.
+ */
+function Header({
+  id,
+  label,
+  title,
+  sort,
+  onSort,
+}: {
+  id: SortKey;
+  label: string;
+  title: string;
+  sort: { key: SortKey; down: boolean };
+  onSort: (id: SortKey) => void;
+}) {
+  return (
+    <th className="px-3 py-2 font-medium" aria-sort={sort.key === id ? (sort.down ? "descending" : "ascending") : "none"}>
+      <button type="button" title={title} onClick={() => onSort(id)} className="inline-flex items-center gap-1 uppercase hover:text-ink-800">
+        {label}
+        {sort.key === id && (sort.down ? <ArrowDown className="size-3" aria-hidden /> : <ArrowUp className="size-3" aria-hidden />)}
+      </button>
+    </th>
   );
 }

@@ -66,6 +66,12 @@ describe("a gateway's routes as a table", () => {
 
     await user.click(screen.getByRole("button", { name: "Route" }));
     expect(names()).toEqual(["Gamma", "Beta", "Alpha"]);
+    // The same button, still focused, sorts back.
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Route" }));
+    await user.keyboard("{Enter}");
+    expect(names()).toEqual(["Alpha", "Beta", "Gamma"]);
+    // A row is what "jump to" scrolls to.
+    expect(screen.getByRole("row", { name: "Route: Beta" })).toHaveAttribute("id", "route-5");
 
     await user.click(screen.getByRole("combobox", { name: "Runs as" }));
     await user.click(await screen.findByRole("option", { name: /Aramex/ }));
