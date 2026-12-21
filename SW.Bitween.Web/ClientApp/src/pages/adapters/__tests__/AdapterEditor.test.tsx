@@ -92,7 +92,10 @@ describe("the adapter editor", () => {
       ],
     });
 
-    await user.click(await screen.findByRole("button", { name: "New adapter" }, LOADED));
+    const newAdapter = await screen.findByRole("button", { name: "New adapter" }, LOADED);
+    // Disabled until the server says which languages run here.
+    await waitFor(() => expect(newAdapter).toBeEnabled());
+    await user.click(newAdapter);
     const dialog = screen.getByRole("dialog", { name: "New adapter" });
     await user.type(within(dialog).getByLabelText("Name"), "AcmeOrders");
     await user.selectOptions(within(dialog).getByLabelText("Language"), "typescript");
@@ -289,9 +292,9 @@ describe("the adapter editor", () => {
     });
 
     const button = await screen.findByRole("button", { name: "New adapter" }, LOADED);
-    await waitFor(() => expect(button).toBeDisabled());
-    // Said in the open for keyboard users, in full on hover.
-    expect(button).toHaveAccessibleDescription("Python and JavaScript adapters don't run on this server.");
+    // Disabled while the server is asked too: wait for its answer, which says why.
+    await waitFor(() => expect(button).toHaveAccessibleDescription("Python and JavaScript adapters don't run on this server."));
+    expect(button).toBeDisabled();
     expect(button.parentElement).toHaveAttribute("title", expect.stringContaining(reason));
   });
 
