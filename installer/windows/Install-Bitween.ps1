@@ -215,12 +215,22 @@ function Get-ConfigValue($Config, [string]$Path) {
     $node
 }
 
+# The framework's parser, not a split on ';': a quoted value, such as a password Setup quoted because
+# it holds a ';', comes back whole.
 function ConvertFrom-ConnectionString([string]$Value) {
+    $builder = New-Object System.Data.Common.DbConnectionStringBuilder
+    $builder.ConnectionString = $Value
     $parts = @{}
-    foreach ($pair in $Value.Split(';')) {
-        if ($pair -match '^\s*([^=]+?)\s*=\s*(.*?)\s*$') { $parts[$matches[1].ToLowerInvariant()] = $matches[2] }
-    }
+    foreach ($key in $builder.Keys) { $parts[$key.ToLowerInvariant()] = [string]$builder[$key] }
     $parts
+}
+
+# Whether $Child is $Parent or a folder inside it.
+function Test-Inside([string]$Child, [string]$Parent) {
+    if (-not $Child -or -not $Parent) { return $false }
+    $c = [IO.Path]::GetFullPath($Child).TrimEnd('\') + '\'
+    $p = [IO.Path]::GetFullPath($Parent).TrimEnd('\') + '\'
+    $c.StartsWith($p, [StringComparison]::OrdinalIgnoreCase)
 }
 
 function Get-ServicePath([string]$Name) {
@@ -606,7 +616,10 @@ function Copy-Program([string]$From) {
     New-Item -ItemType Directory $InstallDir -Force | Out-Null
     # Mirrors the package, so files an older version had and this one doesn't go too. The
     # configuration isn't in a package and stays.
-    $result = Invoke-Native 'robocopy.exe' @($From, $InstallDir, '/MIR', '/XF', 'appsettings.Production.json', '/NFL', '/NDL', '/NJH', '/NJS', '/NP')
+    $arguments = @($From, $InstallDir, '/MIR', '/XF', 'appsettings.Production.json', '/NFL', '/NDL', '/NJH', '/NJS', '/NP')
+    # A data folder an older install put inside the program folder isn't in the package: /MIR would delete it.
+    if ($DataDir -and (Test-Inside $DataDir $InstallDir)) { $arguments += @('/XD', $DataDir) }
+    $result = Invoke-Native 'robocopy.exe' $arguments
     if ($result.ExitCode -ge 8) { Stop-Install "copying Bitween into $InstallDir failed:`n$($result.Output)" }
 }
 
@@ -650,8 +663,11 @@ function Write-Config($Db, [int]$ListenPort) {
     Set-Access $file @("$($Sid.System):F", "$($Sid.Administrators):F", "${ServiceAccount}:R")
 }
 
-function Wait-Bitween([int]$ListenPort, [datetime]$Since) {
-    $url = "http://localhost:$ListenPort/health/ready"
+function Wait-Bitween([string]$BaseUrl, [datetime]$Since) {
+    $url = $BaseUrl.TrimEnd('/') + '/health/ready'
+    # Bitween's own certificate on this server may not be one Windows trusts: this is only a local
+    # readiness check, so any certificate will do, for this script's calls only.
+    if ($url.StartsWith('https:')) { [Net.ServicePointManager]::ServerCertificateValidationCallback = { $true } }
     $deadline = (Get-Date).AddMinutes(30)   # A first start on a big database runs long migrations.
     $nextNote = (Get-Date).AddSeconds(30)
     while ((Get-Date) -lt $deadline) {
@@ -684,9 +700,14 @@ function Backup-Database($Config) {
 
     switch ($type) {
         'MsSql' {
-            $server = if ($parts['server']) { $parts['server'] } else { $parts['data source'] }
-            $auth = if ($parts['user id']) { "User Id=$($parts['user id']);Password=$($parts['password'])" } else { 'Integrated Security=True' }
-            $connection = New-Object System.Data.SqlClient.SqlConnection "Server=$server;Database=master;$auth"
+            $builder = New-Object System.Data.SqlClient.SqlConnectionStringBuilder
+            $builder['Data Source'] = if ($parts['server']) { $parts['server'] } else { $parts['data source'] }
+            $builder['Initial Catalog'] = 'master'
+            $user = if ($parts['user id']) { $parts['user id'] } else { $parts['uid'] }
+            if ($user) { $builder['User ID'] = $user; $builder['Password'] = $parts['password'] }
+            else { $builder['Integrated Security'] = $true }
+            if ($parts['trustservercertificate']) { $builder['TrustServerCertificate'] = $parts['trustservercertificate'] -eq 'true' }
+            $connection = New-Object System.Data.SqlClient.SqlConnection $builder.ConnectionString
             try {
                 $connection.Open()
                 $command = $connection.CreateCommand()
@@ -731,7 +752,7 @@ function Backup-Database($Config) {
     $null
 }
 
-function Save-State([string]$Version, [string]$DatabaseKind) {
+function Save-State([string]$Version, [string]$DatabaseKind, [string]$Status = 'installed') {
     $state = if (Test-Path $StateFile) { Get-Content $StateFile -Raw | ConvertFrom-Json } else { $null }
     $now = (Get-Date).ToUniversalTime().ToString('o')
     [ordered]@{
@@ -741,6 +762,8 @@ function Save-State([string]$Version, [string]$DatabaseKind) {
         installDir  = $InstallDir
         dataDir     = $DataDir
         database    = $DatabaseKind
+        # 'installing' until a fresh install has started Bitween: a run that stopped part way is resumed.
+        status      = $Status
         installedOn = if ($state -and $state.installedOn) { $state.installedOn } else { $now }
         updatedOn   = $now
     } | ConvertTo-Json | Set-Content $StateFile -Encoding UTF8
@@ -767,12 +790,20 @@ try {
     $from = Get-PackageFolder $Package
     $version = (Get-Item (Join-Path $from 'SW.Bitween.Web.exe')).VersionInfo.ProductVersion
 
-    # An installed Bitween, by this script or by hand, is upgraded where it is.
+    # An installed Bitween, by this script or by hand, is upgraded where it is. A fresh install of this
+    # script's that stopped before writing the configuration is carried on instead.
     $installedPath = Get-ServicePath $ServiceName
+    $state = if (Test-Path $StateFile) { Get-Content $StateFile -Raw | ConvertFrom-Json } else { $null }
+    $resuming = $false
     if ($installedPath) {
         $InstallDir = Split-Path ($installedPath.Trim('"')) -Parent
         $configFile = Join-Path $InstallDir 'appsettings.Production.json'
-        if (-not (Test-Path $configFile)) { Stop-Install "the $ServiceName service exists but $configFile doesn't. Remove the service, or put its configuration back, and try again." }
+        if (-not (Test-Path $configFile)) {
+            if (-not ($state -and $state.status -eq 'installing')) { Stop-Install "the $ServiceName service exists but $configFile doesn't. Remove the service, or put its configuration back, and try again." }
+            $resuming = $true
+        }
+    }
+    if ($installedPath -and -not $resuming) {
         $config = Get-Content $configFile -Raw | ConvertFrom-Json
         $DataDir = Get-ConfigValue $config 'CloudFiles:RootPath'
         $installed = (Get-Item (Join-Path $InstallDir 'SW.Bitween.Web.exe') -ErrorAction SilentlyContinue).VersionInfo.ProductVersion
@@ -798,14 +829,21 @@ try {
         Start-Service $ServiceName
         $urls = Get-ConfigValue $config 'Urls'
         if (-not $urls) { $urls = 'http://localhost:5000' }   # Kestrel's own default.
-        $port = ([Uri]($urls.Split(';')[0].Replace('*', 'localhost').Replace('+', 'localhost'))).Port
-        Wait-Bitween $port $started
+        $url = ([Uri]($urls.Split(';')[0].Replace('*', 'localhost').Replace('+', 'localhost').Replace('0.0.0.0', 'localhost'))).GetLeftPart('Authority')
+        Wait-Bitween $url $started
         Save-State $version (Get-ConfigValue $config 'Bitween:DatabaseType')
-        $summary = @("Bitween $version is running at http://localhost:$port") + $script:Notes
-        Send-Record @{ kind = 'result'; url = "http://localhost:$port"; version = $version; upgraded = $true; notes = $script:Notes }
+        $summary = @("Bitween $version is running at $url") + $script:Notes
+        Send-Record @{ kind = 'result'; url = $url; version = $version; upgraded = $true; notes = $script:Notes }
     }
     else {
         Write-Step 'install' "Installing Bitween $version"
+        if ($resuming) { Write-Note 'Carrying on with the install that stopped part way.' }
+
+        # Upgrades replace the program folder and uninstalling removes it: data inside it would go too.
+        if ((Test-Inside $DataDir $InstallDir) -or (Test-Inside $InstallDir $DataDir)) {
+            Stop-Install "the data folder ($DataDir) and the program folder ($InstallDir) overlap. Choose a data folder outside the program folder."
+        }
+        Save-State $version $Database 'installing'
 
         # A run that stopped part way left its configuration, and an uninstall kept a copy: their
         # secrets are reused, so what was set up with them still matches. Above all the encryption
@@ -860,12 +898,16 @@ try {
         Write-Step 'start' 'Starting Bitween'
         $started = Get-Date
         Start-Service $ServiceName
-        Wait-Bitween $Port $started
+        Wait-Bitween "http://localhost:$Port" $started
         Save-State $version $db.Type
 
         $summary = @("Bitween $version is running at http://localhost:$Port", "Sign in as $AdminEmail")
-        if ($db.Existed) { $summary += "The database was already there, so the administrator keeps the password it had." }
-        else { $summary += "Password: $($script:AdminPasswordText)   (you'll be asked to change it)" }
+        # Bitween Setup shows the password in its window: kept out of its output, which a silent
+        # install writes to Setup's log.
+        if (-not $ForSetupApp) { $summary += "Password: $($script:AdminPasswordText)   (you'll be asked to change it)" }
+        # A database that was there already may have an administrator with a password of its own:
+        # only Bitween knows, so say both.
+        if ($db.Existed) { $summary += 'If Bitween used this database before, the administrator keeps the password it had there.' }
         $summary += $script:Notes
         Send-Record @{ kind = 'result'; url = "http://localhost:$Port"; version = $version; upgraded = $false
             existingDatabase = [bool]$db.Existed; adminEmail = $AdminEmail; notes = $script:Notes }
