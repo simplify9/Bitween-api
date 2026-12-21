@@ -85,7 +85,12 @@ RabbitMQ as another service and files in a folder on the server instead of an ob
   languages, so **New adapter** is turned off here.
 - Built-in adapters, the admin UI and everything else run as on Linux.
 
-**Install.** Run every command in PowerShell as administrator.
+**Install with the script.** [`installer/windows/Install-Bitween.ps1`](../installer/windows/README.md)
+does every step below by itself: it installs what's missing (the .NET runtime, RabbitMQ, and
+PostgreSQL when the server has no database), sets up the database, folders, service and
+configuration, and starts Bitween. Run it again with a newer build to upgrade.
+
+**Install by hand.** Run every command in PowerShell as administrator.
 
 1. Install the [ASP.NET Core 10 Hosting Bundle](https://dotnet.microsoft.com/download/dotnet/10.0),
    [RabbitMQ](https://www.rabbitmq.com/docs/install-windows) (which installs Erlang and runs as a
@@ -129,12 +134,15 @@ RabbitMQ as another service and files in a folder on the server instead of an ob
 
    ```powershell
    sc.exe create Bitween binPath= "C:\Program Files\Bitween\SW.Bitween.Web.exe" start= delayed-auto obj= "NT SERVICE\Bitween"
+   Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\Bitween ImagePath '"C:\Program Files\Bitween\SW.Bitween.Web.exe"'
    sc.exe failure Bitween reset= 86400 actions= restart/60000/restart/60000/restart/60000
    sc.exe failureflag Bitween 1
    New-EventLog -LogName Application -Source Bitween
    ```
 
-   Delayed start lets RabbitMQ and the database start first. `failureflag` restarts Bitween also when it
+   The `ImagePath` line puts the program's path in quotes, which `sc.exe` leaves out: unquoted, Windows
+   could run a program at a shorter path up to a space. Delayed start lets RabbitMQ and the database
+   start first. `failureflag` restarts Bitween also when it
    stops itself with an error, not only when it crashes.
 6. Create the storage folder and allow only the service and administrators to use it. Bitween runs the
    adapter packages kept there, so anyone who can write the folder can run code as Bitween. Use a

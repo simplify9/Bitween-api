@@ -1,0 +1,83 @@
+# Windows installer scripts
+
+`Install-Bitween.ps1` installs Bitween as a Windows service with everything it needs, or upgrades an
+installed one. `Uninstall-Bitween.ps1` removes it and keeps the data. Both run in Windows PowerShell
+as an administrator, on a server with internet access.
+
+## Install
+
+Put the published Bitween for Windows beside the script, in a folder named `bitween`, or pass its
+folder or `.zip` with `-Package`:
+
+```powershell
+Get-ChildItem . -Recurse | Unblock-File
+powershell -ExecutionPolicy Bypass -File .\Install-Bitween.ps1 -Package C:\Downloads\bitween-win-x64.zip
+```
+
+Windows refuses to run scripts downloaded from the internet: `Unblock-File` marks these as trusted,
+and `-ExecutionPolicy Bypass` lets this one run without changing the server's policy.
+
+It then:
+
+1. Installs the ASP.NET Core 10 runtime if it's missing.
+2. Copies Bitween to `C:\Program Files\Bitween` and creates the `Bitween` service, running as
+   `NT SERVICE\Bitween`, restarted by Windows if it fails.
+3. Creates `C:\BitweenData` for exchange files and adapter packages, open only to the service and
+   administrators.
+4. Installs Erlang and RabbitMQ if RabbitMQ is missing, and gives Bitween its own RabbitMQ user and
+   virtual host.
+5. Sets up the database. By default (`-Database Auto`) it uses what the server has, in this order:
+   SQL Server (signing in as the service's Windows account, so no password), PostgreSQL, MySQL.
+   For PostgreSQL and MySQL it asks for the `postgres` or `root` password once. With none, it
+   installs PostgreSQL.
+6. Writes `appsettings.Production.json` with generated keys and passwords, readable only by the
+   service and administrators.
+7. Starts Bitween, waits until it answers, and prints the address and the administrator's password.
+
+| Option | Default | |
+|---|---|---|
+| `-Package` | `.\bitween` | The published Bitween, a folder or `.zip`. |
+| `-InstallDir` | `C:\Program Files\Bitween` | |
+| `-DataDir` | `C:\BitweenData` | Use a permanent disk: on Azure, `D:` is emptied on resize. |
+| `-Port` | first free from 8080 | Bitween listens on this server only (`localhost`). |
+| `-Database` | `Auto` | `SqlServer`, `PostgreSql`, `MySql`, `InstallPostgreSql` or `ConnectionString`. |
+| `-ConnectionString`, `-DatabaseType` | | With `-Database ConnectionString`: a database made for Bitween anywhere; `MsSql`, `PgSql` or `MySql`. |
+| `-DatabaseAdminPassword` | asked | The `postgres` or `root` password, for an existing PostgreSQL or MySQL. |
+| `-AdminPassword` | generated | The administrator's first password. |
+| `-SettingsEncryptionKey` | kept or generated | The key of a database Bitween used before, from its old configuration. |
+| `-PublicUrl` | | The address people reach Bitween at, for links it sends. |
+
+Each download is pinned to a version and checked against its SHA-256 (SHA-512 for .NET, from
+Microsoft's release list) before it runs. To move to newer versions, change `$Downloads` at the top
+of the script.
+
+A run that stops part way can be run again: it reuses the keys and passwords it already wrote.
+
+## Upgrade
+
+Run the script again with the newer package. When the `Bitween` service exists, by this script or
+installed by hand, it:
+
+1. Stops Bitween and backs up the database to `C:\ProgramData\Bitween\installer\backups`, for a
+   database on this server. For one elsewhere, back it up yourself and pass `-SkipBackup`.
+2. Replaces the program files. The configuration and the data folder stay.
+3. Starts Bitween, which brings the database up to date, and waits until it answers.
+
+## Uninstall
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Uninstall-Bitween.ps1               # service and program files
+powershell -ExecutionPolicy Bypass -File .\Uninstall-Bitween.ps1 -RemoveData   # also the data folder and adapter cache
+```
+
+The database, RabbitMQ and the other installed software stay. So does a copy of the configuration,
+in `C:\ProgramData\Bitween\installer`: it holds the key the database's stored secrets are
+encrypted with, and installing again reuses it. To install on that database on another server, pass
+its `Bitween:SettingsEncryptionKey` with `-SettingsEncryptionKey`.
+
+## Where things are
+
+- Installer logs, backups and `install.json` (this installation's id and version):
+  `C:\ProgramData\Bitween\installer`, administrators only. Passwords aren't written to the log.
+- When it installed PostgreSQL, the `postgres` password is in `postgres-superuser.txt` there.
+- Bitween's own logs: the Application event log, source `Bitween`.
