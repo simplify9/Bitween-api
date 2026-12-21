@@ -114,6 +114,8 @@ All need the global values permissions: `global-values.view` to read, `.create`,
 | `GET /api/xchanges/retrytree?id=` | `exchanges.view` | The retry chain any attempt belongs to |
 | `POST /api/xchanges` | signed in, no permission checked | Create an exchange by hand |
 | `POST /api/xchanges/{id}/retry` | `exchanges.operate` | `{ reason, reset }` |
+| `GET /api/arrivals` | `exchanges.view` | Searchy, with the exchange search's filters: the [arrivals](concepts.md#arrivals) any of whose exchanges match, newest first, each with `kind`, `entryId`, `entryName`, `documentId`, `partnerId`, `receivedOn`, `inputName`, `status` (`Failed`, `BadResponse`, `OnHold`, `Processing`, `Success`, `NoRoute`) and counts of `deliveries`, `failed`, `badResponse`, `processing` and `onHold`. `StatusFilter:1:1` lists arrivals whose every delivery succeeded. Refused with `ARRIVALS_NOT_READY` until its index is built, a few minutes after an upgrade. |
+| `GET /api/arrivals/{id}` | `exchanges.view` | One arrival, the same way. Its exchanges are the exchange search with `ArrivalId:1:{id}`. |
 | `POST /api/xchangeexplanations` | `exchanges.view` | Explain a failed exchange with AI: `{ xchangeId }`, replying with `summary`, `cause`, `fix`, `model`, and `sent` (exactly what went to the provider, masked). Recorded as an `explain-failure` operator action. See [Explaining a failure](configuration.md#explaining-a-failure). |
 | `POST /api/xchanges/bulkretrypreview` | `exchanges.operate` | Plan a bulk retry without running it |
 | `POST /api/xchanges/bulkretry` | `exchanges.operate` | Run a bulk retry |
@@ -130,6 +132,7 @@ Exchange search filters, besides ordinary fields such as `SubscriptionId`, `Part
 |---|---|
 | `StatusFilter:1:{n}` | 0 processing, 1 success, 2 bad response, 3 failed. Other values are refused. |
 | `LatestOnly:1:true` | Only the newest attempt of each retry chain |
+| `ArrivalId:1:{id}` | The exchanges of one arrival. Each exchange row carries its `arrivalId`. |
 | `ErrorContains:4:{text}` | The error contains the text, ignoring case |
 | `PromotedProperty:4:{key}:{text}` | That key's value contains the text, ignoring case. Without `:{text}` (rule 1), the exchange promoted the key. Send one per property; every one has to hold. |
 | `PromotedPropertiesRaw:4:{text}` | A promoted value contains the text, ignoring case |

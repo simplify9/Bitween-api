@@ -40,6 +40,7 @@ export const FILTER_KEYS = [
   "ids",
   "receiveAttemptId",
   "correlationId",
+  "arrivalId",
   "propertyKey",
   "property",
   "prop",
@@ -297,6 +298,7 @@ export function readQuery(sp: URLSearchParams, now: Date = new Date()): Exchange
     ids: sp.get("ids") ?? undefined,
     receiveAttemptId: num(sp.get("receiveAttemptId")),
     correlationId: sp.get("correlationId") ?? undefined,
+    arrivalId: sp.get("arrivalId") ?? undefined,
     latest: flag(sp.get("latest")),
     properties: properties.length > 0 ? properties : undefined,
     errorContains: sp.get("error") ?? undefined,
@@ -352,6 +354,7 @@ export type FilterKind =
   | "property"
   | "ids"
   | "correlationId"
+  | "arrival"
   | "receiveAttempt"
   | "error"
   | "retry"
@@ -466,6 +469,9 @@ export function filterChips(sp: URLSearchParams, lookups: ChipLookups): FilterCh
   const correlation = sp.get("correlationId");
   if (correlation)
     chips.push({ id: "correlationId", kind: "correlationId", name: "Correlation id", field: "Correlation id", op: "is", value: correlation, mono: true, remove: drop("correlationId") });
+  const arrival = sp.get("arrivalId");
+  if (arrival)
+    chips.push({ id: "arrivalId", kind: "arrival", name: "Arrival", field: "Arrival", op: "is", value: arrival, mono: true, remove: drop("arrivalId") });
   const run = sp.get("receiveAttemptId");
   if (run) chips.push({ id: "receiveAttempt", kind: "receiveAttempt", name: "Created by run", field: "Created by run", op: "", value: `#${run}`, remove: drop("receiveAttemptId") });
   const error = sp.get("error");

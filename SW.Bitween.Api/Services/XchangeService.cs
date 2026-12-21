@@ -50,14 +50,18 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
             return duplicate.OriginalXchangeId;
         }
 
+        var correlationId = Guid.NewGuid().ToString("N");
+        var arrival = RecordArrival(ArrivalKind.ScheduledJob, subscription.Id, subscription.DocumentId,
+            gatewayPartner?.Id ?? subscription.PartnerId, file, correlationId);
         var xchange = await CreateXchange(subscription, file, WithDuplicateReference(references, duplicate),
-            Guid.NewGuid().ToString("N"), gatewayPartner, globalAdapterValuesSets);
+            correlationId, gatewayPartner, globalAdapterValuesSets, arrivalId: arrival.Id);
         await dbContext.SaveChangesAsync();
         return xchange.Id;
     }
 
     public async Task SubmitFilterXchange(int documentId, XchangeFile file, string[] references = null,
-        string correlationId = null, XchangeSource source = null)
+        string correlationId = null, XchangeSource source = null,
+        ArrivalKind arrivalKind = ArrivalKind.InternalBus, int? entryId = null, int? partnerId = null)
     {
         var document = await BitweenCache.DocumentByIdAsync(documentId);
         Xchange xchange;
@@ -72,21 +76,36 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
             return;
         }
         references = WithDuplicateReference(references, duplicate);
+        var arrival = RecordArrival(arrivalKind, entryId, documentId, partnerId, file, correlationId);
 
         if (document?.DisregardsUnfilteredMessages ?? false)
         {
+            // Never saved: only what the hits below are made from, under the arrival.
             xchange = new Xchange(documentId, null, file, references, SubscriptionType.Internal, correlationId,
                 source);
+            xchange.JoinArrival(arrival.Id);
             var result = await filterService.Filter(xchange.DocumentId, file,
                 Services.Mirror.MirrorTraffic.IsRehearsal(BitweenSettings, correlationId));
             await CreateXchangesForHits(xchange, result, file);
         }
         else
         {
-            xchange = await CreateXchange(document, null, file, references, correlationId, source);
+            xchange = await CreateXchange(document, null, file, references, correlationId, source, arrival.Id);
         }
 
         await dbContext.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Records what just came in, for the exchanges it leads to to carry. Saved with them, by the
+    /// caller's save.
+    /// </summary>
+    public Arrival RecordArrival(ArrivalKind kind, int? entryId, int documentId, int? partnerId, XchangeFile file,
+        string correlationId = null)
+    {
+        var arrival = new Arrival(kind, entryId, documentId, partnerId, file, correlationId);
+        dbContext.Add(arrival);
+        return arrival;
     }
 
     /// <summary>A duplicate let through carries a reference to the exchange it repeats.</summary>
@@ -186,10 +205,11 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
 
     public async Task<Xchange> CreateXchange(Document document, WorkGroup workGroup, XchangeFile file,
         string[] references = null,
-        string correlationId = null, XchangeSource source = null)
+        string correlationId = null, XchangeSource source = null, string arrivalId = null)
     {
         var xchange = new Xchange(document.Id, workGroup, file, references, SubscriptionType.Internal, correlationId,
             source);
+        xchange.JoinArrival(arrivalId);
         AddInputFile(xchange, file);
         dbContext.Add(xchange);
         await AddPromotedProperties(xchange, file);
@@ -199,7 +219,7 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
 
     public async Task<Xchange> CreateXchange(Subscription subscription, XchangeFile file,
         string[] references = null, string correlationId = null, Partner gatewayPartner = null,
-        GlobalAdapterValuesSet[] globalAdapterValuesSets = null, XchangeSource source = null)
+        GlobalAdapterValuesSet[] globalAdapterValuesSets = null, XchangeSource source = null, string arrivalId = null)
     {
         // Callers that have no partner/globals context of their own (scheduled receivers,
         // aggregation, manual "create exchange", plain internal subscription fan-out) leave
@@ -221,6 +241,7 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
         var xchange = new Xchange(subscription, file, references, correlationId, gatewayPartner,
             globalAdapterValuesSets, source,
             gatewayPartner is null ? null : await BitweenCache.PartnerMappingAsync(subscription.Id, gatewayPartner.Id));
+        xchange.JoinArrival(arrivalId);
         AddInputFile(xchange, file);
         dbContext.Add(xchange);
         await AddPromotedProperties(xchange, file);
@@ -310,10 +331,10 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
     }
 
     private Task CreateOnHoldXchange(Subscription subscription, XchangeFile file, string[] references = null,
-        int? partnerId = null, string correlationId = null, XchangeSource source = null)
+        int? partnerId = null, string correlationId = null, XchangeSource source = null, string arrivalId = null)
     {
         var xchange = new OnHoldXchange(subscription, file.Data, file.Filename, file.BadData, references,
-            partnerId, correlationId, source);
+            partnerId, correlationId, source, arrivalId);
         dbContext.Add(xchange);
         return Task.CompletedTask;
     }
@@ -355,12 +376,14 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
 
         if (target.PausedOn != null && !Services.Mirror.MirrorTraffic.IsRehearsal(BitweenSettings, xchange.CorrelationId))
         {
-            await CreateOnHoldXchange(target, responseFile, null, partnerId, xchange.CorrelationId, source);
+            await CreateOnHoldXchange(target, responseFile, null, partnerId, xchange.CorrelationId, source,
+                xchange.ArrivalId);
             return null;
         }
 
         var partner = partnerId.HasValue ? await BitweenCache.PartnerByIdAsync(partnerId.Value) : null;
-        return await CreateXchange(target, responseFile, null, xchange.CorrelationId, partner, source: source);
+        return await CreateXchange(target, responseFile, null, xchange.CorrelationId, partner, source: source,
+            arrivalId: xchange.ArrivalId);
     }
 
 
@@ -1500,11 +1523,11 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
             var subscription = await BitweenCache.SubscriptionByIdAsync(subscriptionId);
             if (subscription.PausedOn != null && !rehearsing)
             {
-                await CreateOnHoldXchange(subscription, inputFile);
+                await CreateOnHoldXchange(subscription, inputFile, arrivalId: xchange.ArrivalId);
             }
             else
             {
-                await CreateXchange(subscription, inputFile, null, xchange.CorrelationId);
+                await CreateXchange(subscription, inputFile, null, xchange.CorrelationId, arrivalId: xchange.ArrivalId);
             }
         }
 
@@ -1534,12 +1557,12 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
             var source = await SourceFor(subscription);
             if (subscription.PausedOn != null && !rehearsing)
             {
-                await CreateOnHoldXchange(subscription, inputFile, source: source);
+                await CreateOnHoldXchange(subscription, inputFile, source: source, arrivalId: xchange.ArrivalId);
             }
             else
             {
                 await CreateXchange(subscription, inputFile, null, xchange.CorrelationId, partner,
-                    globalAdapterValuesSets, source);
+                    globalAdapterValuesSets, source, xchange.ArrivalId);
             }
         }
 
@@ -1839,7 +1862,7 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
                     ? await BitweenCache.PartnerByIdAsync(xchangeDetails.PartnerId.Value)
                     : null;
                 await CreateXchange(subscription, file, xchangeDetails.References, xchangeDetails.CorrelationId, partner,
-                    source: xchangeDetails.Source);
+                    source: xchangeDetails.Source, arrivalId: xchangeDetails.ArrivalId);
                 dbContext.Remove(xchangeDetails);
             }
 

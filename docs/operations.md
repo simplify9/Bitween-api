@@ -152,6 +152,7 @@ Messages worth watching for:
 |---|---|
 | Exchange files | The bucket's rule for the prefix they were written under: 30 days under `temp30/`. On Azure only once the account's lifecycle policy is configured, see [Deployment](deployment.md#object-storage). |
 | Exchanges, results, promoted properties, notifications | **Keep exchanges (days)** on the Settings page. 0, the default, keeps them for ever. |
+| Arrivals | With their exchanges: once older than **Keep exchanges (days)** and none of their exchanges or held deliveries is left |
 | Archived exchanges | Kept for ever, unless a bucket rule covers the archive prefix |
 | Receive attempts | `Bitween:ReceiveAttemptRetentionDays`, 30 days by default |
 | Broker deduplication keys | Each data source's window, 30 days by default |

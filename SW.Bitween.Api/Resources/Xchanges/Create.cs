@@ -17,13 +17,15 @@ namespace SW.Bitween.Resources.Xchanges
             {
                 var document = await dbc.Set<Document>().FirstOrDefaultAsync(d => d.Id == request.DocumentId);
                 if (document == null) throw new SWValidationException("DOCUMENT_NOT_FOUND", "Document was not found");
-                await xchangeService.CreateXchange(document,WorkGroup.None,  xchangeFile);
+                var arrival = xchangeService.RecordArrival(ArrivalKind.ByHand, null, document.Id, null, xchangeFile);
+                await xchangeService.CreateXchange(document, WorkGroup.None, xchangeFile, arrivalId: arrival.Id);
             }
             else if (request.Option == CreateXchangeOption.SubscriberId)
             {
                 var subscription = await dbc.Subscriptions().FirstOrDefaultAsync(d => d.Id == request.SubscriberId);
                 if (subscription == null) throw new SWValidationException("SUBSCRIPTION_NOT_FOUND", "Subscription was not found");
-                await xchangeService.CreateXchange(subscription, xchangeFile);
+                var arrival = xchangeService.RecordArrival(ArrivalKind.ByHand, null, subscription.DocumentId, subscription.PartnerId, xchangeFile);
+                await xchangeService.CreateXchange(subscription, xchangeFile, arrivalId: arrival.Id);
             }
             else
             {

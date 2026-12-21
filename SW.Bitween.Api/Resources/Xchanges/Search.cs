@@ -114,6 +114,7 @@ namespace SW.Bitween.Resources.Xchanges
                             SourceXchangeId = xchange.SourceXchangeId,
                             SourceValues = xchange.SourceValues,
                             RetryFor = xchange.RetryFor,
+                            ArrivalId = xchange.ArrivalId,
                             AggregationXchangeId = agg.AggregationXchangeId,
                             Exception = result.Exception,
                             OutputBad = result.OutputBad,

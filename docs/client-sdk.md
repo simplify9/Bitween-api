@@ -244,6 +244,7 @@ to hold.
 | `Ids` / `ids` | These exchanges, with the retry of each and those each rolled up, as the page's id search does |
 | `RetryFor` / `retryFor` | The retry of this exchange |
 | `CorrelationId` / `correlationId` | This correlation id |
+| `ArrivalId` / `arrivalId` | The exchanges of one [arrival](concepts.md#arrivals). Each row carries its `ArrivalId` / `arrivalId`. |
 | `LatestOnly` / `latestOnly` | Only the newest attempt of each retry chain |
 | `ErrorContains` / `errorContains` | The error contains the text, ignoring case |
 | `PromotedProperties` / `promotedProperties` | By key: the value contains the text, or with no text (null or blank), the key was promoted |

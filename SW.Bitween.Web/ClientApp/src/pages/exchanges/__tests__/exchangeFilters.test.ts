@@ -34,7 +34,7 @@ const lookups = {
 describe("reading an older link", () => {
   it("reads every parameter the dashboard and other pages link in with", () => {
     const q = readQuery(
-      sp("status=failed&latest=1&subscriptionId=16&partnerId=3&informationTypeId=5&ids=a,b&receiveAttemptId=9&correlationId=c-1&propertyKey=orderNo&property=SO-1&offset=25"),
+      sp("status=failed&latest=1&subscriptionId=16&partnerId=3&informationTypeId=5&ids=a,b&receiveAttemptId=9&correlationId=c-1&arrivalId=ar-1&propertyKey=orderNo&property=SO-1&offset=25"),
       NOW,
     );
     expect(q).toMatchObject({
@@ -46,6 +46,7 @@ describe("reading an older link", () => {
       ids: "a,b",
       receiveAttemptId: 9,
       correlationId: "c-1",
+      arrivalId: "ar-1",
       // How a link named its one property before there could be several.
       properties: [{ key: "orderNo", text: "SO-1", negated: false }],
       offset: 25,

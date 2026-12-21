@@ -49,6 +49,9 @@ public class ExchangeQuery
 
     public string? CorrelationId { get; set; }
 
+    /// <summary>The exchanges of this arrival: every delivery, retry and response one call, message or file led to.</summary>
+    public string? ArrivalId { get; set; }
+
     /// <summary>Only the newest attempt of each retry chain.</summary>
     public bool LatestOnly { get; set; }
 
@@ -74,7 +77,7 @@ public class ExchangeQuery
             status: (int?)Status, from: From, to: To,
             partnerIds: PartnerIds, subscriptionIds: SubscriptionIds, informationTypeIds: InformationTypeIds,
             ids: Ids, retryFor: RetryFor, correlationId: CorrelationId, latestOnly: LatestOnly,
-            errorContains: ErrorContains, promotedProperties: PromotedProperties);
+            errorContains: ErrorContains, promotedProperties: PromotedProperties, arrivalId: ArrivalId);
         filters.AddRange(Filters);
         return filters;
     }

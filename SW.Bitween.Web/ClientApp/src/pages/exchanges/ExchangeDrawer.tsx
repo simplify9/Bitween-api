@@ -18,6 +18,7 @@ import { ExplainFailure } from "./ExplainFailure";
 import { hasRetryChain, newestAttempt, retryTreeQuery } from "./retryTree";
 import { useExchangeSource } from "./exchangeSource";
 import { keys } from "../../api/queryKeys";
+import { ArrivalStatusBadge, DeliveryCounts } from "./ArrivalList";
 
 const STAGE_TONES: Record<JourneyStage["state"], { ring: string; badge: ReactNode }> = {
   done: { ring: "border-ok-100", badge: <Badge tone="ok">Done</Badge> },
@@ -429,6 +430,7 @@ export function ExchangeDrawer({ x }: { x: ExchangeRow }) {
             <span className="text-ink-500">-</span>
           )}
         </MetaItem>
+        {x.arrivalId && !partner && <ArrivalMeta arrivalId={x.arrivalId} listPath={listPath} />}
         <MetaItem label="Related">
           <Link
             to={`${listPath}?ids=${encodeURIComponent(x.id)}`}
@@ -520,5 +522,50 @@ export function ExchangeDrawer({ x }: { x: ExchangeRow }) {
         />
       )}
     </div>
+  );
+}
+
+/**
+ * What the exchange came from: the call, message or file, with how all its deliveries went, and a
+ * link to the list of them. Our team's only.
+ */
+function ArrivalMeta({ arrivalId, listPath }: { arrivalId: string; listPath: string }) {
+  const { data, isError } = useQuery({
+    queryKey: keys.exchanges.arrival(arrivalId),
+    queryFn: () => api.getArrival(arrivalId),
+    // Asked again while a delivery can still change how it went; settled ones stay as they are.
+    refetchInterval: (q) => (q.state.data?.status === "Processing" || q.state.data?.status === "OnHold" ? 15_000 : false),
+  });
+  return (
+    <MetaItem label="Arrival">
+      {data ? (
+        <span className="flex flex-col gap-1">
+          <span className="flex flex-wrap items-center gap-1.5">
+            <ArrivalStatusBadge status={data.status} />
+            <DeliveryCounts a={data} />
+          </span>
+          <span className="text-xs text-ink-500">
+            {data.entryName ?? "Came in"} · {formatDateTime(data.receivedOn)}
+          </span>
+          <Link
+            to={`${listPath}?arrivalId=${encodeURIComponent(arrivalId)}`}
+            title="Every exchange this arrival led to: its deliveries, their retries and the responses after them"
+            className="text-[13px] font-medium text-ink-700 hover:link"
+          >
+            All its exchanges
+          </Link>
+        </span>
+      ) : isError ? (
+        <Link
+          to={`${listPath}?arrivalId=${encodeURIComponent(arrivalId)}`}
+          title="Its summary couldn't be loaded; the list of its exchanges may still open"
+          className="text-[13px] font-medium text-ink-700 hover:link"
+        >
+          Couldn't load it - see its exchanges
+        </Link>
+      ) : (
+        <span className="text-ink-500">Loading…</span>
+      )}
+    </MetaItem>
   );
 }

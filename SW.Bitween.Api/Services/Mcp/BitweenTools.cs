@@ -14,6 +14,7 @@ using DelayedRetries = SW.Bitween.Resources.DelayedRetries;
 using Ops = SW.Bitween.Resources.Ops;
 using Subscriptions = SW.Bitween.Resources.Subscriptions;
 using Partners = SW.Bitween.Resources.Partners;
+using ArrivalResources = SW.Bitween.Resources.Arrivals;
 
 namespace SW.Bitween.Services.Mcp;
 
@@ -50,6 +51,7 @@ public class BitweenTools(ApiJson json)
         string? correlationId = null,
         [Description("Only the newest attempt of each retry chain.")] bool latestOnly = false,
         [Description("The error contains this text, ignoring case.")] string? errorContains = null,
+        [Description("The exchanges of one arrival - one call, message or file - by the arrivalId an exchange carries: all its deliveries, retries and responses.")] string? arrivalId = null,
         [Description("Promoted properties by key: the value contains the text, or an empty text for 'has the key'. All must hold.")] Dictionary<string, string?>? promotedProperties = null,
         [Description("True for retries only, false for first attempts only.")] bool? isRetry = null,
         [Description("True for those with an automatic retry waiting, false for those without.")] bool? hasScheduledRetry = null,
@@ -58,7 +60,7 @@ public class BitweenTools(ApiJson json)
         Answer(async () =>
         {
             var filters = ExchangeFilters(status, from, to, partnerIds, subscriptionIds, informationTypeIds, ids,
-                correlationId, latestOnly, errorContains, promotedProperties, isRetry, hasScheduledRetry);
+                correlationId, latestOnly, errorContains, promotedProperties, isRetry, hasScheduledRetry, arrivalId);
             var rows = (SearchyResponse<XchangeRow>)await search.Handle(Searchy(filters, page, pageSize, count: true));
             foreach (var row in rows.Result) WithoutFileLinks(row);
             return rows;
@@ -79,13 +81,14 @@ public class BitweenTools(ApiJson json)
             null, null, latestOnly, errorContains, null, null, null), 0, 0, count: false)));
 
     [McpServerTool(Name = "get_exchange", Title = "Get an exchange", ReadOnly = true, OpenWorld = false)]
-    [Description("One exchange by id, with its whole retry chain, oldest attempt first. Use read_exchange_file for its files.")]
-    public Task<string> GetExchange(Xchanges.Search search, Xchanges.RetryTree retryTree, string id) =>
+    [Description("One exchange by id, with its whole retry chain, oldest attempt first, and the arrival it came from: the call, message or file, with how all its deliveries went. Use read_exchange_file for its files, and search_exchanges with arrivalId for the arrival's other exchanges.")]
+    public Task<string> GetExchange(Xchanges.Search search, Xchanges.RetryTree retryTree, ArrivalResources.Get arrivals, string id) =>
         Answer(async () =>
         {
             var exchange = await FindExchange(search, id);
             var chain = await retryTree.Handle(new XchangeRetryTreeRequest { Id = exchange.Id });
-            return new { Exchange = exchange, RetryChain = chain };
+            var arrival = exchange.ArrivalId == null ? null : await arrivals.Handle(exchange.ArrivalId);
+            return new { Exchange = exchange, RetryChain = chain, Arrival = arrival };
         });
 
     [McpServerTool(Name = "read_exchange_file", Title = "Read an exchange's file", ReadOnly = true, OpenWorld = false)]
@@ -265,9 +268,10 @@ public class BitweenTools(ApiJson json)
 
     static List<string> ExchangeFilters(string? status, DateTimeOffset? from, DateTimeOffset? to, int[]? partnerIds,
         int[]? subscriptionIds, int[]? informationTypeIds, string[]? ids, string? correlationId, bool latestOnly,
-        string? errorContains, Dictionary<string, string?>? promotedProperties, bool? isRetry, bool? hasScheduledRetry) =>
+        string? errorContains, Dictionary<string, string?>? promotedProperties, bool? isRetry, bool? hasScheduledRetry,
+        string? arrivalId = null) =>
         XchangeFilter.Build(Status(status), from, to, partnerIds, subscriptionIds, informationTypeIds, ids, null,
-            correlationId, latestOnly, errorContains, promotedProperties, isRetry, hasScheduledRetry);
+            correlationId, latestOnly, errorContains, promotedProperties, isRetry, hasScheduledRetry, arrivalId);
 
     static int? Status(string? status) => status?.Trim().ToLowerInvariant() switch
     {

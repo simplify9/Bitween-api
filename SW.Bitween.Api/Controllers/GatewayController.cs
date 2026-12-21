@@ -246,8 +246,11 @@ public class GatewayController(
             if (duplicate != null && duplicate.FitsWith(xchangeReferences)) xchangeReferences.Add(duplicate.Reference);
 
             // The sets already read at the top of the request, from the cache.
+            var correlationId = rehearsal ?? Guid.NewGuid().ToString("N");
+            var arrival = xchangeService.RecordArrival(ArrivalKind.ApiGateway, apiGateway.Id, subscription.DocumentId,
+                partner.Id, xchangeFile, correlationId);
             var xchange = await xchangeService.CreateXchange(subscription, xchangeFile, xchangeReferences.ToArray(),
-                rehearsal ?? Guid.NewGuid().ToString("N"), partner, globalAdapterValuesSet);
+                correlationId, partner, globalAdapterValuesSet, arrivalId: arrival.Id);
             if (resultSync)
             {
                 // Before the save publishes the exchange, so its result can't arrive unannounced. The

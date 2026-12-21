@@ -130,7 +130,11 @@ public class XchangeStateFiller(BitweenDbContext db, BitweenOptions options, ILo
         // reads the whole table too, and on installations whose fill finished long ago.
         // Not in a run the fill has just used up: the next one, a minute on, starts with it.
         if (fill.Phase == XchangeStateFillPhase.Ready && (startedIn == XchangeStateFillPhase.Ready || DateTime.UtcNow < until))
+        {
             await XchangePartnerIndex.EnsureAsync(db, options, logger, cancellation);
+            // The arrival grouping's, after it: built while the column is still mostly empty, it's quick.
+            await XchangeArrivalIndex.EnsureAsync(db, options, logger, cancellation);
+        }
 
         if (labeled > 0 || fill.Phase != startedIn)
             logger.LogInformation("Exchange status: {Phase}, {Labeled} exchange(s) checked this run.",
