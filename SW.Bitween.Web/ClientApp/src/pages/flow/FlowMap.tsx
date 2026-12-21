@@ -28,12 +28,21 @@ const EDGE_TONE: Record<"bus" | "handsOff" | "loop" | "failing", { stroke: strin
 const toneOf = (e: PlacedEdge) =>
   e.loop ? "loop" : e.failing ? "failing" : e.kind === "handsOff" ? "handsOff" : "bus";
 
-export function FlowMap({ layout, dimmed }: { layout: FlowLayout; dimmed?: ReadonlySet<string> }) {
+export function FlowMap({
+  layout,
+  dimmed,
+  view = "",
+}: {
+  layout: FlowLayout;
+  dimmed?: ReadonlySet<string>;
+  /** What is shown, such as the node in focus: a new one starts at its beginning, a stats refresh doesn't. */
+  view?: string;
+}) {
   const { nodes, edges, width, height, looping } = layout;
 
   return (
     <PanZoomCanvas
-      resetKey={`${nodes.length}:${edges.length}`}
+      resetKey={`${view}:${nodes.length}:${edges.length}`}
       fitLabel="Fit the whole map"
       contentClassName="relative"
       contentStyle={{ width, height, minWidth: "100%" }}

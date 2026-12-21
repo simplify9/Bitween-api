@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
 import { empty } from "../../../__tests__/support/listPage";
 
@@ -46,5 +46,47 @@ describe("the flow page", () => {
     await router.navigate("/flow?focus=apigw:1");
     expect(await screen.findByText(/Showing Orders in and what follows it/)).toBeVisible();
     expect(screen.queryByRole("link", { name: /Returns in/ })).toBeNull();
+  });
+
+  it("starts a new focus at its beginning, even when its map is the same size", async () => {
+    const scrolled = vi.spyOn(Element.prototype, "scrollTo");
+    const { router } = renderApp("/flow?focus=apigw:1", { handlers });
+    expect(await screen.findByText(/Showing Orders in and what follows it/)).toBeVisible();
+    const before = scrolled.mock.calls.length;
+
+    await router.navigate("/flow?focus=apigw:2");
+    expect(await screen.findByText(/Showing Returns in and what follows it/)).toBeVisible();
+    expect(scrolled.mock.calls.length).toBeGreaterThan(before);
+    scrolled.mockRestore();
+  });
+
+  it("drops the last 24 hours' numbers when they can't be refreshed, rather than show old ones", async () => {
+    let failing = false;
+    const { queryClient } = renderApp("/flow", {
+      handlers: [
+        ...empty("/subscriptions", "/documents", "/busgateways"),
+        http.get(apiPath("/apigateways"), () =>
+          HttpResponse.json({
+            result: [{ ...gateways[0], routes: [{ id: 7, subscriptionId: 10, subscriptionName: "ERP", callers: [], answersCaller: false, inactive: false }] }],
+            totalCount: 1,
+          }),
+        ),
+        http.get(apiPath("/scheduledjobs"), () => HttpResponse.json([])),
+        http.get(apiPath("/metrics/subscriptions"), () =>
+          failing
+            ? new HttpResponse(null, { status: 500 })
+            : HttpResponse.json({
+                since: null,
+                days: 1,
+                subscriptions: [{ subscriptionId: 10, name: "ERP", type: "GatewayApiCall", status: "ok", total: 50, failed: 0, badResponse: 0, lastExchangeHour: null, daily: [] }],
+              }),
+        ),
+      ],
+    });
+    expect(await screen.findByText("50 in 24h")).toBeVisible();
+
+    failing = true;
+    await queryClient.refetchQueries();
+    await expect.poll(() => screen.queryByText("50 in 24h")).toBeNull();
   });
 });

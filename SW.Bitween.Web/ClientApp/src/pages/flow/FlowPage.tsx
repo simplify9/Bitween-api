@@ -70,11 +70,12 @@ export function FlowPage() {
         scheduledJobs: scheduledJobs.data ?? [],
         informationTypes: informationTypes.data ?? [],
         subscriptions: subscriptions.data ?? [],
-        stats: health.data
+        // A refresh that failed shows no numbers rather than old ones passed off as the last 24 hours.
+        stats: health.data && !health.isError
           ? new Map(health.data.subscriptions.map((s) => [s.subscriptionId, { total: s.total, failed: s.failed, badResponse: s.badResponse }]))
           : undefined,
       }),
-    [apiGateways.data, busGateways.data, scheduledJobs.data, informationTypes.data, subscriptions.data, health.data],
+    [apiGateways.data, busGateways.data, scheduledJobs.data, informationTypes.data, subscriptions.data, health.data, health.isError],
   );
   // Focused: one node and everything after it, laid out on its own so the path reads left to right.
   const focused = focus ? whole.nodes.find((n) => n.id === focus) : undefined;
@@ -271,7 +272,7 @@ export function FlowPage() {
           </EmptyState>
         </div>
       ) : (
-        <FlowMap layout={layout} dimmed={dimmed} />
+        <FlowMap layout={layout} dimmed={dimmed} view={focus ?? ""} />
       )}
     </div>
   );
