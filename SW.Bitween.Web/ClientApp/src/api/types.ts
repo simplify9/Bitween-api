@@ -1125,6 +1125,8 @@ export interface ScheduledJobRoute {
   ownMapping: boolean;
   mapperId: string | null;
   handlerId: string | null;
+  /** Where its subscription delivers, in a few words: a host and path, a folder, a bucket. */
+  deliveryTarget: string | null;
   then: (ThenStep & { subscriptionName: string })[];
   responseMessageTypeName: string | null;
 }
@@ -1389,6 +1391,8 @@ export interface ApiGatewayRoute {
   validatorId: string | null;
   mapperId: string | null;
   handlerId: string | null;
+  /** Where its subscription delivers, in a few words: a host and path, a folder, a bucket. */
+  deliveryTarget: string | null;
   then: (ThenStep & { subscriptionName: string })[];
   responseMessageTypeName: string | null;
 }
@@ -1453,6 +1457,8 @@ export interface BusGatewayRoute {
   /** The subscription's steps, so every route can be drawn without loading each one. */
   mapperId: string | null;
   handlerId: string | null;
+  /** Where its subscription delivers, in a few words: a host and path, a folder, a bucket. */
+  deliveryTarget: string | null;
   /** Its subscription's Then steps, each with the name of the response subscription it runs. */
   then: (ThenStep & { subscriptionName: string })[];
   responseMessageTypeName: string | null;

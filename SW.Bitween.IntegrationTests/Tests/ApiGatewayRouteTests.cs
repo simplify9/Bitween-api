@@ -351,8 +351,16 @@ public class ApiGatewayRouteTests(BitweenFixture fixture)
             Assert.Equal([true, false], routes.Select(r => r.AnswersCaller));
             Assert.All(routes, r => Assert.Equal(w.Partner, Assert.Single(r.Callers).PartnerId));
 
+            // Where the ERP's subscription delivers, said on its route without its query string.
+            var erp = await scope.ServiceProvider.GetRequiredService<BitweenDbContext>().Set<Subscription>().SingleAsync(x => x.Id == w.Erp);
+            erp.HandlerId = "NativeHttpHandler";
+            erp.SetDictionaries(new Dictionary<string, string> { ["Url"] = "https://erp.example.com/orders?key=secret" },
+                erp.MapperProperties, erp.DocumentFilter, erp.ValidatorProperties);
+            await scope.ServiceProvider.GetRequiredService<BitweenDbContext>().SaveChangesAsync();
+
             Admin(scope);
             var row = (ApiGatewayRow)await ActivatorUtilities.CreateInstance<Resources.ApiGateways.Get>(scope.ServiceProvider).Handle(w.Gateway);
+            Assert.Equal("erp.example.com/orders", row.Routes.Single(r => r.SubscriptionId == w.Erp).DeliveryTarget);
             // As an attachment: the one that answers it.
             Assert.Equal(w.Erp, Assert.Single(row.Partners).SubscriptionId);
             Assert.Equal(2, row.Routes.Count);

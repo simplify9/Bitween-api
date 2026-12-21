@@ -733,6 +733,7 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
           validatorId: r.validatorId ?? null,
           mapperId: r.mapperId,
           handlerId: r.handlerId,
+          deliveryTarget: r.deliveryTarget,
           then: r.then,
           responseMessageTypeName: r.responseMessageTypeName,
         },

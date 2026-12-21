@@ -31,6 +31,8 @@ export interface StudioRoute {
   validatorId?: string | null;
   mapperId: string | null;
   handlerId: string | null;
+  /** Where its subscription delivers, in a few words, as the server reads it. */
+  deliveryTarget?: string | null;
   then: (ThenStep & { subscriptionName: string })[];
   responseMessageTypeName: string | null;
   /** API gateway only. See `RouteDraft`. */

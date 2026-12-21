@@ -115,6 +115,8 @@ namespace SW.Bitween.Model
         /// <summary>The subscription's steps, so every route can be drawn without loading each subscription. Filled by Get only.</summary>
         public string? MapperId { get; set; }
         public string? HandlerId { get; set; }
+        /// <summary>Where its subscription delivers, in a few words: a host and path, a folder, a bucket. Null when it can't be said.</summary>
+        public string? DeliveryTarget { get; set; }
         public string? ResponseMessageTypeName { get; set; }
         public List<ThenStep> Then { get; set; } = new();
     }

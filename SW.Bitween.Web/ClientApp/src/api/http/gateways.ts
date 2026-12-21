@@ -123,6 +123,8 @@ interface RawBusGatewayRoute {
   validatorId?: string | null;
   mapperId?: string | null;
   handlerId?: string | null;
+  /** Where its subscription delivers, in a few words. */
+  deliveryTarget?: string | null;
   then?: RawThenStep[] | null;
   responseMessageTypeName?: string | null;
 }
@@ -186,6 +188,7 @@ const toApiGatewayRoute = (r: RawApiRoute): ApiGatewayRoute => ({
   validatorId: r.validatorId ?? null,
   mapperId: r.mapperId ?? null,
   handlerId: r.handlerId ?? null,
+  deliveryTarget: r.deliveryTarget ?? null,
   then: toThenSteps(r.then).map((t, i) => ({ ...t, subscriptionName: r.then![i].subscriptionName ?? `Subscription ${t.subscriptionId}` })),
   responseMessageTypeName: r.responseMessageTypeName ?? null,
 });
@@ -255,6 +258,7 @@ const toBusGatewayRoute = (r: RawBusGatewayRoute): BusGatewayRoute => ({
   ownMapping: r.ownMapping ?? false,
   mapperId: r.mapperId ?? null,
   handlerId: r.handlerId ?? null,
+  deliveryTarget: r.deliveryTarget ?? null,
   then: toThenSteps(r.then).map((t, i) => ({ ...t, subscriptionName: r.then![i].subscriptionName ?? `Subscription ${t.subscriptionId}` })),
   responseMessageTypeName: r.responseMessageTypeName ?? null,
 });

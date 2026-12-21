@@ -220,7 +220,7 @@ internal static class JobReads
         var subscriptionIds = row.Routes.Select(r => r.SubscriptionId!.Value).Distinct().ToList();
         var subscriptions = await dbContext.Set<Subscription>().AsNoTracking()
             .Where(s => subscriptionIds.Contains(s.Id))
-            .Select(s => new { s.Id, s.MapperId, s.HandlerId, s.ResponseMessageTypeName, s.PartnerId })
+            .Select(s => new { s.Id, s.MapperId, s.HandlerId, s.HandlerProperties, s.ResponseMessageTypeName, s.PartnerId })
             .ToDictionaryAsync(s => s.Id);
         var own = (await dbContext.Set<PartnerMapping>().AsNoTracking()
                 .Where(m => subscriptionIds.Contains(m.SubscriptionId))
@@ -234,6 +234,7 @@ internal static class JobReads
             {
                 route.MapperId = s.MapperId;
                 route.HandlerId = s.HandlerId;
+                route.DeliveryTarget = Services.DeliveryTarget.Of(s.HandlerId, s.HandlerProperties);
                 route.ResponseMessageTypeName = s.ResponseMessageTypeName;
             }
             // A route with no partner of its own runs as its subscription's, mapping included.

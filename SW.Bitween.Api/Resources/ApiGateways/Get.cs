@@ -81,6 +81,7 @@ namespace SW.Bitween.Resources.ApiGateways
                     ValidatorId = r.Subscription.ValidatorId,
                     MapperId = r.Subscription.MapperId,
                     HandlerId = r.Subscription.HandlerId,
+                    DeliveryTarget = Services.DeliveryTarget.Of(r.Subscription.HandlerId, r.Subscription.HandlerProperties),
                     ResponseMessageTypeName = r.Subscription.ResponseMessageTypeName,
                     Then = (then.GetValueOrDefault(r.SubscriptionId) ?? []).Select(Subscriptions.ThenSteps.ToModel).ToList(),
                 }).ToList(),
