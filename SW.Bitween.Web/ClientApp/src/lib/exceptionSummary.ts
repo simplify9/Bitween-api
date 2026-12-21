@@ -12,8 +12,9 @@ export interface ExceptionSummary {
   hasDetail: boolean;
 }
 
-// "System.Net.Http.HttpRequestException: message" or "AdapterInvocationException: message".
-const TYPED = /^\s*(?:---> )?((?:[A-Za-z_][\w`]*\.)*([A-Za-z_][\w`]*(?:Exception|Error)))(?::\s*(.*))?$/;
+// "System.Net.Http.HttpRequestException: message" or "AdapterInvocationException: message", and the
+// plain "System.Exception: message" an adapter throws when it has no type of its own.
+const TYPED = /^\s*(?:---> )?((?:[A-Za-z_][\w`]*\.)*((?:[A-Za-z_][\w`]*)?(?:Exception|Error)))(?::\s*(.*))?$/;
 
 // Wrappers whose own message says nothing: their inner exception is the story.
 const WRAPPERS = new Set(["AggregateException", "TargetInvocationException", "TypeInitializationException"]);

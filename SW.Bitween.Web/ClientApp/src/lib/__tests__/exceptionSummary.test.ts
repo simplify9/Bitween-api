@@ -23,6 +23,14 @@ describe("summarizeException", () => {
     expect(s.kind).toBe("PartnerRejectedException");
   });
 
+  it("takes the message from a plain System.Exception too", () => {
+    const s = summarizeException(
+      "System.Exception: 500: InternalServerError: target is down\n   at SW.Bitween.NativeAdapters.NativeHttpHandler.Handle(XchangeFile xchangeFile)",
+    );
+    expect(s.summary).toBe("500: InternalServerError: target is down");
+    expect(s.kind).toBe("Exception");
+  });
+
   it("keeps a plain message as it is", () => {
     expect(summarizeException("Not found")).toEqual({ summary: "Not found", kind: null, hasDetail: false });
     expect(summarizeException(null).summary).toBe("");
