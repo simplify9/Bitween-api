@@ -893,7 +893,7 @@ export interface ApiClient {
     subscriptionId?: number;
     informationTypeId?: number;
     data: string;
-  }): Promise<{ id: string }>;
+  }): Promise<{ arrivalId: string }>;
 
   // - scheduled retries -
   searchScheduledRetries(query: ScheduledRetryQuery): Promise<Paged<ScheduledRetryRow>>;

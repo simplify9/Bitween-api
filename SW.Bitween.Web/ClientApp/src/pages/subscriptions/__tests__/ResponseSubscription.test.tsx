@@ -121,7 +121,8 @@ describe("a subscription's Then steps", () => {
     const { handlers, saves } = backend([delivering]);
     const { user } = renderApp("/subscriptions/10?stage=response", { handlers });
 
-    await user.click(await screen.findByRole("button", { name: /Add Then step/ }));
+    await user.click(await screen.findByRole("button", { name: /^Add/ }));
+    await user.click(screen.getByRole("button", { name: /Run a response subscription/ }));
     await user.click(screen.getByRole("combobox", { name: "Then step 1: response subscription" }));
     const options = screen.getAllByRole("option").map((o) => o.textContent);
     expect(options).toContainEqual(expect.stringContaining("Store shipment labels"));
@@ -140,7 +141,8 @@ describe("a subscription's Then steps", () => {
     const { handlers, saves } = backend([{ ...delivering, responseSubscriptionId: 20, then: [step(1, 20)] }]);
     const { user } = renderApp("/subscriptions/10?stage=response", { handlers });
 
-    await user.click(await screen.findByRole("button", { name: /Add Then step/ }));
+    await user.click(await screen.findByRole("button", { name: /^Add/ }));
+    await user.click(screen.getByRole("button", { name: /Run a response subscription/ }));
     await user.click(screen.getByRole("combobox", { name: "Then step 2: response subscription" }));
     await user.click(screen.getByRole("option", { name: /Store shipment labels/ }));
     const second = screen.getByRole("group", { name: "Then step 2" });
@@ -181,7 +183,10 @@ describe("a subscription's Then steps", () => {
     const { handlers, saves } = backend([{ ...delivering, then: [step(1, 20), step(2, 20)] }]);
     const { user } = renderApp("/subscriptions/10?stage=response", { handlers });
 
-    const second = await screen.findByRole("group", { name: "Then step 2" });
+    // Saved steps start folded to one line: opened to change them.
+    await user.click(await screen.findByRole("button", { name: /Change Then step 2/ }));
+    await user.click(screen.getByRole("button", { name: /Change Then step 1/ }));
+    const second = screen.getByRole("group", { name: "Then step 2" });
     await user.click(within(second).getByRole("checkbox", { name: /Fallback/ }));
 
     // A fallback has no condition of its own, and only one step can be it.
@@ -196,10 +201,27 @@ describe("a subscription's Then steps", () => {
     ]);
   });
 
+  it("adds publishing on the bus from the same menu, and takes it away again", async () => {
+    const { handlers } = backend([delivering]);
+    const { user } = renderApp("/subscriptions/10?stage=response", { handlers });
+
+    await user.click(await screen.findByRole("button", { name: /^Add/ }));
+    await user.click(screen.getByRole("button", { name: /Publish the reply on the bus/ }));
+    expect(screen.getByRole("group", { name: "Publish on the bus" })).toBeVisible();
+
+    // Once there, the menu doesn't offer it twice.
+    await user.click(screen.getByRole("button", { name: /^Add/ }));
+    expect(screen.queryByRole("button", { name: /Publish the reply on the bus/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Stop publishing on the bus" }));
+    expect(screen.queryByRole("group", { name: "Publish on the bus" })).not.toBeInTheDocument();
+  });
+
   it("keeps a legacy target already saved, and says it can't be picked again", async () => {
     const { handlers } = backend([{ ...delivering, responseSubscriptionId: 30, then: [step(1, 30)] }]);
-    renderApp("/subscriptions/10?stage=response", { handlers });
+    const { user } = renderApp("/subscriptions/10?stage=response", { handlers });
 
+    await user.click(await screen.findByRole("button", { name: /Change Then step 1/ }));
     expect(await screen.findByRole("combobox", { name: "Then step 1: response subscription" })).toHaveValue(
       "Old internal intake",
     );
@@ -234,7 +256,8 @@ describe("creating a response subscription from a Response step", () => {
     const title = await screen.findByRole("textbox", { name: "Name" });
     await user.clear(title);
     await user.type(title, "Renamed before leaving");
-    await user.click(screen.getByRole("button", { name: "New response subscription" }));
+    await user.click(screen.getByRole("button", { name: /^Add/ }));
+    await user.click(screen.getByRole("button", { name: /Run a new response subscription/ }));
 
     // Its own full page, told where to come back to.
     expect(router.state.location.pathname).toBe("/response-subscriptions/new");
@@ -245,9 +268,7 @@ describe("creating a response subscription from a Response step", () => {
     // What its Create does once the subscription exists.
     await router.navigate(`${back}&pickedResponse=20`);
 
-    expect(await screen.findByRole("combobox", { name: "Then step 1: response subscription" })).toHaveValue(
-      "Store shipment labels",
-    );
+    expect(await within(await screen.findByRole("group", { name: "Then step 1" })).findByText("Store shipment labels")).toBeVisible();
     expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Renamed before leaving");
     expect(screen.getByText("Unsaved changes")).toBeVisible();
     // The marks come off, so a refresh opens the saved subscription rather than restoring again.

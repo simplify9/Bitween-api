@@ -49,6 +49,7 @@ namespace SW.Bitween.Resources.ApiGateways
                 route.SubscriptionId = subscription.Id;
             }
 
+            if (model.TakeAnswer) GatewayRouting.TakeAnswer(gateway, route, documentId);
             await GatewayRouting.Check(dbContext, gateway, route, documentId);
             gateway.Routes.Add(route);
             dbContext.Add(route);
@@ -84,6 +85,7 @@ namespace SW.Bitween.Resources.ApiGateways
             if (model.Name != null) route.Name = BusGateways.AddRoute.RouteName(model.Name);
             GatewayRouting.SetCallers(route, model.Callers);
 
+            if (model.TakeAnswer) GatewayRouting.TakeAnswer(gateway, route, subscription.DocumentId);
             await GatewayRouting.Check(dbContext, gateway, route, subscription.DocumentId);
             await dbContext.SaveChangesAsync();
             return null;

@@ -1332,6 +1332,8 @@ export interface ApiGatewayRouteInput {
   newSubscription?: InlineSubscriptionDraft & { informationTypeId: number };
   callers: number[];
   answersCaller: boolean;
+  /** Other routes answering any of its callers stop answering, in the same save. */
+  takeAnswer?: boolean;
   inactive: boolean;
   fallback: boolean;
   partnerId: number | null;

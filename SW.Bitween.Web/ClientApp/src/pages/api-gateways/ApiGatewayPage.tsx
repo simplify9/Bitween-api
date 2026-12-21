@@ -12,6 +12,7 @@ import { ApiRouteFields } from "./ApiRouteFields";
 import { CallersSection } from "./CallersSection";
 import { GatewayAnswerFields } from "./GatewayAnswerFields";
 import { GatewayRejections } from "./GatewayRejections";
+import { andList, answerClashes, routeLabel } from "./answerClash";
 import { HowPartnersCall } from "./HowPartnersCall";
 import { SyncAnswers } from "./SyncAnswers";
 import {
@@ -198,17 +199,37 @@ const apiKind: StudioKind<ApiGatewayDetail, ApiGatewaySettings> = {
     answers: draft.answersCaller,
     off: draft.inactive,
   }),
-  routeMissing: (g, draft, defining) => [
+  routeMissing: (g, draft, defining, routeId) => [
     ...(defining && routeTypeOf(g, draft.informationTypeId) === null ? ["a caller, for what its subscription carries"] : []),
+    ...(draft.takeAnswer
+      ? []
+      : answerClashes(g, routeId, draft, routeTypeOf(g, draft.informationTypeId)).map(
+          (c) => `a choice for ${andList(c.shared)}: "${routeLabel(c.route)}" answers them now. Switch it under Answers the caller`,
+        )),
   ],
   filter: {
-    label: "Caller",
-    partners: (g) =>
-      g.callers.map((c) => ({ id: c.partnerId, name: c.partnerName })).sort((a, b) => a.name.localeCompare(b.name)),
+    label: "Partner",
+    // Callers first, then the partners routes run as: either way, "whose routes are these".
+    partners: (g) => {
+      const callers = g.callers
+        .map((c) => ({ id: c.partnerId, name: c.partnerName, hint: "calls this gateway" }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      const runsAs = [
+        ...new Map(
+          g.routes
+            .filter((r) => r.partnerId != null && !callers.some((c) => c.id === r.partnerId))
+            .map((r) => [r.partnerId!, r.partnerName ?? `#${r.partnerId}`]),
+        ).entries(),
+      ]
+        .map(([id, name]) => ({ id, name, hint: "a route runs as it" }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      return [...callers, ...runsAs];
+    },
     has: (g, route, partnerId) =>
-      route.callers?.length
+      route.partnerId === partnerId ||
+      (route.callers?.length
         ? route.callers.includes(partnerId)
-        : g.callers.some((c) => c.partnerId === partnerId && c.informationTypeId === route.informationTypeId),
+        : g.callers.some((c) => c.partnerId === partnerId && c.informationTypeId === route.informationTypeId)),
   },
   settings: {
     of: settingsOf,
@@ -250,6 +271,7 @@ function routeInput(draft: Parameters<StudioKind<ApiGatewayDetail>["updateRoute"
     name: draft.name.trim(),
     callers: draft.callers,
     answersCaller: draft.answersCaller,
+    takeAnswer: draft.answersCaller && !draft.inactive && !!draft.takeAnswer,
     inactive: draft.inactive,
     partnerId: draft.partner === "none" ? null : draft.partner,
     matchExpression: draft.fallback ? null : draft.matchExpression,

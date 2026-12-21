@@ -79,9 +79,9 @@ export function GettingStarted({ exchangesSeen }: { exchangesSeen: boolean }) {
     {
       done: exchangesSeen,
       title: "Send a first document",
-      body: "Call the gateway, or create an exchange by hand, and follow it on the Exchanges page.",
+      body: "Call the gateway, or send one in by hand, and follow it on the Exchanges page.",
       to: "/exchanges/new",
-      action: "New exchange",
+      action: "Send in",
     },
   ];
   // Offered while the setup is unfinished; a working instance that just had a quiet fortnight

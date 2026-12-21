@@ -284,6 +284,26 @@ public class ApiGatewayRouteTests(BitweenFixture fixture)
     }
 
     [Fact]
+    public async Task A_route_can_take_the_answer_from_another_in_one_save()
+    {
+        var w = await Arrange();
+        var first = await AddRoute(w, new ApiGatewayRouteCreate { SubscriptionId = w.Erp, AnswersCaller = true });
+        var second = await AddRoute(w, new ApiGatewayRouteCreate { SubscriptionId = w.SystemB, Callers = [w.Partner] });
+
+        await using (var scope = fixture.CreateScope())
+        {
+            Admin(scope);
+            await ActivatorUtilities.CreateInstance<Resources.ApiGateways.UpdateRoute>(scope.ServiceProvider).Handle(w.Gateway,
+                new ApiGatewayRouteUpdate { RouteId = second, SubscriptionId = w.SystemB, Callers = [w.Partner], AnswersCaller = true, TakeAnswer = true });
+        }
+
+        await using var read = fixture.CreateScope();
+        var answers = await read.ServiceProvider.GetRequiredService<BitweenDbContext>().Set<Route>().AsNoTracking()
+            .Where(r => r.Id == first || r.Id == second).OrderBy(r => r.Id).Select(r => r.AnswersCaller).ToListAsync();
+        Assert.Equal([false, true], answers);
+    }
+
+    [Fact]
     public async Task Saving_an_attachment_answered_by_a_shared_route_keeps_that_route()
     {
         var w = await Arrange();

@@ -108,6 +108,24 @@ internal static class GatewayRouting
         }
     }
 
+    /// <summary>
+    /// Makes <paramref name="route"/> the one answering its callers: every other running route that
+    /// answers any of them stops answering. Nothing happens unless the route answers and runs.
+    /// </summary>
+    public static void TakeAnswer(ApiGateway gateway, Route route, int documentId)
+    {
+        if (!route.AnswersCaller || route.Inactive) return;
+        var mine = Served(gateway, route, documentId).Select(c => c.PartnerId).ToHashSet();
+        foreach (var other in gateway.Routes.Where(r => r != route && r.AnswersCaller && !r.Inactive))
+        {
+            var otherType = other.Subscription?.DocumentId ?? documentId;
+            // Two for every caller of one type clash even before there is a caller.
+            var twins = route.Callers.Count == 0 && other.Callers.Count == 0 && otherType == documentId;
+            if (twins || Served(gateway, other, otherType).Any(c => mine.Contains(c.PartnerId)))
+                other.AnswersCaller = false;
+        }
+    }
+
     /// <summary>Takes a partner off the gateway: its caller row, and it off every route; a route left for no one goes.</summary>
     public static void RemoveCaller(BitweenDbContext dbContext, ApiGateway gateway, ApiGatewayCaller caller)
     {

@@ -28,7 +28,7 @@ export function CanvasFilters({
   value: RouteFilters;
   onChange: (next: RouteFilters) => void;
   /** The partners this gateway's routes run as, or are for. */
-  partners: { id: number; name: string }[];
+  partners: { id: number; name: string; hint?: string }[];
   /** What the picker filters by, e.g. "Runs as" or "Caller". */
   partnerLabel?: string;
   /** An option for routes with no partner, when that means something. */
@@ -58,7 +58,13 @@ export function CanvasFilters({
           className="w-full rounded-lg border border-ink-200 bg-white py-1.5 pr-2 pl-8 text-[13px] text-ink-800 placeholder:text-ink-400 focus:border-focus-400 focus:ring-2 focus:ring-focus-100 focus:outline-none"
         />
       </div>
-      <div className="w-52" title={partnerLabel === "Runs as" ? "Only the routes that run as this partner" : `Only the routes this ${partnerLabel.toLowerCase()} runs`}>
+      <div className="w-52" title={
+          partnerLabel === "Runs as"
+            ? "Only the routes that run as this partner"
+            : partnerLabel === "Partner"
+              ? "Only the routes this partner's calls run, or that run as it"
+              : `Only the routes this ${partnerLabel.toLowerCase()} runs`
+        }>
         <SearchSelect
           size="sm"
           aria-label={partnerLabel}
@@ -68,7 +74,7 @@ export function CanvasFilters({
           onChange={(partner) => onChange({ ...value, partner })}
           options={[
             ...(partnerNone ? [{ value: "none", label: partnerNone }] : []),
-            ...partners.map((p) => ({ value: String(p.id), label: p.name })),
+            ...partners.map((p) => ({ value: String(p.id), label: p.name, hint: p.hint })),
           ]}
         />
       </div>

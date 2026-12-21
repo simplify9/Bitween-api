@@ -119,6 +119,12 @@ namespace SW.Bitween.Model
         /// of its own. It can be the route that answers the caller.
         /// </summary>
         public bool Fallback { get; set; }
+
+        /// <summary>
+        /// With <see cref="AnswersCaller"/>: other routes answering any of its callers stop answering,
+        /// in the same save, instead of the save being refused.
+        /// </summary>
+        public bool TakeAnswer { get; set; }
     }
 
     public class ApiGatewayRouteUpdate : ApiGatewayRouteCreate

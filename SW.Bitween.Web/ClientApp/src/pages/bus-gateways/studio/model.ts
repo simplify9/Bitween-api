@@ -6,7 +6,7 @@ import type {
   MatchGroup,
   MatchNode,
 } from "../../../api";
-import { matchSummary } from "../../../lib/match";
+import { conditionLines, matchSummary } from "../../../lib/match";
 import { STAGES, type StageId } from "../../subscriptions/studio/stages";
 import { stageDirty, type Draft as SubscriptionDraft } from "../../subscriptions/studio/model";
 import type { StudioRoute } from "./kind";
@@ -111,6 +111,8 @@ export interface RouteDraft {
   fallback: boolean;
   /** Scheduled job only: the item names it takes, e.g. returns_*. "" takes every name. */
   namePattern: string;
+  /** API gateway only: on save, routes answering any of its callers stop answering. */
+  takeAnswer?: boolean;
 }
 
 export const routeDraftOf = (r: StudioRoute): RouteDraft => ({
@@ -168,6 +170,12 @@ export const conditionText = (
       ? { ...node, path: named.get(node.path) ?? node.path.replace(/^\$\.?/, "") }
       : { ...node, children: node.children.map(rename) };
   return matchSummary(rename(expr) as MatchGroup);
+};
+
+/** A route's filter as card lines, paths read as their property names where there is one. */
+export const conditionLinesOf = (expr: MatchGroup | null, properties: { key: string; path: string }[] = []) => {
+  const named = new Map(properties.map((p) => [p.path, p.key]));
+  return conditionLines(expr, (path) => named.get(path) ?? path.replace(/^\$\.?/, ""));
 };
 
 /** What a fallback route says instead of a filter: it has none of its own. */

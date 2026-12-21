@@ -1,5 +1,9 @@
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../../../api";
+import { keys } from "../../../api/queryKeys";
+import { conditionLines, thenStepWhen, type ConditionLines } from "../../../lib/match";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Filter, Plus, Radio, Radar, Workflow } from "lucide-react";
 import type { SubscriptionRow, ThenStep } from "../../../api";
 import { PanZoomCanvas } from "../../../components/ui/PanZoomCanvas";
@@ -35,14 +39,53 @@ export interface Hop {
   destination: BusDestination | null;
 }
 
+/** A filter as a card shows it: the clauses, or what an empty filter or a fallback means. */
+export interface WhenView extends ConditionLines {
+  fallback: boolean;
+  /** Said when there is no filter, e.g. "Every message". */
+  every: string;
+  /** Said for a fallback, e.g. "Otherwise". */
+  otherwise: string;
+}
+
+const WHEN_LINES = 3;
+
+/** The When block of a route or Then step card: each clause on its own line, so a filter is read without a click. */
+function WhenBlock({ when, full }: { when: WhenView; full: string }) {
+  const plain = when.fallback ? when.otherwise : when.lines.length === 0 ? when.every : null;
+  const shown = when.lines.slice(0, WHEN_LINES);
+  const more = when.lines.length - shown.length;
+  return (
+    <span className="mt-1.5 block rounded-md bg-ink-50 px-2 py-1 text-[12px] text-ink-600" title={when.fallback ? "Takes only what nothing else took." : `When ${full}`}>
+      <span className="block text-[10px] font-semibold tracking-wide text-ink-400 uppercase">
+        When{when.joiner && !plain ? ` ${when.joiner}` : ""}
+      </span>
+      {plain ? (
+        <span className="block truncate text-ink-700">{plain}</span>
+      ) : (
+        <>
+          {shown.map((line, i) => (
+            <span key={i} className="block truncate text-ink-700">
+              {line}
+            </span>
+          ))}
+          {more > 0 && <span className="block text-ink-500">and {more} more</span>}
+        </>
+      )}
+    </span>
+  );
+}
+
 /** A route as the canvas draws it. The selected one also gets its `hops`. */
 export interface RouteView {
   /** A saved route's id, or "new" for the one being added. */
   id: number | "new";
-  /** Its name, or its filter in words when it has none. */
+  /** Its name, or its subscription's name when it has none. */
   title: string;
-  /** The filter in words, shown under a name. Absent when the title already is the filter. */
-  condition?: string;
+  /** The whole filter in words, for search and hover. */
+  condition: string;
+  /** The filter as the card's When block draws it. */
+  when: WhenView;
   partnerName: string | null;
   /** What its partner line says when it runs as no partner of its own. */
   noPartner: string;
@@ -287,11 +330,7 @@ function RouteNode({ route, selected, onSelect }: { route: RouteView; selected: 
       <p className="mt-2 truncate text-[14px] font-semibold text-ink-800" title={route.title}>
         {route.title}
       </p>
-      {route.condition && (
-        <p className="mt-0.5 truncate text-[12px] text-ink-500" title={route.condition}>
-          {route.condition}
-        </p>
-      )}
+      <WhenBlock when={route.when} full={route.condition} />
       {route.pattern && (
         <p className="mt-1 truncate font-mono text-[12px] text-ink-600" title={`Takes only items named ${route.pattern}`}>
           {route.pattern}
@@ -476,6 +515,14 @@ function HopChain({
           {steps.map((step, i) =>
             i === followedStep && hasNext ? (
               <div key={i} className="flex items-center" id={`hop-${index + 1}`}>
+                <Connector />
+                <ThenStepNode
+                  index={i}
+                  step={step}
+                  name={step.name || subscriptionNames.find((x) => x.id === step.subscriptionId)?.name || null}
+                  openHere
+                  onEdit={() => onSelect("response", index)}
+                />
                 <HopChain
                   hops={hops}
                   stages={stages}
@@ -531,14 +578,22 @@ function ThenStepNode({
   step,
   name,
   onFollow,
+  openHere,
+  onEdit,
 }: {
   index: number;
   step: ThenStep;
   name: string | null;
   onFollow?: () => void;
+  /** It is the step open as the next hop: drawn marked, in front of its subscription. */
+  openHere?: boolean;
+  /** For the open step: shows its settings, in the Then panel of the subscription it follows. */
+  onEdit?: () => void;
 }) {
+  const partners = useQuery({ queryKey: keys.partners.list, queryFn: () => api.listPartners(), enabled: step.partnerId != null });
   const what = step.passOn === "Original" ? "The original file" : "The reply";
-  const when = step.fallback ? ", when no other step ran" : step.matchExpression ? ", when it matches" : "";
+  const when = thenStepWhen(step);
+  const runsAs = step.partnerId == null ? null : (partners.data?.find((p) => p.id === step.partnerId)?.name ?? "another partner");
   const body = (
     <>
       <span className="flex items-center gap-2">
@@ -548,19 +603,51 @@ function ThenStepNode({
         <span className="min-w-0 flex-1 truncate text-[11px] font-semibold tracking-wide text-ink-500 uppercase">
           Then step
         </span>
-        {onFollow ? <ChevronRight className="size-3.5 text-ink-400" aria-hidden /> : <ArrowUpRight className="size-3.5 text-ink-400" aria-hidden />}
+        {step.fallback && (
+          <span className="rounded bg-ink-100 px-1.5 py-0.5 text-[10px] font-semibold text-ink-600" title="Runs only when none of the other steps ran.">
+            Fallback
+          </span>
+        )}
+        {openHere ? (
+          <span className="rounded bg-crimson-50 px-1.5 py-0.5 text-[10px] font-semibold text-crimson-700" title="Its subscription is open to the right.">
+            Open
+          </span>
+        ) : onFollow ? (
+          <ChevronRight className="size-3.5 text-ink-400" aria-hidden />
+        ) : (
+          <ArrowUpRight className="size-3.5 text-ink-400" aria-hidden />
+        )}
       </span>
       <span className="mt-2 block truncate text-[13px] font-semibold text-ink-800">
         {step.subscriptionId === 0 ? "Not picked yet" : (name ?? `Subscription ${step.subscriptionId}`)}
       </span>
-      <span className="mt-0.5 block truncate text-[12px] text-ink-500">
-        {what}
-        {when}
+      <span className="mt-0.5 block truncate text-[12px] text-ink-600" title={`${what}, ${when}`}>
+        Hands on {what.charAt(0).toLowerCase() + what.slice(1)}
+      </span>
+      <WhenBlock
+        when={{ ...conditionLines(step.matchExpression), fallback: !!step.fallback, every: "Every time", otherwise: "When no other step ran" }}
+        full={when}
+      />
+      <span className="mt-0.5 block truncate text-[12px] text-ink-500" title="Whose {{partner.…}} values it runs with.">
+        {runsAs ? `Runs as ${runsAs}` : "Runs as the partner that fed it"}
       </span>
     </>
   );
-  const className =
-    "block w-56 shrink-0 rounded-xl border border-ink-200 bg-white px-3.5 py-3 text-left shadow-sm hover:border-ink-300 hover:shadow-md";
+  const className = `block w-64 shrink-0 rounded-xl border bg-white px-3.5 py-3 text-left shadow-sm hover:shadow-md ${
+    openHere ? "border-crimson-300 ring-2 ring-crimson-100" : "border-ink-200 hover:border-ink-300"
+  }`;
+  if (openHere)
+    return (
+      <button
+        type="button"
+        onClick={onEdit}
+        title="Its condition, what it hands on and who it runs as"
+        aria-label={`Then step ${index + 1}, open: ${name ?? "not picked yet"}`}
+        className={className}
+      >
+        {body}
+      </button>
+    );
   if (onFollow || step.subscriptionId <= 0)
     return (
       <button

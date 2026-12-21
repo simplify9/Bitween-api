@@ -16,6 +16,8 @@ export interface StageFace {
   title: string;
   /** The concrete thing it points at: a bucket, a host, the next fire time. */
   detail?: string;
+  /** Several things in one stage - each Then step - one short line each, in place of `detail`. */
+  lines?: string[];
   state: StageState;
   dirty: boolean;
   /**
@@ -130,9 +132,20 @@ export function StageNode({
         had no line box, and since a <button> centres its content, every node
         without a detail line sat 9px lower than its neighbours.
       */}
-      <p className="mt-1 truncate font-mono text-[11px] text-ink-500" title={face.detail}>
-        {face.detail ?? " "}
-      </p>
+      {face.lines && face.lines.length > 0 ? (
+        <ul className="mt-1 space-y-0.5" title={face.lines.join("\n")}>
+          {face.lines.slice(0, 4).map((line, i) => (
+            <li key={i} className="truncate text-[11px] text-ink-600">
+              {line}
+            </li>
+          ))}
+          {face.lines.length > 4 && <li className="text-[11px] text-ink-400">and {face.lines.length - 4} more</li>}
+        </ul>
+      ) : (
+        <p className="mt-1 truncate font-mono text-[11px] text-ink-500" title={face.detail}>
+          {face.detail ?? " "}
+        </p>
+      )}
 
       {face.fault && (
         <p

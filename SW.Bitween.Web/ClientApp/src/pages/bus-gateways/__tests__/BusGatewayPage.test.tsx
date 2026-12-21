@@ -103,15 +103,16 @@ describe("a bus gateway's canvas", () => {
     ...["/apigateways", "/xchanges"].map((p) => http.get(apiPath(p), () => HttpResponse.json(noRows))),
   ];
 
-  it("draws every route at once, by its name or its filter in words", async () => {
+  it("draws every route at once, by its name or its subscription's, with its filter in a When block", async () => {
     renderApp("/bus-gateways/1", { handlers: withRoutes() });
 
     const named = await screen.findByRole("button", { name: "Route: Item has no Nozzle ID yet" });
-    // The path without its "$.", under the name rather than in its place.
+    // The path without its "$.", in the When block under the name.
     expect(within(named).getByText("items[*].nozzleId has no value")).toBeVisible();
     expect(within(named).getByText("No partner")).toBeVisible();
 
-    const unnamed = screen.getByRole("button", { name: "Route: status is DELIVERED" });
+    const unnamed = screen.getByRole("button", { name: "Route: Label print" });
+    expect(within(unnamed).getByText("status is DELIVERED")).toBeVisible();
     expect(within(unnamed).getByText("Aramex")).toBeVisible();
     // Nothing selected: the gateway's own panels.
     expect(screen.getByText(/The gateway itself\. Pick a route or a step/)).toBeVisible();
@@ -164,7 +165,8 @@ describe("a bus gateway's canvas", () => {
     });
 
     const cards = await screen.findAllByRole("button", { name: /^Route: / });
-    expect(cards.map((c) => c.getAttribute("aria-label"))).toEqual(["Route: status is DELIVERED", "Route: Otherwise"]);
+    expect(cards.map((c) => c.getAttribute("aria-label"))).toEqual(["Route: Label print", "Route: Nozzle sync"]);
+    expect(within(cards[1]).getByText("Otherwise")).toBeVisible();
     expect(screen.getByRole("checkbox", { name: /Fallback/ })).toBeDisabled();
   });
 
@@ -240,14 +242,23 @@ describe("a route's Then steps on the canvas", () => {
     // The first step is open as the next hop; the second waits beside it, saying what it gets.
     expect(await screen.findByTitle("Confirm to Aramex")).toBeVisible();
     const other = await screen.findByRole("button", { name: "Then step 2: Archive original" });
-    expect(within(other).getByText("The original file, when it matches")).toBeVisible();
+    expect(within(other).getByText("Hands on the original file")).toBeVisible();
+    expect(within(other).getByText("status is DONE")).toBeVisible();
+    expect(within(other).getByText("Runs as the partner that fed it")).toBeVisible();
 
     await user.click(other);
 
     expect(await screen.findByTitle("Archive to S3")).toBeVisible();
     expect(new URLSearchParams(router.state.location.search).get("path")).toBe("1");
+    // The open step keeps its card, with its condition, in front of its subscription.
+    const opened = screen.getByRole("button", { name: "Then step 2, open: Archive original" });
+    expect(within(opened).getByText("status is DONE")).toBeVisible();
     // And the step that was open is now the one waiting.
     expect(screen.getByRole("button", { name: "Then step 1: Confirm" })).toBeVisible();
+
+    // Clicking the open step shows its settings: the Then panel of the subscription it follows.
+    await user.click(opened);
+    expect(new URLSearchParams(router.state.location.search).get("node")).toBe("response");
   });
 });
 
