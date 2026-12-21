@@ -14,8 +14,8 @@ const DELIVERED: Answer = {
 const REFUSED: Answer = {
   status: "400",
   title: "Refused",
-  detail: "The body is the destination's own error.",
-  tip: "Whatever 4xx the destination answered, the caller gets 400 with the destination's body - except 408 and 429, which mean \"not now\" and count as a failed delivery: 202 when a retry is scheduled, else 502. A document that doesn't match its information type's schema also gets 400, with the list of mismatches, before anything is sent.",
+  detail: "The destination's own error, or what the checks found wrong.",
+  tip: "Whatever 4xx the destination answered, the caller gets 400 with the destination's body - except 408 and 429, which mean \"not now\" and count as a failed delivery: 202 when a retry is scheduled, else 502. A call the checks refuse also gets 400, before anything is sent: SCHEMA_MISMATCH with what doesn't match its information type's schema, or CHECKS_FAILED with each rule's message.",
 };
 
 const WAIT_ENDED =
