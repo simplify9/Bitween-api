@@ -561,7 +561,8 @@ function SavedSteps({
               icon={BUS_NODES[node].icon}
               selected={false}
               onSelect={() => onSelect(node)}
-              className="w-48"
+              // Room for its longest label, TRANSFORMATION, in full.
+              className="w-52"
             />
           </Fragment>
         ))}
