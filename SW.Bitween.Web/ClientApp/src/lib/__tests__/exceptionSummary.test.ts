@@ -31,6 +31,17 @@ describe("summarizeException", () => {
     expect(s.kind).toBe("Exception");
   });
 
+  it("brings the first reason along when the message only says what follows", () => {
+    expect(summarizeException("SW.Bitween.Services.CheckFailedException: Refused by checks:\n- Unknown status\n   at X.Y()").summary).toBe(
+      "Refused by checks: Unknown status",
+    );
+    expect(
+      summarizeException(
+        "SW.Bitween.DocumentSchemaException: The document does not match the schema of 'Shipment':\n- #/awb: PropertyRequired\n- #/status: PropertyRequired",
+      ).summary,
+    ).toBe("The document does not match the schema of 'Shipment': #/awb: PropertyRequired (and 1 more)");
+  });
+
   it("keeps a plain message as it is", () => {
     expect(summarizeException("Not found")).toEqual({ summary: "Not found", kind: null, hasDetail: false });
     expect(summarizeException(null).summary).toBe("");
