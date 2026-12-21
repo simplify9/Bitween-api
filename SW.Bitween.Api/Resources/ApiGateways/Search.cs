@@ -32,7 +32,7 @@ namespace SW.Bitween.Resources.ApiGateways
                                 ErrorDetail = gateway.ErrorDetail,
                                 LongestWaitSeconds = gateway.LongestSyncWaitSeconds,
                             },
-                            PartnersCount = gateway.Partners.Count
+                            PartnersCount = gateway.Callers.Count
                         };
 
             query = query.AsNoTracking();
@@ -52,23 +52,17 @@ namespace SW.Bitween.Resources.ApiGateways
             // count), so hydrate it with one grouped query instead of Get.cs's
             // per-row Include (gateways are few, so this stays a single round trip).
             var ids = result.Select(r => r.Id).ToList();
-            var partnersByGateway = (await dbContext.Set<ApiGatewayPartner>()
-                .AsNoTracking()
-                .Where(p => ids.Contains(p.ApiGatewayId))
-                .Include(p => p.Partner)
-                .Include(p => p.Subscription)
-                .ToListAsync())
-                .ToLookup(p => p.ApiGatewayId);
+            var gateways = (await dbContext.Set<ApiGateway>().AsNoTracking()
+                    .Where(g => ids.Contains(g.Id))
+                    .Include(g => g.Callers).ThenInclude(c => c.Partner)
+                    .Include(g => g.Routes).ThenInclude(r => r.Callers)
+                    .Include(g => g.Routes).ThenInclude(r => r.Subscription)
+                    .AsSplitQuery()
+                    .ToListAsync())
+                .ToDictionary(g => g.Id);
             foreach (var row in result)
-            {
-                row.Partners = partnersByGateway[row.Id].Select(p => new ApiGatewayPartnerDto
-                {
-                    PartnerId = p.PartnerId,
-                    SubscriptionId = p.SubscriptionId,
-                    PartnerName = p.Partner.Name,
-                    SubscriptionName = p.Subscription.Name
-                }).ToList();
-            }
+                if (gateways.TryGetValue(row.Id, out var gateway))
+                    row.Partners = GatewayRouting.Attachments(gateway, null);
 
             return new SearchyResponse<ApiGatewayRow>
             {

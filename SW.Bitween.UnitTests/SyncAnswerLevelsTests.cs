@@ -20,7 +20,7 @@ public class SyncAnswerLevelsTests
     public void With_no_level_setting_anything_Settings_decide()
     {
         var answers = SyncAnswerLevels.Resolve(Settings(SyncErrorDetail.DestinationAnswer, 200),
-            new ApiGateway(), new Partner("p"), new ApiGatewayPartner());
+            new ApiGateway(), new Partner("p"), new ApiGatewayCaller());
 
         Assert.AreEqual((SyncErrorDetail.DestinationAnswer, 200), answers);
     }
@@ -30,7 +30,7 @@ public class SyncAnswerLevelsTests
     {
         var gateway = new ApiGateway { ErrorDetail = SyncErrorDetail.DestinationAnswer, LongestSyncWaitSeconds = 60 };
         var partner = new Partner("p");
-        var attachment = new ApiGatewayPartner();
+        var attachment = new ApiGatewayCaller();
 
         Assert.AreEqual((SyncErrorDetail.DestinationAnswer, 60), SyncAnswerLevels.Resolve(Settings(), gateway, partner, attachment));
 
@@ -51,7 +51,7 @@ public class SyncAnswerLevelsTests
         var gateway = new ApiGateway { LongestSyncWaitSeconds = 45 };
         var partner = new Partner("p") { ErrorDetail = SyncErrorDetail.FullMessage };
 
-        Assert.AreEqual((SyncErrorDetail.FullMessage, 45), SyncAnswerLevels.Resolve(Settings(), gateway, partner, new ApiGatewayPartner()));
+        Assert.AreEqual((SyncErrorDetail.FullMessage, 45), SyncAnswerLevels.Resolve(Settings(), gateway, partner, new ApiGatewayCaller()));
     }
 
     [TestMethod]

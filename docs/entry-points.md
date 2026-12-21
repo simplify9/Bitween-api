@@ -14,12 +14,22 @@ Every exchange starts at one of these entry points, and all of them lead into th
 
 ## API gateways
 
-An API gateway gives partners one HTTP endpoint. Each attached partner is paired with the API gateway subscription that runs when that partner calls, so two partners can call the same URL and run different pipelines.
+An API gateway gives partners one HTTP endpoint. It has **callers**, the partners allowed to call it, and **routes**, which say what a call runs.
+
+- **A caller** is a partner and the information type its calls carry. The type decides how a call is read: its schema check, [duplicate](concepts.md#duplicates) detection, file extension and route conditions.
+- **A route** runs one API gateway subscription of its callers' type. It has:
+  - **callers**: the partners it is for, or none for every caller of its subscription's type;
+  - a **condition** over the call's promoted properties, optional;
+  - **answers the caller**: its result is what a `/sync` call from its callers gets back. At most one route answers each caller;
+  - **runs as**: whose `{{partner.…}}` values it runs with. Empty runs as the caller;
+  - **off**: kept, but runs nothing.
+
+One call runs every route for its caller whose condition it meets, side by side, under one [arrival](concepts.md). So one call can reach several systems, each with its own mapping.
 
 ### Setting one up
 
 1. Create the gateway with a name and a URL name. The URL name must be lowercase letters and digits, optionally separated by single `-` or `_` characters.
-2. Attach a partner, and pick or create an API gateway subscription for it.
+2. Attach a partner, and pick or create an API gateway subscription for it. That makes the partner a caller, with a route of its own that answers it. Attach it again to another subscription to add a second route that runs beside the first.
 3. Give the partner a way to prove who it is: an API key on its partner page, or its login server identity if the gateway takes tokens. See [Authentication](#authentication).
 4. Activate the subscription.
 
@@ -40,15 +50,22 @@ Bitween checks each call in this order.
 |---|---|
 | A gateway with this URL name exists | 404 |
 | The caller proves who it is the way the gateway asks. See [Authentication](#authentication) | 401 |
-| That partner is attached to this gateway | 401 |
+| That partner is a caller of this gateway | 401 |
 | The gateway is active | 503, saying the gateway is deactivated |
-| The attached subscription is active | 404 |
-| The subscription's validator accepts the body | Validation error |
+| The body matches its information type's schema | 400 `SCHEMA_MISMATCH` |
+| Some route runs: active, for this caller, of its type, its condition met | The gateway's no-route answer, 422 `{"error":"NO_ROUTE"}` by default |
+| The validator of every route that runs accepts the body, before any of them starts | Validation error |
+
+A call no route takes is still kept as an arrival, with nothing under it, so it shows in Exchanges. It counts as turned away (`no-route`) only when the answer is an error code.
+
+A `/sync` call whose routes ran but none answers its caller is answered at once with the gateway's unanswered answer, 202 with the exchange id by default; its routes still run. Both answers are a status and an optional body, set on the gateway and overridden per caller, for example 200 `{"accepted":false}`.
+
+An inactive route's subscription is skipped, and pausing a subscription doesn't hold gateway calls.
 
 A payload its information type drops as a [duplicate](concepts.md#duplicates) is answered with the
 exchange it repeats, and the header `Bitween-Duplicate-Of`.
 
-Deactivation is checked after authorization on purpose, so only attached partners learn that the gateway exists.
+Deactivation is checked after authorization on purpose, so only callers learn that the gateway exists.
 
 ### Authentication
 

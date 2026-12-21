@@ -77,8 +77,9 @@ public sealed partial class MirrorService
             .ToDictionary(s => s.Id, s => new { s.Id, s.Name, s.Type, Custom = s.Adapters.Any(a => a != null && !NativeAdapterDiscoveryService.IsNative(a)) });
         var leading = kind.Section switch
         {
+            // The routes that run: one switched off doesn't make the gateway differ.
             "apiGateways" => await db.Set<ApiGateway>().AsNoTracking()
-                .Select(g => new { g.Id, g.Name, Type = (string)null, To = g.Partners.Select(p => p.SubscriptionId).ToList() }).ToListAsync(),
+                .Select(g => new { g.Id, g.Name, Type = (string)null, To = g.Routes.Where(r => !r.Inactive).Select(r => r.SubscriptionId).ToList() }).ToListAsync(),
             "busGateways" => await db.Set<BusGateway>().AsNoTracking()
                 .Select(g => new { g.Id, g.Name, Type = (string)null, To = g.Routes.Select(r => r.SubscriptionId).ToList() }).ToListAsync(),
             _ => subscriptions.Values.Select(s => new { s.Id, s.Name, Type = s.Type.ToString(), To = new List<int> { s.Id } }).ToList(),

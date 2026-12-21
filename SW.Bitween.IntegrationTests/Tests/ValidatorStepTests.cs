@@ -55,7 +55,7 @@ public class ValidatorStepTests(BitweenFixture fixture)
         {
             Name = Unique("Validated gateway"),
             UrlName = urlName,
-            Partners = [new ApiGatewayPartner { PartnerId = partner.Id, SubscriptionId = subscription.Id }],
+            Callers = GatewayLinks.Callers((partner.Id, subscription)), Routes = GatewayLinks.Routes((partner.Id, subscription)),
         });
         await db.SaveChangesAsync();
         return (urlName, key, subscription.Id);

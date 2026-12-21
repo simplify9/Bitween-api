@@ -48,8 +48,8 @@ public class Subscriptions(BitweenDbContext dbContext, RequestContext requestCon
     {
         var owned = await dbContext.Set<Subscription>().AsNoTracking()
             .Where(s => s.PartnerId == partnerId).Select(s => s.Id).ToListAsync();
-        var viaGateways = await dbContext.Set<ApiGatewayPartner>().AsNoTracking()
-            .Where(g => g.PartnerId == partnerId).Select(g => g.SubscriptionId).ToListAsync();
+        var viaGateways = await PortalPlaces.GatewayRoutesFor(dbContext, partnerId)
+            .Select(r => r.SubscriptionId).ToListAsync();
         var viaRoutes = await dbContext.Set<Route>().AsNoTracking()
             .Where(r => r.PartnerId == partnerId).Select(r => r.SubscriptionId).ToListAsync();
 

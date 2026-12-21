@@ -119,19 +119,34 @@ namespace SW.Bitween
                 ag.Property(p => p.SignatureHeader).HasMaxLength(100);
                 ag.Property(p => p.SignatureSecretProperty).HasMaxLength(200);
                 ag.Property(p => p.PartnerKeyHeader).HasMaxLength(100);
-                ag.HasMany(p => p.Partners).WithOne(p => p.ApiGateway).HasForeignKey(p => p.ApiGatewayId)
+                ag.Property(p => p.NoRouteBody).HasMaxLength(GatewayAnswers.BodyMaxLength);
+                ag.Property(p => p.UnansweredBody).HasMaxLength(GatewayAnswers.BodyMaxLength);
+                ag.HasMany(p => p.Callers).WithOne(p => p.ApiGateway).HasForeignKey(p => p.ApiGatewayId)
                     .OnDelete(DeleteBehavior.Restrict);
             });
 
-            modelBuilder.Entity<ApiGatewayPartner>(agp =>
+            modelBuilder.Entity<ApiGatewayCaller>(agc =>
             {
-                agp.ToTable("ApiGatewayPartners");
-                agp.HasKey(p => new { p.ApiGatewayId, p.PartnerId, p.SubscriptionId });
-                agp.HasOne(p => p.ApiGateway).WithMany(p => p.Partners).HasForeignKey(p => p.ApiGatewayId)
+                agc.ToTable("ApiGatewayCallers");
+                agc.HasKey(p => new { p.ApiGatewayId, p.PartnerId });
+                agc.HasOne(p => p.ApiGateway).WithMany(p => p.Callers).HasForeignKey(p => p.ApiGatewayId)
                     .OnDelete(DeleteBehavior.Restrict);
-                agp.HasOne(p => p.Partner).WithMany().HasForeignKey(p => p.PartnerId)
+                agc.HasOne(p => p.Partner).WithMany().HasForeignKey(p => p.PartnerId)
                     .OnDelete(DeleteBehavior.Restrict);
-                agp.HasOne(p => p.Subscription).WithMany().HasForeignKey(p => p.SubscriptionId)
+                agc.HasOne(p => p.Document).WithMany().HasForeignKey(p => p.DocumentId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                agc.Property(p => p.NoRouteBody).HasMaxLength(GatewayAnswers.BodyMaxLength);
+                agc.Property(p => p.UnansweredBody).HasMaxLength(GatewayAnswers.BodyMaxLength);
+            });
+
+            modelBuilder.Entity<RouteCaller>(rc =>
+            {
+                rc.ToTable("RouteCallers");
+                rc.HasKey(p => new { p.RouteId, p.PartnerId });
+                // Removed with its route; a partner can't be deleted while a route names it.
+                rc.HasOne(p => p.Route).WithMany(p => p.Callers).HasForeignKey(p => p.RouteId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                rc.HasOne(p => p.Partner).WithMany().HasForeignKey(p => p.PartnerId)
                     .OnDelete(DeleteBehavior.Restrict);
             });
 
@@ -245,6 +260,8 @@ namespace SW.Bitween
                 bgr.Property(i => i.Id).ValueGeneratedOnAdd();
                 bgr.Property(i => i.Name).HasMaxLength(SW.Bitween.Model.BusGatewayRouteCreate.NameMaxLength);
                 bgr.HasOne(p => p.BusGateway).WithMany(p => p.Routes).HasForeignKey(p => p.BusGatewayId)
+                    .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+                bgr.HasOne(p => p.ApiGateway).WithMany(p => p.Routes).HasForeignKey(p => p.ApiGatewayId)
                     .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
                 // A subscription's Then steps. Restrict: deleting it removes them first, by hand.
                 bgr.HasOne(p => p.AfterSubscription).WithMany().HasForeignKey(p => p.AfterSubscriptionId)
@@ -1020,7 +1037,8 @@ namespace SW.Bitween
 
             var revokesCache = cache != null && ChangeTracker.Entries().Any(e =>
                 e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted &&
-                e.Entity is Partner or ApiCredential or ApiGateway or ApiGatewayPartner or RetryPolicy or PartnerMapping);
+                e.Entity is Partner or ApiCredential or ApiGateway or ApiGatewayCaller or Route or RouteCaller or RetryPolicy
+                    or PartnerMapping);
 
             // Plus any a caller queued itself, such as a delivery's response.
             var outgoing = ChangeTracker.Entries<OutboxMessage>()

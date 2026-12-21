@@ -70,10 +70,12 @@ public class InMemoryBitweenCache(IMemoryCache memoryCache, IServiceScopeFactory
             var cachedThen = (await repo.Set<Route>().AsNoTracking().Where(r => r.AfterSubscriptionId != null)
                     .OrderBy(r => r.Id).ToArrayAsync())
                 .GroupBy(r => r.AfterSubscriptionId!.Value).ToDictionary(g => g.Key, g => g.ToArray());
-            // Partners with their keys, and API gateways with the partners attached to them: every
-            // gateway call and every exchange with a partner read these from the database.
+            // Partners with their keys, and API gateways with their callers and routes: every gateway
+            // call and every exchange with a partner read these from the database.
             var cachedPartners = await repo.Set<Partner>().AsNoTracking().ToArrayAsync();
-            var cachedApiGateways = await repo.Set<ApiGateway>().Include(g => g.Partners).AsNoTracking().ToArrayAsync();
+            var cachedApiGateways = await repo.Set<ApiGateway>().Include(g => g.Callers)
+                .Include(g => g.Routes.OrderBy(r => r.Id)).ThenInclude(r => r.Callers)
+                .AsSplitQuery().AsNoTracking().ToArrayAsync();
             // A partner's mapping that reads a global value ours no longer sends is set aside, and the
             // partner gets ours, until they change theirs. Checked here because every change to a
             // subscription or a partner mapping reloads this.
@@ -88,8 +90,8 @@ public class InMemoryBitweenCache(IMemoryCache memoryCache, IServiceScopeFactory
                 .Where(m => PartnerMappingRules.Fits(m, oursById.GetValueOrDefault(m.SubscriptionId),
                     PartnerPortalAccess.VisibleKeys(partnersById.GetValueOrDefault(m.PartnerId))))
                 .ToDictionary(m => (m.SubscriptionId, m.PartnerId));
-            foreach (var attachment in cachedApiGateways.SelectMany(g => g.Partners ?? []))
-                attachment.Partner = partnersById.GetValueOrDefault(attachment.PartnerId);
+            foreach (var caller in cachedApiGateways.SelectMany(g => g.Callers ?? []))
+                caller.Partner = partnersById.GetValueOrDefault(caller.PartnerId);
 
             if (Volatile.Read(ref _generation) != generation && attempt < MaxLoadAttempts - 1)
             {

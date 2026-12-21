@@ -230,7 +230,7 @@ public class CarriedFormatTests(BitweenFixture fixture)
             {
                 Name = Unique("Gateway"),
                 UrlName = urlName,
-                Partners = [new ApiGatewayPartner { PartnerId = partner.Id, SubscriptionId = subscription.Id }],
+                Callers = GatewayLinks.Callers((partner.Id, subscription)), Routes = GatewayLinks.Routes((partner.Id, subscription)),
             });
             await db.SaveChangesAsync();
         }

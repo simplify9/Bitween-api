@@ -51,7 +51,7 @@ A subscription is a configured pipeline. It says what starts it, which adapters 
 
 | UI name | Type in code | Started by | Partner on the subscription |
 |---|---|---|---|
-| API gateway subscription | `GatewayApiCall` | A partner calling an API gateway it is attached to | Must be empty. The caller supplies the partner. |
+| API gateway subscription | `GatewayApiCall` | A route on an API gateway, when one of its callers calls | Must be empty. The caller supplies the partner. |
 | Bus gateway subscription | `BusGateway` | A bus gateway route whose filter matches a message | Must be empty. The route can supply a partner. |
 | Scheduled job | `Receiving` | Its schedule, which runs a receiver adapter | Optional |
 | Aggregation | `Aggregation` | Its schedule, which collects finished exchanges of another subscription | Required |
@@ -122,7 +122,7 @@ A global value set is a named dictionary shared by all adapters. Adapters refere
 
 ## Gateways
 
-- An **API gateway** is an HTTP endpoint at `/api/gateway/{urlName}/sync` or `/async`. Each attached partner is paired with the subscription that runs when that partner calls.
+- An **API gateway** is an HTTP endpoint at `/api/gateway/{urlName}/sync` or `/async`. Its callers are the partners allowed to call it, each sending one information type. Its routes say what a call runs: every route for the caller whose condition the call meets, with one marked to answer a `/sync` call. See [Entry points](entry-points.md#api-gateways).
 - A **bus gateway** listens for one information type, either on Bitween's internal bus or on a queue of a customer's broker. Each of its **routes** has an optional name, an optional match expression, an optional partner and a bus gateway subscription to run.
 
 ## Other terms
