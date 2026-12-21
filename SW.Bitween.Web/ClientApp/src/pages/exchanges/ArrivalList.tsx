@@ -107,6 +107,7 @@ export function ArrivalList({
   onOpen,
   selection,
   refreshMs,
+  compact = false,
 }: {
   rows: ArrivalRow[];
   expanded: ReadonlySet<string>;
@@ -116,6 +117,11 @@ export function ArrivalList({
   selection: ListSelection;
   /** The page's live refresh, so an opened arrival's exchanges keep up with its header. 0 is paused. */
   refreshMs: number;
+  /**
+   * The detail panel is beside the list: From and Received fold into the other cells, as the flat
+   * list folds its columns, so what is left has room rather than wrapping into a column of fragments.
+   */
+  compact?: boolean;
 }) {
   const head = "px-3 py-2 font-medium";
   const cell = "px-3 py-2.5 align-top";
@@ -144,9 +150,11 @@ export function ArrivalList({
             <th className={head} title="What came in: the file's name, or its information type, and how it arrived.">
               Arrival
             </th>
-            <th className={head} title="The entry point it came through, and the partner it came from when known.">
-              From
-            </th>
+            {!compact && (
+              <th className={head} title="The entry point it came through, and the partner it came from when known.">
+                From
+              </th>
+            )}
             <th
               className={head}
               title="Where it went: each delivery's route and how it went, worst first, latest attempt of each. Click one to open it."
@@ -156,9 +164,11 @@ export function ArrivalList({
             <th className={head} title="The worst of its deliveries: one failure makes the arrival Failed.">
               Status
             </th>
-            <th className="py-2 pr-4 pl-3 text-right font-medium" title="When it came in.">
-              Received
-            </th>
+            {!compact && (
+              <th className="py-2 pr-4 pl-3 text-right font-medium" title="When it came in.">
+                Received
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -179,6 +189,7 @@ export function ArrivalList({
                 onOpen={onOpen}
                 selection={selection}
                 refreshMs={refreshMs}
+                compact={compact}
               />
             );
           })}
@@ -200,6 +211,7 @@ function ArrivalRowView({
   onOpen,
   selection,
   refreshMs,
+  compact,
 }: {
   a: ArrivalRow;
   /** Its exchanges' latest attempts, once read: the deliveries, and a routing step if it had one. */
@@ -214,6 +226,7 @@ function ArrivalRowView({
   onOpen: (id: string) => void;
   selection: ListSelection;
   refreshMs: number;
+  compact: boolean;
 }) {
   const delivered = (exchanges ?? [])
     .filter((x) => x.subscriptionId !== null)
@@ -290,6 +303,12 @@ function ArrivalRowView({
                 </OurPageLink>
               )}
               {values && a.inputName && <span className="truncate" title={a.inputName}>· {a.inputName}</span>}
+              {compact && a.entryName && (
+                <span className="truncate" title="The entry point it came through, and the partner it came from">
+                  · {a.entryName}
+                  {a.partnerName && ` · ${a.partnerName}`}
+                </span>
+              )}
             </span>
             {problem?.exception && (
               <ExceptionLine
@@ -300,26 +319,28 @@ function ArrivalRowView({
             )}
           </span>
         </td>
-        <td className={`${cell} text-[13px]`}>
-          <span className="flex flex-col gap-0.5">
-            {entry && a.entryName ? (
-              <OurPageLink to={entry} onClick={(e) => e.stopPropagation()} className="font-medium text-ink-800 hover:link">
-                {a.entryName}
-              </OurPageLink>
-            ) : (
-              <span className="text-ink-700">{a.entryName ?? "-"}</span>
-            )}
-            {a.partnerName && (
-              <OurPageLink
-                to={`/partners/${a.partnerId}`}
-                onClick={(e) => e.stopPropagation()}
-                className="text-xs text-ink-500 hover:link"
-              >
-                {a.partnerName}
-              </OurPageLink>
-            )}
-          </span>
-        </td>
+        {!compact && (
+          <td className={`${cell} text-[13px]`}>
+            <span className="flex flex-col gap-0.5">
+              {entry && a.entryName ? (
+                <OurPageLink to={entry} onClick={(e) => e.stopPropagation()} className="font-medium text-ink-800 hover:link">
+                  {a.entryName}
+                </OurPageLink>
+              ) : (
+                <span className="text-ink-700">{a.entryName ?? "-"}</span>
+              )}
+              {a.partnerName && (
+                <OurPageLink
+                  to={`/partners/${a.partnerId}`}
+                  onClick={(e) => e.stopPropagation()}
+                  className="text-xs text-ink-500 hover:link"
+                >
+                  {a.partnerName}
+                </OurPageLink>
+              )}
+            </span>
+          </td>
+        )}
         <td className={cell}>
           {only ? (
             <span className="flex flex-col gap-0.5 text-[13px]">
@@ -335,25 +356,34 @@ function ArrivalRowView({
           )}
         </td>
         <td className={cell}>
-          {only ? (
-            <span className="flex flex-col items-start gap-1.5">
-              <StatusBadge status={only.status} />
-              <PipelineCell x={only} />
-            </span>
-          ) : (
-            <ArrivalStatusBadge status={a.status} />
-          )}
-        </td>
-        <td className="py-2.5 pr-4 pl-3 text-right align-top whitespace-nowrap">
-          <span className="text-ink-700 tabular-nums" title={formatDateTime(a.receivedOn)}>
-            {timeAgo(a.receivedOn)}
+          <span className="flex flex-col items-start gap-1.5">
+            {only ? (
+              <>
+                <StatusBadge status={only.status} />
+                <PipelineCell x={only} />
+              </>
+            ) : (
+              <ArrivalStatusBadge status={a.status} />
+            )}
+            {compact && (
+              <span className="text-xs text-ink-500 tabular-nums" title={`Received ${formatDateTime(a.receivedOn)}`}>
+                {timeAgo(a.receivedOn)}
+              </span>
+            )}
           </span>
         </td>
+        {!compact && (
+          <td className="py-2.5 pr-4 pl-3 text-right align-top whitespace-nowrap">
+            <span className="text-ink-700 tabular-nums" title={formatDateTime(a.receivedOn)}>
+              {timeAgo(a.receivedOn)}
+            </span>
+          </td>
+        )}
       </tr>
       {isOpen && !single && (
         <tr className="border-b border-ink-100 bg-ink-50/40">
           <td />
-          <td colSpan={5} className="py-2 pr-4">
+          <td colSpan={compact ? 3 : 5} className="py-2 pr-4">
             <Deliveries arrival={a} openId={openId} onOpen={onOpen} selection={selection} refreshMs={refreshMs} />
           </td>
         </tr>

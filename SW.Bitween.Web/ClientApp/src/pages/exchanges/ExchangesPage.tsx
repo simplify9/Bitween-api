@@ -1033,7 +1033,16 @@ function GroupedList({
     <div className="relative rounded-xl border border-ink-200 bg-white" aria-busy={arrivals.isPlaceholderData}>
       {arrivals.isPlaceholderData && <div className="absolute inset-x-0 top-0 z-10 h-0.5 animate-pulse bg-crimson-500" title="Loading…" />}
       <div className={`transition-opacity ${arrivals.isPlaceholderData ? "opacity-50" : ""}`}>
-        <ArrivalList rows={rows} expanded={expanded} onToggle={onToggle} openId={openId} onOpen={onOpen} selection={selection} refreshMs={refreshMs} />
+        <ArrivalList
+          rows={rows}
+          expanded={expanded}
+          onToggle={onToggle}
+          openId={openId}
+          onOpen={onOpen}
+          selection={selection}
+          refreshMs={refreshMs}
+          compact={!!openId}
+        />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-100 px-4 py-2.5 text-[13px] text-ink-500">
         <span title="One row per thing that came in. Exchanges from before arrivals were recorded are listed on their own.">
