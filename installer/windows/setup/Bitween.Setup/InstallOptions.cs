@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using WixToolset.BootstrapperApplicationApi;
 
 namespace Bitween.Setup
 {
@@ -54,10 +55,14 @@ namespace Bitween.Setup
         public static InstallOptions FromCommandLine(string commandLine)
         {
             var options = new InstallOptions();
-            foreach (Match match in Regex.Matches(commandLine ?? "", "(\\w+)=(\"[^\"]*\"|\\S*)"))
+            // Windows' own splitting first, so "DATADIR=C:\Bitween Data" and DATADIR="C:\Bitween Data"
+            // are the same; then each NAME=value at its first '='.
+            foreach (var argument in BootstrapperCommand.ParseCommandLineToArgs(commandLine ?? ""))
             {
-                var value = match.Groups[2].Value.Trim('"');
-                switch (match.Groups[1].Value.ToUpperInvariant())
+                var equals = argument.IndexOf('=');
+                if (equals <= 0) continue;
+                var value = argument.Substring(equals + 1);
+                switch (argument.Substring(0, equals).ToUpperInvariant())
                 {
                     case "DATABASE": options.Database = value; break;
                     case "DATABASETYPE": options.DatabaseType = value; break;
@@ -84,6 +89,9 @@ namespace Bitween.Setup
             return text + "!a7Q";
         }
 
+        /// <summary>SeededAdministrator.PublishedPassword: in a public repository, so Bitween refuses it.</summary>
+        private const string PublishedPassword = "Mtm@dmin!2";
+
         /// <summary>Why Bitween would refuse this password, or null. The same rules as its own.</summary>
         public static string PasswordProblem(string password)
         {
@@ -92,6 +100,7 @@ namespace Bitween.Setup
             if (!Regex.IsMatch(password, "[a-z]")) return "The password needs a lowercase letter.";
             if (!Regex.IsMatch(password, "[0-9]")) return "The password needs a number.";
             if (!Regex.IsMatch(password, "[^A-Za-z0-9]")) return "The password needs a symbol, such as ! or #.";
+            if (password == PublishedPassword) return "That's Bitween's published sample password. Choose another.";
             return null;
         }
     }
