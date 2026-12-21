@@ -22,7 +22,8 @@ const EDGE_TONE: Record<"bus" | "handsOff" | "loop" | "failing", { stroke: strin
   handsOff: { stroke: "var(--color-ink-300)", dash: "5 4", marker: "flow-arrow-hand" },
   loop: { stroke: "var(--color-danger-600)", dash: "5 4", marker: "flow-arrow-loop" },
   // Into something that failed in the last 24 hours: a path that is broken right now.
-  failing: { stroke: "var(--color-danger-400)", marker: "flow-arrow-failing" },
+  // danger-600 solid: a loop is the same red, dashed. (There is no danger-400: the line drew in no colour.)
+  failing: { stroke: "var(--color-danger-600)", marker: "flow-arrow-failing" },
 };
 
 const toneOf = (e: PlacedEdge) =>
