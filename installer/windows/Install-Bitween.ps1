@@ -97,7 +97,7 @@ $SavedConfig = Join-Path $StateDir 'appsettings.Production.json'
 $DatabaseNames = @{ MsSql = 'SQL Server'; PgSql = 'PostgreSQL'; MySql = 'MySQL' }
 
 # Well-known SIDs, so permissions work on Windows in any language.
-$Sid = @{ System = '*S-1-5-18'; Administrators = '*S-1-5-32-544'; Users = '*S-1-5-32-545'; AuthenticatedUsers = '*S-1-5-11' }
+$Sid = @{ System = '*S-1-5-18'; Administrators = '*S-1-5-32-544' }
 
 $Downloads = @{
     Erlang     = @{ Version = '29.2'; Url = 'https://github.com/erlang/otp/releases/download/OTP-29.2/otp_win64_29.2.exe'
@@ -198,10 +198,36 @@ function Install-Program([string]$File, [string[]]$Arguments, [string]$Name) {
     if ($process.ExitCode -eq 3010) { Write-Note "$Name asks for a restart of this server; Bitween doesn't need one to start." }
 }
 
+function ConvertTo-Sid([string]$Identity) {
+    if ($Identity.StartsWith('*')) { return $Identity.Substring(1) }
+    (New-Object Security.Principal.NTAccount $Identity).Translate([Security.Principal.SecurityIdentifier]).Value
+}
+
+# Only SYSTEM, Administrators and $Grants, on $Path and everything in it. A folder someone else
+# created first could keep other entries, and its owner can always change its permissions back:
+# both are taken away, and if ownership can't be, the install stops.
 function Set-Access([string]$Path, [string[]]$Grants) {
+    Invoke-Native 'icacls.exe' @($Path, '/setowner', $Sid.Administrators, '/T', '/C', '/Q') | Out-Null
     Assert-Native (Invoke-Native 'icacls.exe' (@($Path, '/inheritance:r', '/grant:r') + $Grants)) "Setting permissions on $Path"
-    # Entries copied from the parent before inheritance was cut stay unless removed by name.
-    Assert-Native (Invoke-Native 'icacls.exe' @($Path, '/remove:g', $Sid.AuthenticatedUsers, $Sid.Users)) "Restricting $Path"
+    # /grant:r replaces only the entries of the accounts it names.
+    $allowed = @($Grants | ForEach-Object { ConvertTo-Sid ($_ -replace ':[^:]*$', '') })
+    $acl = Get-Acl -LiteralPath $Path
+    foreach ($rule in @($acl.Access)) {
+        if ($allowed -notcontains $rule.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value) {
+            [void]$acl.RemoveAccessRuleSpecific($rule)
+        }
+    }
+    Set-Acl -LiteralPath $Path $acl
+    if (Test-Path -LiteralPath $Path -PathType Container) {
+        foreach ($child in Get-ChildItem -LiteralPath $Path -Force) {
+            Assert-Native (Invoke-Native 'icacls.exe' @($child.FullName, '/reset', '/T', '/C', '/Q')) "Setting permissions on $($child.FullName)"
+        }
+    }
+    $trusted = 'S-1-5-18', 'S-1-5-32-544', ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+    $foreign = @(Get-Item -LiteralPath $Path -Force) + @(Get-ChildItem -LiteralPath $Path -Recurse -Force -ErrorAction SilentlyContinue) |
+        Where-Object { $trusted -notcontains (Get-Acl -LiteralPath $_.FullName).GetOwner([Security.Principal.SecurityIdentifier]).Value } |
+        Select-Object -First 1
+    if ($foreign) { Stop-Install "$($foreign.FullName) belongs to another account, which could open it up again. Delete $Path and try again." }
 }
 
 function Get-ConfigValue($Config, [string]$Path) {
@@ -706,7 +732,13 @@ function Backup-Database($Config) {
             $user = if ($parts['user id']) { $parts['user id'] } else { $parts['uid'] }
             if ($user) { $builder['User ID'] = $user; $builder['Password'] = $parts['password'] }
             else { $builder['Integrated Security'] = $true }
-            if ($parts['trustservercertificate']) { $builder['TrustServerCertificate'] = $parts['trustservercertificate'] -eq 'true' }
+            # The encryption Bitween connects with, so the backup isn't sent over a weaker connection.
+            switch ($parts['encrypt']) {
+                { $_ -in 'true', 'yes', 'mandatory' } { $builder['Encrypt'] = $true }
+                { $_ -in 'false', 'no', 'optional' } { $builder['Encrypt'] = $false }
+                { $_ -eq 'strict' } { Stop-Install "this script's SQL client can't connect with Encrypt=Strict. Back the database up yourself, then run again with -SkipBackup. Bitween is stopped; start it with: Start-Service $ServiceName" }
+            }
+            if ($parts['trustservercertificate']) { $builder['TrustServerCertificate'] = $parts['trustservercertificate'] -in 'true', 'yes' }
             $connection = New-Object System.Data.SqlClient.SqlConnection $builder.ConnectionString
             try {
                 $connection.Open()
@@ -727,12 +759,18 @@ function Backup-Database($Config) {
             if (-not $found) { return $null }
             $file = Join-Path $folder 'bitween.dump'
             $env:PGPASSWORD = $parts['password']
+            # The SSL mode Bitween connects with, in libpq's words.
+            $mode = if ($parts['ssl mode']) { $parts['ssl mode'] } else { $parts['sslmode'] }
+            $sslMode = @{ disable = 'disable'; allow = 'allow'; prefer = 'prefer'; require = 'require'; verifyca = 'verify-ca'; verifyfull = 'verify-full' }[([string]$mode).ToLowerInvariant()]
+            if ($sslMode) { $env:PGSSLMODE = $sslMode }
+            # Windows' trusted certificates, as Bitween uses, when the server's must be checked.
+            if ($sslMode -like 'verify-*') { $env:PGSSLROOTCERT = 'system' }
             try {
                 $server = if ($parts['host']) { $parts['host'] } else { $parts['server'] }
                 $port = if ($parts['port']) { $parts['port'] } else { '5432' }
                 Assert-Native (Invoke-Native (Join-Path $found.Bin 'pg_dump.exe') @('-h', $server, '-p', $port, '-U', $parts['username'], '-d', $db, '-F', 'c', '-f', $file)) 'Backing up PostgreSQL'
             }
-            finally { Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue }
+            finally { Remove-Item Env:PGPASSWORD, Env:PGSSLMODE, Env:PGSSLROOTCERT -ErrorAction SilentlyContinue }
             return $file
         }
         'MySql' {
@@ -743,7 +781,12 @@ function Backup-Database($Config) {
             try {
                 $port = if ($parts['port']) { $parts['port'] } else { '3306' }
                 $user = if ($parts['user']) { $parts['user'] } else { $parts['user id'] }
-                Assert-Native (Invoke-Native (Join-Path $found.Bin 'mysqldump.exe') @("--host=$($parts['server'])", "--port=$port", "--user=$user", '--single-transaction', "--result-file=$file", $db)) 'Backing up MySQL'
+                $arguments = @("--host=$($parts['server'])", "--port=$port", "--user=$user", '--single-transaction', "--result-file=$file")
+                # The SSL mode Bitween connects with, in mysqldump's words.
+                $mode = foreach ($key in 'sslmode', 'ssl mode', 'ssl-mode') { if ($parts[$key]) { $parts[$key]; break } }
+                $sslMode = @{ none = 'DISABLED'; disabled = 'DISABLED'; preferred = 'PREFERRED'; required = 'REQUIRED'; verifyca = 'VERIFY_CA'; verifyfull = 'VERIFY_IDENTITY' }[([string]$mode).ToLowerInvariant()]
+                if ($sslMode) { $arguments += "--ssl-mode=$sslMode" }
+                Assert-Native (Invoke-Native (Join-Path $found.Bin 'mysqldump.exe') ($arguments + $db)) 'Backing up MySQL'
             }
             finally { Remove-Item Env:MYSQL_PWD -ErrorAction SilentlyContinue }
             return $file
@@ -791,17 +834,15 @@ try {
     $version = (Get-Item (Join-Path $from 'SW.Bitween.Web.exe')).VersionInfo.ProductVersion
 
     # An installed Bitween, by this script or by hand, is upgraded where it is. A fresh install of this
-    # script's that stopped before writing the configuration is carried on instead.
+    # script's that stopped before Bitween first answered is carried on instead, configuration or not.
     $installedPath = Get-ServicePath $ServiceName
     $state = if (Test-Path $StateFile) { Get-Content $StateFile -Raw | ConvertFrom-Json } else { $null }
     $resuming = $false
     if ($installedPath) {
         $InstallDir = Split-Path ($installedPath.Trim('"')) -Parent
         $configFile = Join-Path $InstallDir 'appsettings.Production.json'
-        if (-not (Test-Path $configFile)) {
-            if (-not ($state -and $state.status -eq 'installing')) { Stop-Install "the $ServiceName service exists but $configFile doesn't. Remove the service, or put its configuration back, and try again." }
-            $resuming = $true
-        }
+        if ($state -and $state.status -eq 'installing') { $resuming = $true }
+        elseif (-not (Test-Path $configFile)) { Stop-Install "the $ServiceName service exists but $configFile doesn't. Remove the service, or put its configuration back, and try again." }
     }
     if ($installedPath -and -not $resuming) {
         $config = Get-Content $configFile -Raw | ConvertFrom-Json
@@ -837,7 +878,10 @@ try {
     }
     else {
         Write-Step 'install' "Installing Bitween $version"
-        if ($resuming) { Write-Note 'Carrying on with the install that stopped part way.' }
+        if ($resuming) {
+            Write-Note 'Carrying on with the install that stopped part way.'
+            Stop-Service $ServiceName -ErrorAction SilentlyContinue
+        }
 
         # Upgrades replace the program folder and uninstalling removes it: data inside it would go too.
         if ((Test-Inside $DataDir $InstallDir) -or (Test-Inside $InstallDir $DataDir)) {
@@ -866,6 +910,11 @@ try {
         $script:AdminPasswordText = (Get-ConfigValue $previous 'Bitween:InitialAdminPassword'), ((New-Secret 16) + '!a7Q') | Where-Object { $_ } | Select-Object -First 1
         if ($AdminPassword) { $script:AdminPasswordText = ConvertTo-PlainText $AdminPassword }
 
+        # Carrying on: the port it was given, unless another is asked for.
+        $previousUrls = if ($resuming) { [string](Get-ConfigValue $previous 'Urls') } else { '' }
+        if ($previousUrls -and -not $PSBoundParameters.ContainsKey('Port')) {
+            $Port = ([Uri]($previousUrls.Split(';')[0].Replace('*', 'localhost').Replace('+', 'localhost'))).Port
+        }
         if (-not $PSBoundParameters.ContainsKey('Port')) { while (-not (Test-PortFree $Port)) { $Port++ } }
         elseif (-not (Test-PortFree $Port)) { Stop-Install "port $Port is in use. Choose another with -Port." }
         Write-Note "Bitween will listen on port $Port."
