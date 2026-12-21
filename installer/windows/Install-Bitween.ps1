@@ -736,7 +736,7 @@ function Backup-Database($Config) {
             switch ($parts['encrypt']) {
                 { $_ -in 'true', 'yes', 'mandatory' } { $builder['Encrypt'] = $true }
                 { $_ -in 'false', 'no', 'optional' } { $builder['Encrypt'] = $false }
-                { $_ -eq 'strict' } { Stop-Install "this script's SQL client can't connect with Encrypt=Strict. Back the database up yourself, then run again with -SkipBackup. Bitween is stopped; start it with: Start-Service $ServiceName" }
+                { $_ -eq 'strict' } { Stop-Install "this script's SQL client can't connect with Encrypt=Strict. Back the database up yourself, then run again with -SkipBackup." }
             }
             if ($parts['trustservercertificate']) { $builder['TrustServerCertificate'] = $parts['trustservercertificate'] -in 'true', 'yes' }
             $connection = New-Object System.Data.SqlClient.SqlConnection $builder.ConnectionString
@@ -763,14 +763,25 @@ function Backup-Database($Config) {
             $mode = if ($parts['ssl mode']) { $parts['ssl mode'] } else { $parts['sslmode'] }
             $sslMode = @{ disable = 'disable'; allow = 'allow'; prefer = 'prefer'; require = 'require'; verifyca = 'verify-ca'; verifyfull = 'verify-full' }[([string]$mode).ToLowerInvariant()]
             if ($sslMode) { $env:PGSSLMODE = $sslMode }
-            # Windows' trusted certificates, as Bitween uses, when the server's must be checked.
-            if ($sslMode -like 'verify-*') { $env:PGSSLROOTCERT = 'system' }
+            # Windows' trusted certificates, as Bitween uses, when the server's must be checked. libpq
+            # takes 'system' only with verify-full: verify-ca gets the same certificates as a file.
+            if ($sslMode -eq 'verify-full') { $env:PGSSLROOTCERT = 'system' }
+            if ($sslMode -eq 'verify-ca') {
+                $roots = Join-Path $folder 'trusted-roots.pem'
+                Get-ChildItem Cert:\LocalMachine\Root | ForEach-Object {
+                    "-----BEGIN CERTIFICATE-----`n$([Convert]::ToBase64String($_.RawData, 'InsertLineBreaks'))`n-----END CERTIFICATE-----"
+                } | Set-Content $roots -Encoding Ascii
+                $env:PGSSLROOTCERT = $roots
+            }
             try {
                 $server = if ($parts['host']) { $parts['host'] } else { $parts['server'] }
                 $port = if ($parts['port']) { $parts['port'] } else { '5432' }
                 Assert-Native (Invoke-Native (Join-Path $found.Bin 'pg_dump.exe') @('-h', $server, '-p', $port, '-U', $parts['username'], '-d', $db, '-F', 'c', '-f', $file)) 'Backing up PostgreSQL'
             }
-            finally { Remove-Item Env:PGPASSWORD, Env:PGSSLMODE, Env:PGSSLROOTCERT -ErrorAction SilentlyContinue }
+            finally {
+                Remove-Item Env:PGPASSWORD, Env:PGSSLMODE, Env:PGSSLROOTCERT -ErrorAction SilentlyContinue
+                Remove-Item (Join-Path $folder 'trusted-roots.pem') -ErrorAction SilentlyContinue
+            }
             return $file
         }
         'MySql' {
@@ -856,8 +867,15 @@ try {
         Stop-Service $ServiceName
         if (-not $SkipBackup) {
             Write-Step 'backup' 'Backing up the database'
-            $backup = Backup-Database $config
-            if (-not $backup) { Stop-Install "this script can't back up a $(Get-ConfigValue $config 'Bitween:DatabaseType') database that isn't on this server. Back it up yourself, then run again with -SkipBackup. Bitween is stopped; start it with: Start-Service $ServiceName" }
+            try {
+                $backup = Backup-Database $config
+                if (-not $backup) { Stop-Install "this script can't back up a $(Get-ConfigValue $config 'Bitween:DatabaseType') database that isn't on this server. Back it up yourself, then run again with -SkipBackup." }
+            }
+            catch {
+                # Nothing is changed yet: the installed version carries on.
+                Start-Service $ServiceName -ErrorAction SilentlyContinue
+                throw
+            }
             Write-Done "Saved to $backup"
         }
 
@@ -882,6 +900,15 @@ try {
             Write-Note 'Carrying on with the install that stopped part way.'
             Stop-Service $ServiceName -ErrorAction SilentlyContinue
         }
+        # It got as far as writing the configuration: that file, as an administrator may have
+        # corrected it, is what Bitween starts with. Its database is set up already.
+        $configFile = Join-Path $InstallDir 'appsettings.Production.json'
+        $keptConfig = if ($resuming -and (Test-Path $configFile)) { Get-Content $configFile -Raw | ConvertFrom-Json } else { $null }
+        if ($keptConfig) {
+            Write-Note "Using the configuration in $configFile."
+            $keptDataDir = Get-ConfigValue $keptConfig 'CloudFiles:RootPath'
+            if ($keptDataDir) { $DataDir = $keptDataDir }
+        }
 
         # Upgrades replace the program folder and uninstalling removes it: data inside it would go too.
         if ((Test-Inside $DataDir $InstallDir) -or (Test-Inside $InstallDir $DataDir)) {
@@ -892,7 +919,6 @@ try {
         # A run that stopped part way left its configuration, and an uninstall kept a copy: their
         # secrets are reused, so what was set up with them still matches. Above all the encryption
         # key, without which a database Bitween used before can't be read.
-        $configFile = Join-Path $InstallDir 'appsettings.Production.json'
         $previous = $null
         foreach ($candidate in $configFile, $SavedConfig) {
             if (Test-Path $candidate) {
@@ -910,12 +936,12 @@ try {
         $script:AdminPasswordText = (Get-ConfigValue $previous 'Bitween:InitialAdminPassword'), ((New-Secret 16) + '!a7Q') | Where-Object { $_ } | Select-Object -First 1
         if ($AdminPassword) { $script:AdminPasswordText = ConvertTo-PlainText $AdminPassword }
 
-        # Carrying on: the port it was given, unless another is asked for.
-        $previousUrls = if ($resuming) { [string](Get-ConfigValue $previous 'Urls') } else { '' }
-        if ($previousUrls -and -not $PSBoundParameters.ContainsKey('Port')) {
-            $Port = ([Uri]($previousUrls.Split(';')[0].Replace('*', 'localhost').Replace('+', 'localhost'))).Port
+        # Carrying on: the port its configuration has.
+        $previousUrls = if ($keptConfig) { [string](Get-ConfigValue $keptConfig 'Urls') } else { '' }
+        if ($previousUrls) {
+            $Port = ([Uri]($previousUrls.Split(';')[0].Replace('*', 'localhost').Replace('+', 'localhost').Replace('0.0.0.0', 'localhost'))).Port
         }
-        if (-not $PSBoundParameters.ContainsKey('Port')) { while (-not (Test-PortFree $Port)) { $Port++ } }
+        elseif (-not $PSBoundParameters.ContainsKey('Port')) { while (-not (Test-PortFree $Port)) { $Port++ } }
         elseif (-not (Test-PortFree $Port)) { Stop-Install "port $Port is in use. Choose another with -Port." }
         Write-Note "Bitween will listen on port $Port."
 
@@ -937,12 +963,19 @@ try {
         Install-RabbitMq
 
         Write-Step 'database' 'Database'
-        $db = Initialize-Database
-        Write-Done "$($DatabaseNames[$db.Type]) database '$DatabaseName' is ready."
+        if ($keptConfig) {
+            $db = [pscustomobject]@{ Type = Get-ConfigValue $keptConfig 'Bitween:DatabaseType'
+                ConnectionString = Get-ConfigValue $keptConfig 'ConnectionStrings:BitweenDb'; Existed = $Database -eq 'ConnectionString' }
+            Write-Done 'Set up by the earlier run.'
+        }
+        else {
+            $db = Initialize-Database
+            Write-Done "$($DatabaseNames[$db.Type]) database '$DatabaseName' is ready."
+        }
 
         Write-Step 'config' 'Configuration'
-        Write-Config $db $Port
-        Write-Done (Join-Path $InstallDir 'appsettings.Production.json')
+        if (-not $keptConfig) { Write-Config $db $Port }
+        Write-Done $configFile
 
         Write-Step 'start' 'Starting Bitween'
         $started = Get-Date
