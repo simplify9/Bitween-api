@@ -1093,7 +1093,12 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
             placeholder="Gateway name"
           />
         </h1>
-        {g.inactive && <Badge tone="warn">Deactivated</Badge>}
+        {/* The run-state switch beside it says Off: the badge says the same, not a second word for it. */}
+        {g.inactive && (
+          <Badge tone="warn" title={`Off: this ${kind.noun.split(" ").at(-1)} runs nothing until it is turned back on`}>
+            Off
+          </Badge>
+        )}
         <kind.Toolbar
           gateway={g}
           canEdit={canEdit}
