@@ -61,7 +61,7 @@ export function ApiGatewayNewPage() {
 
       <h1 className="text-[22px] font-semibold tracking-tight text-ink-900">New API gateway</h1>
       <p className="mt-1 text-sm text-ink-500">
-        Partners call its URL with their API key. Attach partners afterwards on its page.
+        Partners call its URL with their API key. Add them as its callers next, on its page.
       </p>
 
       <form noValidate onSubmit={submit} className="mt-6 max-w-lg space-y-4 rounded-xl border border-ink-200 bg-white p-5">
