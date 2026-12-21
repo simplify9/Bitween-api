@@ -388,7 +388,9 @@ function CallerDialog({
               />
               {checks.rulesMode === "None" && g.checks.rules.length > 0 && (
                 <p role="status" className="mt-2 rounded-lg bg-warn-100 px-2.5 py-2 text-[12px] text-warn-700">
-                  None of the gateway's {g.checks.rules.length} rules apply to its calls.
+                  {g.checks.rules.length === 1
+                    ? "The gateway's rule doesn't apply to its calls."
+                    : `None of the gateway's ${g.checks.rules.length} rules apply to its calls.`}
                 </p>
               )}
             </Field>
