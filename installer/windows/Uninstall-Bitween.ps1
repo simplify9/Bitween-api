@@ -55,8 +55,28 @@ function Protect-StateDir {
     if ($foreign) { throw "$($foreign.FullName) belongs to another account, which could open it up again. Delete $StateDir and try again." }
 }
 
+# The record says what to delete, so it's used only if no other account could have written or
+# changed it, or the folder it's in. Checked as found, before anything here changes ownership.
+function Assert-Trusted([string]$Path) {
+    $trusted = 'S-1-5-18', 'S-1-5-32-544', ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+    $writes = [Security.AccessControl.FileSystemRights]'Write, Delete, DeleteSubdirectoriesAndFiles, ChangePermissions, TakeOwnership'
+    $acl = Get-Acl -LiteralPath $Path
+    $open = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | Where-Object {
+        $_.AccessControlType -eq 'Allow' -and ($_.FileSystemRights -band $writes) -and
+        -not ($_.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) -and
+        $trusted -notcontains $_.IdentityReference.Value })
+    if ($trusted -notcontains $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -or $open) {
+        throw "$PendingFile could have been written by another account, so it isn't used to decide what to delete. Check it, delete it, and remove what's left of Bitween yourself."
+    }
+}
+
 $service = Get-CimInstance Win32_Service -Filter "Name='$ServiceName'"
-$pending = if (Test-Path $PendingFile) { Get-Content $PendingFile -Raw | ConvertFrom-Json } else { $null }
+$pending = $null
+if (-not $service -and (Test-Path $PendingFile)) {
+    Assert-Trusted $StateDir
+    Assert-Trusted $PendingFile
+    $pending = Get-Content $PendingFile -Raw | ConvertFrom-Json
+}
 if (-not $service -and -not $pending) { Write-Host 'Bitween is not installed: there is no Bitween service.'; return }
 
 if ($service) {
