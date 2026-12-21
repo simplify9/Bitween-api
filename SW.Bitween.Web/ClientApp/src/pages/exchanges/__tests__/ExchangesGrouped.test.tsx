@@ -172,6 +172,7 @@ describe("grouping by arrival", () => {
   it("refreshes the arrivals, not the hidden flat list, when Refresh is pressed", async () => {
     let arrivalsAsked = 0;
     let flatAsked = 0;
+    let deliveriesAsked = 0;
     const { user } = renderApp("/exchanges", {
       handlers: [
         ...around,
@@ -182,16 +183,21 @@ describe("grouping by arrival", () => {
         http.get(/\/api\/xchanges(\?|$)/, ({ request }) => {
           // The page's own read of its arrivals' deliveries isn't the flat list.
           if (!new URL(request.url).searchParams.getAll("filter").some((f) => f.startsWith("ArrivalId:"))) flatAsked++;
+          else deliveriesAsked++;
           return HttpResponse.json({ result: [], totalCount: 0 });
         }),
       ],
     });
     await screen.findByText("orders.json");
+    await vi.waitFor(() => expect(deliveriesAsked).toBeGreaterThan(0));
     const before = arrivalsAsked;
+    const deliveriesBefore = deliveriesAsked;
 
     await user.click(screen.getByRole("button", { name: "Refresh" }));
 
     await vi.waitFor(() => expect(arrivalsAsked).toBeGreaterThan(before));
+    // The rows' deliveries too, so a delivery that finished shows with live refresh paused.
+    await vi.waitFor(() => expect(deliveriesAsked).toBeGreaterThan(deliveriesBefore));
     expect(flatAsked).toBe(0);
   });
 
@@ -234,5 +240,48 @@ describe("grouping by arrival", () => {
 
     await user.click(row);
     expect(router.state.location.search).toContain("x-2");
+  });
+
+  it("shows the counts, not a partial list of routes, when the page's read of deliveries is cut short", async () => {
+    // 250 is the page-wide cap: this arrival's other 50, its failure among them, were left out.
+    const many = Array.from({ length: 250 }, (_, i) => ({
+      ...delivery(`x-${i}`, `Route ${i}`, true),
+      promotedProperties: { awb: `AWB-${i}` },
+    }));
+    renderApp("/exchanges", {
+      handlers: [
+        ...around,
+        http.get(apiPath("/arrivals"), () =>
+          HttpResponse.json({ result: [arrival("a-1", { deliveries: 300, failed: 1 })], totalCount: 0 }),
+        ),
+        http.get(/\/api\/xchanges(\?|$)/, () => HttpResponse.json({ result: many, totalCount: 0 })),
+      ],
+    });
+
+    // Its values show once the deliveries are read; the counts stand in for the routes.
+    expect(await screen.findByText("AWB-0")).toBeTruthy();
+    expect(screen.getByText("300 deliveries")).toBeTruthy();
+    expect(screen.getByText(", 1 failed")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Open the Route 0 delivery/ })).toBeNull();
+  });
+
+  it("takes the arrival's values from a delivery that has some", async () => {
+    renderApp("/exchanges", {
+      handlers: [
+        ...around,
+        http.get(apiPath("/arrivals"), () => HttpResponse.json({ result: [arrival("a-1", { deliveries: 2 })], totalCount: 0 })),
+        http.get(/\/api\/xchanges(\?|$)/, () =>
+          HttpResponse.json({
+            result: [
+              { ...delivery("x-1", "To ERP", false), promotedProperties: { awb: null } },
+              { ...delivery("x-2", "To System C", true), promotedProperties: { awb: "AWB-2" } },
+            ],
+            totalCount: 0,
+          }),
+        ),
+      ],
+    });
+
+    expect(await screen.findByText("AWB-2")).toBeTruthy();
   });
 });

@@ -128,6 +128,8 @@ export function ArrivalList({
     enabled: ids.length > 0,
     refetchInterval: (q) => (q.state.status === "error" && q.state.data === undefined ? false : refreshMs || false),
   });
+  // The read is capped for the whole page: when it is full, an arrival may be missing some deliveries.
+  const capped = (deliveries.data?.result.length ?? 0) >= PAGE_DELIVERIES;
   const byArrival = new Map<string, ExchangeRow[]>();
   for (const x of deliveries.data?.result ?? []) {
     if (!x.arrivalId) continue;
@@ -168,6 +170,7 @@ export function ArrivalList({
                 key={a.id}
                 a={a}
                 exchanges={byArrival.get(a.id)}
+                capped={capped}
                 isOpen={isOpen}
                 onToggle={() => onToggle(a.id)}
                 cell={cell}
@@ -188,6 +191,7 @@ export function ArrivalList({
 function ArrivalRowView({
   a,
   exchanges,
+  capped,
   isOpen,
   onToggle,
   cell,
@@ -200,6 +204,8 @@ function ArrivalRowView({
   a: ArrivalRow;
   /** Its exchanges' latest attempts, once read: the deliveries, and a routing step if it had one. */
   exchanges: ExchangeRow[] | undefined;
+  /** The page's read hit its cap, so this arrival's deliveries may not all be in `exchanges`. */
+  capped: boolean;
   isOpen: boolean;
   onToggle: () => void;
   cell: string;
@@ -218,8 +224,10 @@ function ArrivalRowView({
   // An exchange from before arrivals has nothing under it either: its row opens the exchange itself.
   const single = a.xchangeId ?? only?.id ?? null;
   const isShown = single ? openId === single : isOpen;
-  const values = delivered.find((x) => Object.keys(x.promotedProperties ?? {}).length > 0)?.promotedProperties;
-  const problem = routingFailed ?? delivered.find((x) => x.exception && (x.status === "failed" || x.status === "badResponse"));
+  // Some missing: the chips and the error line could leave out the worst one, so the counts stand in.
+  const partial = capped && delivered.length < a.deliveries - a.onHold;
+  const values = delivered.find((x) => Object.values(x.promotedProperties ?? {}).some((v) => !!v))?.promotedProperties;
+  const problem = partial ? routingFailed : routingFailed ?? delivered.find((x) => x.exception && (x.status === "failed" || x.status === "badResponse"));
   return (
     <>
       <tr
@@ -320,7 +328,7 @@ function ArrivalRowView({
                 <span className="text-xs text-ink-500">Runs as {only.partnerName}</span>
               )}
             </span>
-          ) : delivered.length > 1 ? (
+          ) : delivered.length > 1 && !partial ? (
             <DeliveryChips deliveries={delivered} onOpen={onOpen} />
           ) : (
             <DeliveryCounts a={a} />
