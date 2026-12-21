@@ -115,6 +115,9 @@ namespace SW.Bitween.Model
     {
         public int SubscriptionId { get; set; }
 
+        /// <summary>The scheduled job this is about; null for an aggregation.</summary>
+        public int? ScheduledJobId { get; set; }
+
         /// <summary>Finished runs in the recent window - in-progress runs are excluded, being neither.</summary>
         public int RecentTotal { get; set; }
 
@@ -224,6 +227,9 @@ namespace SW.Bitween.Model
     public class SubscriptionScheduleHealthModel
     {
         public int SubscriptionId { get; set; }
+
+        /// <summary>The scheduled job this is about; null for an aggregation.</summary>
+        public int? ScheduledJobId { get; set; }
 
         /// <summary>Schedules configured on the subscription.</summary>
         public int ScheduleCount { get; set; }

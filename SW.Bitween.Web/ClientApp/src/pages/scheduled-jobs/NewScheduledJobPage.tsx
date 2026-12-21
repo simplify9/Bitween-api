@@ -121,8 +121,10 @@ export function NewScheduledJobPage() {
 
 
   const create = useMutation({
-    mutationFn: () =>
-      api.createSubscription({
+    // Made as before, a subscription the server turns into a job and its route 1 - then the job is
+    // found by that route, since its own id is the job's to choose.
+    mutationFn: async () => {
+      const created = await api.createSubscription({
         type: "Receiving",
         name: draft.name,
         informationTypeId: draft.informationTypeId!,
@@ -140,11 +142,17 @@ export function NewScheduledJobPage() {
         dataSourceId: draft.dataSourceId,
         notifications: draft.notifications,
         enabled: draft.enable,
-      }),
-    onSuccess: (created) => {
+      });
+      // It is made either way: a failed lookup only means landing on the subscription instead,
+      // never an error that invites a second click and a second job.
+      const jobs = await api.listScheduledJobs().catch(() => []);
+      const job = jobs.find((j) => j.routes.some((r) => r.subscriptionId === created.id));
+      return job ? `/scheduled-jobs/${job.id}` : subscriptionPath(created.id);
+    },
+    onSuccess: (path) => {
       clear();
       void queryClient.invalidateQueries();
-      navigate(subscriptionPath(created.id, "Receiving"), { replace: true });
+      navigate(path, { replace: true });
     },
   });
 
@@ -271,7 +279,10 @@ export function NewScheduledJobPage() {
               kind="receiver"
               adapterId={draft.receiverId}
               properties={draft.receiverProperties}
-              onChange={(receiverId, receiverProperties) => update({ receiverId, receiverProperties })}
+              onChange={(receiverId, receiverProperties) =>
+                // A connection belongs to receivers that read a data source; another receiver drops it.
+                update({ receiverId, receiverProperties, dataSourceId: bindsToDataSource(receiverId, "receiver") ? draft.dataSourceId : null })
+              }
               disabled={false}
               required
             />

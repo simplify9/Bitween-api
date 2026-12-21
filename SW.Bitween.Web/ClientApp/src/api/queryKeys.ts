@@ -68,6 +68,12 @@ export const keys = {
       ["api-gateways", "attachments", id, params] as const,
   },
 
+  scheduledJobs: {
+    all: ["scheduled-jobs"] as const,
+    list: ["scheduled-jobs", "list"] as const,
+    detail: (id: number | string) => ["scheduled-jobs", "detail", id] as const,
+  },
+
   busGateways: {
     all: ["bus-gateways"] as const,
     list: ["bus-gateways", "list"] as const,

@@ -235,6 +235,8 @@ Receivers that read forward, such as database cursors and email bookmarks, can't
 
 If one item can't be read or submitted, it is left at the source and the run is recorded as failed, while the other items go through. An item is deleted only after its exchanges exist, so a failure never loses an item. An item can be received twice if deleting it at the source fails.
 
+**On screen.** A job's page is a canvas, like a gateway's: the source on the left, every route branching off it, the fallback last as **Otherwise**. A route's panel has its name pattern, labelled **File name** or **Email subject** after the receiver, its filter, **Runs as**, **Fallback** and **Runs**. With nothing selected, the job's panels are **Source**, **Schedule**, **When no route matches**, **Runs**, where each item shows the route it went to and items no route took are listed, and **History**. The subscriptions its routes run open on the subscription page.
+
 A job has no pause: it is on or off. **Receive now** runs it once, immediately, without changing its schedule. See [Scheduling](scheduling.md) for schedules, run history and schedule health.
 
 **Jobs made before routes.** Each was a `Receiving` subscription. It became a job under the same id, with that subscription as its first route and its partner, if it had one, as that route's Runs as. The subscription endpoints still create, read, update and delete a job through its subscription: its receiver, data source and schedules go to and come from the job. Deleting the subscription deletes a job that runs only it. The jobs' own endpoints are under `/api/scheduledjobs`; see [API reference](api-reference.md).

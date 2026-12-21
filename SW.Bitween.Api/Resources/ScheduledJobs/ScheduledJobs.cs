@@ -35,6 +35,7 @@ public class Get(BitweenDbContext dbContext, RequestContext requestContext, Adap
         var job = await JobReads.Query(dbContext).SingleOrDefaultAsync(j => j.Id == key)
                   ?? throw new SWNotFoundException(key.ToString());
         var row = await JobReads.Row(dbContext, job);
+        await JobReads.AddSteps(dbContext, row);
         row.ReceiverProperties = await Subscriptions.Get.Mask(startupValues, job.ReceiverId, row.ReceiverProperties);
         return row;
     }
@@ -196,6 +197,35 @@ public class RemoveRoute(BitweenDbContext dbContext, RequestContext requestConte
 
 internal static class JobReads
 {
+    /// <summary>What the canvas draws of each route's subscription, and whether its partner maps it their own way.</summary>
+    public static async Task AddSteps(BitweenDbContext dbContext, ScheduledJobRow row)
+    {
+        var subscriptionIds = row.Routes.Select(r => r.SubscriptionId!.Value).Distinct().ToList();
+        var subscriptions = await dbContext.Set<Subscription>().AsNoTracking()
+            .Where(s => subscriptionIds.Contains(s.Id))
+            .Select(s => new { s.Id, s.MapperId, s.HandlerId, s.ResponseMessageTypeName, s.PartnerId })
+            .ToDictionaryAsync(s => s.Id);
+        var own = (await dbContext.Set<PartnerMapping>().AsNoTracking()
+                .Where(m => subscriptionIds.Contains(m.SubscriptionId))
+                .Select(m => new { m.SubscriptionId, m.PartnerId }).ToListAsync())
+            .Select(m => (m.SubscriptionId, m.PartnerId)).ToHashSet();
+        var then = await Subscriptions.ThenSteps.OfAsync(dbContext, subscriptionIds);
+        foreach (var route in row.Routes)
+        {
+            var id = route.SubscriptionId!.Value;
+            if (subscriptions.TryGetValue(id, out var s))
+            {
+                route.MapperId = s.MapperId;
+                route.HandlerId = s.HandlerId;
+                route.ResponseMessageTypeName = s.ResponseMessageTypeName;
+            }
+            // A route with no partner of its own runs as its subscription's, mapping included.
+            var runsAs = route.PartnerId ?? (subscriptions.TryGetValue(id, out var sub) ? sub.PartnerId : null);
+            route.OwnMapping = runsAs is { } partnerId && own.Contains((id, partnerId));
+            route.Then = (then.GetValueOrDefault(id) ?? []).Select(Subscriptions.ThenSteps.ToModel).ToList();
+        }
+    }
+
     public static IQueryable<ScheduledJob> Query(BitweenDbContext dbContext) =>
         dbContext.Set<ScheduledJob>().AsNoTracking()
             .Include(j => j.Routes).ThenInclude(r => r.Subscription)

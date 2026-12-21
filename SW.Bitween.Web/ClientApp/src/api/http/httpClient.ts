@@ -13,6 +13,7 @@ import { exchangeMethods } from "./exchanges";
 import { gatewayMethods } from "./gateways";
 import { globalValuesMethods } from "./globalValues";
 import { subscriptionMethods } from "./subscriptions";
+import { scheduledJobMethods } from "./scheduledJobs";
 import { mapperMethods } from "./mappers";
 import { notifierMethods } from "./notifiers";
 import { connectionMethods } from "./connections";
@@ -41,6 +42,7 @@ export const httpClient: ApiClient = {
   ...workGroupMethods,
   ...retryPolicyMethods,
   ...subscriptionMethods,
+  ...scheduledJobMethods,
   ...categoryMethods,
   ...adapterMethods,
   ...adapterDraftMethods,

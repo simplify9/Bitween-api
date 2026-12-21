@@ -140,6 +140,7 @@ export function RouteBody({
   onEditPartner,
   onNewSubscription,
   fallbackTakenBy,
+  fallbackScope = "gateway",
 }: {
   draft: RouteDraft;
   onChange: (patch: Partial<RouteDraft>) => void;
@@ -167,6 +168,8 @@ export function RouteBody({
   onNewSubscription?: () => void;
   /** The route that is already the fallback here, which stops this one being one too. */
   fallbackTakenBy?: string;
+  /** What there is one fallback per: "caller", or the kind's own noun. */
+  fallbackScope?: string;
 }) {
   const partners = useQuery({ queryKey: keys.partners.list, queryFn: () => api.listPartners() });
   const subscriptions = useQuery({
@@ -201,7 +204,7 @@ export function RouteBody({
         <Checkbox
           label="Fallback"
           description={`Takes the ${arrivals} no other route picked up, so nothing goes unhandled. It has no filter of its own.`}
-          title={`A fallback route runs only when none of the other routes' filters matched. One per ${arrivals === "calls" ? "caller" : "gateway"}.`}
+          title={`A fallback route runs only when none of the other routes' filters matched. One per ${fallbackScope}.`}
           checked={draft.fallback}
           disabled={disabled || (!draft.fallback && !!fallbackTakenBy)}
           // A fallback has no filter of its own: the server refuses one that does.

@@ -8,7 +8,8 @@ import { pathOf, type PageId } from "../pages";
  * offering a way back to a list it never came from.
  */
 export const SUBSCRIPTION_PAGE: Record<SubscriptionType, PageId> = {
-  Receiving: "scheduledJob",
+  // A scheduled job's own page is the job's, by its id; the subscriptions its routes run open here.
+  Receiving: "subscription",
   Aggregation: "aggregation",
   Response: "responseSubscription",
   GatewayApiCall: "subscription",
