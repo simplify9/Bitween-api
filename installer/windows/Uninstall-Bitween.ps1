@@ -38,17 +38,25 @@ $configFile = Join-Path $installDir 'appsettings.Production.json'
 $config = if (Test-Path $configFile) { Get-Content $configFile -Raw | ConvertFrom-Json } else { $null }
 $dataDir = if ($config -and $config.CloudFiles) { $config.CloudFiles.RootPath } else { $null }
 $databaseType = if ($config -and $config.Bitween) { $config.Bitween.DatabaseType } else { $null }
+$adapterCache = Join-Path $env:ProgramData 'Bitween\adapters'
 
-if (-not ($Force -or $PSCmdlet.ShouldProcess("the Bitween service and $installDir", 'Remove'))) { return }
+# Removing the program folder would take a data folder inside it, asked for or not.
+if ($dataDir -and -not $RemoveData) {
+    $data = [IO.Path]::GetFullPath($dataDir).TrimEnd('\') + '\'
+    $program = [IO.Path]::GetFullPath($installDir).TrimEnd('\') + '\'
+    if ($data.StartsWith($program, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "The data folder ($dataDir) is inside the program folder ($installDir), so removing Bitween would delete it. Move it elsewhere first, or remove it too with -RemoveData."
+    }
+}
 
-Write-Host 'Stopping and removing the service'
-Stop-Service $ServiceName -ErrorAction SilentlyContinue
-& sc.exe delete $ServiceName | Out-Null
-$deadline = (Get-Date).AddSeconds(30)
-while ((Get-Service $ServiceName -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep 1 }
+# -Force only skips the question: -WhatIf still changes nothing.
+if ($Force -and -not $PSBoundParameters.ContainsKey('Confirm')) { $ConfirmPreference = 'None' }
+if (-not $PSCmdlet.ShouldProcess("the Bitween service and $installDir", 'Remove')) { return }
+$removeData = $RemoveData -and $PSCmdlet.ShouldProcess("$dataDir and $adapterCache, with every stored exchange file and adapter package", 'Delete')
 
-# The database stays, and its stored secrets can only be read with the key in the configuration:
-# kept, where only administrators can read it, for Install-Bitween.ps1 to use again.
+# First, while everything is still there: the database stays, and its stored secrets can only be
+# read with the key in the configuration. Kept where only administrators can read it, for
+# Install-Bitween.ps1 to use again, even if what follows stops part way.
 if (Test-Path $configFile) {
     if (-not (Test-Path $StateDir)) {
         New-Item -ItemType Directory $StateDir -Force | Out-Null
@@ -57,21 +65,37 @@ if (Test-Path $configFile) {
     Copy-Item $configFile (Join-Path $StateDir 'appsettings.Production.json') -Force
 }
 
+Write-Host 'Stopping and removing the service'
+Stop-Service $ServiceName -ErrorAction SilentlyContinue
+& sc.exe delete $ServiceName | Out-Null
+$deadline = (Get-Date).AddSeconds(30)
+while ((Get-Service $ServiceName -ErrorAction SilentlyContinue) -and (Get-Date) -lt $deadline) { Start-Sleep 1 }
+if (Get-Service $ServiceName -ErrorAction SilentlyContinue) {
+    # Windows deletes a service only once nothing holds it open, such as the Services window.
+    throw 'Windows has marked the Bitween service for deletion, but something still holds it open, such as the Services window. Close it, or restart the server, then run this again.'
+}
+
+$failed = @()
 Write-Host "Removing $installDir"
 Remove-Item $installDir -Recurse -Force -ErrorAction SilentlyContinue
+if (Test-Path $installDir) { $failed += $installDir }
 if ([Diagnostics.EventLog]::SourceExists($ServiceName)) { Remove-EventLog -Source $ServiceName }
 Remove-Item $StateFile -Force -ErrorAction SilentlyContinue
 
-$adapterCache = Join-Path $env:ProgramData 'Bitween\adapters'
-if ($RemoveData -and ($Force -or $PSCmdlet.ShouldProcess("$dataDir and $adapterCache, with every stored exchange file and adapter package", 'Delete'))) {
-    if ($dataDir) { Remove-Item $dataDir -Recurse -Force -ErrorAction SilentlyContinue }
-    Remove-Item $adapterCache -Recurse -Force -ErrorAction SilentlyContinue
-    $dataDir = $null
+if ($removeData) {
+    foreach ($folder in @($dataDir, $adapterCache) | Where-Object { $_ }) {
+        Write-Host "Deleting $folder"
+        Remove-Item $folder -Recurse -Force -ErrorAction SilentlyContinue
+        if (Test-Path $folder) { $failed += $folder }
+    }
+}
+if ($failed) {
+    throw "Bitween's service is removed, but these folders couldn't be deleted completely (a file in use?): $($failed -join ', '). Delete them by hand."
 }
 
 Write-Host ''
 Write-Host 'Bitween is removed. Still on this server, for a reinstall or to remove yourself:' -ForegroundColor Green
 if ($databaseType) { Write-Host "  - its $($DatabaseNames[$databaseType]) database 'bitween'" }
-if ($dataDir) { Write-Host "  - its data folder, $dataDir" }
+if ($dataDir -and -not $removeData) { Write-Host "  - its data folder, $dataDir" }
 Write-Host "  - RabbitMQ, with its user 'bitween'"
 Write-Host "  - its configuration, with the keys the database needs, installer logs and database backups, in $StateDir"
