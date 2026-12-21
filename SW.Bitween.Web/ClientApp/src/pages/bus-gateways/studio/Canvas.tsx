@@ -369,7 +369,7 @@ function ChecksNode({ lines, caller, selected, dirty, onSelect }: ChecksView) {
           {shown.map((l, i) => (
             <li key={i} className="flex items-center gap-1.5 text-[12px]">
               <span className={`min-w-0 flex-1 truncate ${l.off ? "text-warn-700" : "text-ink-700"}`}>{l.text}</span>
-              <span className="max-w-[45%] shrink-0 truncate rounded bg-ink-100 px-1.5 py-0.5 text-[10px] text-ink-600">
+              <span className="max-w-[60%] shrink-0 truncate rounded bg-ink-100 px-1.5 py-0.5 text-[10px] text-ink-600">
                 {l.from}
               </span>
             </li>
