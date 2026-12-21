@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Radar, Trash2 } from "lucide-react";
@@ -241,6 +241,18 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
     if (restoredAt !== null && gateway.isSuccess && gateway.dataUpdatedAt >= restoredAt) setRestoredAt(null);
   }, [restoredAt, gateway.isSuccess, gateway.dataUpdatedAt]);
   const seed = restoredAt === null ? g : undefined;
+
+  // A link to one route - from Exchanges, a shared address - opens with that route in view, wherever
+  // the canvas has it. Once, on load: after that the canvas is the user's to move.
+  const shownOnLoad = useRef(false);
+  useEffect(() => {
+    if (shownOnLoad.current || !g) return;
+    shownOnLoad.current = true;
+    if (typeof selection !== "number") return;
+    requestAnimationFrame(() =>
+      document.getElementById(`route-${selection}`)?.scrollIntoView({ block: "nearest", inline: "nearest" }),
+    );
+  }, [g, selection]);
 
   useEffect(() => {
     if (seed && name === null) setName(seed.name);

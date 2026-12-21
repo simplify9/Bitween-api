@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ALL_PERMISSIONS, apiPath, renderApp } from "../../../__tests__/support/renderApp";
 
 /**
@@ -110,6 +110,15 @@ describe("a richer canvas", () => {
     expect(await within(recent).findByText("AWB-9")).toBeTruthy();
     expect(within(recent).getByRole("link", { name: /AWB-9/ })).toHaveAttribute("href", "/exchanges?ids=x-1&group=flat");
     expect(within(recent).getByRole("link", { name: "See all" })).toHaveAttribute("href", "/exchanges?subscriptionId=41");
+  });
+
+  it("opens a linked route in view", async () => {
+    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
+    open("/bus-gateways/1?route=5&node=route");
+
+    await screen.findByRole("button", { name: "Route: Save to ERP" }, { timeout: 5000 });
+    await expect.poll(() => scrolled.mock.contexts.some((el) => (el as Element).id === "route-5")).toBe(true);
+    scrolled.mockRestore();
   });
 
   it("says when an idle route last ran, even before the 7 days counted", async () => {
