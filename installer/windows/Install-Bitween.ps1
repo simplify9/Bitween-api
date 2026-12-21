@@ -900,6 +900,15 @@ try {
             Write-Note 'Carrying on with the install that stopped part way.'
             Stop-Service $ServiceName -ErrorAction SilentlyContinue
         }
+        # It got as far as writing the configuration: that file, as an administrator may have
+        # corrected it, is what Bitween starts with. Its database is set up already.
+        $configFile = Join-Path $InstallDir 'appsettings.Production.json'
+        $keptConfig = if ($resuming -and (Test-Path $configFile)) { Get-Content $configFile -Raw | ConvertFrom-Json } else { $null }
+        if ($keptConfig) {
+            Write-Note "Using the configuration in $configFile."
+            $keptDataDir = Get-ConfigValue $keptConfig 'CloudFiles:RootPath'
+            if ($keptDataDir) { $DataDir = $keptDataDir }
+        }
 
         # Upgrades replace the program folder and uninstalling removes it: data inside it would go too.
         if ((Test-Inside $DataDir $InstallDir) -or (Test-Inside $InstallDir $DataDir)) {
@@ -910,7 +919,6 @@ try {
         # A run that stopped part way left its configuration, and an uninstall kept a copy: their
         # secrets are reused, so what was set up with them still matches. Above all the encryption
         # key, without which a database Bitween used before can't be read.
-        $configFile = Join-Path $InstallDir 'appsettings.Production.json'
         $previous = $null
         foreach ($candidate in $configFile, $SavedConfig) {
             if (Test-Path $candidate) {
@@ -928,12 +936,12 @@ try {
         $script:AdminPasswordText = (Get-ConfigValue $previous 'Bitween:InitialAdminPassword'), ((New-Secret 16) + '!a7Q') | Where-Object { $_ } | Select-Object -First 1
         if ($AdminPassword) { $script:AdminPasswordText = ConvertTo-PlainText $AdminPassword }
 
-        # Carrying on: the port it was given, unless another is asked for.
-        $previousUrls = if ($resuming) { [string](Get-ConfigValue $previous 'Urls') } else { '' }
-        if ($previousUrls -and -not $PSBoundParameters.ContainsKey('Port')) {
-            $Port = ([Uri]($previousUrls.Split(';')[0].Replace('*', 'localhost').Replace('+', 'localhost'))).Port
+        # Carrying on: the port its configuration has.
+        $previousUrls = if ($keptConfig) { [string](Get-ConfigValue $keptConfig 'Urls') } else { '' }
+        if ($previousUrls) {
+            $Port = ([Uri]($previousUrls.Split(';')[0].Replace('*', 'localhost').Replace('+', 'localhost').Replace('0.0.0.0', 'localhost'))).Port
         }
-        if (-not $PSBoundParameters.ContainsKey('Port')) { while (-not (Test-PortFree $Port)) { $Port++ } }
+        elseif (-not $PSBoundParameters.ContainsKey('Port')) { while (-not (Test-PortFree $Port)) { $Port++ } }
         elseif (-not (Test-PortFree $Port)) { Stop-Install "port $Port is in use. Choose another with -Port." }
         Write-Note "Bitween will listen on port $Port."
 
@@ -955,12 +963,19 @@ try {
         Install-RabbitMq
 
         Write-Step 'database' 'Database'
-        $db = Initialize-Database
-        Write-Done "$($DatabaseNames[$db.Type]) database '$DatabaseName' is ready."
+        if ($keptConfig) {
+            $db = [pscustomobject]@{ Type = Get-ConfigValue $keptConfig 'Bitween:DatabaseType'
+                ConnectionString = Get-ConfigValue $keptConfig 'ConnectionStrings:BitweenDb'; Existed = $Database -eq 'ConnectionString' }
+            Write-Done 'Set up by the earlier run.'
+        }
+        else {
+            $db = Initialize-Database
+            Write-Done "$($DatabaseNames[$db.Type]) database '$DatabaseName' is ready."
+        }
 
         Write-Step 'config' 'Configuration'
-        Write-Config $db $Port
-        Write-Done (Join-Path $InstallDir 'appsettings.Production.json')
+        if (-not $keptConfig) { Write-Config $db $Port }
+        Write-Done $configFile
 
         Write-Step 'start' 'Starting Bitween'
         $started = Get-Date
