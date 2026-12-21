@@ -336,7 +336,7 @@ function ArrivalRowView({
         </td>
         <td className={cell}>
           {only ? (
-            <span className="flex flex-col gap-1.5">
+            <span className="flex flex-col items-start gap-1.5">
               <StatusBadge status={only.status} />
               <PipelineCell x={only} />
             </span>
