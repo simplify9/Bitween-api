@@ -937,7 +937,8 @@ function NewAdapterButton() {
         )}
         <Button
           variant="primary"
-          disabled={languages.length === 0}
+          // Until the server answers: offered early, the list could lose every language under an open dialog.
+          disabled={support.isPending || languages.length === 0}
           aria-describedby={languages.length === 0 ? "new-adapter-why" : undefined}
           onClick={() => {
             if (!languages.some((l) => l.value === language)) setLanguage(languages[0].value);
