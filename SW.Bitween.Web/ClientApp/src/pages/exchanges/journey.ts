@@ -30,15 +30,18 @@ export function fileNotStored(x: Pick<ExchangeRow, "warning">, file: "output" | 
 }
 
 /**
+ * The server's own words for a refusal before mapping, at the start of the stored error (after the
+ * exception's type name, when it has one). Only there: a destination's answer quoted later in an
+ * error can say anything.
+ */
+const REFUSED = /^(?:[\w.]+Exception: )?(?:Refused by checks:|The document does not match the schema of )/;
+
+/**
  * Whether the delivery was refused before mapping: by its entry point's checks, its route's validator,
- * or its information type's schema. The server's own words start these failures.
+ * or its information type's schema.
  */
 export function refusedByChecks(x: Pick<ExchangeRow, "status" | "exception">): boolean {
-  return (
-    x.status === "failed" &&
-    !!x.exception &&
-    (x.exception.includes("Refused by checks:") || x.exception.includes("does not match the schema of"))
-  );
+  return x.status === "failed" && !!x.exception && REFUSED.test(x.exception);
 }
 
 /** Derives what happened at each pipeline stage from the row's fields. */

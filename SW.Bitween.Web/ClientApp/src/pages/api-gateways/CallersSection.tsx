@@ -375,7 +375,7 @@ function CallerDialog({
               />
               {checks.schemaCheck === false && (
                 <p role="status" className="mt-2 rounded-lg bg-warn-100 px-2.5 py-2 text-[12px] text-warn-700">
-                  Its calls that don't match the schema get in. Other callers are still checked.
+                  Its calls that don't match the schema get in. Other callers keep their existing checks.
                 </p>
               )}
             </Field>

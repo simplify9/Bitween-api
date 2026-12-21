@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Security.Claims;
 using System.Text;
 using System.Threading;
@@ -479,6 +480,49 @@ public class EntryCheckTests(BitweenFixture fixture)
         var refused = await Publish(docId, sub, "{\"status\":\"x\"}");
         Assert.False(refused.Success);
         Assert.Contains("awb is required", refused.Exception);
+    }
+
+    [Fact]
+    public async Task Saving_checks_clears_this_nodes_cache_without_waiting_for_the_broadcast()
+    {
+        var (_, sub) = await ArrangeBus(true, []);
+        int gatewayId, routeId;
+        await using (var scope = fixture.CreateScope())
+        {
+            var route = await scope.ServiceProvider.GetRequiredService<BitweenDbContext>().Set<Route>().AsNoTracking()
+                .SingleAsync(r => r.SubscriptionId == sub);
+            (gatewayId, routeId) = (route.BusGatewayId!.Value, route.Id);
+        }
+
+        await using var root = fixture.CreateScope();
+        var cache = root.ServiceProvider.GetRequiredService<IInfolinkCache>();
+        cache.Revoke();
+        Assert.Empty((await cache.RouteEntryAsync(routeId)).Checks.Rules);
+
+        await using (var scope = fixture.CreateScope())
+        {
+            scope.Superuser();
+            // The broadcast off: what other nodes hear isn't what clears this one.
+            var local = DispatchProxy.Create<IInfolinkCache, NoBroadcast>();
+            ((NoBroadcast)(object)local).Inner = cache;
+            await ActivatorUtilities.CreateInstance<Resources.EntryChecks.Save>(scope.ServiceProvider, local).Handle(new EntryChecksSave
+            {
+                EntryKind = "busGateway",
+                EntryId = gatewayId,
+                Checks = new Model.EntryChecks { Rules = [Rule(new ExistsSpec("$.awb"), "awb is required")] },
+            });
+        }
+
+        Assert.Equal("awb is required", Assert.Single((await cache.RouteEntryAsync(routeId)).Checks.Rules).Rule.Message);
+    }
+
+    /// <summary>The cache, but BroadcastRevoke tells no one.</summary>
+    public class NoBroadcast : DispatchProxy
+    {
+        public IInfolinkCache Inner { get; set; }
+
+        protected override object Invoke(MethodInfo targetMethod, object[] args) =>
+            targetMethod!.Name == nameof(IInfolinkCache.BroadcastRevoke) ? Task.CompletedTask : targetMethod.Invoke(Inner, args);
     }
 
     private async Task<int> ExchangeDocument(Api w)

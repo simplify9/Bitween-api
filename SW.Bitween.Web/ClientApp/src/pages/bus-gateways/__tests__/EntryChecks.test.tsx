@@ -51,12 +51,13 @@ const gateway = {
   },
 };
 
-function open() {
+function open({ server = { gateway }, renameFails = false }: { server?: { gateway: typeof gateway }; renameFails?: boolean } = {}) {
   const saved: unknown[] = [];
   const tested: unknown[] = [];
   const result = renderApp("/bus-gateways/1", {
     handlers: [
-      http.get(apiPath("/busgateways/1"), () => HttpResponse.json(gateway)),
+      http.get(apiPath("/busgateways/1"), () => HttpResponse.json(server.gateway)),
+      http.post(apiPath("/busgateways/1"), () => (renameFails ? new HttpResponse(null, { status: 500 }) : HttpResponse.json(null))),
       http.get(apiPath("/documents"), () => HttpResponse.json({ result: [shipment], totalCount: 1 })),
       http.post(apiPath("/entrychecks/save"), async ({ request }) => {
         saved.push(await request.json());
@@ -129,6 +130,38 @@ describe("an entry point's checks", () => {
     expect(await screen.findByText("It would be refused.")).toBeVisible();
     expect(screen.getByText("Required properties are missing: awb")).toBeVisible();
     expect(tested[0]).toMatchObject({ entryKind: "busGateway", entryId: 1, data: '{"status":"DELIVERED"}', partnerId: null });
+
+    // Its verdict is for that sample: editing it puts the verdict away.
+    await user.type(screen.getByRole("textbox", { name: "Sample document" }), " ");
+    expect(screen.queryByText("It would be refused.")).toBeNull();
+  });
+
+  it("shows checks changed elsewhere when they weren't touched here, and never writes the old ones back", async () => {
+    const server = { gateway };
+    const { queryClient } = open({ server });
+    await screen.findByRole("button", { name: "Checks" }, { timeout: 5000 });
+
+    server.gateway = { ...gateway, checks: { schemaCheck: true, rules: [] } };
+    await queryClient.invalidateQueries();
+
+    await expect.poll(() => within(screen.getByRole("button", { name: "Checks" })).queryByText("Only delivered shipments")).toBeNull();
+    expect(screen.queryByText(/Unsaved: the checks/)).toBeNull();
+  });
+
+  it("keeps checks that saved when a later part of the save fails", async () => {
+    const { user, saved } = open({ renameFails: true });
+
+    await user.click(await screen.findByRole("button", { name: "Checks" }, { timeout: 5000 }));
+    await user.click(within(await screen.findByRole("radiogroup", { name: "Check the schema" })).getByRole("radio", { name: "Off" }));
+    const title = screen.getByRole("textbox", { name: "Name" });
+    await user.clear(title);
+    await user.type(title, "Aramex shipments");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await expect.poll(() => saved.length).toBe(1);
+
+    await user.click(await screen.findByRole("button", { name: "Discard" }));
+    // The checks did save: Discard drops only the rename.
+    expect(within(screen.getByRole("radiogroup", { name: "Check the schema" })).getByRole("radio", { name: "Off" })).toBeChecked();
   });
 });
 
@@ -169,6 +202,10 @@ describe("a delivery the checks refused", () => {
     expect(refusedByChecks(refused)).toBe(true);
     expect(journeySummary(refused)).toBe("Failed while checking");
     expect(refusedByChecks(row("The document does not match the schema of 'Shipment':\n- awb"))).toBe(true);
+    // A destination's answer quoted in a handling error isn't a refusal here, whatever it says.
+    expect(
+      refusedByChecks(row("SW.Bitween.HttpException: The server answered 500: The document does not match the schema of 'Order'")),
+    ).toBe(false);
     expect(refusedByChecks(row("This mapper has no mapping rules configured."))).toBe(false);
   });
 });

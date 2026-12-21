@@ -139,7 +139,7 @@ export interface StudioKind<G extends StudioGateway, S = undefined> {
   /** Which kind of entry point its checks are saved and tested as; none: the kind has no checks. */
   entryKind?: EntryKind;
   /** An API gateway's callers, each with its own checks over the gateway's. */
-  checksCallers?: (gateway: G) => { partnerId: number; partnerName: string; checks: CallerChecks }[];
+  checksCallers?: (gateway: G) => { partnerId: number; partnerName: string; informationTypeId: number; checks: CallerChecks }[];
 
   runStates: RunStateOption<"running" | "off">[];
   /** The body of the dialog turning it on or off. */

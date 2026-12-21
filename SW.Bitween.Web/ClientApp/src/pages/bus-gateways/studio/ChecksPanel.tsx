@@ -166,17 +166,12 @@ function SampleTest({
   const [data, setData] = useState("");
   const [partner, setPartner] = useState("");
   const caller = callers?.find((c) => String(c.partnerId) === partner) ?? null;
-  const test = useMutation<EntryChecksTestResult>({
-    mutationFn: () =>
-      api.testEntryChecks({
-        entryKind,
-        entryId,
-        partnerId: caller?.partnerId ?? null,
-        data,
-        checks,
-        callerChecks: caller?.checks ?? null,
-      }),
-  });
+  const input = { entryKind, entryId, partnerId: caller?.partnerId ?? null, data, checks, callerChecks: caller?.checks ?? null };
+  const test = useMutation({ mutationFn: (sent: typeof input): Promise<EntryChecksTestResult> => api.testEntryChecks(sent) });
+  // A verdict is for what was tested: an edit to the sample, the caller or the checks puts it away,
+  // and one that comes back after such an edit never shows against the new inputs.
+  const current = JSON.stringify(test.variables) === JSON.stringify(input);
+  const result = current ? test.data : undefined;
   return (
     <div className="space-y-3 rounded-xl border border-ink-200 bg-ink-50/60 p-4">
       <div>
@@ -203,18 +198,18 @@ function SampleTest({
         placeholder='{"awb": "AWB-1"}'
         className="w-full rounded-md border-ink-200 bg-white font-mono text-[12px] text-ink-900 focus:border-focus-400 focus:ring-2 focus:ring-focus-100 focus:outline-none"
       />
-      <Button size="sm" busy={test.isPending} disabled={!data.trim()} onClick={() => test.mutate()} title="Check the sample now">
+      <Button size="sm" busy={test.isPending && current} disabled={!data.trim()} onClick={() => test.mutate(input)} title="Check the sample now">
         Test
       </Button>
-      <FormError>{test.error?.message}</FormError>
-      {test.data && (
+      <FormError>{current ? test.error?.message : undefined}</FormError>
+      {result && (
         <div className="space-y-2" aria-live="polite">
-          <p className={`text-sm font-medium ${test.data.passed ? "text-ok-700" : "text-danger-700"}`}>
-            {test.data.passed ? "It gets in." : "It would be refused."}
+          <p className={`text-sm font-medium ${result.passed ? "text-ok-700" : "text-danger-700"}`}>
+            {result.passed ? "It gets in." : "It would be refused."}
           </p>
-          {test.data.outcomes.length === 0 && <p className="text-[13px] text-ink-500">There is nothing to check.</p>}
+          {result.outcomes.length === 0 && <p className="text-[13px] text-ink-500">There is nothing to check.</p>}
           <ul className="space-y-1.5">
-            {test.data.outcomes.map((o, i) => (
+            {result.outcomes.map((o, i) => (
               <li key={i} className="flex items-start gap-2 text-[13px]">
                 {o.passed ? (
                   <Check className="mt-0.5 size-4 shrink-0 text-ok-600" aria-label="Passed" />

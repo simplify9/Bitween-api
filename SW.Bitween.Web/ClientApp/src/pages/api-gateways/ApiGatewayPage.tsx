@@ -170,7 +170,8 @@ const apiKind: StudioKind<ApiGatewayDetail, ApiGatewaySettings> = {
 
   load: (id) => api.getApiGateway(id),
   entryKind: "apiGateway",
-  checksCallers: (g) => g.callers.map((c) => ({ partnerId: c.partnerId, partnerName: c.partnerName, checks: c.checks })),
+  checksCallers: (g) =>
+    g.callers.map((c) => ({ partnerId: c.partnerId, partnerName: c.partnerName, informationTypeId: c.informationTypeId, checks: c.checks })),
   // Update replaces the record, so everything it takes is sent back: `inactive` above all, or a rename
   // would switch a gateway that is off back on.
   saveName: async (g, name) => void (await api.updateApiGateway(g.id, { name, urlName: g.urlName, inactive: g.inactive })),

@@ -85,7 +85,7 @@ describe("a caller's answers on one gateway", () => {
     const schema = within(dialog.getByRole("radiogroup", { name: "Schema for this caller" }));
     expect(schema.getByRole("radio", { name: "As the gateway (checked)" })).toBeChecked();
     await user.click(schema.getByRole("radio", { name: "Off" }));
-    expect(dialog.getByRole("status")).toHaveTextContent("Other callers are still checked");
+    expect(dialog.getByRole("status")).toHaveTextContent("Other callers keep their existing checks");
 
     await user.click(within(dialog.getByRole("radiogroup", { name: "Rules for this caller" })).getByRole("radio", { name: "None" }));
     await user.click(dialog.getByRole("button", { name: "Save" }));
