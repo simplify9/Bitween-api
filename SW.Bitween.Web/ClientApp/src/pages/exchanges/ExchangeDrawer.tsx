@@ -333,7 +333,7 @@ export function ExchangeDrawer({ x }: { x: ExchangeRow }) {
         <div className="flex flex-wrap items-center gap-2">
           {startedId ? (
             <p className="text-[13px] text-ok-600">
-              ✓ Retry started{startedId !== "scheduled" && <> - new exchange is at the top of the list</>}
+              ✓ Retry started{startedId !== "scheduled" && <> - the new attempt is in the retry chain below</>}
             </p>
           ) : x.scheduledRetryOn ? (
             <>
