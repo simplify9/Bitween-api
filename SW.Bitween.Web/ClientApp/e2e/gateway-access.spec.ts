@@ -293,12 +293,13 @@ test("deactivating a gateway on its page makes partner calls answer 503 until it
 
   await page.getByRole("radio", { name: "Off" }).click();
   await page.getByRole("dialog", { name: /^Turn .* off\?$/ }).getByRole("button", { name: "Turn off" }).click();
-  await expect(page.getByText("Deactivated", { exact: true })).toBeVisible();
+  // The badge beside its name says Off, as its switch does.
+  await expect(page.getByTitle(/^Off: this gateway runs nothing/)).toBeVisible();
   expect(await callGateway(request, g.urlName, { "X-Acme-Key": key })).toBe(503);
 
   await page.getByRole("radio", { name: "Running" }).click();
   await page.getByRole("dialog", { name: /^Turn .* on\?$/ }).getByRole("button", { name: "Turn on" }).click();
-  await expect(page.getByText("Deactivated", { exact: true })).toHaveCount(0);
+  await expect(page.getByTitle(/^Off: this gateway runs nothing/)).toHaveCount(0);
   expect(await callGateway(request, g.urlName, { "X-Acme-Key": key })).toBe(202);
 
   // Switching it off and on sends only the name, URL and state: the header has to survive that.
