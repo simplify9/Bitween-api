@@ -13,7 +13,10 @@
 [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
 param(
     # Also delete the stored exchange files and adapter packages. The database stays either way.
-    [switch]$RemoveData
+    [switch]$RemoveData,
+
+    # Don't ask before removing. Bitween Setup passes it, having asked in its own window.
+    [switch]$Force
 )
 
 $ErrorActionPreference = 'Stop'
@@ -36,7 +39,7 @@ $config = if (Test-Path $configFile) { Get-Content $configFile -Raw | ConvertFro
 $dataDir = if ($config -and $config.CloudFiles) { $config.CloudFiles.RootPath } else { $null }
 $databaseType = if ($config -and $config.Bitween) { $config.Bitween.DatabaseType } else { $null }
 
-if (-not $PSCmdlet.ShouldProcess("the Bitween service and $installDir", 'Remove')) { return }
+if (-not ($Force -or $PSCmdlet.ShouldProcess("the Bitween service and $installDir", 'Remove'))) { return }
 
 Write-Host 'Stopping and removing the service'
 Stop-Service $ServiceName -ErrorAction SilentlyContinue
@@ -60,7 +63,7 @@ if ([Diagnostics.EventLog]::SourceExists($ServiceName)) { Remove-EventLog -Sourc
 Remove-Item $StateFile -Force -ErrorAction SilentlyContinue
 
 $adapterCache = Join-Path $env:ProgramData 'Bitween\adapters'
-if ($RemoveData -and $PSCmdlet.ShouldProcess("$dataDir and $adapterCache, with every stored exchange file and adapter package", 'Delete')) {
+if ($RemoveData -and ($Force -or $PSCmdlet.ShouldProcess("$dataDir and $adapterCache, with every stored exchange file and adapter package", 'Delete'))) {
     if ($dataDir) { Remove-Item $dataDir -Recurse -Force -ErrorAction SilentlyContinue }
     Remove-Item $adapterCache -Recurse -Force -ErrorAction SilentlyContinue
     $dataDir = $null

@@ -64,12 +64,24 @@ param(
     [string]$PublicUrl,
 
     # Upgrade without backing up the database first.
-    [switch]$SkipBackup
+    [switch]$SkipBackup,
+
+    # Only report what this server has and what an install would do, as JSON. Changes nothing.
+    [switch]$Check,
+
+    # Also write progress as JSON records, one per line starting '##', for Bitween Setup to show.
+    [switch]$ForSetupApp
 )
 
 $ErrorActionPreference = 'Stop'
 # Here, not as the parameter's default: Windows PowerShell leaves $PSScriptRoot empty there.
 if (-not $Package) { $Package = Join-Path $PSScriptRoot 'bitween' }
+# Bitween Setup reads this output as UTF-8.
+if ($ForSetupApp -or $Check) { try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { } }
+# Bitween Setup passes secrets here rather than on the command line, which other programs can read.
+if (-not $AdminPassword -and $env:BITWEEN_ADMIN_PASSWORD) { $AdminPassword = ConvertTo-SecureString $env:BITWEEN_ADMIN_PASSWORD -AsPlainText -Force }
+if (-not $DatabaseAdminPassword -and $env:BITWEEN_DATABASE_ADMIN_PASSWORD) { $DatabaseAdminPassword = ConvertTo-SecureString $env:BITWEEN_DATABASE_ADMIN_PASSWORD -AsPlainText -Force }
+if (-not $ConnectionString -and $env:BITWEEN_CONNECTION_STRING) { $ConnectionString = $env:BITWEEN_CONNECTION_STRING }
 $ProgressPreference = 'SilentlyContinue'   # Invoke-WebRequest's progress bar makes it many times slower.
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
@@ -100,13 +112,25 @@ $DotnetReleases = 'https://dotnetcli.blob.core.windows.net/dotnet/release-metada
 
 #region Helpers
 
-function Write-Step([string]$Text) { Write-Host ''; Write-Host "== $Text" -ForegroundColor Cyan }
-function Write-Done([string]$Text) { Write-Host "   $Text" -ForegroundColor Green }
-function Write-Note([string]$Text) { Write-Host "   $Text" }
+# For Bitween Setup: one JSON record per line, straight to the output so the install log doesn't
+# repeat them.
+function Send-Record([hashtable]$Record) {
+    if (-not $ForSetupApp) { return }
+    [Console]::Out.WriteLine('##' + (ConvertTo-Json $Record -Compress -Depth 5))
+    [Console]::Out.Flush()
+}
+
+function Write-Step([string]$Id, [string]$Text) {
+    Write-Host ''; Write-Host "== $Text" -ForegroundColor Cyan
+    Send-Record @{ kind = 'step'; id = $Id; text = $Text }
+}
+function Write-Done([string]$Text) { Write-Host "   $Text" -ForegroundColor Green; Send-Record @{ kind = 'done'; text = $Text } }
+function Write-Note([string]$Text) { Write-Host "   $Text"; Send-Record @{ kind = 'note'; text = $Text } }
 
 function Stop-Install([string]$Text) {
     Write-Host ''
     Write-Host "Bitween was not installed: $Text" -ForegroundColor Red
+    Send-Record @{ kind = 'fail'; text = $Text }
     $script:Stopped = $Text
     throw $Text
 }
@@ -281,6 +305,77 @@ function Find-ErlangHome {
     $default = Join-Path $env:ProgramFiles 'Erlang OTP'
     if (Test-Path (Join-Path $default 'bin\erl.exe')) { return $default }
     $null
+}
+
+function Get-SqlServerVersion([string]$Service) {
+    $instance = if ($Service -eq 'MSSQLSERVER') { 'MSSQLSERVER' } else { $Service.Substring(6) }
+    $names = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL' -ErrorAction SilentlyContinue
+    if (-not $names -or -not $names.$instance) { return $null }
+    $setup = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Microsoft SQL Server\$($names.$instance)\Setup" -ErrorAction SilentlyContinue
+    if (-not $setup) { return $null }
+    $years = @{ 13 = '2016'; 14 = '2017'; 15 = '2019'; 16 = '2022'; 17 = '2025' }
+    $major = [int]($setup.Version.Split('.')[0])
+    if ($years.ContainsKey($major)) { "SQL Server $($years[$major]) $($setup.Edition)" } else { "SQL Server $($setup.Version)" }
+}
+
+function Test-Reachable([string]$Url) {
+    try { Invoke-WebRequest $Url -Method Head -UseBasicParsing -TimeoutSec 8 | Out-Null; $true }
+    catch { [bool]$_.Exception.Response }   # Any answer means the server got through.
+}
+
+# What -Check reports: what this server has, and what an install would do with it.
+function Get-ServerReport {
+    $os = Get-CimInstance Win32_OperatingSystem
+    $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+    $firstFree = 8080
+    while (-not (Test-PortFree $firstFree)) { $firstFree++ }
+    $portOwner = $null
+    if ($firstFree -ne 8080) {
+        $listener = Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($listener) { $portOwner = (Get-Process -Id $listener.OwningProcess -ErrorAction SilentlyContinue).ProcessName }
+    }
+    $sbin = Find-RabbitMqTools
+    $sql = Find-SqlServer
+    $pg = Find-PostgreSql
+    $mysql = Find-MySql
+    $drive = Get-PSDrive ($DataDir.Substring(0, 1)) -ErrorAction SilentlyContinue
+
+    $installed = $null
+    $path = Get-ServicePath $ServiceName
+    if ($path) {
+        $dir = Split-Path ($path.Trim('"')) -Parent
+        $configFile = Join-Path $dir 'appsettings.Production.json'
+        $config = if (Test-Path $configFile) { Get-Content $configFile -Raw | ConvertFrom-Json } else { $null }
+        $urls = Get-ConfigValue $config 'Urls'
+        $installed = [ordered]@{
+            installDir   = $dir
+            version      = (Get-Item (Join-Path $dir 'SW.Bitween.Web.exe') -ErrorAction SilentlyContinue).VersionInfo.ProductVersion
+            hasConfig    = [bool]$config
+            dataDir      = Get-ConfigValue $config 'CloudFiles:RootPath'
+            databaseType = Get-ConfigValue $config 'Bitween:DatabaseType'
+            url          = if ($urls) { $urls.Split(';')[0] } else { $null }
+        }
+    }
+
+    [ordered]@{
+        isAdmin     = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+        windows     = $os.Caption
+        build       = [int]$os.BuildNumber
+        supported   = [Environment]::Is64BitOperatingSystem -and [int]$os.BuildNumber -ge 17763
+        internet    = (Test-Reachable 'https://github.com') -and (Test-Reachable 'https://dotnetcli.blob.core.windows.net')
+        aspNetCore  = Test-AspNetCore10
+        rabbitMq    = if (Get-Service RabbitMQ -ErrorAction SilentlyContinue) { [ordered]@{ version = if ($sbin) { (Split-Path (Split-Path $sbin -Parent) -Leaf) -replace '^rabbitmq_server-', '' } else { $null } } } else { $null }
+        sqlServer   = if ($sql) { [ordered]@{ server = $sql.Server; name = Get-SqlServerVersion $sql.Service } } else { $null }
+        postgreSql  = if ($pg) { [ordered]@{ port = $pg.Port; version = Split-Path (Split-Path $pg.Bin -Parent) -Leaf } } else { $null }
+        mySql       = if ($mysql) { [ordered]@{ port = $mysql.Port } } else { $null }
+        port        = $firstFree
+        portOwner   = $portOwner
+        dataDir     = $DataDir
+        freeGb      = if ($drive) { [math]::Round($drive.Free / 1GB, 1) } else { $null }
+        installed   = $installed
+        savedConfig = Test-Path $SavedConfig
+        downloads   = [ordered]@{ postgreSql = $Downloads.PostgreSql.Version; rabbitMq = $Downloads.RabbitMQ.Version; erlang = $Downloads.Erlang.Version }
+    }
 }
 
 #endregion
@@ -653,6 +748,11 @@ function Save-State([string]$Version, [string]$DatabaseKind) {
 
 #endregion
 
+if ($Check) {
+    ConvertTo-Json (Get-ServerReport) -Depth 5 -Compress
+    exit 0
+}
+
 Assert-CanInstall
 New-Item -ItemType Directory $StateDir -Force | Out-Null
 Set-Access $StateDir @("$($Sid.System):(OI)(CI)F", "$($Sid.Administrators):(OI)(CI)F")
@@ -676,24 +776,24 @@ try {
         $config = Get-Content $configFile -Raw | ConvertFrom-Json
         $DataDir = Get-ConfigValue $config 'CloudFiles:RootPath'
         $installed = (Get-Item (Join-Path $InstallDir 'SW.Bitween.Web.exe') -ErrorAction SilentlyContinue).VersionInfo.ProductVersion
-        Write-Step "Upgrading Bitween $installed in $InstallDir to $version"
+        Write-Step 'upgrade' "Upgrading Bitween $installed in $InstallDir to $version"
 
         Install-AspNetCore
 
-        Write-Step 'Stopping Bitween'
+        Write-Step 'stop' 'Stopping Bitween'
         Stop-Service $ServiceName
         if (-not $SkipBackup) {
-            Write-Step 'Backing up the database'
+            Write-Step 'backup' 'Backing up the database'
             $backup = Backup-Database $config
             if (-not $backup) { Stop-Install "this script can't back up a $(Get-ConfigValue $config 'Bitween:DatabaseType') database that isn't on this server. Back it up yourself, then run again with -SkipBackup. Bitween is stopped; start it with: Start-Service $ServiceName" }
             Write-Done "Saved to $backup"
         }
 
-        Write-Step 'Replacing the program files'
+        Write-Step 'files' 'Replacing the program files'
         Copy-Program $from
         Register-Service
 
-        Write-Step 'Starting Bitween'
+        Write-Step 'start' 'Starting Bitween'
         $started = Get-Date
         Start-Service $ServiceName
         $urls = Get-ConfigValue $config 'Urls'
@@ -702,9 +802,10 @@ try {
         Wait-Bitween $port $started
         Save-State $version (Get-ConfigValue $config 'Bitween:DatabaseType')
         $summary = @("Bitween $version is running at http://localhost:$port") + $script:Notes
+        Send-Record @{ kind = 'result'; url = "http://localhost:$port"; version = $version; upgraded = $true; notes = $script:Notes }
     }
     else {
-        Write-Step "Installing Bitween $version"
+        Write-Step 'install' "Installing Bitween $version"
 
         # A run that stopped part way left its configuration, and an uninstall kept a copy: their
         # secrets are reused, so what was set up with them still matches. Above all the encryption
@@ -731,32 +832,32 @@ try {
         elseif (-not (Test-PortFree $Port)) { Stop-Install "port $Port is in use. Choose another with -Port." }
         Write-Note "Bitween will listen on port $Port."
 
-        Write-Step 'ASP.NET Core runtime'
+        Write-Step 'runtime' 'ASP.NET Core runtime'
         Install-AspNetCore
 
-        Write-Step 'Program files and service'
+        Write-Step 'files' 'Program files and service'
         Copy-Program $from
         Register-Service
         Write-Done "Installed in $InstallDir, service '$ServiceName'."
 
-        Write-Step 'Data folder'
+        Write-Step 'data' 'Data folder'
         New-Item -ItemType Directory $DataDir -Force | Out-Null
         # Bitween runs the adapter packages kept here: whoever can write it can run code as Bitween.
         Set-Access $DataDir @("$($Sid.System):(OI)(CI)F", "$($Sid.Administrators):(OI)(CI)F", "${ServiceAccount}:(OI)(CI)M")
         Write-Done $DataDir
 
-        Write-Step 'RabbitMQ'
+        Write-Step 'queue' 'RabbitMQ'
         Install-RabbitMq
 
-        Write-Step 'Database'
+        Write-Step 'database' 'Database'
         $db = Initialize-Database
         Write-Done "$($DatabaseNames[$db.Type]) database '$DatabaseName' is ready."
 
-        Write-Step 'Configuration'
+        Write-Step 'config' 'Configuration'
         Write-Config $db $Port
         Write-Done (Join-Path $InstallDir 'appsettings.Production.json')
 
-        Write-Step 'Starting Bitween'
+        Write-Step 'start' 'Starting Bitween'
         $started = Get-Date
         Start-Service $ServiceName
         Wait-Bitween $Port $started
@@ -766,6 +867,8 @@ try {
         if ($db.Existed) { $summary += "The database was already there, so the administrator keeps the password it had." }
         else { $summary += "Password: $($script:AdminPasswordText)   (you'll be asked to change it)" }
         $summary += $script:Notes
+        Send-Record @{ kind = 'result'; url = "http://localhost:$Port"; version = $version; upgraded = $false
+            existingDatabase = [bool]$db.Existed; adminEmail = $AdminEmail; notes = $script:Notes }
     }
 }
 catch {
