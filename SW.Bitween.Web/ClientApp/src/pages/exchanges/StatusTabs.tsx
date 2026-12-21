@@ -90,7 +90,7 @@ export function StatusTabs({
             on={!!grouped}
             onClick={onToggleGrouped}
             label="Group by arrival"
-            title="One row per call, message or file that came in, with its deliveries underneath. Its status is the worst of its deliveries. The counts on the tabs are still of exchanges, and exchanges from before arrivals were recorded only show ungrouped."
+            title="One row per call, message or file that came in, with its deliveries underneath. Its status is the worst of its deliveries. The counts on the tabs are still of exchanges. Exchanges from before arrivals were recorded are listed on their own."
           />
         )}
         <Switch

@@ -12,7 +12,8 @@ import { Badge, Button, EmptyState, LoadError, LoadingBlock } from "../../compon
 import { ConfirmDialog } from "../../components/ui/overlays";
 import { Pagination } from "../../components/ui/Pagination";
 import { Table } from "../../components/ui/Table";
-import { HealthBadge } from "../../components/config/shared";
+import { HealthBadge, WiredHealthBadge } from "../../components/config/shared";
+import { useSubscriptionRowsById } from "../../components/config/lookups";
 import { scheduleFault } from "../../components/config/subscriptionLabels";
 import { formatDateTime, formatDurationMs, timeAgo, timeUntil } from "../../lib/dates";
 import { keys } from "../../api/queryKeys";
@@ -105,6 +106,7 @@ export function ScheduledJobsPage() {
   const prod = useProdListing("subscriptions");
   const canOperate = useSessionCan("subscriptions.operate");
   const canSeeInfoTypes = useSessionCan("documents.view");
+  const subscriptionsById = useSubscriptionRowsById();
 
   const jobs = useQuery({ queryKey: keys.scheduledJobs.list, queryFn: () => api.listScheduledJobs() });
   const types = useQuery({ queryKey: keys.informationTypes.list, queryFn: () => api.listInformationTypes(), enabled: canSeeInfoTypes });
@@ -292,8 +294,21 @@ export function ScheduledJobsPage() {
                     </span>
                   );
                 return (
-                  <span className="block max-w-60 text-[13px] text-ink-700" title={names.join("\n")}>
-                    {names.length === 1 ? names[0] : `${names[0]} and ${names.length - 1} more`}
+                  <span className="flex flex-col items-start gap-1">
+                    <span className="block max-w-60 text-[13px] text-ink-700" title={names.join("\n")}>
+                      {names.length === 1 ? names[0] : `${names[0]} and ${names.length - 1} more`}
+                    </span>
+                    {/* The worst of what its routes run: one failing delivery is a job to look at. */}
+                    <WiredHealthBadge
+                      // Routes it has but could not be read say so, rather than "No routes".
+                      empty={j.routes.length === 0 ? "No routes" : j.routes.every((r) => r.inactive) ? "All routes off" : "Health unknown"}
+                      rows={j.routes
+                        .filter((r) => !r.inactive)
+                        .map((r) => subscriptionsById.get(r.subscriptionId))
+                        .filter((r) => r !== undefined)
+                        // A route's health is its deliveries', not the job's runs: those have their own column.
+                        .map((r) => ({ ...r, consecutiveFailures: r.deliveryFailures ?? r.consecutiveFailures }))}
+                    />
                   </span>
                 );
               },

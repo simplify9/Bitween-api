@@ -75,7 +75,7 @@ const around = [
 describe("grouping by arrival", () => {
   it("shows each arrival with its worst status, and opens to its deliveries", async () => {
     const asked: URLSearchParams[] = [];
-    const { user } = renderApp("/exchanges?group=arrival", {
+    const { user } = renderApp("/exchanges", {
       handlers: [
         ...around,
         http.get(apiPath("/arrivals"), () =>
@@ -105,26 +105,67 @@ describe("grouping by arrival", () => {
     expect(asked.some((q) => q.getAll("filter").includes("ArrivalId:1:a-1"))).toBe(true);
   });
 
-  it("offers the flat list while the server can't group yet", async () => {
-    const { user } = renderApp("/exchanges?group=arrival", {
+  it("groups by default, and shows the flat list on its own while the server can't group yet", async () => {
+    let flatAsked = 0;
+    renderApp("/exchanges", {
       handlers: [
         ...around,
         http.get(apiPath("/arrivals"), () =>
           HttpResponse.json({ ARRIVALS_NOT_READY: ["Grouping by arrival is available once its index is built."] }, { status: 400 }),
         ),
-        http.get(/\/api\/xchanges(\?|$)/, () => HttpResponse.json({ result: [], totalCount: 0 })),
+        http.get(/\/api\/xchanges(\?|$)/, () => {
+          flatAsked++;
+          return HttpResponse.json({ result: [], totalCount: 0 });
+        }),
       ],
     });
 
-    expect(await screen.findByText("Grouping by arrival isn't ready yet")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Show the flat list" }));
-    expect(await screen.findByRole("button", { name: "Group by arrival", pressed: false })).toBeTruthy();
+    expect(await screen.findByText(/Grouping by arrival starts in a few minutes/)).toBeTruthy();
+    await vi.waitFor(() => expect(flatAsked).toBeGreaterThan(0));
+    expect(screen.queryByRole("button", { name: "Group by arrival" })).toBeNull();
+  });
+
+  it("lists an exchange from before arrivals on its own, and opens it from its row", async () => {
+    const asked: string[] = [];
+    const { user } = renderApp("/exchanges", {
+      handlers: [
+        ...around,
+        http.get(apiPath("/arrivals"), () =>
+          HttpResponse.json({
+            result: [
+              arrival("x-old", {
+                kind: "Exchange",
+                xchangeId: "x-old",
+                entryId: 16,
+                entryName: "Orders to ERP",
+                inputName: null,
+                status: "Success",
+                deliveries: 1,
+                failed: 0,
+              }),
+            ],
+            totalCount: 1,
+          }),
+        ),
+        http.get(/\/api\/xchanges/, ({ request }) => {
+          asked.push(request.url);
+          return HttpResponse.json({ result: [], totalCount: 0 });
+        }),
+      ],
+    });
+
+    const row = (await screen.findByText("Exchange from before arrivals")).closest("tr")!;
+    expect(within(row).getByText("Orders to ERP")).toBeTruthy();
+    expect(within(row).queryByRole("button", { name: "Show its deliveries" })).toBeNull();
+    await user.click(row);
+    await vi.waitFor(() => expect(asked.some((u) => u.includes("x-old"))).toBe(true));
+    expect(asked.some((u) => u.includes("arrivalId"))).toBe(false);
   });
 
   it("refreshes the arrivals, not the hidden flat list, when Refresh is pressed", async () => {
     let arrivalsAsked = 0;
     let flatAsked = 0;
-    const { user } = renderApp("/exchanges?group=arrival", {
+    const { user } = renderApp("/exchanges", {
       handlers: [
         ...around,
         http.get(apiPath("/arrivals"), () => {
@@ -147,7 +188,7 @@ describe("grouping by arrival", () => {
   });
 
   it("opens an editor from the Arrival filter chip", async () => {
-    const { user } = renderApp("/exchanges?group=arrival&arrivalId=a-1", {
+    const { user } = renderApp("/exchanges?arrivalId=a-1", {
       handlers: [
         ...around,
         http.get(apiPath("/arrivals"), () => HttpResponse.json({ result: [arrival("a-1")], totalCount: 0 })),

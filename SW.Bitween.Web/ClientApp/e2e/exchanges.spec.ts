@@ -29,9 +29,27 @@ async function unretriedFailures(page: Page, count: number): Promise<string[]> {
   return ids;
 }
 
+test("the list is grouped by arrival unless asked for flat", async ({ page }) => {
+  await page.goto("exchanges");
+  const arrivals = page.locator("tr[data-arrival-id]").first();
+  // A fresh database may still be building the index grouping needs: the flat list stands in, and says so.
+  const notReady = page.getByText(/Grouping by arrival starts in a few minutes/);
+  // Wait for what the list answered, not the switch, which shows while it is still loading.
+  await expect(arrivals.or(notReady)).toBeVisible({ timeout: 15000 });
+  if (await notReady.isVisible()) {
+    await expect(page.getByRole("button", { name: "Group by arrival" })).toHaveCount(0);
+    return;
+  }
+  await expect(page.getByRole("button", { name: "Group by arrival", pressed: true })).toBeVisible();
+  await page.getByRole("button", { name: "Group by arrival" }).click();
+  await expect(page).toHaveURL(/group=flat/);
+  await expect(page.getByRole("button", { name: "Group by arrival", pressed: false })).toBeVisible();
+});
+
 test("exchanges list, filter, retry, bulk retry, create", async ({ page }) => {
   test.setTimeout(45000);
-  await page.goto("exchanges");
+  // The flat list: what selecting and retrying rows work on.
+  await page.goto("exchanges?group=flat");
   // Whatever the database holds: this used to pin to particular exchange ids and subscription
   // names from a seed that no longer exists, which made it a test of the fixtures, not the page.
   await expect(page.getByRole("row").nth(1)).toBeVisible({ timeout: 15000 });
@@ -120,7 +138,7 @@ test("queue health page loads with live consumer data", async ({ page }) => {
  */
 test("a retried exchange shows its chain and sends you to the newest attempt", async ({ page }) => {
   test.setTimeout(60000);
-  await page.goto("exchanges?status=failed");
+  await page.goto("exchanges?group=flat&status=failed");
   await expect(page.getByRole("row").nth(1)).toBeVisible({ timeout: 15000 });
   await page.getByLabel("Refresh interval").selectOption("0");
 

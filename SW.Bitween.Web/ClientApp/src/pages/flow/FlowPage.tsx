@@ -26,6 +26,7 @@ import { subscriptionPath } from "../../lib/subscriptionPaths";
 export function FlowPage() {
   const canSeeApi = useSessionCan("api-gateways.view");
   const canSeeBus = useSessionCan("bus-gateways.view");
+  const canSeeJobs = useSessionCan("subscriptions.view");
 
   const subscriptions = useSubscriptionsCache();
   const informationTypes = useQuery({
@@ -36,6 +37,11 @@ export function FlowPage() {
     queryKey: keys.apiGateways.list,
     queryFn: () => api.listApiGateways(),
     enabled: canSeeApi,
+  });
+  const scheduledJobs = useQuery({
+    queryKey: keys.scheduledJobs.list,
+    queryFn: () => api.listScheduledJobs(),
+    enabled: canSeeJobs,
   });
   const [showingOmitted, setShowingOmitted] = useState(false);
   const busGateways = useQuery({
@@ -49,10 +55,11 @@ export function FlowPage() {
       buildFlowGraph({
         apiGateways: apiGateways.data ?? [],
         busGateways: busGateways.data ?? [],
+        scheduledJobs: scheduledJobs.data ?? [],
         informationTypes: informationTypes.data ?? [],
         subscriptions: subscriptions.data ?? [],
       }),
-    [apiGateways.data, busGateways.data, informationTypes.data, subscriptions.data],
+    [apiGateways.data, busGateways.data, scheduledJobs.data, informationTypes.data, subscriptions.data],
   );
 
   // Laid out here rather than inside the map: the page's own loop banner needs to
@@ -63,12 +70,21 @@ export function FlowPage() {
     subscriptions.isPending ||
     informationTypes.isPending ||
     (canSeeApi && apiGateways.isPending) ||
-    (canSeeBus && busGateways.isPending);
+    (canSeeBus && busGateways.isPending) ||
+    (canSeeJobs && scheduledJobs.isPending);
 
   if (pending) return <LoadingBlock label="Reading the topology…" />;
 
+  // A list that failed to load reads as one with nothing in it: say which, so a missing job isn't taken for none.
+  const failed = [
+    canSeeApi && apiGateways.isError && { name: "API gateways", q: apiGateways },
+    canSeeBus && busGateways.isError && { name: "bus gateways", q: busGateways },
+    canSeeJobs && scheduledJobs.isError && { name: "scheduled jobs", q: scheduledJobs },
+  ].filter((f) => !!f);
+
   const attention = graph.nodes.filter((n) => n.warning);
   const gateways = graph.nodes.filter((n) => n.kind === "busGateway" || n.kind === "apiGateway").length;
+  const jobs = graph.nodes.filter((n) => n.id.startsWith("sj:")).length;
   const messages = graph.nodes.filter((n) => n.kind === "message").length;
 
   return (
@@ -77,12 +93,12 @@ export function FlowPage() {
         <div>
           <h1 className="text-[22px] font-semibold tracking-tight text-ink-900">Flow map</h1>
           <p className="mt-0.5 text-sm text-ink-500">
-            Every gateway, and the bus messages that carry work between them. Click anything to open it.
+            Every gateway and scheduled job, and the bus messages that carry work between them. Click anything to open it.
           </p>
         </div>
         <div className="flex flex-col items-end gap-1.5">
           <p className="text-[12px] text-ink-500 tabular-nums">
-            {gateways} {gateways === 1 ? "gateway" : "gateways"} · {messages}{" "}
+            {gateways} {gateways === 1 ? "gateway" : "gateways"} · {jobs} {jobs === 1 ? "job" : "jobs"} · {messages}{" "}
             {messages === 1 ? "message" : "messages"}
             {graph.omitted.length > 0 && (
               <>
@@ -103,6 +119,20 @@ export function FlowPage() {
           <FlowLegend />
         </div>
       </header>
+
+      {failed.length > 0 && (
+        <div className="mx-4 mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-warn-100 px-3.5 py-2.5 text-[13px] text-warn-700 sm:mx-6">
+          <span>The map is missing its {failed.map((f) => f.name).join(" and ")}: they could not be read.</span>
+          <button
+            type="button"
+            className="link font-medium"
+            title="Read them again"
+            onClick={() => failed.forEach((f) => void f.q.refetch())}
+          >
+            Try again
+          </button>
+        </div>
+      )}
 
       {/* A list rather than nodes on the canvas: with no gateway and no response they would
           float unconnected, which says less than their names do. */}

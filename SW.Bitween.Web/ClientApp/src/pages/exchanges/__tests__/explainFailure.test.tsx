@@ -23,7 +23,7 @@ const FAILED = {
 };
 
 function openFailed(aiConfigured: boolean, onExplain = () => {}) {
-  return renderApp(`/exchanges?ids=${EXCHANGE_ID}`, {
+  return renderApp(`/exchanges?group=flat&ids=${EXCHANGE_ID}`, {
     config: { aiConfigured },
     handlers: [
       http.get(apiPath("/xchanges"), () => HttpResponse.json({ result: [FAILED], totalCount: 1 })),

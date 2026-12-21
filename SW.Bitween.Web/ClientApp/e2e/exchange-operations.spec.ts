@@ -101,7 +101,7 @@ test("selecting all matching failures across pages and retrying them with re-res
     // The fix: deliver somewhere that answers. Only a retry that re-resolves picks it up.
     await changeDeliveryUrl(page, id, endpoint.url);
 
-    await page.goto(`exchanges?subscriptionId=${id}&status=failed&latest=1`);
+    await page.goto(`exchanges?group=flat&subscriptionId=${id}&status=failed&latest=1`);
     await page.getByLabel("Refresh interval").selectOption("0");
     await expect(page.getByRole("checkbox", { name: /^Select [0-9a-f]{32}$/ })).toHaveCount(25);
     await page.getByRole("checkbox", { name: "Select all on this page" }).check();

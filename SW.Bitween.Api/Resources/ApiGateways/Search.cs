@@ -62,7 +62,29 @@ namespace SW.Bitween.Resources.ApiGateways
                 .ToDictionary(g => g.Id);
             foreach (var row in result)
                 if (gateways.TryGetValue(row.Id, out var gateway))
+                {
                     row.Partners = GatewayRouting.Attachments(gateway, null);
+                    // What the list and the flow map draw: who calls it and where calls go, without
+                    // each route's steps, which only the gateway's own page needs.
+                    row.Callers = gateway.Callers.OrderBy(c => c.Partner.Name).Select(c => new ApiGatewayCallerDto
+                    {
+                        PartnerId = c.PartnerId,
+                        PartnerName = c.Partner.Name,
+                        DocumentId = c.DocumentId,
+                    }).ToList();
+                    row.Routes = gateway.Routes.OrderBy(r => r.Id).Select(r => new ApiGatewayRouteDto
+                    {
+                        Id = r.Id,
+                        Name = r.Name,
+                        SubscriptionId = r.SubscriptionId,
+                        SubscriptionName = r.Subscription?.Name,
+                        Callers = r.Callers.Select(c => c.PartnerId).OrderBy(id => id).ToList(),
+                        AnswersCaller = r.AnswersCaller,
+                        Inactive = r.Inactive,
+                        Fallback = r.Fallback,
+                        DocumentId = r.Subscription?.DocumentId ?? 0,
+                    }).ToList();
+                }
 
             return new SearchyResponse<ApiGatewayRow>
             {

@@ -106,7 +106,10 @@ namespace SW.Bitween.Resources.Subscriptions
 
             model.DocumentId = documentId;
 
-            var entity = new Subscription(model.Name, documentId, type);
+            // A scheduled job's route runs a Receiving subscription, which has a constructor of its own.
+            var entity = type == SubscriptionType.Receiving
+                ? new Subscription(model.Name, documentId, (int?)null)
+                : new Subscription(model.Name, documentId, type);
 
             // The same code an ordinary create runs, so a field cannot work through one door
             // and not the other.

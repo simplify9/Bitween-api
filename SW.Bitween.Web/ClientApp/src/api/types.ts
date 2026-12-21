@@ -1005,6 +1005,8 @@ export interface SubscriptionRow {
   paused: boolean;
   isRunning: boolean;
   consecutiveFailures: number;
+  /** Its deliveries' run of failures; differs only for a scheduled job's subscription, where consecutiveFailures is the job's runs. */
+  deliveryFailures?: number;
   lastException: string | null;
   scheduleSummary?: string;
   /**
@@ -1265,6 +1267,10 @@ export interface ApiGateway {
 export interface ApiGatewayRow extends ApiGateway {
   partnerCount: number;
   attachments: ApiGatewayAttachment[];
+  /** Who may call it. The list has their names only; the gateway's own page has the rest. */
+  callers: { partnerId: number; partnerName: string; informationTypeId: number }[];
+  /** Where calls go. The list leaves out each route's steps. */
+  routes: ApiGatewayRoute[];
 }
 /** A status and an optional body an API gateway answers a call with. */
 export interface GatewayAnswer {
@@ -1882,7 +1888,9 @@ export type ArrivalKind =
   | "ScheduledJob"
   | "PartnerEndpoint"
   | "ByHand"
-  | "Rehearsal";
+  | "Rehearsal"
+  /** An exchange from before arrivals were recorded, listed on its own. */
+  | "Exchange";
 
 /** The worst of an arrival's deliveries; `NoRoute` when nothing matched it. */
 export type ArrivalStatus = "Failed" | "BadResponse" | "OnHold" | "Processing" | "Success" | "NoRoute";
@@ -1891,6 +1899,8 @@ export type ArrivalStatus = "Failed" | "BadResponse" | "OnHold" | "Processing" |
 export interface ArrivalRow {
   id: string;
   kind: ArrivalKind;
+  /** Set on an `Exchange` row only: the exchange it is. */
+  xchangeId: string | null;
   entryId: number | null;
   entryName: string | null;
   informationTypeId: number;

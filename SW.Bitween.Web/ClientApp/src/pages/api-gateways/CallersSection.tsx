@@ -65,6 +65,14 @@ export function CallersSection({ gateway: g, canEdit }: { gateway: ApiGatewayDet
                 <Link to={`/partners/${c.partnerId}`} className="font-medium text-ink-800 hover:link">
                   {c.partnerName}
                 </Link>
+                {takesTokens && c.partnerLoginIdentity && (
+                  <code
+                    className="font-mono text-[11px] text-ink-500"
+                    title="The login server identity a token must name to call as this partner"
+                  >
+                    {c.partnerLoginIdentity}
+                  </code>
+                )}
                 {takesTokens && !c.partnerLoginIdentity && (
                   <Badge
                     tone="warn"

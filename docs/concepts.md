@@ -93,7 +93,7 @@ An **arrival** is one thing that came in: an API gateway call, a message from th
 
 An arrival has no status of its own. Its status is the worst of its exchanges' latest attempts: *Failed* if any delivery failed, then *Bad response*, *On hold* (waiting for a paused subscription), *Processing*, and *Success* when every delivery succeeded. An arrival nothing matched is *No route*. A failed delivery that a retry then delivered counts as delivered.
 
-Exchanges from before arrivals were recorded have none.
+Exchanges from before arrivals were recorded have none. The grouped Exchanges list shows each of them as a row of its own.
 
 ## Result
 
