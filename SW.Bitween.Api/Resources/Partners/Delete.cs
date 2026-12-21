@@ -62,14 +62,23 @@ namespace SW.Bitween.Resources.Partners
             if (apiGateways.Length > 0)
                 heldBy.Add($"an attachment on {Describe(apiGateways)}");
 
-            var busGateways = await dbContext.Set<BusGatewayRoute>()
-                .Where(r => r.PartnerId == key)
+            var busGateways = await dbContext.Set<Route>()
+                .Where(r => r.PartnerId == key && r.BusGatewayId != null)
                 .Select(r => r.BusGateway.Name)
                 .Distinct()
                 .Take(MaxNamed + 1)
                 .ToArrayAsync();
             if (busGateways.Length > 0)
                 heldBy.Add($"a route on {Describe(busGateways)}");
+
+            var thenSteps = await dbContext.Set<Route>()
+                .Where(r => r.PartnerId == key && r.AfterSubscriptionId != null)
+                .Select(r => r.AfterSubscription.Name)
+                .Distinct()
+                .Take(MaxNamed + 1)
+                .ToArrayAsync();
+            if (thenSteps.Length > 0)
+                heldBy.Add($"a Then step of {Describe(thenSteps)}");
 
             // Removed accounts don't count: they can't sign in, and a partner they still point at
             // can go, leaving them pointing at nothing.

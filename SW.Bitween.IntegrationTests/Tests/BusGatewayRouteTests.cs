@@ -150,7 +150,7 @@ public class BusGatewayRouteTests(BitweenFixture fixture)
         Assert.Equal(documentId, created.DocumentId);
         Assert.Equal(SubscriptionType.BusGateway, created.Type);
         Assert.False(created.Inactive);
-        Assert.True(await db.Set<BusGatewayRoute>()
+        Assert.True(await db.Set<Route>()
             .AnyAsync(r => r.BusGatewayId == gatewayId && r.SubscriptionId == created.Id));
     }
 
@@ -194,7 +194,7 @@ public class BusGatewayRouteTests(BitweenFixture fixture)
 
         await using var scope = fixture.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
-        var route = await db.Set<BusGatewayRoute>().SingleAsync(r => r.Id == routeId);
+        var route = await db.Set<Route>().SingleAsync(r => r.Id == routeId);
 
         Assert.Equal(replacement, route.SubscriptionId);
         Assert.Equal("channel is one of [pos]", route.MatchExpression.ToString());
@@ -218,7 +218,7 @@ public class BusGatewayRouteTests(BitweenFixture fixture)
         await using var check = fixture.CreateScope();
         var db = check.ServiceProvider.GetRequiredService<BitweenDbContext>();
         Assert.False(await db.Set<BusGateway>().AnyAsync(g => g.Id == gatewayId));
-        Assert.False(await db.Set<BusGatewayRoute>().AnyAsync(r => r.BusGatewayId == gatewayId));
+        Assert.False(await db.Set<Route>().AnyAsync(r => r.BusGatewayId == gatewayId));
 
         // The route goes, the integration stays. It is configuration in its own right, and
         // deleting it here would be silent data loss dressed up as tidying.
@@ -244,8 +244,8 @@ public class BusGatewayRouteTests(BitweenFixture fixture)
 
         await using var check = fixture.CreateScope();
         var db = check.ServiceProvider.GetRequiredService<BitweenDbContext>();
-        Assert.False(await db.Set<BusGatewayRoute>().AnyAsync(r => r.Id == first));
-        Assert.True(await db.Set<BusGatewayRoute>().AnyAsync(r => r.Id == second));
+        Assert.False(await db.Set<Route>().AnyAsync(r => r.Id == first));
+        Assert.True(await db.Set<Route>().AnyAsync(r => r.Id == second));
     }
     [Fact]
     public async Task A_route_name_is_kept_when_an_update_sends_none_and_cleared_by_an_empty_one()

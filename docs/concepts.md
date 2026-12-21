@@ -64,7 +64,8 @@ A subscription holds:
 - **Data source.** A broker or database connection that the subscription's adapters run through. See [Data sources](data-sources.md).
 - **Match expression.** A filter over the payload, used by internal subscriptions. Bus gateway routes carry their own.
 - **Schedules** for scheduled jobs and aggregations. See [Scheduling](scheduling.md).
-- **Response routing.** A bus message type name to publish the handler's response under. Older subscriptions may instead feed the response straight into another subscription.
+- **Then steps.** What runs after a delivery: response subscriptions, each passed the reply or the original file, with an optional condition and partner. Every step whose condition matches runs, unless the delivery got a bad response and the step's response subscription doesn't also run on a bad response. See [Response routing](exchange-pipeline.md#6-response-routing).
+- **Response message type name.** A bus message type name to publish the handler's response under.
 - **Retry policy.** Either a shared policy or an inline one. See [Retries and alerts](retries-and-alerts.md).
 - **Work group** and **category.**
 - **State.** Inactive, paused, the running flag, consecutive failures and the last exception.

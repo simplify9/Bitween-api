@@ -12,7 +12,7 @@ export const ENTITY_LABEL: Record<string, string> = {
   ApiGateway: "API gateway",
   ApiGatewayPartner: "Gateway attachment",
   BusGateway: "Bus gateway",
-  BusGatewayRoute: "Bus gateway route",
+  Route: "Route or Then step",
   WorkGroup: "Work group",
   RetryPolicy: "Retry policy",
   RetryAlertOverride: "Retry alert override",

@@ -52,7 +52,7 @@ public static class AuditPolicy
         // and the trail is how a partner's change is seen and undone.
         typeof(PartnerMapping),
         typeof(BusGateway),
-        typeof(BusGatewayRoute),
+        typeof(Route),
         typeof(WorkGroup),
         typeof(RetryPolicy),
         typeof(RetryAlertOverride),

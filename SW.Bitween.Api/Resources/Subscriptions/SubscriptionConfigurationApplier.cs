@@ -86,18 +86,7 @@ internal static class SubscriptionConfigurationApplier
         entity.DataSourceId = model.DataSourceId;
         entity.CategoryId = model.CategoryId;
         entity.WorkGroupId = model.WorkGroupId;
-        entity.ResponseSubscriptionId = model.ResponseSubscriptionId;
-        if (model.NewResponseSubscription != null)
-        {
-            if (model.ResponseSubscriptionId != null)
-                throw new SWValidationException(ResponseRoutingValidation.Code,
-                    "Hand the response to an existing response subscription or to a new one, not both.");
-
-            // Staged, not saved: EF inserts it first and fills ResponseSubscriptionId from it on the
-            // caller's one save, so a subscription pointing at one that was never committed can't happen.
-            entity.ResponseSubscription = await InlineIntegration.Stage(dbContext, adapterRequirements,
-                model.NewResponseSubscription, model.NewResponseSubscription.DocumentId, SubscriptionType.Response);
-        }
+        await ThenSteps.Apply(dbContext, adapterRequirements, entity, model);
         entity.ResponseMessageTypeName = model.ResponseMessageTypeName;
         entity.RunOnBadResponses = model.RunOnBadResponses;
         if (model.AutoPauseAfterFailures is < 1 or > 1000)

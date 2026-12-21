@@ -159,6 +159,13 @@ A bus gateway receives documents published to Bitween's internal RabbitMQ bus, o
 
 Every matching route runs, so one message can start several pipelines. Deactivating a gateway stops its routes from matching without deleting them.
 
+A message reaches only the routes set up on the source it came from:
+
+- **From a customer's broker:** the routes of the gateway reading that endpoint, and nothing else.
+- **On the internal bus:** the routes of every gateway of the type that reads the internal bus, and the internal (legacy) subscriptions of the type.
+
+So two gateways for one information type, one on the internal bus and one on a broker, never run each other's routes.
+
 ### Publishing a message
 
 Publish the raw document as the message body under the bus message type name through the SimplyWorks bus, for example with `IPublish.Publish("order-created", json)` from another SimplyWorks service. The bus request context's correlation id becomes the exchange's correlation id.
@@ -196,7 +203,7 @@ An aggregation rolls finished exchanges of one subscription into a single exchan
 
 ## Internal subscriptions (legacy)
 
-An internal subscription runs for every document of its information type whose payload passes its match expression. Documents reach it from the bus, from the SYSTEM partner posting to the legacy endpoint, or from an exchange created by hand for an information type. The UI marks this type as legacy. Bus gateways do the same job and add routes, partners and deactivation.
+An internal subscription runs for every document of its information type whose payload passes its match expression. Documents reach it from the internal bus (never from a customer's broker), from the SYSTEM partner posting to the legacy endpoint, or from an exchange created by hand for an information type. The UI marks this type as legacy. Bus gateways do the same job and add routes, partners and deactivation.
 
 ## API call subscriptions (legacy)
 

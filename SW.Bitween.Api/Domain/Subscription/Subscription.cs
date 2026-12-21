@@ -179,12 +179,6 @@ public class Subscription : BaseEntity
         RunningSince = null;
     }
     public bool Inactive { get; set; }
-    public int? ResponseSubscriptionId { get; set; }
-    /// <summary>
-    /// Only ever set to a response subscription being created alongside this one, so EF inserts
-    /// it first and fills <see cref="ResponseSubscriptionId"/> in the same save. Never loaded.
-    /// </summary>
-    public Subscription ResponseSubscription { get; set; }
     public string ResponseMessageTypeName { get; set; }
     /// <summary>Response type only; see <see cref="SubscriptionConfiguration.RunOnBadResponses"/>.</summary>
     public bool RunOnBadResponses { get; set; }

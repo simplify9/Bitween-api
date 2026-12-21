@@ -108,6 +108,9 @@ public class SubscriptionRevisions(BitweenDbContext dbContext, AdapterStartupVal
         var configuration = JObject.FromObject(current, Json);
         foreach (var name in configuration.Properties().Select(p => p.Name).Where(NotConfiguration.Contains).ToList())
             configuration.Remove(name);
+        // A step's target name is read along, not saved: renaming that subscription isn't a change to this one.
+        foreach (var step in (configuration["then"] as JArray ?? []).OfType<JObject>())
+            step.Remove("subscriptionName");
         var snapshot = configuration.ToString(Formatting.None);
 
         var last = await dbContext.Set<SubscriptionRevision>().AsNoTracking()

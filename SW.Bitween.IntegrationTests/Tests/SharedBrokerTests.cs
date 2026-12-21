@@ -426,7 +426,7 @@ public class SharedBrokerTests(BitweenFixture fixture)
 
         if (withSubscription)
         {
-            db.Add(new BusGatewayRoute { BusGatewayId = gateway.Id, SubscriptionId = subscriptionId });
+            db.Add(new Route { BusGatewayId = gateway.Id, SubscriptionId = subscriptionId });
             await db.SaveChangesAsync();
         }
 

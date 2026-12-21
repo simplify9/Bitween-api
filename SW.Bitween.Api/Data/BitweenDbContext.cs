@@ -238,14 +238,17 @@ namespace SW.Bitween
                     .OnDelete(DeleteBehavior.Cascade);
             });
 
-            modelBuilder.Entity<BusGatewayRoute>(bgr =>
+            modelBuilder.Entity<Route>(bgr =>
             {
-                bgr.ToTable("BusGatewayRoutes");
+                bgr.ToTable("Routes");
                 bgr.HasKey(i => i.Id);
                 bgr.Property(i => i.Id).ValueGeneratedOnAdd();
                 bgr.Property(i => i.Name).HasMaxLength(SW.Bitween.Model.BusGatewayRouteCreate.NameMaxLength);
                 bgr.HasOne(p => p.BusGateway).WithMany(p => p.Routes).HasForeignKey(p => p.BusGatewayId)
-                    .OnDelete(DeleteBehavior.Restrict);
+                    .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+                // A subscription's Then steps. Restrict: deleting it removes them first, by hand.
+                bgr.HasOne(p => p.AfterSubscription).WithMany().HasForeignKey(p => p.AfterSubscriptionId)
+                    .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
                 bgr.HasOne(p => p.Subscription).WithMany().HasForeignKey(p => p.SubscriptionId)
                     .OnDelete(DeleteBehavior.Restrict);
                 bgr.HasOne(p => p.Partner).WithMany().HasForeignKey(p => p.PartnerId)
@@ -338,8 +341,6 @@ namespace SW.Bitween
                 b.HasOne<DataSource>().WithMany().HasForeignKey(p => p.DataSourceId).IsRequired(false)
                     .OnDelete(DeleteBehavior.Restrict);
 
-                b.HasOne(p => p.ResponseSubscription).WithMany().HasForeignKey(p => p.ResponseSubscriptionId).IsRequired(false)
-                    .HasConstraintName("FK_Subscriptions_RespSub").OnDelete(DeleteBehavior.Restrict);
                 b.HasOne<Subscription>().WithMany().HasForeignKey(p => p.AggregationForId).IsRequired(false)
                     .HasConstraintName("FK_Subscriptions_AggFor").OnDelete(DeleteBehavior.Restrict);
                 b.HasOne(i => i.Category).WithMany().HasForeignKey(i => i.CategoryId);

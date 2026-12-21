@@ -57,22 +57,24 @@ internal static class ResponseRoutingValidation
         return null;
     }
 
-    /// <summary>Whether following responses on from <paramref name="start"/> ever reaches <paramref name="self"/>.</summary>
-    private static async Task<bool> LeadsBackTo(BitweenDbContext dbContext, int start, int self)
+    /// <summary>Whether following Then steps on from <paramref name="start"/> ever reaches <paramref name="self"/>.</summary>
+    internal static async Task<bool> LeadsBackTo(BitweenDbContext dbContext, int start, int self)
     {
-        var next = await dbContext.Set<Subscription>().AsNoTracking()
-            .Where(s => s.ResponseSubscriptionId != null)
-            .Select(s => new { s.Id, Next = s.ResponseSubscriptionId.Value })
-            .ToDictionaryAsync(s => s.Id, s => s.Next);
+        var next = (await dbContext.Set<Domain.Gateway.Route>().AsNoTracking()
+                .Where(r => r.AfterSubscriptionId != null)
+                .Select(r => new { From = r.AfterSubscriptionId.Value, To = r.SubscriptionId })
+                .ToListAsync())
+            .ToLookup(r => r.From, r => r.To);
 
         // A seen-set rather than a depth cap: a loop that already exists further down (saved
         // before this check did) has to end the walk without being mistaken for one through self.
         var seen = new HashSet<int>();
-        var at = start;
-        while (seen.Add(at))
+        var waiting = new Stack<int>([start]);
+        while (waiting.TryPop(out var at))
         {
             if (at == self) return true;
-            if (!next.TryGetValue(at, out at)) return false;
+            if (!seen.Add(at)) continue;
+            foreach (var to in next[at]) waiting.Push(to);
         }
 
         return false;

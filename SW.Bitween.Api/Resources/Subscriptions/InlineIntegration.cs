@@ -43,7 +43,8 @@ namespace SW.Bitween.Resources.Subscriptions
         private static async Task CheckConfiguration(
             BitweenDbContext dbContext,
             AdapterRequirements adapterRequirements,
-            InlineIntegrationCreate model)
+            InlineIntegrationCreate model,
+            int documentId)
         {
             if (!string.IsNullOrEmpty(model.ResponseMessageTypeName)
                 && Regex.IsMatch(model.ResponseMessageTypeName, @"\s"))
@@ -51,7 +52,8 @@ namespace SW.Bitween.Resources.Subscriptions
                     "A bus message name cannot contain spaces.");
 
             var responseFailure = await ResponseRoutingValidation.CheckDestination(
-                dbContext, model.ResponseSubscriptionId);
+                                      dbContext, model.ResponseSubscriptionId)
+                                  ?? await ThenSteps.Check(dbContext, model, null, documentId);
             if (responseFailure != null)
                 throw new SWValidationException(
                     ResponseRoutingValidation.Code, responseFailure);
@@ -93,7 +95,7 @@ namespace SW.Bitween.Resources.Subscriptions
             if (string.IsNullOrWhiteSpace(model.Name))
                 throw new SWValidationException("INVALID_NAME", "Give the integration a name.");
 
-            await CheckConfiguration(dbContext, adapterRequirements, model);
+            await CheckConfiguration(dbContext, adapterRequirements, model, documentId);
 
             // Who chooses the information type differs by gateway kind, so the caller passes it:
             // a bus gateway is bound to one and imposes it, an API gateway is not and the caller

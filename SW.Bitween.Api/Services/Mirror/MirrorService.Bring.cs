@@ -462,13 +462,19 @@ public sealed partial class MirrorService
                         queue.Enqueue(("busGateways", (string)gateway["name"], $"It routes prod's bus messages to “{key}”."));
                         if (partner != null) queue.Enqueue(("partners", partner, $"“{key}” runs as it on what the bus gateway “{gateway["name"]}” routes."));
                     }
-                    foreach (var source in (sections.GetValueOrDefault("subscriptions") ?? []).Where(s => (string)s["responseSubscription"] == key))
-                        queue.Enqueue(("subscriptions", (string)source["name"], $"“{key}” runs on its responses."));
+                    foreach (var source in (sections.GetValueOrDefault("subscriptions") ?? []).Where(s => ThenTargets(s).Contains(key)))
+                        queue.Enqueue(("subscriptions", (string)source["name"], $"“{key}” runs after its deliveries."));
                     break;
             }
         }
         return needs;
     }
+
+    /// <summary>What a subscription, in the file's form, runs after a delivery: its response subscription or its Then steps.</summary>
+    static IEnumerable<string> ThenTargets(JsonObject subscription) =>
+        new[] { (string)subscription["responseSubscription"] }
+            .Concat((subscription["then"] as JsonArray ?? []).OfType<JsonObject>().Select(s => (string)s["subscription"]))
+            .Where(k => !string.IsNullOrEmpty(k));
 
     /// <summary>
     /// What one of prod's items names, which staging needs before it can have it: what its fields refer to,
@@ -493,6 +499,11 @@ public sealed partial class MirrorService
             foreach (var channel in AlertChannels(item["groups"])) yield return ("notificationChannels", channel, "sends its alerts there");
         if (section != "subscriptions") yield break;
 
+        foreach (var step in (item["then"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            if ((string)step["subscription"] is { Length: > 0 } target) yield return ("subscriptions", target, "runs it after a delivery");
+            if ((string)step["partner"] is { Length: > 0 } partner) yield return ("partners", partner, "runs a Then step as it");
+        }
         foreach (var row in (item["notifications"] as JsonArray ?? []).OfType<JsonObject>())
             if ((string)row["channel"] is { Length: > 0 } channel) yield return ("notificationChannels", channel, "notifies there");
         foreach (var channel in AlertChannels(item["customRetryPolicy"]?["groups"])) yield return ("notificationChannels", channel, "sends its alerts there");

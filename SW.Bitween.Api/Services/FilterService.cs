@@ -13,23 +13,41 @@ namespace SW.Bitween
     {
         readonly IInfolinkCache _cache = cache;
 
+        // CSV and Other are carried, never read: there is nothing to promote and no filter
+        // that could pass, so only what asked for the type unconditionally picks it up.
+        static IExchangePayloadReader ReaderFor(Domain.Document doc, XchangeFile xchangeFile) => doc.DocumentFormat switch
+        {
+            DocumentFormat.Xml => new XmlExchangePayloadReader(xchangeFile.Data, NativeAdapters.ParsedPayload.Of(xchangeFile)),
+            DocumentFormat.Json => new JsonExchangePayloadReader(xchangeFile.Data, NativeAdapters.ParsedPayload.Of(xchangeFile)),
+            _ => null,
+        };
+
+        /// <summary>
+        /// Whether a file of this information type meets a condition - a Then step's, read from what it
+        /// passes on. A file that can't be read for values meets none.
+        /// </summary>
+        public async Task<bool> Matches(int documentId, XchangeFile xchangeFile, IPropertyMatchSpecification condition)
+        {
+            var reader = ReaderFor(await _cache.DocumentByIdAsync(documentId), xchangeFile);
+            return reader != null && reader.CanGetValues() && condition.IsMatch(reader);
+        }
+
         /// <param name="rehearsing">A mirror's rehearsal traffic, which also takes the routes of gateways the copy switched off.</param>
-        public async Task<FilterResult> Filter(int documentId, XchangeFile xchangeFile, bool rehearsing = false)
+        /// <param name="brokerGatewayId">
+        /// The bus gateway whose broker the message came from, or null for Bitween's internal bus. A
+        /// broker's message runs that gateway's routes and nothing else; one on the internal bus runs
+        /// the routes of the gateways listening there, and the subscriptions that run by information
+        /// type. Each source reaches only what was set up on it.
+        /// </param>
+        public async Task<FilterResult> Filter(int documentId, XchangeFile xchangeFile, bool rehearsing = false,
+            int? brokerGatewayId = null)
         {
             if (xchangeFile is null)
                 throw new ArgumentNullException(nameof(xchangeFile));
 
 
             var doc = await _cache.DocumentByIdAsync(documentId);
-
-            // CSV and Other are carried, never read: there is nothing to promote and no filter
-            // that could pass, so only what asked for the type unconditionally picks it up.
-            IExchangePayloadReader propReader = doc.DocumentFormat switch
-            {
-                DocumentFormat.Xml => new XmlExchangePayloadReader(xchangeFile.Data, NativeAdapters.ParsedPayload.Of(xchangeFile)),
-                DocumentFormat.Json => new JsonExchangePayloadReader(xchangeFile.Data, NativeAdapters.ParsedPayload.Of(xchangeFile)),
-                _ => null,
-            };
+            var propReader = ReaderFor(doc, xchangeFile);
 
             var filterResult = new FilterResult();
 
@@ -70,7 +88,7 @@ namespace SW.Bitween
                 filterResult.Properties.Add(pp.Key, ppValue);
             }
 
-            var subs = await _cache.ListSubscriptionsByDocumentAsync(documentId);
+            var subs = brokerGatewayId == null ? await _cache.ListSubscriptionsByDocumentAsync(documentId) : [];
 
             var matches = subs.Where(sub =>
             {
@@ -117,7 +135,10 @@ namespace SW.Bitween
             var routes = rehearsing && Services.Mirror.MirrorTraffic.SwitchedOffGateways is { } switchedOff
                 ? await _cache.ListBusGatewayRoutesByDocumentAsync(documentId, switchedOff)
                 : await _cache.ListBusGatewayRoutesByDocumentAsync(documentId);
-            foreach (var route in routes)
+            // Only the gateways of the source it came from. Not in a rehearsal: a sample doesn't say
+            // which source it came in by on prod, so every gateway of its type runs, as before.
+            var fromHere = rehearsing ? null : await _cache.BusGatewaysFedByAsync(documentId, brokerGatewayId);
+            foreach (var route in routes.Where(r => fromHere == null || (r.BusGatewayId is { } id && fromHere.Contains(id))))
             {
                 if (route.MatchExpression == null || (propReader != null && route.MatchExpression.IsMatch(propReader)))
                 {

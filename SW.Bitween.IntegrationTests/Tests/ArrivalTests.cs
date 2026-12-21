@@ -133,14 +133,15 @@ public class ArrivalTests(BitweenFixture fixture)
             await db.SaveChangesAsync();
             targetId = target.Id;
             var source = new Subscription(Unique("Arrival response source"), docId, SubscriptionType.BusGateway)
-                { Inactive = false, HandlerId = Responder, ResponseSubscriptionId = targetId };
+                { Inactive = false, HandlerId = Responder };
             source.SetDictionaries(Props(("Body", "{\"ok\":true}")), Props(), Props(), Props(), Props());
             db.Add(source);
+            db.Add(new Route { AfterSubscription = source, SubscriptionId = targetId });
             var gateway = new BusGateway { Name = Unique("Arrival response bus"), DocumentId = docId };
             db.Add(gateway);
             await db.SaveChangesAsync();
             sourceId = source.Id;
-            db.Add(new BusGatewayRoute { BusGatewayId = gateway.Id, SubscriptionId = sourceId });
+            db.Add(new Route { BusGatewayId = gateway.Id, SubscriptionId = sourceId });
             await db.SaveChangesAsync();
         }
 
@@ -249,7 +250,7 @@ public class ArrivalTests(BitweenFixture fixture)
         }
         db.AddRange(subs);
         await db.SaveChangesAsync();
-        db.AddRange(subs.Select(s => new BusGatewayRoute { BusGatewayId = gateway.Id, SubscriptionId = s.Id }));
+        db.AddRange(subs.Select(s => new Route { BusGatewayId = gateway.Id, SubscriptionId = s.Id }));
         await db.SaveChangesAsync();
         return (doc.Id, subs.Select(s => s.Id).ToArray());
     }

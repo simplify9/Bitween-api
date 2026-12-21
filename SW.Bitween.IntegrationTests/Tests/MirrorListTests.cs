@@ -48,7 +48,7 @@ public class MirrorListTests(BitweenFixture fixture)
             var bus = new BusGateway
             {
                 Name = Name("bus"), DocumentId = document.Id,
-                Routes = subscriptions.Select(s => new BusGatewayRoute { SubscriptionId = s.Id }).ToList(),
+                Routes = subscriptions.Select(s => new Route { SubscriptionId = s.Id }).ToList(),
             };
             db.AddRange(gateway, bus);
             await db.SaveChangesAsync();

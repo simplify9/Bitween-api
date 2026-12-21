@@ -429,8 +429,39 @@ public class Subscriptions : Kind
             foreach (var key in expect.Where(p => Values.Empty(p.Value)).Select(p => p.Key).ToList()) expect.Remove(key);
         // Every aggregation is of the one built-in type; the file doesn't say it.
         if ((string)api["type"] == "Aggregation") file.Remove("informationType");
+        // A single plain reply step is written as responseSubscription, as files always had it.
+        if (api["responseSubscriptionId"] == null && Steps(ctx, api) is { Count: > 0 } steps) file["then"] = steps;
         return file;
     }
+
+    /// <summary>
+    /// What runs after a delivery, in the file's form: the subscription each step runs, and only what
+    /// differs from a plain step - a name, <c>passOn: original</c>, a partner, a condition.
+    /// </summary>
+    static JsonArray Steps(Context ctx, JsonObject api) =>
+        new((api["then"] as JsonArray ?? []).OfType<JsonObject>().Select(s => (JsonNode)Step(
+            s["name"], ctx.KeyOf("subscriptions", s["subscriptionId"]), (string)s["passOn"],
+            ctx.KeyOf("partners", s["partnerId"]), s["matchExpression"])).ToArray());
+
+    static JsonObject Step(JsonNode name, string subscription, string passOn, string partner, JsonNode matchExpression) =>
+        Values.Tidy(new JsonObject
+        {
+            ["name"] = string.IsNullOrWhiteSpace((string)name) ? null : ((string)name).Trim(),
+            ["subscription"] = subscription,
+            ["passOn"] = string.Equals(passOn, "original", StringComparison.OrdinalIgnoreCase) ? "original" : null,
+            ["partner"] = partner,
+            ["matchExpression"] = matchExpression?.DeepClone(),
+        });
+
+    /// <summary>The file's steps as <see cref="Steps"/> writes them, for comparing.</summary>
+    static JsonArray FileSteps(JsonNode list) =>
+        new((list as JsonArray ?? []).OfType<JsonObject>().Select(s => (JsonNode)Step(
+            s["name"], (string)s["subscription"], (string)s["passOn"], (string)s["partner"], s["matchExpression"])).ToArray());
+
+    /// <summary>A response subscription named by a step is made before the one whose step names it.</summary>
+    public override IEnumerable<string> NamesOwnKind(JsonObject want) =>
+        base.NamesOwnKind(want).Concat((want["then"] as JsonArray ?? []).OfType<JsonObject>()
+            .Select(s => (string)s["subscription"]).Where(k => !string.IsNullOrEmpty(k)));
 
     public override IEnumerable<string> Unresolved(JsonObject want, Func<string, string, bool> known)
     {
@@ -444,6 +475,22 @@ public class Subscriptions : Kind
             var channel = row["channel"]?.ToString();
             if (string.IsNullOrEmpty(channel)) yield return "notifications: a row names no channel";
             else if (!known("notificationChannels", channel)) yield return $"notifications: there's no notification channel {Context.Quote(channel)}";
+        }
+        if (want.ContainsKey("then") && want["responseSubscription"] != null)
+            yield return "responseSubscription and then: name the response subscription as a step of then instead";
+        // A list of steps, or nothing: anything else read as no steps would delete the ones Bitween has.
+        if (want.ContainsKey("then") && want["then"] is not (null or JsonArray))
+            yield return "then: a list of steps, each naming the subscription it runs";
+        if ((want["then"] as JsonArray ?? []).Any(step => step is not JsonObject))
+            yield return "then: every step is a block naming the subscription it runs";
+        foreach (var step in (want["then"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            var s = (string)step["subscription"];
+            if (string.IsNullOrEmpty(s)) yield return "then: a step names no subscription";
+            else if (!known("subscriptions", s)) yield return $"then: there's no subscription {Context.Quote(s)}";
+            if ((string)step["partner"] is { } p && !known("partners", p)) yield return $"then: there's no partner {Context.Quote(p)}";
+            if ((string)step["passOn"] is { } passOn && passOn is not ("reply" or "original"))
+                yield return $"then: passOn is reply or original, not {Context.Quote(passOn)}";
         }
         // Any other shape is Bitween's to refuse; reading into it here would only crash the plan.
         var inline = want["customRetryPolicy"] as JsonObject;
@@ -481,6 +528,11 @@ public class Subscriptions : Kind
         }
         if (want.ContainsKey("notifications") && !Rows(want["notifications"]).SequenceEqual(Rows(have.File["notifications"])))
             differ.Add("notifications");
+        // Against every step Bitween has, a single plain one included, which the file may name either way.
+        // Whole steps: a member taken out of one (passOn, a name, a partner, a condition) is a change too.
+        if (want.ContainsKey("then") && FileSteps(want["then"]) is var filed && Steps(ctx, have.Api) is var held
+            && !(Values.Same(filed, held) && Values.Same(held, filed)))
+            differ.Add("then");
         return differ;
     }
 
@@ -500,6 +552,16 @@ public class Subscriptions : Kind
         if (want["customRetryPolicy"] != null) api["retryPolicyId"] = null;
         if (api["customRetryPolicy"] is JsonObject inline && inline.ContainsKey("groups"))
             inline["groups"] = RetryPolicies.GroupsToApi(ctx, inline["groups"]);
+        // Left out, Bitween keeps the steps it has; said, even empty, they replace them.
+        if (want.ContainsKey("then"))
+            api["then"] = new JsonArray((want["then"] as JsonArray ?? []).OfType<JsonObject>().Select(s => (JsonNode)new JsonObject
+            {
+                ["name"] = (string)s["name"],
+                ["subscriptionId"] = Id(ctx.IdOf("subscriptions", (string)s["subscription"])),
+                ["passOn"] = (string)s["passOn"] == "original" ? "Original" : "Reply",
+                ["partnerId"] = (string)s["partner"] is { } partner ? Id(ctx.IdOf("partners", partner)) : null,
+                ["matchExpression"] = s["matchExpression"]?.DeepClone(),
+            }).ToArray());
         // Left out, Bitween keeps the rows it has; said, even empty, they replace them.
         if (want.ContainsKey("notifications"))
             api["notifications"] = new JsonArray((want["notifications"] as JsonArray ?? []).OfType<JsonObject>().Select(r =>
