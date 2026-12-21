@@ -87,7 +87,17 @@ namespace Bitween.Setup
         private static string Quote(string value)
         {
             if (value.Length > 0 && value.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return value;
-            return "\"" + value.Replace("\"", "\\\"") + "\"";
+            // Windows' rules: backslashes count only before a quote, where each must be doubled, as
+            // must those before the closing quote, or C:\Bitween Data\ swallows what follows.
+            var quoted = new StringBuilder("\"");
+            var backslashes = 0;
+            foreach (var c in value)
+            {
+                if (c == '\\') { backslashes++; continue; }
+                quoted.Append('\\', c == '"' ? backslashes * 2 + 1 : backslashes).Append(c);
+                backslashes = 0;
+            }
+            return quoted.Append('\\', backslashes * 2).Append('"').ToString();
         }
     }
 

@@ -245,7 +245,7 @@
                         <TextBlock x:Name="ProgressLead" Style="{StaticResource Lead}" Text="This takes a few minutes. You can leave this window open and come back." />
                         <ProgressBar x:Name="ProgressBar" Margin="0,0,0,16" />
                         <StackPanel x:Name="ProgressSteps" />
-                        <TextBox x:Name="DetailsBox" Visibility="Collapsed" Height="110" Margin="0,12,0,0" IsReadOnly="True" TextWrapping="NoWrap"
+                        <TextBox x:Name="DetailsBox" Style="{StaticResource Console}" Visibility="Collapsed" Height="110" Margin="0,12,0,0" IsReadOnly="True" TextWrapping="NoWrap"
                                  VerticalContentAlignment="Top" Padding="8,6" FontFamily="{StaticResource Mono}" FontSize="12"
                                  Background="{StaticResource Ink900}" Foreground="#E8E2DF"
                                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" />

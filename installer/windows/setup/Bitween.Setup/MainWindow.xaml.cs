@@ -444,7 +444,9 @@ namespace Bitween.Setup
             ExitCode = 0;
             SetRail(rail, rail.Length);
             ShowPage(DonePage);
-            var upgraded = result != null && result.Bool("upgraded");
+            // Only the welcome path sets a password: a fresh install whose retry the script finished
+            // keeps showing it.
+            var upgraded = options.AdminPassword == null && result != null && result.Bool("upgraded");
             var existing = result != null && result.Bool("existingDatabase");
             var url = result?.Str("url") ?? $"http://localhost:{options.Port}";
             DoneTitle.Text = upgraded ? "Bitween is upgraded" : "Bitween is running";

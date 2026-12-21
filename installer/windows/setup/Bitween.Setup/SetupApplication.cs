@@ -22,6 +22,8 @@ namespace Bitween.Setup
         private const int ElevationRequired = 740;
 
         private TaskCompletionSource<int> detecting, planning, applying;
+        // Set by Apply: Burn wants a new Detect before the next Plan.
+        private bool applied;
 
         public IBootstrapperCommand Command { get; private set; }
 
@@ -129,6 +131,12 @@ namespace Bitween.Setup
                 engine.Log(LogLevel.Error, $"Bitween Setup {NewerInstalled} is already installed, newer than this one.");
                 return Failed;
             }
+            var passwordProblem = options.AdminPassword == null ? null : InstallOptions.PasswordProblem(options.AdminPassword);
+            if (passwordProblem != null)
+            {
+                engine.Log(LogLevel.Error, "ADMINPASSWORD: " + passwordProblem);
+                return Failed;
+            }
             if (IsFailure(await PlanAsync(LaunchAction.Install))) return Failed;
             if (IsFailure(await ApplyAsync(IntPtr.Zero))) return Failed;
             return await ScriptRunner.RunAsync(ScriptRunner.InstallScript, options.InstallArguments(PackageFolder), options.Environment(), record, log) == 0 ? 0 : Failed;
@@ -141,15 +149,23 @@ namespace Bitween.Setup
             return detecting.Task;
         }
 
-        public Task<int> PlanAsync(LaunchAction action)
+        public async Task<int> PlanAsync(LaunchAction action)
         {
+            // Burn plans only after a Detect newer than the last Apply: Try again detects first.
+            if (applied)
+            {
+                var detected = await DetectAsync();
+                if (IsFailure(detected)) return detected;
+                applied = false;
+            }
             planning = NewWait();
             engine.Plan(action);
-            return planning.Task;
+            return await planning.Task;
         }
 
         public Task<int> ApplyAsync(IntPtr window)
         {
+            applied = true;
             applying = NewWait();
             LastError = null;
             engine.Apply(window);
