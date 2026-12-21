@@ -119,7 +119,8 @@ function BusGatewayPanels({ gateway, canEdit, informationTypes }: StudioPartProp
 const routeBody = (draft: RouteDraft) => ({
   name: draft.name.trim() || null,
   partnerId: draft.partner === "none" ? null : draft.partner,
-  matchExpression: draft.matchExpression,
+  matchExpression: draft.fallback ? null : draft.matchExpression,
+  fallback: draft.fallback,
 });
 
 const busKind: StudioKind<BusGatewayDetail> = {

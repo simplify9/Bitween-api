@@ -21,6 +21,8 @@ export interface StudioRoute {
   partnerId: number | null;
   partnerName: string | null;
   matchExpression: MatchGroup | null;
+  /** Takes what no other route took. Has no condition of its own. */
+  fallback: boolean;
   ownMapping: boolean;
   /** Its subscription's steps, so every route can be drawn without loading each one. Validator: API gateways only. */
   validatorId?: string | null;

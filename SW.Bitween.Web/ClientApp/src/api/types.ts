@@ -732,6 +732,8 @@ export interface ThenStep {
   matchExpression: MatchGroup | null;
   /** Whose {{partner.…}} values it runs with. null: the partner that fed it. */
   partnerId: number | null;
+  /** Runs only when none of the delivery's other steps ran. Has no condition of its own. */
+  fallback: boolean;
   newSubscription?: NewResponseSubscriptionDraft | null;
 }
 
@@ -1225,6 +1227,8 @@ export interface ApiGatewayRoute {
   answersCaller: boolean;
   /** Kept, but runs nothing. */
   inactive: boolean;
+  /** Takes a call no other route of its callers took. Has no condition of its own. */
+  fallback: boolean;
   /** Who it runs as; null is the caller. */
   partnerId: number | null;
   partnerName: string | null;
@@ -1252,6 +1256,7 @@ export interface ApiGatewayRouteInput {
   callers: number[];
   answersCaller: boolean;
   inactive: boolean;
+  fallback: boolean;
   partnerId: number | null;
   matchExpression: MatchGroup | null;
 }
@@ -1285,6 +1290,8 @@ export interface BusGatewayRoute {
   partnerName: string | null;
   /** null = route matches every message of the gateway's type. */
   matchExpression: MatchGroup | null;
+  /** Takes a message no other route took. Has no condition of its own. */
+  fallback: boolean;
   /** The route's partner maps its subscription their own way, made in the partner portal. */
   ownMapping: boolean;
   /** The subscription's steps, so every route can be drawn without loading each one. */

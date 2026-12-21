@@ -34,6 +34,7 @@ export interface RawThenStep {
   passOn?: string | null;
   matchExpression?: RawMatchSpec | null;
   partnerId?: number | null;
+  fallback?: boolean | null;
 }
 
 export const toThenSteps = (raw: RawThenStep[] | null | undefined): ThenStep[] =>
@@ -44,6 +45,7 @@ export const toThenSteps = (raw: RawThenStep[] | null | undefined): ThenStep[] =
     passOn: s.passOn === "Original" ? "Original" : "Reply",
     matchExpression: toMatchGroup(s.matchExpression ?? null),
     partnerId: s.partnerId ?? null,
+    fallback: s.fallback ?? false,
   }));
 
 /**
@@ -58,6 +60,7 @@ export const thenBody = (steps: ThenStep[]) =>
     passOn: s.passOn,
     matchExpression: toRawMatchExpression(s.matchExpression),
     partnerId: s.partnerId,
+    fallback: s.fallback,
     newSubscription: newResponseSubscriptionBody(s.newSubscription),
   }));
 

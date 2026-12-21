@@ -52,6 +52,8 @@ export interface RouteView {
   answers?: boolean;
   /** Kept, but runs nothing. */
   off?: boolean;
+  /** Takes what no other route took. */
+  fallback?: boolean;
   ownMapping: boolean;
   health: RouteHealth;
   dirty: boolean;
@@ -305,6 +307,14 @@ function RouteNode({ route, selected, onSelect }: { route: RouteView; selected: 
             Answers
           </span>
         )}
+        {route.fallback && (
+          <span
+            className="shrink-0 rounded bg-ink-100 px-1 text-[11px] font-medium text-ink-700"
+            title="Fallback: runs only when no other route's filter matched, so nothing goes unhandled."
+          >
+            Fallback
+          </span>
+        )}
         {route.off && (
           <span className="shrink-0 rounded bg-ink-100 px-1 text-[11px] font-medium text-ink-700" title="Kept, but runs nothing.">
             Off
@@ -521,7 +531,7 @@ function ThenStepNode({
   onFollow?: () => void;
 }) {
   const what = step.passOn === "Original" ? "The original file" : "The reply";
-  const when = step.matchExpression ? ", when it matches" : "";
+  const when = step.fallback ? ", when no other step ran" : step.matchExpression ? ", when it matches" : "";
   const body = (
     <>
       <span className="flex items-center gap-2">
