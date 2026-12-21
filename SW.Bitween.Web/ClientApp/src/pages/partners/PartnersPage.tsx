@@ -229,11 +229,8 @@ export function PartnersPage() {
 
 
       {creating && (
-        <PartnerDialog
-          partnerId={null}
-          onClose={() => setCreating(false)}
-          onSaved={(id) => navigate(`/partners/${id}`)}
-        />
+        // Stays open once created, its keys section ready, as the dialog says: no jump to the partner's page.
+        <PartnerDialog partnerId={null} onClose={() => setCreating(false)} />
       )}
     </div>
   );
