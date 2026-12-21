@@ -42,6 +42,9 @@ import type {
   ApiGatewayAttachment,
   AuditQuery,
   ApiGatewayDetail,
+  ApiGatewayCallerInput,
+  ApiGatewayRouteInput,
+  GatewayAnswerSettings,
   ApiGatewayRow,
   BusGateway,
   BusGatewayDetail,
@@ -550,6 +553,8 @@ export interface ApiClient {
       failureAnswer?: GatewayFailureAnswer;
       /** Left out, the gateway keeps its own. */
       syncAnswers?: SyncAnswerSettings;
+      /** Left out, the gateway keeps its own. */
+      answers?: GatewayAnswerSettings;
     },
   ): Promise<ApiGateway>;
   deleteApiGateway(id: number): Promise<void>;
@@ -561,6 +566,13 @@ export interface ApiClient {
     input: { partnerId: number; subscriptionId: number; from: number; syncAnswers?: SyncAnswerSettings },
   ): Promise<void>;
   removeGatewayAttachment(id: number, partnerId: number): Promise<void>;
+  /** Adds the caller, or changes it when it isn't new. */
+  saveApiGatewayCaller(id: number, caller: ApiGatewayCallerInput, isNew: boolean): Promise<void>;
+  /** Also takes it off every route; a route left for no one goes. */
+  removeApiGatewayCaller(id: number, partnerId: number): Promise<void>;
+  addApiGatewayRoute(id: number, route: ApiGatewayRouteInput): Promise<void>;
+  updateApiGatewayRoute(id: number, routeId: number, route: ApiGatewayRouteInput): Promise<void>;
+  removeApiGatewayRoute(id: number, routeId: number): Promise<void>;
 
   // - bus gateways -
   listBusGateways(): Promise<BusGatewayRow[]>;

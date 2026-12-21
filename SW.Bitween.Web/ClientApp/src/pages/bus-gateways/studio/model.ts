@@ -1,6 +1,5 @@
 import { Filter, Workflow, type LucideIcon } from "lucide-react";
 import type {
-  BusGatewayRoute,
   BusGatewayRow,
   InformationTypeRow,
   SubscriptionRow,
@@ -10,6 +9,7 @@ import type {
 import { matchSummary } from "../../../lib/match";
 import { STAGES, type StageId } from "../../subscriptions/studio/stages";
 import { stageDirty, type Draft as SubscriptionDraft } from "../../subscriptions/studio/model";
+import type { StudioRoute } from "./kind";
 
 export type { SubscriptionDraft };
 
@@ -26,7 +26,10 @@ export type { SubscriptionDraft };
 export type BusNodeId =
   | "route"
   | "subscription"
-  | Extract<StageId, "transformation" | "delivery" | "response">;
+  | Extract<StageId, "validation" | "transformation" | "delivery" | "response">;
+
+/** The steps of a route's subscription the canvas draws, in order. */
+export type PipelineNode = Extract<BusNodeId, "validation" | "transformation" | "delivery" | "response">;
 
 export const BUS_NODES: Record<BusNodeId, { label: string; description: string; icon: LucideIcon }> = {
   route: {
@@ -39,6 +42,7 @@ export const BUS_NODES: Record<BusNodeId, { label: string; description: string; 
     description: "Its name, running state, health, versions, history, notifications, lane and retry policy.",
     icon: Workflow,
   },
+  validation: STAGES.validation,
   transformation: STAGES.transformation,
   delivery: STAGES.delivery,
   // "Then" here: it is what happens after the delivery, which may be a response subscription
@@ -50,6 +54,7 @@ export const BUS_NODES: Record<BusNodeId, { label: string; description: string; 
 export const OWNER: Record<BusNodeId, "route" | "subscription"> = {
   route: "route",
   subscription: "subscription",
+  validation: "subscription",
   transformation: "subscription",
   delivery: "subscription",
   response: "subscription",
@@ -82,7 +87,7 @@ export const nodeDirty = (
 ): boolean => {
   const own = SUBSCRIPTION_NODE_FIELDS[node];
   if (own) return own.some((f) => JSON.stringify(draft[f]) !== JSON.stringify(saved[f]));
-  if (node === "transformation" || node === "delivery" || node === "response")
+  if (node === "validation" || node === "transformation" || node === "delivery" || node === "response")
     return stageDirty(node, draft, saved);
   return false;
 };
@@ -94,13 +99,25 @@ export interface RouteDraft {
   matchExpression: MatchGroup | null;
   partner: number | "none";
   subscriptionId: number | null;
+  /** API gateway only: the partners it is for; empty is every caller. */
+  callers: number[];
+  /** API gateway only: its result answers a /sync call from its callers. */
+  answersCaller: boolean;
+  /** API gateway only: kept, but runs nothing. */
+  inactive: boolean;
+  /** API gateway only: what its subscription carries - what a new one is made for, and its filter reads. */
+  informationTypeId: number | null;
 }
 
-export const routeDraftOf = (r: BusGatewayRoute): RouteDraft => ({
+export const routeDraftOf = (r: StudioRoute): RouteDraft => ({
   name: r.name ?? "",
   matchExpression: structuredClone(r.matchExpression),
   partner: r.partnerId ?? "none",
   subscriptionId: r.subscriptionId,
+  callers: [...(r.callers ?? [])],
+  answersCaller: r.answersCaller ?? false,
+  inactive: r.inactive ?? false,
+  informationTypeId: r.informationTypeId ?? null,
 });
 
 /**
@@ -108,7 +125,16 @@ export const routeDraftOf = (r: BusGatewayRoute): RouteDraft => ({
  * what lets the canvas draw it exactly like a real one - a modal asking the same
  * three questions would have hidden the diagram the answers are about.
  */
-export const NEW_ROUTE: RouteDraft = { name: "", matchExpression: null, partner: "none", subscriptionId: null };
+export const NEW_ROUTE: RouteDraft = {
+  name: "",
+  matchExpression: null,
+  partner: "none",
+  subscriptionId: null,
+  callers: [],
+  answersCaller: false,
+  inactive: false,
+  informationTypeId: null,
+};
 
 export const routeDirty = (draft: RouteDraft, saved: RouteDraft): boolean =>
   JSON.stringify(draft) !== JSON.stringify(saved);
@@ -125,8 +151,9 @@ export const routeDirty = (draft: RouteDraft, saved: RouteDraft): boolean =>
 export const conditionText = (
   expr: MatchGroup | null,
   properties: { key: string; path: string }[] = [],
+  every = "Every message",
 ): string => {
-  if (!expr || expr.children.length === 0) return "Every message";
+  if (!expr || expr.children.length === 0) return every;
   const named = new Map(properties.map((p) => [p.path, p.key]));
   const rename = (node: MatchNode): MatchNode =>
     "path" in node
@@ -139,7 +166,8 @@ export const conditionText = (
 export const routeTitle = (
   route: { name: string | null; matchExpression: MatchGroup | null },
   properties: { key: string; path: string }[] = [],
-): string => route.name?.trim() || conditionText(route.matchExpression, properties);
+  every = "Every message",
+): string => route.name?.trim() || conditionText(route.matchExpression, properties, every);
 
 /**
  * Who picks up a response published on the bus.

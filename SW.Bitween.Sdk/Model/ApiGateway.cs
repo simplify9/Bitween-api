@@ -125,6 +125,19 @@ namespace SW.Bitween.Model
         public int Id { get; set; }
         public string SubscriptionName { get; set; } = null!;
         public string? PartnerName { get; set; }
+
+        /// <summary>The information type its subscription carries.</summary>
+        public int DocumentId { get; set; }
+
+        /// <summary>A caller it is for maps its subscription their own way, made in the partner portal.</summary>
+        public bool OwnMapping { get; set; }
+
+        /// <summary>The subscription's steps, so every route can be drawn without loading each subscription.</summary>
+        public string? ValidatorId { get; set; }
+        public string? MapperId { get; set; }
+        public string? HandlerId { get; set; }
+        public string? ResponseMessageTypeName { get; set; }
+        public List<ThenStep> Then { get; set; } = new();
     }
 
     public class RemoveApiGatewayCallerRequest

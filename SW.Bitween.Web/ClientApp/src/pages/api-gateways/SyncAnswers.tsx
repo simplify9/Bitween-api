@@ -114,7 +114,7 @@ export function SyncAnswers({
       {children && (
         <div className="mt-3">
           <p className="mb-1.5 text-[12px] text-ink-500">
-            For every partner calling this gateway. A partner can set its own, on its page or on its attachment here.
+            For every partner calling this gateway. A partner can set its own, on its page or as a caller here.
           </p>
           {children}
         </div>

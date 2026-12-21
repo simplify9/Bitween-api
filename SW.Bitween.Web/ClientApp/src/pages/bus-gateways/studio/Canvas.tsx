@@ -15,6 +15,7 @@ import {
   type BusDestination,
   type BusListener,
   type BusNodeId,
+  type PipelineNode,
   type RouteHealth,
   type SubscriptionDraft,
 } from "./model";
@@ -43,13 +44,21 @@ export interface RouteView {
   /** The filter in words, shown under a name. Absent when the title already is the filter. */
   condition?: string;
   partnerName: string | null;
+  /** What its partner line says when it runs as no partner of its own. */
+  noPartner: string;
+  /** API gateway only: who it is for, in words. */
+  callers?: string;
+  /** API gateway only: its result answers a /sync call. */
+  answers?: boolean;
+  /** Kept, but runs nothing. */
+  off?: boolean;
   ownMapping: boolean;
   health: RouteHealth;
   dirty: boolean;
   /** False when the search or filters leave it out: drawn faded, still clickable. */
   matches: boolean;
   /** Its subscription's steps as saved, for a route that isn't selected. */
-  steps: Pick<SubscriptionDraft, "mapperId" | "handlerId" | "then" | "responseMessageTypeName"> | null;
+  steps: (Pick<SubscriptionDraft, "mapperId" | "handlerId" | "then" | "responseMessageTypeName"> & { validatorId?: string | null }) | null;
   subscriptionName: string;
 }
 
@@ -70,6 +79,7 @@ export function Canvas({
   routes,
   selectedRoute,
   hops,
+  stages,
   path,
   onFollow,
   openDepth,
@@ -89,6 +99,8 @@ export function Canvas({
   routes: RouteView[];
   selectedRoute: number | "new" | null;
   hops: Hop[];
+  /** The steps of a route's subscription it draws. */
+  stages: PipelineNode[];
   /** Which Then step each hop follows: the one drawn open as the next hop. */
   path: number[];
   /** Follows another Then step of hop `hop`, drawing its response subscription as the next hop. */
@@ -140,6 +152,7 @@ export function Canvas({
                 ) : (
                   <HopChain
                     hops={hops}
+                    stages={stages}
                     index={0}
                     path={path}
                     onFollow={onFollow}
@@ -156,6 +169,7 @@ export function Canvas({
               ) : (
                 <SavedSteps
                   route={r}
+                  stages={stages}
                   catalogs={catalogs}
                   subscriptionNames={subscriptionNames}
                   onSelect={(node) => onSelect(r.id, node, 0)}
@@ -274,10 +288,28 @@ function RouteNode({ route, selected, onSelect }: { route: RouteView; selected: 
           {route.condition}
         </p>
       )}
+      {route.callers && (
+        <p className="mt-1 truncate text-[12px] text-ink-500" title={`For ${route.callers}`}>
+          For <span className="text-ink-700">{route.callers}</span>
+        </p>
+      )}
       <p className="mt-1 flex items-center gap-1.5 text-[12px] text-ink-500">
         <span className="min-w-0 truncate">
-          {route.partnerName ? <>Runs as <span className="text-ink-700">{route.partnerName}</span></> : "No partner"}
+          {route.partnerName ? <>Runs as <span className="text-ink-700">{route.partnerName}</span></> : route.noPartner}
         </span>
+        {route.answers && (
+          <span
+            className="shrink-0 rounded bg-crimson-50 px-1 text-[11px] font-medium text-crimson-700"
+            title="Its result is what a /sync call from its callers gets back."
+          >
+            Answers
+          </span>
+        )}
+        {route.off && (
+          <span className="shrink-0 rounded bg-ink-100 px-1 text-[11px] font-medium text-ink-700" title="Kept, but runs nothing.">
+            Off
+          </span>
+        )}
         {route.ownMapping && (
           <span
             className="shrink-0 rounded bg-ink-100 px-1 text-[11px] font-medium text-ink-700"
@@ -294,18 +326,19 @@ function RouteNode({ route, selected, onSelect }: { route: RouteView; selected: 
 /** A route that isn't selected: its steps as saved, each opening that route on that step. */
 function SavedSteps({
   route,
+  stages,
   catalogs,
   subscriptionNames,
   onSelect,
 }: {
   route: RouteView;
+  stages: PipelineNode[];
   catalogs: AdapterCatalogs;
   subscriptionNames: { id: number; name: string }[];
   onSelect: (node: BusNodeId) => void;
 }) {
   if (!route.steps) return null;
   const draft = { ...EMPTY_STEPS, ...route.steps } as SubscriptionDraft;
-  const stages = ["transformation", "delivery", "response"] as const;
   return (
     <>
       <Connector />
@@ -354,6 +387,7 @@ const EMPTY_STEPS: Partial<SubscriptionDraft> = {
  */
 function HopChain({
   hops,
+  stages,
   index,
   path,
   onFollow,
@@ -367,6 +401,7 @@ function HopChain({
   onOpenListener,
 }: {
   hops: Hop[];
+  stages: PipelineNode[];
   index: number;
   path: number[];
   onFollow: (hop: number, step: number) => void;
@@ -392,6 +427,7 @@ function HopChain({
       <Connector />
       <ExpandedHop
         hop={hop}
+        stages={index === 0 ? stages : stages.filter((n) => n !== "validation")}
         label={index === 0 ? BUS_NODES.subscription.label : "Then"}
         selectedNode={activeHop === index ? selectedNode : null}
         onSelect={(node) => onSelect(node, index)}
@@ -425,6 +461,7 @@ function HopChain({
               <div key={i} className="flex items-center" id={`hop-${index + 1}`}>
                 <HopChain
                   hops={hops}
+                  stages={stages}
                   index={index + 1}
                   path={path}
                   onFollow={onFollow}
@@ -534,6 +571,7 @@ function ThenStepNode({
 /** A subscription of the selected route: its own pipeline, editable, inside one labelled frame. */
 function ExpandedHop({
   hop,
+  stages,
   label,
   selectedNode,
   onSelect,
@@ -541,6 +579,7 @@ function ExpandedHop({
   subscriptionNames,
 }: {
   hop: Hop;
+  stages: PipelineNode[];
   label: string;
   selectedNode: BusNodeId | null;
   onSelect: (node: BusNodeId) => void;
@@ -559,7 +598,6 @@ function ExpandedHop({
       </div>
     );
 
-  const stages = ["transformation", "delivery", "response"] as const;
   const disabled = hop.row ? !hop.row.enabled : false;
 
   return (
