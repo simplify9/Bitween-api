@@ -98,7 +98,7 @@ export function sourceDocument(
 }
 
 /**
- * The subscriptions feeding this one: those handing a response subscription their response, or
+ * The subscriptions feeding this one: those with a Then step running a response subscription, or
  * publishing theirs as the message a bus gateway reads.
  */
 export function feederSubscriptions(
@@ -117,7 +117,7 @@ export function feederSubscriptions(
       s.id === subscription.id
         ? false
         : subscription.type === "Response"
-          ? subscription.id !== null && s.responseSubscriptionId === subscription.id
+          ? subscription.id !== null && s.then.some((t) => t.subscriptionId === subscription.id)
           : subscription.type === "BusGateway"
             ? !!message && s.responseMessageTypeName?.toLowerCase() === message
             : false,

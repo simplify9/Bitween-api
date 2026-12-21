@@ -190,6 +190,14 @@ public class ThenStepTests(BitweenFixture fixture)
     }
 
     [Fact]
+    public async Task A_step_with_no_subscription_picked_says_so()
+    {
+        var w = await Arrange("{}");
+
+        Assert.Equal("Pick the response subscription each Then step runs.", await Check(w.Source, new ThenStep()));
+    }
+
+    [Fact]
     public async Task A_loop_through_any_step_is_refused()
     {
         var w = await Arrange("{}");

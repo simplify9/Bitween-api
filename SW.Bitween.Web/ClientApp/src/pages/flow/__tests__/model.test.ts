@@ -14,7 +14,7 @@ const subscription = (id: number, name: string, fields: Partial<SubscriptionInfo
   handlerId: "smtp",
   adapterUses: [],
   responseMessageTypeName: null,
-  responseSubscriptionId: null,
+  then: [],
   partnerPropKeys: [],
   globals: [],
   ...fields,
@@ -29,7 +29,7 @@ describe("the flow map's model", () => {
       subscriptions: [
         subscription(1, "Nightly export"),
         // Hands its response to another, so both are drawn.
-        subscription(2, "Orders in", { responseSubscriptionId: 3 }),
+        subscription(2, "Orders in", { then: [{ subscriptionId: 3, passOn: "Reply" }] }),
         subscription(3, "Orders out"),
       ],
     });

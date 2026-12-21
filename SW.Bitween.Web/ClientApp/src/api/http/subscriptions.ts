@@ -13,7 +13,7 @@ import {
   type SubscriptionType,
   type InformationTypeRow,
   type MirrorListFilter,
-  type NewResponseSubscriptionDraft,
+  type ThenStep,
   type Paged,
   type PartnerRow,
   type ReceiveAttemptRow,
@@ -34,11 +34,13 @@ import { get, post, request } from "./request";
 import { buildListQuery, SEARCHY_RULE, SEARCHY_SORT } from "./searchQuery";
 import { toMatchGroup, toRawMatchExpression, type RawMatchSpec } from "./matchExpression";
 import {
-  newResponseSubscriptionBody,
+  thenBody,
   toKvArray,
+  toThenSteps,
   toRawSchedules,
   type RawKeyAndValue,
   type RawSchedule,
+  type RawThenStep,
 } from "./subscriptionBody";
 
 // --- backend shapes (camelCase over the wire) ---
@@ -99,6 +101,7 @@ interface RawSubscription {
   customRetryPolicy: unknown | null;
   schedules: RawSchedule[] | null;
   responseSubscriptionId: number | null;
+  then?: RawThenStep[] | null;
   responseMessageTypeName: string | null;
   runOnBadResponses?: boolean;
   notifications?: SubscriptionNotification[] | null;
@@ -197,7 +200,7 @@ function toSubscription(raw: RawSubscription, idOverride?: number): Subscription
     dataSourceId: raw.dataSourceId ?? null,
     matchExpression: toMatchGroup(raw.matchExpression),
     schedules: toSchedules(raw.schedules),
-    responseSubscriptionId: raw.responseSubscriptionId ?? null,
+    then: toThenSteps(raw.then),
     responseMessageTypeName: raw.responseMessageTypeName ?? null,
     runOnBadResponses: raw.runOnBadResponses ?? false,
     notifications: raw.notifications ?? [],
@@ -242,7 +245,7 @@ type UpdatableFields = Partial<
     | "dataSourceId"
     | "matchExpression"
     | "schedules"
-    | "responseSubscriptionId"
+    | "then"
     | "responseMessageTypeName"
     | "runOnBadResponses"
     | "notifications"
@@ -254,10 +257,7 @@ type UpdatableFields = Partial<
     | "mapperVersion"
     | "handlerVersion"
   >
-> & {
-  /** Create this response subscription in the same save and hand the response to it. */
-  newResponseSubscription?: NewResponseSubscriptionDraft | null;
-};
+>;
 
 /**
  * POST /subscriptions/{id} replaces the whole record, and Update.cs's model
@@ -308,8 +308,10 @@ async function applyChanges(id: number, current: RawSubscription, changes: Updat
     matchExpression:
       changes.matchExpression !== undefined ? toRawMatchExpression(changes.matchExpression) : current.matchExpression,
     schedules: changes.schedules !== undefined ? toRawSchedules(changes.schedules) : (current.schedules ?? []),
-    responseSubscriptionId:
-      changes.responseSubscriptionId !== undefined ? changes.responseSubscriptionId : current.responseSubscriptionId,
+    // The steps as read come back unchanged unless they were changed, and the link read with them
+    // stays what it was - the server takes the steps whenever they differ from what it has.
+    then: changes.then !== undefined ? thenBody(changes.then) : (current.then ?? []),
+    responseSubscriptionId: current.responseSubscriptionId,
     responseMessageTypeName:
       changes.responseMessageTypeName !== undefined ? changes.responseMessageTypeName : current.responseMessageTypeName,
     runOnBadResponses: changes.runOnBadResponses ?? current.runOnBadResponses ?? false,
@@ -326,7 +328,6 @@ async function applyChanges(id: number, current: RawSubscription, changes: Updat
     // The same: left out, the update would drop the expectation. quietSince is the server's alone.
     expectTraffic: changes.expectTraffic !== undefined ? changes.expectTraffic : (current.expectTraffic ?? null),
     notifications: changes.notifications ?? current.notifications ?? [],
-    newResponseSubscription: newResponseSubscriptionBody(changes.newResponseSubscription),
     temporary: current.temporary,
     aggregationTarget:
       changes.aggregationTarget !== undefined ? changes.aggregationTarget : current.aggregationTarget,
@@ -398,7 +399,7 @@ export const subscriptionMethods = {
         .filter(([, adapterId]) => !!adapterId)
         .map(([kind, adapterId, version]) => ({ kind, adapterId: adapterId!, version: version ?? null })),
       responseMessageTypeName: raw.responseMessageTypeName ?? null,
-      responseSubscriptionId: raw.responseSubscriptionId ?? null,
+      then: toThenSteps(raw.then).map(({ subscriptionId, passOn }) => ({ subscriptionId, passOn })),
       // The list withholds adapter property values, so it says what they reference instead.
       ...referencesFrom(raw.references),
     }));
@@ -523,7 +524,7 @@ export const subscriptionMethods = {
     /** The connection its adapters go through, when one of them needs a data source. */
     dataSourceId?: number | null;
     retryPolicyId?: number | null;
-    responseSubscriptionId?: number | null;
+    then?: ThenStep[];
     responseMessageTypeName?: string | null;
     runOnBadResponses?: boolean;
     notifications?: SubscriptionNotification[];
@@ -556,7 +557,7 @@ export const subscriptionMethods = {
       dataSourceId: input.dataSourceId ?? null,
       retryPolicyId: input.retryPolicyId ?? null,
       customRetryPolicy: null,
-      responseSubscriptionId: input.responseSubscriptionId ?? null,
+      then: thenBody(input.then ?? []),
       responseMessageTypeName: input.responseMessageTypeName ?? null,
       runOnBadResponses: input.runOnBadResponses ?? false,
       notifications: input.notifications ?? [],
@@ -624,6 +625,12 @@ export const subscriptionMethods = {
       partnerId: current.partnerId,
       aggregationForId: current.aggregationForId,
       inactive: current.inactive,
+      // A revision from before Then steps has only the link: it is the steps it had.
+      then:
+        revision.configuration.then ??
+        (revision.configuration.responseSubscriptionId != null
+          ? [{ subscriptionId: revision.configuration.responseSubscriptionId, passOn: "Reply" }]
+          : []),
       newResponseSubscription: null,
     });
   },

@@ -364,7 +364,13 @@ export interface BusGateway {
   name: string;
   documentId: number;
   inactive?: boolean;
-  routes?: (BusGatewayRoute & { id: number; subscriptionName: string; partnerName: string | null })[];
+  routes?: (BusGatewayRoute & {
+    id: number;
+    subscriptionName: string;
+    partnerName: string | null;
+    /** Its subscription's Then steps, with the names of the response subscriptions they run. */
+    then?: (ThenStep & { subscriptionName: string | null })[];
+  })[];
   [more: string]: unknown;
 }
 

@@ -9,6 +9,7 @@ const noRows = { result: [], totalCount: 0 };
 
 // jsdom has neither, and the canvas a route opens on uses both.
 Element.prototype.scrollTo ??= () => {};
+Element.prototype.scrollIntoView ??= () => {};
 globalThis.ResizeObserver ??= class {
   observe() {}
   unobserve() {}
@@ -133,6 +134,80 @@ describe("a bus gateway's canvas", () => {
     // It was an empty box over a filter that worked.
     expect(await screen.findByRole("combobox", { name: "Property" })).toHaveDisplayValue("items[*].nozzleId");
     expect(screen.getByDisplayValue("Item has no Nozzle ID yet")).toHaveAttribute("id", "bs-route-name");
+  });
+});
+
+describe("a route's Then steps on the canvas", () => {
+  /** RawSubscription in src/api/http/subscriptions.ts. */
+  const sub = (id: number, name: string, type: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    name,
+    type,
+    documentId: 3,
+    partnerId: null,
+    aggregationForId: null,
+    handlerId: "NativeHttpHandler",
+    mapperId: null,
+    receiverId: null,
+    validatorId: null,
+    dataSourceId: null,
+    inactive: false,
+    temporary: false,
+    categoryId: null,
+    handlerProperties: [],
+    mapperProperties: [],
+    receiverProperties: [],
+    validatorProperties: [],
+    documentFilter: [],
+    matchExpression: null,
+    workGroupId: null,
+    retryPolicyId: null,
+    customRetryPolicy: null,
+    schedules: [],
+    responseSubscriptionId: null,
+    then: [],
+    responseMessageTypeName: null,
+    runOnBadResponses: false,
+    receiveOn: null,
+    aggregateOn: null,
+    pausedOn: null,
+    isRunning: false,
+    consecutiveFailures: 0,
+    lastException: null,
+    ...extra,
+  });
+  const route = { id: 5, name: null, subscriptionId: 9, subscriptionName: "Nozzle sync", partnerId: null, partnerName: null, matchExpression: null };
+  const steps = [
+    { id: 1, name: "Confirm", subscriptionId: 20, passOn: "Reply", matchExpression: null, partnerId: null },
+    { id: 2, name: "Archive original", subscriptionId: 21, passOn: "Original", matchExpression: { type: "one_of", path: "$.status", values: ["DONE"] }, partnerId: null },
+  ];
+  const withSteps = () => [
+    ...handlers([{ ...route, then: steps.map((t) => ({ ...t, subscriptionName: t.name })) }]),
+    http.get(apiPath("/subscriptions/9"), () => HttpResponse.json(sub(9, "Nozzle sync", "BusGateway", { then: steps }))),
+    http.get(apiPath("/subscriptions/20"), () => HttpResponse.json(sub(20, "Confirm to Aramex", "Response"))),
+    http.get(apiPath("/subscriptions/21"), () => HttpResponse.json(sub(21, "Archive to S3", "Response"))),
+    http.post(apiPath("/subscriptions/:id/retryusage"), () => HttpResponse.json([])),
+    http.get(apiPath("/documents/3"), () =>
+      HttpResponse.json({ id: 3, code: "SHIPMENT", name: "Shipment", documentFormat: "Json", busEnabled: false, promotedProperties: [], usedByCount: 1, retiredOn: null }),
+    ),
+    http.get(apiPath("/subscriptions/sourcepaths"), () => HttpResponse.json({ subscriptionId: 9, xchangeId: null, receivedOn: null, paths: [] })),
+    ...["/apigateways", "/xchanges", "/workgroups", "/retrypolicies"].map((p) => http.get(apiPath(p), () => HttpResponse.json(noRows))),
+  ];
+
+  it("draws every step, opens the first, and follows another in its place", async () => {
+    const { user, router } = renderApp("/bus-gateways/1?route=5&node=route&then=1", { handlers: withSteps() });
+
+    // The first step is open as the next hop; the second waits beside it, saying what it gets.
+    expect(await screen.findByTitle("Confirm to Aramex")).toBeVisible();
+    const other = await screen.findByRole("button", { name: "Then step 2: Archive original" });
+    expect(within(other).getByText("The original file, when it matches")).toBeVisible();
+
+    await user.click(other);
+
+    expect(await screen.findByTitle("Archive to S3")).toBeVisible();
+    expect(new URLSearchParams(router.state.location.search).get("path")).toBe("1");
+    // And the step that was open is now the one waiting.
+    expect(screen.getByRole("button", { name: "Then step 1: Confirm" })).toBeVisible();
   });
 });
 

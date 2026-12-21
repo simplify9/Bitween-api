@@ -258,8 +258,8 @@ export interface SubscriptionInfo {
   adapterUses: AdapterUse[];
   /** The bus message its delivery response is published as, if any. */
   responseMessageTypeName: string | null;
-  /** The subscription its delivery response is handed straight to, if any. */
-  responseSubscriptionId: number | null;
+  /** What runs after it delivers: each step's response subscription and what it hands on. */
+  then: Pick<ThenStep, "subscriptionId" | "passOn">[];
   /**
    * Reference tokens found in its adapter properties. Both are matched
    * case-insensitively, as the backend resolver does - compare them with
@@ -700,15 +700,10 @@ export interface InlineSubscriptionDraft {
   dataSourceId?: number | null;
   matchExpression: MatchGroup | null;
   schedules: Schedule[];
-  responseSubscriptionId: number | null;
+  then: ThenStep[];
   responseMessageTypeName: string | null;
   /** Response type only. */
   runOnBadResponses?: boolean;
-  /**
-   * A response subscription to create in the same save and hand the response to - instead
-   * of `responseSubscriptionId`, never with it.
-   */
-  newResponseSubscription?: NewResponseSubscriptionDraft | null;
 }
 
 /** A response subscription being defined alongside the subscription that feeds it. */
@@ -716,6 +711,28 @@ export interface NewResponseSubscriptionDraft extends InlineSubscriptionDraft {
   /** What the responses it runs on are - nothing imposes it, unlike a bus gateway's own. */
   informationTypeId: number;
   runOnBadResponses: boolean;
+}
+
+/** What a Then step hands on: the delivery's reply, or the file the delivery was given. */
+export type ThenPassOn = "Reply" | "Original";
+
+/** One step that runs after a subscription delivers: a response subscription, and what it gets. */
+export interface ThenStep {
+  /** A saved step's id; null for one added since. */
+  id: number | null;
+  /** Optional label, shown instead of the response subscription's name. */
+  name: string | null;
+  /**
+   * The response subscription it runs. Negative while that one is still being defined on the
+   * bus canvas - `newSubscription` then carries it, and the save creates it.
+   */
+  subscriptionId: number;
+  passOn: ThenPassOn;
+  /** Read from the file it hands on. null runs it every time. */
+  matchExpression: MatchGroup | null;
+  /** Whose {{partner.…}} values it runs with. null: the partner that fed it. */
+  partnerId: number | null;
+  newSubscription?: NewResponseSubscriptionDraft | null;
 }
 
 export type SubscriptionType =
@@ -949,10 +966,10 @@ export interface Subscription {
   /** Receiving (and Aggregation) only. */
   schedules: Schedule[];
   /**
-   * The response subscription the handler's response is handed to. Only a Response-type
-   * subscription can be chosen; a legacy Internal/ApiCall one already saved is kept.
+   * What runs after it delivers. Only Response-type subscriptions can be added; a legacy
+   * Internal/ApiCall one already saved is kept.
    */
-  responseSubscriptionId: number | null;
+  then: ThenStep[];
   responseMessageTypeName: string | null;
   /** Response type only: also run when the delivery that fed it came back bad. */
   runOnBadResponses: boolean;
@@ -1207,8 +1224,8 @@ export interface BusGatewayRoute {
   /** The subscription's steps, so every route can be drawn without loading each one. */
   mapperId: string | null;
   handlerId: string | null;
-  responseSubscriptionId: number | null;
-  responseSubscriptionName: string | null;
+  /** Its subscription's Then steps, each with the name of the response subscription it runs. */
+  then: (ThenStep & { subscriptionName: string })[];
   responseMessageTypeName: string | null;
 }
 export interface BusGateway {

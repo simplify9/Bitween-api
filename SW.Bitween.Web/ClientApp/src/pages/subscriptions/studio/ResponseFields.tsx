@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, Plus } from "lucide-react";
-import { api, type SubscriptionType } from "../../../api";
+import { ArrowUpRight, Plus, X } from "lucide-react";
+import { api, type SubscriptionType, type ThenPassOn, type ThenStep } from "../../../api";
 import { useSessionCan } from "../../../auth/useSessionCan";
-import { Field } from "../../../components/ui/forms";
+import { Field, TextInput } from "../../../components/ui/forms";
+import { SegmentedControl } from "../../../components/ui/SegmentedControl";
+import { MatchExpressionEditor } from "../../../components/config/MatchExpressionEditor";
 import { Button } from "../../../components/ui/basics";
 import { CodeBadge } from "../../../components/ui/Panel";
 import { SubscriptionStatusBadges, TypeBadge } from "../../../components/config/shared";
@@ -12,220 +14,315 @@ import { SearchSelect } from "../../../components/ui/SearchSelect";
 import { InformationTypeDialog } from "../../../components/config/InformationTypeDialog";
 import { busMessageNameProblem } from "../../../lib/busMessageName";
 import { keys } from "../../../api/queryKeys";
+import { newThenStep } from "./model";
+
+/** A subscription a Then step can run, as the pickers list them. */
+export interface ThenCandidate {
+  id: number;
+  name: string;
+  type: SubscriptionType;
+  /** The information type it runs on: what its condition reads, and whether it can take the original file. */
+  informationTypeId?: number;
+}
 
 /**
- * The Response stage's body: what happens to whatever the delivery hands back.
+ * The Then stage's body: what runs after the delivery.
  *
- * Shared by the studio pages and both create pages so the node means the same
- * thing wherever it appears - the create rails would otherwise be one node
- * shorter than the edit rail, which defeats reusing the pipeline at all.
+ * Shared by the studio pages and every create page so the node means the same thing wherever it
+ * appears - the create rails would otherwise be one node shorter than the edit rail.
  *
- * Two ways to pass a response on, and both can be set: hand it to a response
- * subscription, which runs its own pipeline on it, or publish it on the bus.
+ * Two ways on, and both can be set: Then steps, each running a response subscription on the reply
+ * or on the original file, and publishing the reply on the bus.
  */
 export function ResponseFields({
   handlerId,
-  responseSubscriptionId,
+  then,
   responseMessageTypeName,
   onChange,
   disabled,
   candidates,
+  informationTypeId,
   idPrefix = "resp",
   onNewResponseSubscription,
   onOpenResponseSubscription,
+  openStep,
 }: {
-  /** Nothing is delivered without a handler, so there is no response to route. */
+  /** Nothing is delivered without a handler, so there is nothing to follow. */
   handlerId: string | null;
-  responseSubscriptionId: number | null;
+  then: ThenStep[];
   responseMessageTypeName: string | null;
-  onChange: (patch: {
-    responseSubscriptionId?: number | null;
-    responseMessageTypeName?: string | null;
-  }) => void;
+  onChange: (patch: { then?: ThenStep[]; responseMessageTypeName?: string | null }) => void;
   disabled: boolean;
   /** Every other subscription. Only the Response ones can be picked; the rest name a saved target. */
-  candidates: { id: number; name: string; type: SubscriptionType }[];
+  candidates: ThenCandidate[];
+  /** This subscription's own information type: the original file's. Unknown allows either. */
+  informationTypeId?: number | null;
   idPrefix?: string;
   /**
-   * Starts a new response subscription the way this page makes new things: the bus gateway
-   * draws its cards on the canvas, every other page opens its create page and comes back.
+   * Adds a step running a new response subscription, the way this page makes new things: the bus
+   * gateway draws its cards on the canvas, every other page opens its create page and comes back.
    * Left out, nothing is offered.
    */
   onNewResponseSubscription?: () => void;
-  /**
-   * Opens the chosen one, to see or change it and go on down its own chain. Each page decides
-   * how: a saved page offers to save first, a create page keeps its draft for the way back,
-   * the bus gateway canvas opens it as the next hop.
-   */
-  onOpenResponseSubscription?: (id: number) => void;
+  /** Opens a step's response subscription, to see or change it and follow its own steps on. */
+  onOpenResponseSubscription?: (id: number, step: number) => void;
+  /** The step open as the next hop on the bus canvas, marked so. */
+  openStep?: number;
 }) {
+  const canCreate = useSessionCan("subscriptions.create");
   if (handlerId === null)
     return (
       <p className="text-sm text-ink-500">
-        Nothing is delivered, so there is no response to route. Pick a delivery step first.
+        Nothing is delivered, so nothing follows it. Pick a delivery step first.
       </p>
     );
 
-  const chosen = candidates.find((x) => x.id === responseSubscriptionId);
+  const setStep = (i: number, patch: Partial<ThenStep>) =>
+    onChange({ then: then.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <ResponseSubscriptionField
-          value={responseSubscriptionId}
-          candidates={candidates}
-          disabled={disabled}
-          idPrefix={idPrefix}
-          onChange={(responseSubscriptionId) => onChange({ responseSubscriptionId })}
-          onNew={onNewResponseSubscription}
-        />
-        <BusMessageField
-          value={responseMessageTypeName}
-          disabled={disabled}
-          idPrefix={idPrefix}
-          onChange={(responseMessageTypeName) => onChange({ responseMessageTypeName })}
-        />
-      </div>
-      {chosen && <ResponseTargetCard target={chosen} onOpen={onOpenResponseSubscription} />}
+      <Field
+        label="Then"
+        hint="Each step runs a response subscription after this one delivers - every step whose condition matches, side by side."
+      >
+        <div className="space-y-2.5">
+          {then.length === 0 && <p className="text-[13px] text-ink-500">No Then steps - nothing runs after the delivery.</p>}
+          {then.map((step, i) => (
+            <ThenStepCard
+              key={step.id ?? `new-${i}`}
+              index={i}
+              step={step}
+              candidates={candidates}
+              informationTypeId={informationTypeId ?? null}
+              disabled={disabled}
+              idPrefix={`${idPrefix}-${i}`}
+              open={openStep === i}
+              onChange={(patch) => setStep(i, patch)}
+              onRemove={() => onChange({ then: then.filter((_, j) => j !== i) })}
+              onOpen={onOpenResponseSubscription ? (id) => onOpenResponseSubscription(id, i) : undefined}
+            />
+          ))}
+          {!disabled && (
+            <div className="flex flex-wrap items-center gap-4">
+              <button
+                type="button"
+                onClick={() => onChange({ then: [...then, newThenStep()] })}
+                title="Add a step that runs an existing response subscription after the delivery."
+                className="inline-flex items-center gap-1 text-[13px] font-medium link"
+              >
+                <Plus className="size-3" /> Add Then step
+              </button>
+              {canCreate && onNewResponseSubscription && (
+                <button
+                  type="button"
+                  onClick={onNewResponseSubscription}
+                  title="Define a new response subscription and add a step that runs it."
+                  className="inline-flex items-center gap-1 text-[13px] font-medium link"
+                >
+                  <Plus className="size-3" /> New response subscription
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </Field>
+      <BusMessageField
+        value={responseMessageTypeName}
+        disabled={disabled}
+        idPrefix={idPrefix}
+        onChange={(responseMessageTypeName) => onChange({ responseMessageTypeName })}
+      />
     </div>
   );
 }
 
 /**
- * Which response subscription the response is handed to.
+ * One Then step: the response subscription it runs, what it hands on, when, and as whom.
  *
- * Only Response-type subscriptions are offered, because a response is the only way one
- * runs - every other type has an entry point of its own, and feeding it a response runs
- * it through a door it does not have. A legacy target already saved stays listed, so
- * opening this panel can't quietly blank it; once changed, it can't be picked again.
+ * Only Response-type subscriptions are offered, because a step is the only way one runs - every
+ * other type has an entry point of its own. A legacy target already saved stays listed, so opening
+ * this can't quietly blank it; once changed, it can't be picked again.
  */
-function ResponseSubscriptionField({
-  value,
+function ThenStepCard({
+  index,
+  step,
   candidates,
+  informationTypeId,
   disabled,
   idPrefix,
+  open,
   onChange,
-  onNew,
-}: {
-  value: number | null;
-  candidates: { id: number; name: string; type: SubscriptionType }[];
-  disabled: boolean;
-  idPrefix: string;
-  onChange: (value: number | null) => void;
-  onNew?: () => void;
-}) {
-  const canCreate = useSessionCan("subscriptions.create");
-
-  const offered = candidates.filter((x) => x.type === "Response" || x.id === value);
-  // Saved, but no longer in the list: deleted, or not loaded yet. Listed so the field shows it.
-  const missing = value !== null && !offered.some((x) => x.id === value);
-
-  return (
-    <Field
-      label="Hand the response to"
-      htmlFor={`${idPrefix}-into`}
-      hint="A response subscription runs its own pipeline on it, as this subscription's partner."
-    >
-      <SearchSelect
-        id={`${idPrefix}-into`}
-        value={value === null ? "" : String(value)}
-        disabled={disabled}
-        onChange={(v) => onChange(v === "" ? null : Number(v))}
-        clearLabel="Nothing - no response subscription"
-        options={[
-          ...offered.map((x) => ({
-            value: String(x.id),
-            label: x.name,
-            hint: x.type === "Response" ? undefined : "legacy",
-          })),
-          ...(missing ? [{ value: String(value), label: `Subscription ${value}` }] : []),
-        ]}
-      />
-      {!disabled && canCreate && onNew && (
-        <div className="mt-1">
-          <button
-            type="button"
-            onClick={onNew}
-            title="Define a new response subscription and hand the response to it."
-            className="inline-flex items-center gap-1 text-[13px] font-medium link"
-          >
-            <Plus className="size-3" /> New response subscription
-          </button>
-        </div>
-      )}
-    </Field>
-  );
-}
-
-/**
- * The subscription the response goes to, summed up - what it carries, whether it runs, and
- * where its own response goes next - with the way to open it.
- *
- * A legacy Internal or ApiCall target, from before the Response type existed, says so: it
- * keeps working, because dropping it would change what a live subscription does without
- * anyone being told, but nothing new can pick one.
- */
-function ResponseTargetCard({
-  target,
+  onRemove,
   onOpen,
 }: {
-  target: { id: number; name: string; type: SubscriptionType };
+  index: number;
+  step: ThenStep;
+  candidates: ThenCandidate[];
+  informationTypeId: number | null;
+  disabled: boolean;
+  idPrefix: string;
+  open: boolean;
+  onChange: (patch: Partial<ThenStep>) => void;
+  onRemove: () => void;
   onOpen?: (id: number) => void;
 }) {
+  const partners = useQuery({ queryKey: keys.partners.list, queryFn: () => api.listPartners() });
+  const informationTypes = useQuery({ queryKey: keys.informationTypes.list, queryFn: () => api.listInformationTypes() });
   const setups = useSubscriptionsCache().data;
   const rows = useSubscriptionRowsById();
-  // Not there for one still being defined on the bus gateway canvas - it has no id yet.
-  const setup = setups?.find((x) => x.id === target.id);
-  const row = rows.get(target.id);
-  const next = setup?.responseSubscriptionId
-    ? (setups?.find((x) => x.id === setup.responseSubscriptionId)?.name ?? `subscription ${setup.responseSubscriptionId}`)
+
+  const chosen = step.subscriptionId === 0 ? undefined : candidates.find((x) => x.id === step.subscriptionId);
+  const offered = candidates.filter((x) => x.type === "Response" || x.id === step.subscriptionId);
+  // Saved, but no longer in the list: deleted, or not loaded yet. Listed so the field shows it.
+  const missing = step.subscriptionId !== 0 && !offered.some((x) => x.id === step.subscriptionId);
+  const targetType = chosen?.informationTypeId;
+  // The original file is this subscription's own type, so only a target of that type can take it.
+  const originalFits = informationTypeId === null || targetType === undefined || targetType === informationTypeId;
+  const properties = informationTypes.data?.find((t) => t.id === targetType);
+  const legacy = chosen !== undefined && chosen.type !== "Response";
+
+  const setup = setups?.find((x) => x.id === step.subscriptionId);
+  const row = rows.get(step.subscriptionId);
+  const next = setup
+    ? setup.handlerId === null
+      ? "delivers nothing, so it ends there"
+      : setup.then.length > 0
+        ? `then ${setup.then.length === 1 ? "runs 1 step" : `runs ${setup.then.length} steps`} of its own`
+        : setup.responseMessageTypeName
+          ? `then publishes its reply as ${setup.responseMessageTypeName}`
+          : "then records its reply, and ends there"
     : null;
-  const legacy = target.type !== "Response";
 
   return (
-    <div className="rounded-xl border border-ink-200 bg-ink-50/60 p-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 space-y-1">
-          <p className="flex flex-wrap items-center gap-2 text-[14px] font-semibold text-ink-900">
-            {target.name}
-            <TypeBadge type={target.type} />
-            {row && <SubscriptionStatusBadges enabled={row.enabled} paused={row.paused} />}
-          </p>
-          {setup ? (
-            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-ink-600">
-              {row && (
-                <>
-                  Carries <CodeBadge code={row.informationTypeCode} name={row.informationTypeCode} />
-                  <span className="text-ink-300">·</span>
-                </>
-              )}
-              <span title="Where this one's own delivery response goes">
-                {setup.handlerId === null
-                  ? "delivers nothing, so the chain ends here"
-                  : next
-                    ? <>then hands its response to <span className="font-medium text-ink-800">{next}</span></>
-                    : setup.responseMessageTypeName
-                      ? <>then publishes its response as <code className="font-mono text-[12px]">{setup.responseMessageTypeName}</code></>
-                      : "then records its response, and the chain ends here"}
-              </span>
-            </p>
-          ) : (
-            <p className="text-[13px] text-ink-500">Being defined here - it is saved with this one.</p>
-          )}
+    <div
+      className={`rounded-xl border p-3 ${open ? "border-crimson-300 bg-crimson-50/40" : "border-ink-200 bg-ink-50/60"}`}
+      aria-label={`Then step ${index + 1}`}
+      role="group"
+    >
+      <div className="flex flex-wrap items-start gap-2">
+        <span
+          className="mt-1.5 grid size-5 shrink-0 place-items-center rounded-full bg-ink-200 text-[11px] font-semibold text-ink-700"
+          title={`Step ${index + 1}. Every step runs, in no particular order.`}
+        >
+          {index + 1}
+        </span>
+        <div className="min-w-[16rem] flex-1">
+          <SearchSelect
+            id={`${idPrefix}-into`}
+            aria-label={`Then step ${index + 1}: response subscription`}
+            value={step.subscriptionId === 0 ? "" : String(step.subscriptionId)}
+            disabled={disabled}
+            placeholder="Pick the response subscription it runs"
+            onChange={(v) => onChange({ subscriptionId: v === "" ? 0 : Number(v), newSubscription: null })}
+            options={[
+              ...offered.map((x) => ({ value: String(x.id), label: x.name, hint: x.type === "Response" ? undefined : "legacy" })),
+              ...(missing ? [{ value: String(step.subscriptionId), label: `Subscription ${step.subscriptionId}` }] : []),
+            ]}
+          />
         </div>
-        {onOpen && (
+        {onOpen && step.subscriptionId !== 0 && (
           <Button
             size="sm"
-            onClick={() => onOpen(target.id)}
-            title="Open it to see or change its pipeline, and follow its own response on from there."
+            onClick={() => onOpen(step.subscriptionId)}
+            title={open ? "It is open on the canvas" : "Open it to see or change its pipeline, and follow its own steps on from there."}
           >
             Open <ArrowUpRight className="size-3.5" />
           </Button>
         )}
+        {!disabled && (
+          <button
+            type="button"
+            onClick={onRemove}
+            title="Remove this step. The response subscription itself is kept."
+            aria-label={`Remove Then step ${index + 1}`}
+            className="mt-1 rounded p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-700"
+          >
+            <X className="size-4" />
+          </button>
+        )}
       </div>
+
+      {step.subscriptionId === 0 ? (
+        <p className="mt-1.5 pl-7 text-[12px] text-warn-700">Pick the response subscription this step runs.</p>
+      ) : (
+        (row || next) && (
+          <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 pl-7 text-[12px] text-ink-600">
+            {row && (
+              <>
+                <SubscriptionStatusBadges enabled={row.enabled} paused={row.paused} />
+                Carries <CodeBadge code={row.informationTypeCode} name={row.informationTypeCode} />
+              </>
+            )}
+            {next && <span title="What this one does after its own delivery">· {next}</span>}
+            {chosen && <TypeBadge type={chosen.type} />}
+          </p>
+        )
+      )}
+
+      <div className="mt-3 grid gap-3 pl-7 sm:grid-cols-2">
+        <Field label="Hands on" hint="The delivery's reply, or the file this subscription was given.">
+          <SegmentedControl<ThenPassOn>
+            label={`Then step ${index + 1}: what it hands on`}
+            value={step.passOn}
+            disabled={disabled}
+            onChange={(passOn) => onChange({ passOn })}
+            options={[
+              { value: "Reply", label: "The reply", title: "What the delivery answered. Nothing runs when it answered nothing." },
+              {
+                value: "Original",
+                label: "The original file",
+                title: originalFits
+                  ? "The file this subscription was given, untouched - runs even when the delivery answered nothing."
+                  : "Only a response subscription of this one's information type can take the original file.",
+              },
+            ]}
+          />
+          {step.passOn === "Original" && !originalFits && (
+            <p className="mt-1 text-[12px] text-danger-700">
+              Its response subscription carries a different information type, so it can't take the original file.
+            </p>
+          )}
+        </Field>
+        <Field label="Runs as" htmlFor={`${idPrefix}-partner`} hint="Whose {{partner.…}} values it runs with.">
+          <SearchSelect
+            id={`${idPrefix}-partner`}
+            aria-label={`Then step ${index + 1}: runs as`}
+            value={step.partnerId === null ? "" : String(step.partnerId)}
+            disabled={disabled || partners.isPending}
+            onChange={(v) => onChange({ partnerId: v === "" ? null : Number(v) })}
+            clearLabel="The partner that fed it"
+            placeholder="The partner that fed it"
+            options={(partners.data ?? []).map((p) => ({ value: String(p.id), label: p.name }))}
+          />
+        </Field>
+        <div className="sm:col-span-2">
+          <Field label="When" hint="Read from what it hands on. No condition runs it every time.">
+            <MatchExpressionEditor
+              value={step.matchExpression}
+              onChange={(matchExpression) => onChange({ matchExpression })}
+              properties={properties?.promotedProperties ?? []}
+              disabled={disabled || step.subscriptionId === 0}
+              informationTypeId={targetType ?? null}
+              format={properties?.format}
+            />
+          </Field>
+        </div>
+        <Field label="Step name" htmlFor={`${idPrefix}-name`} hint="Optional. Shown instead of the response subscription's name.">
+          <TextInput
+            id={`${idPrefix}-name`}
+            value={step.name ?? ""}
+            maxLength={200}
+            disabled={disabled}
+            placeholder={chosen?.name ?? ""}
+            onChange={(e) => onChange({ name: e.target.value })}
+          />
+        </Field>
+      </div>
+
       {legacy && (
         <p className="mt-2 border-t border-ink-200 pt-2 text-[12px] text-ink-500">
-          A legacy subscription. It keeps getting the response, but once you change this it can't be
+          A legacy subscription. It keeps running here, but once you change this step it can't be
           picked again - only response subscriptions can.
         </p>
       )}
@@ -276,7 +373,7 @@ function BusMessageField({
     <Field
       label="Publish the response on the bus as"
       htmlFor={`${idPrefix}-bus`}
-      hint="Every route bound to that message's information type picks it up - on any gateway."
+      hint="Bus gateways listening on Bitween's internal bus pick it up - their routes for that message's information type."
     >
       <SearchSelect
         id={`${idPrefix}-bus`}

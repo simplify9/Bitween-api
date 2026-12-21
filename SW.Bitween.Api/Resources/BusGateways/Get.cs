@@ -45,7 +45,7 @@ namespace SW.Bitween.Resources.BusGateways
                     .Select(m => new { m.SubscriptionId, m.PartnerId }).ToListAsync())
                 .Select(m => (m.SubscriptionId, (int?)m.PartnerId)).ToHashSet();
 
-            // What each route's subscription hands its response to, as the canvas draws one link.
+            // What each route's subscription runs after it delivers.
             var then = await Subscriptions.ThenSteps.OfAsync(dbContext, subscriptionIds);
             Route ResponseStep(int subscriptionId) =>
                 then.GetValueOrDefault(subscriptionId) is { } steps && Subscriptions.ThenSteps.PlainReplyTarget(steps) != null
@@ -82,6 +82,7 @@ namespace SW.Bitween.Resources.BusGateways
                     ResponseSubscriptionId = ResponseStep(r.SubscriptionId)?.SubscriptionId,
                     ResponseSubscriptionName = ResponseStep(r.SubscriptionId)?.Subscription?.Name,
                     ResponseMessageTypeName = r.Subscription?.ResponseMessageTypeName,
+                    Then = (then.GetValueOrDefault(r.SubscriptionId) ?? []).Select(Subscriptions.ThenSteps.ToModel).ToList(),
                 }).ToList()
             };
         }

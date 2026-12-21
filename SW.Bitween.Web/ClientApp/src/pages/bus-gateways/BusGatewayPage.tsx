@@ -22,6 +22,7 @@ import {
   feedersOf,
   isNewResponseSubscriptionId,
   newResponseSubscriptionId,
+  newThenStep,
 } from "../subscriptions/studio/model";
 import { adapterIncomplete } from "../subscriptions/studio/faces";
 import { Canvas, type Hop, type RouteView } from "./studio/Canvas";
@@ -187,6 +188,18 @@ function BusGatewayStudio() {
   // Up to 3: the third hop (index 2) opens onto what follows it - its bus destination, or a
   // link to the next subscription - which the canvas draws but doesn't load.
   const openDepth = Math.max(activeHop, Math.min(3, Math.max(0, Number(params.get("then") ?? 0))));
+  // Which Then step each hop follows on the canvas, e.g. "0.2": the first step of the route's own
+  // subscription, then the third of that one's. A hop with several steps draws them all; only the
+  // followed one opens into the next hop.
+  const path = (params.get("path") ?? "").split(".").map((x) => (/^\d+$/.test(x) ? Number(x) : 0));
+  const stepAt = (hop: number) => path[hop] ?? 0;
+  /** The path with hop `hop` following step `step`, and nothing past it. */
+  const pathWith = (hop: number, step: number) => {
+    const next = Array.from({ length: hop + 1 }, (_, i) => (i === hop ? step : stepAt(i)));
+    return next.every((x) => x === 0) ? null : next.join(".");
+  };
+  /** The response subscription a hop's followed step runs; null for none, or one not picked yet. */
+  const followed = (d: SubscriptionDraft | null, hop: number) => d?.then[stepAt(hop)]?.subscriptionId || null;
 
   const setQuery = (patch: Record<string, string | null>) =>
     setParams(
@@ -233,14 +246,14 @@ function BusGatewayStudio() {
     enabled: id0 !== null && id0 > 0,
   });
   const d0 = useHopDraft(edits, id0, q0.data);
-  const id1 = d0?.responseSubscriptionId ?? null;
+  const id1 = followed(d0, 0);
   const q1 = useQuery({
     queryKey: keys.subscriptions.detail(id1),
     queryFn: () => api.getSubscription(id1!),
     enabled: id1 !== null && id1 > 0,
   });
   const d1 = useHopDraft(edits, id1, q1.data);
-  const id2 = d1?.responseSubscriptionId ?? null;
+  const id2 = followed(d1, 1);
   const q2 = useQuery({
     queryKey: keys.subscriptions.detail(id2),
     queryFn: () => api.getSubscription(id2!),
@@ -310,12 +323,32 @@ function BusGatewayStudio() {
    * Response subscriptions being defined here. Listed wherever a subscription is named, so the
    * hop feeding one says what it feeds rather than an id nothing on the server has.
    */
-  const pendingResponses = chain
-    .filter((h) => isNewResponseSubscriptionId(h.id))
-    .map((h) => ({
-      id: h.id,
-      name: edits[h.id]?.draft.name.trim() || "New response subscription",
+  /** The response subscriptions being defined under `e`, on any of its steps, all the way down. */
+  const pendingUnder = (e: SubscriptionEdit): SubscriptionEdit[] =>
+    e.draft.then.flatMap((t) => {
+      const nested = isNewResponseSubscriptionId(t.subscriptionId) ? edits[t.subscriptionId] : undefined;
+      return nested ? [nested, ...pendingUnder(nested)] : [];
+    });
+
+  // Only the hops still in the chain count, with what is being defined under them on any step -
+  // shown or not. A new response subscription dropped by pointing its step somewhere else is not
+  // saved, and says nothing about unsaved work.
+  const chainEdits = [
+    ...new Set(
+      chain
+        .map((h) => edits[h.id])
+        .filter((e): e is SubscriptionEdit => !!e)
+        .flatMap((e) => [e, ...pendingUnder(e)]),
+    ),
+  ];
+
+  const pendingResponses = chainEdits
+    .filter((e) => isNewResponseSubscriptionId(e.subscriptionId))
+    .map((e) => ({
+      id: e.subscriptionId,
+      name: e.draft.name.trim() || "New response subscription",
       type: "Response" as const,
+      informationTypeId: e.informationTypeId ?? undefined,
     }));
 
   // --- what's unsaved ---
@@ -323,9 +356,6 @@ function BusGatewayStudio() {
   const nameDirty = !!g && name !== null && name !== g.name;
   const isNewRoute = routeEdit?.routeId === "new";
   const routeIsDirty = !!routeEdit && routeEdit.saved !== null && routeDirty(routeEdit.draft, routeEdit.saved);
-  // Only the hops still in the chain count: a new response subscription dropped by pointing the
-  // hop before it somewhere else is not saved, and says nothing about unsaved work.
-  const chainEdits = chain.map((h) => edits[h.id]).filter((e): e is SubscriptionEdit => !!e);
   const editDirty = (e: SubscriptionEdit) =>
     isNewResponseSubscriptionId(e.subscriptionId) || JSON.stringify(e.draft) !== JSON.stringify(e.saved);
   const intIsDirty = chainEdits.some(editDirty);
@@ -383,28 +413,32 @@ function BusGatewayStudio() {
     guard("this route", () => {
       setRouteEdit(null);
       setEdits({});
-      setQuery({ route: next === null ? null : String(next), node: nextNode, hop: hop ? String(hop) : null, then: null });
+      setQuery({ route: next === null ? null : String(next), node: nextNode, hop: hop ? String(hop) : null, then: null, path: null });
     });
   };
 
   /**
-   * Hop `index` in the shape the API takes, with a response subscription being defined after it
-   * nested inside - the two are written in one save, so neither can exist without the other.
+   * Subscription `id` in the shape the API takes, with every response subscription being defined
+   * on any of its steps nested inside - they are written in one save, so none can exist without
+   * the step that runs it.
    */
-  const inlineHop = (index: number): InlineSubscriptionDraft => {
-    const own = edits[chain[index].id]!;
-    const next = chain[index + 1];
-    const nested = next && isNewResponseSubscriptionId(next.id) ? edits[next.id] : undefined;
+  const inlineHop = (id: number): InlineSubscriptionDraft => {
+    const own = edits[id]!;
     return {
       ...own.draft,
-      responseSubscriptionId: nested ? null : own.draft.responseSubscriptionId,
-      newResponseSubscription: nested
-        ? {
-            ...inlineHop(index + 1),
-            informationTypeId: nested.informationTypeId!,
-            runOnBadResponses: nested.draft.runOnBadResponses,
-          }
-        : null,
+      then: own.draft.then.map((step) => {
+        const nested = isNewResponseSubscriptionId(step.subscriptionId) ? edits[step.subscriptionId] : undefined;
+        return nested
+          ? {
+              ...step,
+              newSubscription: {
+                ...inlineHop(step.subscriptionId),
+                informationTypeId: nested.informationTypeId!,
+                runOnBadResponses: nested.draft.runOnBadResponses,
+              },
+            }
+          : step;
+      }),
     };
   };
 
@@ -445,7 +479,7 @@ function BusGatewayStudio() {
       for (let i = 0; i < chain.length; i++) {
         const own = edits[chain[i].id];
         if (!own || chain[i].id < 0 || !editDirty(own)) continue;
-        await api.updateSubscription(chain[i].id, inlineHop(i));
+        await api.updateSubscription(chain[i].id, inlineHop(chain[i].id));
       }
 
       if (routeEdit && (isNewRoute || routeIsDirty)) {
@@ -455,7 +489,7 @@ function BusGatewayStudio() {
           await api.addBusRoute(gatewayId, {
             name: routeEdit.draft.name.trim() || null,
             ...(definingSubscription
-              ? { newSubscription: inlineHop(0) }
+              ? { newSubscription: inlineHop(NEW_SUBSCRIPTION_ID) }
               : { subscriptionId: routeEdit.draft.subscriptionId! }),
             partnerId,
             matchExpression: routeEdit.draft.matchExpression,
@@ -547,6 +581,7 @@ function BusGatewayStudio() {
       : isNewRoute && routeEdit?.draft.subscriptionId === null
         ? ["a subscription"]
         : []),
+    chainEdits.some((e) => e.draft.then.some((t) => t.subscriptionId === 0)) && "a response subscription for every Then step",
     // The same for a response subscription being defined, which also has to be told what it carries.
     ...chainEdits
       .filter((e) => isNewResponseSubscriptionId(e.subscriptionId))
@@ -597,7 +632,7 @@ function BusGatewayStudio() {
     if (filters.state === "failing" && v.health !== "failing") return false;
     if (filters.state === "held" && v.health !== "paused" && v.health !== "disabled") return false;
     if (!needle) return true;
-    return [v.title, v.condition ?? "", v.partnerName ?? "", v.subscriptionName, row?.responseSubscriptionName ?? "", row?.responseMessageTypeName ?? ""]
+    return [v.title, v.condition ?? "", v.partnerName ?? "", v.subscriptionName, ...(row?.then.map((t) => t.name || t.subscriptionName) ?? []), row?.responseMessageTypeName ?? ""]
       .some((f) => f.toLowerCase().includes(needle));
   };
   const routeViews: RouteView[] = [
@@ -616,7 +651,7 @@ function BusGatewayStudio() {
         steps: {
           mapperId: r.mapperId,
           handlerId: r.handlerId,
-          responseSubscriptionId: r.responseSubscriptionId,
+          then: r.then,
           responseMessageTypeName: r.responseMessageTypeName,
         },
         subscriptionName: r.subscriptionName || `#${r.subscriptionId}`,
@@ -727,22 +762,31 @@ function BusGatewayStudio() {
 
     // Its cards drawn straight on the canvas as the next hop, the way a route's new subscription
     // is. Not past the third hop - the canvas draws no further, so it could not be edited.
+    // One being defined per hop at a time: a second one asked for opens the first.
     const startNewResponse =
       activeIndex < 2
         ? () => {
-            const id = newResponseSubscriptionId(activeIndex + 1);
             const at = active!.id;
-            setEdits((all) => ({
-              ...all,
-              [at]: { ...all[at], draft: { ...all[at].draft, responseSubscriptionId: id } },
-              [id]: {
-                subscriptionId: id,
-                draft: structuredClone(EMPTY_SUBSCRIPTION),
-                saved: structuredClone(EMPTY_SUBSCRIPTION),
-                informationTypeId: null,
-              },
-            }));
-            setQuery({ hop: String(activeIndex + 1), node: "subscription" });
+            const existing = edit.draft.then.findIndex(
+              (t) => isNewResponseSubscriptionId(t.subscriptionId) && !!edits[t.subscriptionId],
+            );
+            const id =
+              existing >= 0
+                ? edit.draft.then[existing].subscriptionId
+                : newResponseSubscriptionId(Object.keys(edits).map(Number));
+            const step = existing >= 0 ? existing : edit.draft.then.length;
+            if (existing < 0)
+              setEdits((all) => ({
+                ...all,
+                [at]: { ...all[at], draft: { ...all[at].draft, then: [...all[at].draft.then, newThenStep(id)] } },
+                [id]: {
+                  subscriptionId: id,
+                  draft: structuredClone(EMPTY_SUBSCRIPTION),
+                  saved: structuredClone(EMPTY_SUBSCRIPTION),
+                  informationTypeId: null,
+                },
+              }));
+            setQuery({ hop: String(activeIndex + 1), node: "subscription", path: pathWith(activeIndex, step) });
           }
         : undefined;
     switch (node) {
@@ -825,12 +869,14 @@ function BusGatewayStudio() {
             candidates={[...(allSubscriptions.data ?? []), ...pendingResponses].filter(
               (x) => x.id !== edit.subscriptionId,
             )}
+            informationTypeId={activeData?.informationTypeId ?? (activeIndex === 0 ? g.informationTypeId : edit.informationTypeId)}
+            openStep={activeIndex < 2 && chain[activeIndex + 1] ? stepAt(activeIndex) : undefined}
             onNewResponseSubscription={startNewResponse}
-            // It is already the next hop on the canvas, so opening it is selecting that hop -
-            // unless this is the last hop the canvas draws, and then it is its own page.
-            onOpenResponseSubscription={(target) => {
-              const at = chain.findIndex((h) => h.id === target);
-              if (at > activeIndex) setQuery({ hop: String(at), node: "subscription" });
+            // Opening a step follows it: its response subscription becomes the next hop on the
+            // canvas - unless this is the last hop the canvas draws, and then it is its own page.
+            onOpenResponseSubscription={(target, step) => {
+              if (activeIndex < 2)
+                setQuery({ hop: String(activeIndex + 1), node: "subscription", path: pathWith(activeIndex, step) });
               else guard("this route", () => leave(() => navigate(`/subscriptions/${target}`)));
             }}
           />
@@ -962,6 +1008,18 @@ function BusGatewayStudio() {
             routes={routeViews}
             selectedRoute={selection}
             hops={hops}
+            path={path}
+            onFollow={(hop, step) => {
+              setQuery({
+                path: pathWith(hop, step),
+                hop: String(hop + 1),
+                node: "subscription",
+                then: String(Math.max(openDepth, hop + 1)),
+              });
+              requestAnimationFrame(() =>
+                document.getElementById(`hop-${hop + 1}`)?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" }),
+              );
+            }}
             openDepth={openDepth}
             onOpenDepth={(depth) => {
               setQuery({ then: depth ? String(depth) : null });

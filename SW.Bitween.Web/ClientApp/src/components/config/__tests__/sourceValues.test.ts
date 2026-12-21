@@ -54,7 +54,7 @@ describe("sourceKindsFor", () => {
 });
 
 const sub = (s: Partial<SubscriptionInfo>): SubscriptionInfo =>
-  ({ responseMessageTypeName: null, responseSubscriptionId: null, ...s }) as SubscriptionInfo;
+  ({ responseMessageTypeName: null, then: [], ...s }) as SubscriptionInfo;
 
 /**
  * Who feeds a subscription: whatever hands a response subscription its response, or whatever
@@ -63,7 +63,7 @@ const sub = (s: Partial<SubscriptionInfo>): SubscriptionInfo =>
 describe("feederSubscriptions", () => {
   const types = [{ id: 7, busMessageTypeName: "OrderAcked" }] as InformationType[];
   const subscriptions = [
-    sub({ id: 1, informationTypeId: 10, responseSubscriptionId: 50 }),
+    sub({ id: 1, informationTypeId: 10, then: [{ subscriptionId: 50, passOn: "Reply" }] }),
     sub({ id: 2, informationTypeId: 11, responseMessageTypeName: "orderacked" }),
     sub({ id: 3, informationTypeId: 12, responseMessageTypeName: "OrderShipped" }),
     // The gateway's own subscription publishing the message it reads feeds nothing new.
