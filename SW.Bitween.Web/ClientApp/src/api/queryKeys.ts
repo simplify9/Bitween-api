@@ -289,6 +289,7 @@ export const keys = {
   adapterSourceFile: (adapterId: string, version: string, path: string) =>
     ["adapter-source", adapterId, version, path] as const,
   adapterDrafts: ["adapter-drafts"] as const,
+  adapterLanguages: ["adapter-drafts", "languages"] as const,
   marketplace: (q: string, tier: string) => ["marketplace", q, tier] as const,
   marketplaceUpdates: ["marketplace", "updates"] as const,
   marketplaceLicences: ["marketplace", "licences"] as const,

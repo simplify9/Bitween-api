@@ -49,8 +49,8 @@ const record = (path: string) => async ({ request }: { request: Request }) => {
 };
 
 const editorHandlers = [
-  // Every language can run here: nothing in Settings › About says otherwise.
-  http.get(apiPath("/settings/about"), () => HttpResponse.json({ adapters: { runtimes: [] } })),
+  // Every language the editor writes can run here.
+  http.get(apiPath("/adapterdrafts/languages"), () => HttpResponse.json([])),
   http.get(apiPath("/adapterdrafts/7"), () => HttpResponse.json(DRAFT)),
   http.post(apiPath("/adapterdrafts/7"), async (info) => {
     await record("save")(info);
@@ -275,19 +275,14 @@ describe("the adapter editor", () => {
   });
 
   it("offers no New adapter where neither Python nor JavaScript can run, and says why", async () => {
-    const reason = "Python adapters are not supported on Windows: the host listens on a named pipe there.";
+    const reason = "Python adapters don't run on a Windows server: they connect to Bitween over a Unix domain socket.";
     renderApp("/adapters?tab=installed", {
       handlers: [
-        http.get(apiPath("/settings/about"), () =>
-          HttpResponse.json({
-            adapters: {
-              runtimes: [
-                { name: "dotnet", supported: true, available: true, version: "10.0.13", reason: null, note: null },
-                { name: "python", supported: false, available: false, version: null, reason, note: null },
-                { name: "node", supported: false, available: false, version: null, reason: "Node adapters are not supported on Windows.", note: null },
-              ],
-            },
-          }),
+        http.get(apiPath("/adapterdrafts/languages"), () =>
+          HttpResponse.json([
+            { name: "python", supported: false, reason },
+            { name: "node", supported: false, reason: "Node.js adapters don't run on a Windows server." },
+          ]),
         ),
         ...editorHandlers,
       ],
@@ -295,6 +290,8 @@ describe("the adapter editor", () => {
 
     const button = await screen.findByRole("button", { name: "New adapter" }, LOADED);
     await waitFor(() => expect(button).toBeDisabled());
+    // Said in the open for keyboard users, in full on hover.
+    expect(button).toHaveAccessibleDescription("Python and JavaScript adapters don't run on this server.");
     expect(button.parentElement).toHaveAttribute("title", expect.stringContaining(reason));
   });
 
@@ -321,8 +318,8 @@ describe("published versions", () => {
     ],
   };
   const handlers = [
-    // Every language can run here: nothing in Settings › About says otherwise.
-    http.get(apiPath("/settings/about"), () => HttpResponse.json({ adapters: { runtimes: [] } })),
+    // Every language the editor writes can run here.
+    http.get(apiPath("/adapterdrafts/languages"), () => HttpResponse.json([])),
     http.get(apiPath("/adapters/Catalog"), ({ request }) =>
       HttpResponse.json(new URL(request.url).searchParams.get("prefix") === "handlers" ? [ORDERS] : []),
     ),

@@ -72,8 +72,8 @@ const sub = (id: number, name: string, fields: Record<string, unknown>) => ({
 });
 
 const handlers = [
-  // Every language can run here: nothing in Settings › About says otherwise.
-  http.get(apiPath("/settings/about"), () => HttpResponse.json({ adapters: { runtimes: [] } })),
+  // Every language the editor writes can run here.
+  http.get(apiPath("/adapterdrafts/languages"), () => HttpResponse.json([])),
   // The editor's drafts, listed for whoever may write adapters: none here.
   http.get(apiPath("/adapterdrafts"), () => HttpResponse.json([])),
   http.get(apiPath("/adapters/Catalog"), ({ request }) => {
@@ -169,7 +169,7 @@ describe("the Adapters page", () => {
     const { user } = renderApp("/adapters?tab=installed", {
       handlers: [
         http.get(apiPath("/adapterdrafts"), () => HttpResponse.json([])),
-        http.get(apiPath("/settings/about"), () => HttpResponse.json({ adapters: { runtimes: [] } })),
+        http.get(apiPath("/adapterdrafts/languages"), () => HttpResponse.json([])),
         http.get(apiPath("/subscriptions"), () => HttpResponse.json({ result: [], totalCount: 0 })),
         http.get(apiPath("/adapters/Catalog"), ({ request }) =>
           HttpResponse.json(

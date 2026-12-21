@@ -892,11 +892,12 @@ const LANGUAGE_RUNTIME: Record<string, string> = { python: "python", typescript:
 function NewAdapterButton() {
   // Drafts are Python or JavaScript, which can't run on every host, such as Windows. Offered only
   // where they can: elsewhere the check after saving failed with an error about the draft's code.
-  const about = useQuery({ queryKey: keys.settings.about, queryFn: () => api.getAbout() });
-  const runtimes = about.data?.adapters.runtimes ?? [];
+  const support = useQuery({ queryKey: keys.adapterLanguages, queryFn: () => api.getAdapterLanguages() });
+  const runtimes = support.data ?? [];
   const runsHere = (language: string) => runtimes.find((r) => r.name === LANGUAGE_RUNTIME[language])?.supported !== false;
   const languages = LANGUAGES.filter((l) => runsHere(l.value));
-  const notSupported = runtimes.find((r) => r.supported === false && (r.name === "python" || r.name === "node"));
+  const notSupported = runtimes.find((r) => !r.supported);
+  const why = `${notSupported?.reason ?? "Python and JavaScript adapters can't run on this server."} Build .NET adapters with the bitween CLI instead.`;
 
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
@@ -925,16 +926,19 @@ function NewAdapterButton() {
     <>
       {/* The tooltip on a wrapper: a disabled button shows none of its own. */}
       <span
-        className="inline-flex"
-        title={
-          languages.length === 0
-            ? `${notSupported?.reason ?? "Python and JavaScript adapters can't run on this server."} Build .NET adapters with the bitween CLI instead.`
-            : "Write a Python, TypeScript or JavaScript adapter here, in the browser"
-        }
+        className="inline-flex items-center gap-2"
+        title={languages.length === 0 ? why : "Write a Python, TypeScript or JavaScript adapter here, in the browser"}
       >
+        {/* Said in the open too: a disabled button can't be focused, so its tooltip isn't reachable by keyboard. */}
+        {languages.length === 0 && (
+          <span id="new-adapter-why" className="max-w-56 text-[12px] leading-tight text-ink-500">
+            Python and JavaScript adapters don't run on this server.
+          </span>
+        )}
         <Button
           variant="primary"
           disabled={languages.length === 0}
+          aria-describedby={languages.length === 0 ? "new-adapter-why" : undefined}
           onClick={() => {
             if (!languages.some((l) => l.value === language)) setLanguage(languages[0].value);
             setOpen(true);

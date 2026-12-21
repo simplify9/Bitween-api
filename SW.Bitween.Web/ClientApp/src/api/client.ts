@@ -481,6 +481,8 @@ export interface ApiClient {
 
   // - the adapter editor (adapter-source.edit; publishing and promoting need adapter-source.operate) -
   listAdapterDrafts(): Promise<AdapterDraftSummary[]>;
+  /** Whether the languages the adapter editor writes can run on this server. */
+  getAdapterLanguages(): Promise<{ name: string; supported: boolean; reason: string | null }[]>;
   getAdapterDraft(id: number): Promise<AdapterDraft>;
   /** A new adapter from the template; resolves to the draft's id. */
   createAdapterDraft(input: { name: string; language: DraftLanguage; kind: string; adapterId?: string }): Promise<number>;
