@@ -239,8 +239,7 @@ public class GatewayErrorDetailTests(BitweenFixture fixture)
         };
         // A host of its own: a 500 counts against the destination's circuit, which other tests' hosts don't share.
         subscription.SetDictionaries(new Dictionary<string, string> { ["Url"] = "https://failing.test/orders" },
-            template == null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["ScribanTemplate"] = template },
-            new Dictionary<string, string>(), new Dictionary<string, string>(), new Dictionary<string, string>());
+            template == null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["ScribanTemplate"] = template }, new Dictionary<string, string>(), new Dictionary<string, string>());
         db.Add(subscription);
         await db.SaveChangesAsync();
 

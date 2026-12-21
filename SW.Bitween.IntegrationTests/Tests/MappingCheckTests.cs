@@ -71,8 +71,7 @@ public class MappingCheckTests(BitweenFixture fixture)
         subscription.Inactive = false;
         subscription.MapperId = mapperId;
         subscription.SetDictionaries(new Dictionary<string, string>(),
-            mapperProperties,
-            new Dictionary<string, string>(), new Dictionary<string, string>(), new Dictionary<string, string>());
+            mapperProperties, new Dictionary<string, string>(), new Dictionary<string, string>());
         db.Set<Subscription>().Add(subscription);
         await db.SaveChangesAsync();
         fixture.App.Services.GetRequiredService<IInfolinkCache>().Revoke();

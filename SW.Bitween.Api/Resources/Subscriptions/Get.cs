@@ -39,6 +39,11 @@ namespace SW.Bitween.Resources.Subscriptions
                 await dbContext.Set<Subscription>().AsNoTracking().Search("Id", key).SingleOrDefaultAsync()
                 ?? throw new SWNotFoundException(key.ToString());
             var then = await ThenSteps.OfAsync(dbContext, key);
+            // A scheduled job's subscription answers with its job's receiver, schedules and run, as
+            // it did when they were its own - so older clients and config files see the same thing.
+            var job = subscriber.Type == SubscriptionType.Receiving
+                ? await ScheduledJobs.JobLinks.JobOf(dbContext, key)
+                : null;
 
             var response =
                 new SubscriptionGet
@@ -47,24 +52,24 @@ namespace SW.Bitween.Resources.Subscriptions
                     DocumentFilter = subscriber.DocumentFilter.ToKeyAndValueCollection(),
                     DocumentId = subscriber.DocumentId,
                     HandlerId = subscriber.HandlerId,
-                    Inactive = subscriber.Inactive,
+                    Inactive = job?.Inactive ?? subscriber.Inactive,
                     MapperId = subscriber.MapperId,
-                    ReceiverId = subscriber.ReceiverId,
+                    ReceiverId = job?.ReceiverId,
                     HandlerVersion = subscriber.HandlerVersion,
                     MapperVersion = subscriber.MapperVersion,
-                    ReceiverVersion = subscriber.ReceiverVersion,
+                    ReceiverVersion = job?.ReceiverVersion,
                     ValidatorVersion = subscriber.ValidatorVersion,
 
                     // Which data source every stage of this subscription runs through. Dropped
                     // from this projection once, and the cost was quiet: the UI read every bound
                     // subscription as unbound, so opening one and saving it cleared the binding.
-                    DataSourceId = subscriber.DataSourceId,
+                    DataSourceId = job != null ? job.DataSourceId : subscriber.DataSourceId,
 
                     Name = subscriber.Name,
                     PartnerId = subscriber.PartnerId,
                     MapperProperties = subscriber.MapperProperties.ToKeyAndValueCollection(),
                     HandlerProperties = subscriber.HandlerProperties.ToKeyAndValueCollection(),
-                    ReceiverProperties = subscriber.ReceiverProperties.ToKeyAndValueCollection(),
+                    ReceiverProperties = (job?.ReceiverProperties ?? new Dictionary<string, string>()).ToKeyAndValueCollection(),
                     ValidatorProperties = subscriber.ValidatorProperties.ToKeyAndValueCollection(),
                     Type = subscriber.Type,
                     Temporary = subscriber.Temporary,
@@ -72,10 +77,10 @@ namespace SW.Bitween.Resources.Subscriptions
                     ResponseSubscriptionId = ThenSteps.PlainReplyTarget(then),
                     ResponseMessageTypeName = subscriber.ResponseMessageTypeName,
                     RunOnBadResponses = subscriber.RunOnBadResponses,
-                    ReceiveOn = subscriber.ReceiveOn,
+                    ReceiveOn = job?.ReceiveOn,
                     AggregateOn = subscriber.AggregateOn,
-                    ConsecutiveFailures = await SubscriptionFailures.CountAsync(dbContext, subscriber),
-                    LastException = subscriber.LastException,
+                    ConsecutiveFailures = job?.ConsecutiveFailures ?? await SubscriptionFailures.CountAsync(dbContext, subscriber),
+                    LastException = job != null ? job.LastException : subscriber.LastException,
                     AggregationTarget = subscriber.AggregationTarget,
                     ValidatorId = subscriber.ValidatorId,
                     PausedOn = subscriber.PausedOn,
@@ -91,7 +96,7 @@ namespace SW.Bitween.Resources.Subscriptions
                     RetryPolicyId = subscriber.RetryPolicyId,
                     CustomRetryPolicy = subscriber.CustomRetryPolicy,
                     Notifications = subscriber.Notifications ?? [],
-                    Schedules = subscriber.Schedules.Select(s => new ScheduleView
+                    Schedules = (job?.Schedules ?? subscriber.Schedules).Select(s => new ScheduleView
                     {
                         Backwards = s.Backwards,
                         Recurrence = s.Recurrence,
@@ -103,13 +108,18 @@ namespace SW.Bitween.Resources.Subscriptions
 
             response.HandlerProperties = await MaskPrivateProps(subscriber.HandlerId, response.HandlerProperties);
             response.MapperProperties = await MaskPrivateProps(subscriber.MapperId, response.MapperProperties);
-            response.ReceiverProperties = await MaskPrivateProps(subscriber.ReceiverId, response.ReceiverProperties);
+            response.ReceiverProperties = await MaskPrivateProps(job?.ReceiverId, response.ReceiverProperties);
             response.ValidatorProperties = await MaskPrivateProps(subscriber.ValidatorId, response.ValidatorProperties);
 
             return response;
         }
 
-        private async Task<ICollection<KeyAndValue>> MaskPrivateProps(string adapterId, ICollection<KeyAndValue> properties)
+        private Task<ICollection<KeyAndValue>> MaskPrivateProps(string adapterId, ICollection<KeyAndValue> properties) =>
+            Mask(_startupValues, adapterId, properties);
+
+        /// <summary>An adapter's settings as a client may see them: its private values replaced by the sentinel.</summary>
+        internal static async Task<ICollection<KeyAndValue>> Mask(AdapterStartupValues adapter, string adapterId,
+            ICollection<KeyAndValue> properties)
         {
             if (string.IsNullOrEmpty(adapterId) || properties == null || !properties.Any())
                 return properties;
@@ -118,7 +128,7 @@ namespace SW.Bitween.Resources.Subscriptions
 
             try
             {
-                startupValues = await _startupValues.Describe(adapterId);
+                startupValues = await adapter.Describe(adapterId);
             }
             catch
             {

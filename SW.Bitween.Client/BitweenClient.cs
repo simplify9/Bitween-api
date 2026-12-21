@@ -63,6 +63,7 @@ public sealed class BitweenClient : IDisposable
         InformationTypes = new InformationTypes(this);
         ApiGateways = new ApiGateways(this);
         BusGateways = new BusGateways(this);
+        ScheduledJobs = new ScheduledJobs(this);
         NotificationChannels = new NotificationChannels(this);
         Connections = new Connections(this);
         Adapters = new Adapters(this);
@@ -88,6 +89,9 @@ public sealed class BitweenClient : IDisposable
 
     /// <summary>Bus gateways, and the routes that send their messages to subscriptions.</summary>
     public BusGateways BusGateways { get; }
+
+    /// <summary>Scheduled jobs, and the routes what they pick up goes to.</summary>
+    public ScheduledJobs ScheduledJobs { get; }
 
     /// <summary>Notification channels: where a subscription's results and alerts are sent.</summary>
     public NotificationChannels NotificationChannels { get; }

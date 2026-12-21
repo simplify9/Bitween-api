@@ -41,14 +41,23 @@ public class GetScheduleHealth(
     {
         await requestContext.EnsurePermission(dbContext, Model.Permissions.Subscriptions.View);
 
-        // Inactive subscriptions are unscheduled on purpose, so they have no triggers
-        // and reporting them as broken would be noise.
-        var subscriptions = await dbContext.Set<Subscription>()
-            .AsNoTracking()
-            .Where(s =>
-                (s.Type == SubscriptionType.Receiving || s.Type == SubscriptionType.Aggregation) &&
-                !s.Inactive)
+        // Inactive ones are unscheduled on purpose, so they have no triggers and reporting them as
+        // broken would be noise. Scheduled jobs are read as the aggregations are: a job's schedules,
+        // triggers and run flag are its own, keyed by the id it kept from its subscription.
+        var subscriptions = (await dbContext.Set<Subscription>()
+                .AsNoTracking()
+                .Where(s => s.Type == SubscriptionType.Aggregation && !s.Inactive)
+                .ToListAsync())
+            .Select(s => (Id: s.Id, ReportAs: s.Id, s.Type, s.Schedules, s.IsRunning))
+            .ToList();
+        var scheduledJobs = await dbContext.Set<Domain.ScheduledJobs.ScheduledJob>().AsNoTracking()
+            .Where(j => !j.Inactive)
+            .Select(j => new { Job = j, FirstSubscription = j.Routes.OrderBy(r => r.Id).Select(r => (int?)r.SubscriptionId).FirstOrDefault() })
             .ToListAsync();
+        // Answered under the job's first subscription, which is what the scheduled-jobs list names a
+        // job by - the same number as the job's for every job that was a subscription.
+        subscriptions.AddRange(scheduledJobs.Select(j => (Id: j.Job.Id, ReportAs: j.FirstSubscription ?? j.Job.Id,
+            Type: SubscriptionType.Receiving, Schedules: j.Job.Schedules, j.Job.IsRunning)));
 
         if (subscriptions.Count == 0)
             return new List<SubscriptionScheduleHealthModel>();
@@ -83,7 +92,7 @@ public class GetScheduleHealth(
 
             results.Add(new SubscriptionScheduleHealthModel
             {
-                SubscriptionId = sub.Id,
+                SubscriptionId = sub.ReportAs,
                 ScheduleCount = sub.Schedules.Count,
                 TriggerCount = states.Count,
                 State = WorstState(states, sub.Schedules.Count),

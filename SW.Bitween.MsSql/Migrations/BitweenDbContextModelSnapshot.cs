@@ -1480,6 +1480,9 @@ namespace SW.Bitween.MsSql.Migrations
                     b.Property<DateTime>("CreatedOn")
                         .HasColumnType("datetime2");
 
+                    b.Property<bool>("Fallback")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("Inactive")
                         .HasColumnType("bit");
 
@@ -1496,10 +1499,17 @@ namespace SW.Bitween.MsSql.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("NamePattern")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<int?>("PartnerId")
                         .HasColumnType("int");
 
                     b.Property<int>("PassOn")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ScheduledJobId")
                         .HasColumnType("int");
 
                     b.Property<int>("SubscriptionId")
@@ -1514,6 +1524,8 @@ namespace SW.Bitween.MsSql.Migrations
                     b.HasIndex("BusGatewayId");
 
                     b.HasIndex("PartnerId");
+
+                    b.HasIndex("ScheduledJobId");
 
                     b.HasIndex("SubscriptionId");
 
@@ -2270,13 +2282,21 @@ namespace SW.Bitween.MsSql.Migrations
                     b.Property<int>("Outcome")
                         .HasColumnType("int");
 
+                    b.Property<int?>("ScheduledJobId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("StartedOn")
                         .HasColumnType("datetime2");
 
-                    b.Property<int>("SubscriptionId")
+                    b.Property<int?>("SubscriptionId")
                         .HasColumnType("int");
 
+                    b.Property<string>("Unrouted")
+                        .HasColumnType("nvarchar(max)");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("ScheduledJobId", "StartedOn");
 
                     b.HasIndex("SubscriptionId", "StartedOn");
 
@@ -2374,6 +2394,80 @@ namespace SW.Bitween.MsSql.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("RetryPolicies", (string)null);
+                });
+
+            modelBuilder.Entity("SW.Bitween.Domain.ScheduledJobs.ScheduledJob", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ConsecutiveFailures")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("CreatedOn")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("DataSourceId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DocumentId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("Inactive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsRunning")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LastException")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("ModifiedOn")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("ReceiveOn")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ReceiverId")
+                        .HasMaxLength(200)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("ReceiverProperties")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ReceiverVersion")
+                        .HasMaxLength(50)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<DateTime?>("RunningSince")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte>("WhenNoRoute")
+                        .HasColumnType("tinyint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DataSourceId");
+
+                    b.HasIndex("DocumentId");
+
+                    b.ToTable("ScheduledJobs", (string)null);
                 });
 
             modelBuilder.Entity("SW.Bitween.Domain.Setting", b =>
@@ -2501,22 +2595,6 @@ namespace SW.Bitween.MsSql.Migrations
 
                     b.Property<DateTime?>("QuietSince")
                         .HasColumnType("datetime2");
-
-                    b.Property<DateTime?>("ReceiveOn")
-                        .HasColumnType("datetime2");
-
-                    b.Property<string>("ReceiverId")
-                        .HasMaxLength(200)
-                        .IsUnicode(false)
-                        .HasColumnType("varchar(200)");
-
-                    b.Property<string>("ReceiverProperties")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("ReceiverVersion")
-                        .HasMaxLength(50)
-                        .IsUnicode(false)
-                        .HasColumnType("varchar(50)");
 
                     b.Property<string>("ResponseMessageTypeName")
                         .HasMaxLength(500)
@@ -3707,6 +3785,11 @@ namespace SW.Bitween.MsSql.Migrations
                         .HasForeignKey("PartnerId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("SW.Bitween.Domain.ScheduledJobs.ScheduledJob", "ScheduledJob")
+                        .WithMany("Routes")
+                        .HasForeignKey("ScheduledJobId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("SW.Bitween.Domain.Subscription", "Subscription")
                         .WithMany()
                         .HasForeignKey("SubscriptionId")
@@ -3720,6 +3803,8 @@ namespace SW.Bitween.MsSql.Migrations
                     b.Navigation("BusGateway");
 
                     b.Navigation("Partner");
+
+                    b.Navigation("ScheduledJob");
 
                     b.Navigation("Subscription");
                 });
@@ -3831,6 +3916,50 @@ namespace SW.Bitween.MsSql.Migrations
                         .HasForeignKey("PartnerId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("SW.Bitween.Domain.ScheduledJobs.ScheduledJob", b =>
+                {
+                    b.HasOne("SW.Bitween.Domain.DataSources.DataSource", null)
+                        .WithMany()
+                        .HasForeignKey("DataSourceId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SW.Bitween.Domain.Document", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.OwnsMany("SW.Bitween.Domain.Schedule", "Schedules", b1 =>
+                        {
+                            b1.Property<int>("ScheduledJobId")
+                                .HasColumnType("int");
+
+                            b1.Property<int>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("int");
+
+                            SqlServerPropertyBuilderExtensions.UseIdentityColumn(b1.Property<int>("Id"));
+
+                            b1.Property<bool>("Backwards")
+                                .HasColumnType("bit");
+
+                            b1.Property<long>("On")
+                                .HasColumnType("bigint");
+
+                            b1.Property<byte>("Recurrence")
+                                .HasColumnType("tinyint");
+
+                            b1.HasKey("ScheduledJobId", "Id");
+
+                            b1.ToTable("ScheduledJobSchedules", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("ScheduledJobId");
+                        });
+
+                    b.Navigation("Schedules");
                 });
 
             modelBuilder.Entity("SW.Bitween.Domain.Subscription", b =>
@@ -4036,6 +4165,11 @@ namespace SW.Bitween.MsSql.Migrations
             modelBuilder.Entity("SW.Bitween.Domain.Partner", b =>
                 {
                     b.Navigation("Subscriptions");
+                });
+
+            modelBuilder.Entity("SW.Bitween.Domain.ScheduledJobs.ScheduledJob", b =>
+                {
+                    b.Navigation("Routes");
                 });
 
             modelBuilder.Entity("SW.Scheduler.QuartzJobDetail", b =>

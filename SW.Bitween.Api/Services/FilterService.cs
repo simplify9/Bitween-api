@@ -138,9 +138,22 @@ namespace SW.Bitween
             // Only the gateways of the source it came from. Not in a rehearsal: a sample doesn't say
             // which source it came in by on prod, so every gateway of its type runs, as before.
             var fromHere = rehearsing ? null : await _cache.BusGatewaysFedByAsync(documentId, brokerGatewayId);
-            foreach (var route in routes.Where(r => fromHere == null || (r.BusGatewayId is { } id && fromHere.Contains(id))))
+            // Per gateway, because a fallback takes what no other route of its own gateway took.
+            foreach (var gateway in routes
+                         .Where(r => !r.Inactive && (fromHere == null || (r.BusGatewayId is { } id && fromHere.Contains(id))))
+                         .GroupBy(r => r.BusGatewayId))
             {
-                if (route.MatchExpression == null || (propReader != null && route.MatchExpression.IsMatch(propReader)))
+                // A route whose subscription is switched off takes nothing, so the fallback still can,
+                // as on API gateways, jobs and Then steps.
+                var running = new List<Domain.Gateway.Route>();
+                foreach (var r in gateway)
+                    if (await _cache.SubscriptionByIdAsync(r.SubscriptionId) != null) running.Add(r);
+                var taken = running.Where(r => !r.Fallback &&
+                    (r.MatchExpression == null || (propReader != null && r.MatchExpression.IsMatch(propReader)))).ToList();
+                if (taken.Count == 0 && running.FirstOrDefault(r => r.Fallback) is { } fallback)
+                    taken.Add(fallback);
+
+                foreach (var route in taken)
                 {
                     filterResult.GatewayHits.Add(new GatewayHit
                     {

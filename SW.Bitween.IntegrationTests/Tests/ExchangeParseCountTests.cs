@@ -237,7 +237,7 @@ public class ExchangeParseCountTests(BitweenFixture fixture, ITestOutputHelper o
                 ? "https://partner.test/orders/{{ orderId }}?price={{ price }}"
                 : "https://partner.test/orders",
         };
-        subscription.SetDictionaries(handler, mapper, new Dictionary<string, string>(),
+        subscription.SetDictionaries(handler, mapper,
             new Dictionary<string, string>(), new Dictionary<string, string>());
         db.Add(subscription);
         await db.SaveChangesAsync();

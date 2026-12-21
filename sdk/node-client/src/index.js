@@ -422,6 +422,28 @@ class BusGateways extends Area {
   async removeRoute(id, routeId) { await this[POST](`${encodeURIComponent(id)}/removeroute`, { routeId }); }
 }
 
+/**
+ * Scheduled jobs: a receiver run on a schedule, and the routes what it picks up goes to. An item goes to
+ * every route whose `namePattern` (`returns_*`) and `matchExpression` it meets; one no route takes goes
+ * to the `fallback` route, or is left, dropped or fails the run, as the job's `whenNoRoute` says.
+ */
+class ScheduledJobs extends Area {
+  constructor(request) { super(request, "scheduledjobs"); }
+
+  /** Every job with its routes; receiver settings are left out. */
+  async list() { return (await this[REQUEST]("GET", "api/scheduledjobs")).json(); }
+
+  /** Runs the job now, outside its schedule. */
+  async receiveNow(id) { await this[POST](`${encodeURIComponent(id)}/receivenow`, {}); }
+
+  /** Adds a route, `{ subscriptionId or newIntegration, namePattern, matchExpression, partnerId, fallback }`, and resolves to its id. */
+  async addRoute(id, route) { return (await this[POST](`${encodeURIComponent(id)}/addroute`, route)).json(); }
+
+  async updateRoute(id, route) { await this[POST](`${encodeURIComponent(id)}/updateroute`, route); }
+
+  async removeRoute(id, routeId) { await this[POST](`${encodeURIComponent(id)}/removeroute`, { routeId }); }
+}
+
 /** Notification channels. Secret settings come back as `__private__`; sending that back keeps them. */
 class NotificationChannels extends Area {
   constructor(request) { super(request, "notificationchannels"); }
@@ -649,6 +671,8 @@ class BitweenClient {
     this.apiGateways = new ApiGateways(request, this.#url);
     /** Bus gateways, and the routes that send their messages to subscriptions. */
     this.busGateways = new BusGateways(request);
+    /** Scheduled jobs, and the routes what they pick up goes to. */
+    this.scheduledJobs = new ScheduledJobs(request);
     /** Notification channels: where results and alerts are sent. */
     this.notificationChannels = new NotificationChannels(request);
     /** Connections: the OAuth clients adapters sign in with, their status, and approving one for a person of yours. */

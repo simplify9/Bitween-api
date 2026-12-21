@@ -77,7 +77,8 @@ namespace SW.Bitween.Resources.BusGateways
                     SubscriptionName = r.Subscription != null ? r.Subscription.Name : null,
                     PartnerId = r.PartnerId,
                     PartnerName = r.Partner != null ? r.Partner.Name : null,
-                    MatchExpression = r.MatchExpression
+                    MatchExpression = r.MatchExpression,
+                    Fallback = r.Fallback
                 }).ToList();
             }
 

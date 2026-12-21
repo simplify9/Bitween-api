@@ -60,16 +60,20 @@ public class StatementUsageReader(BitweenDbContext dbContext)
 
         foreach (var subscription in subscriptions)
         {
-            Record(usage, subscription, "Handler", subscription.HandlerProperties);
-            Record(usage, subscription, "Mapper", subscription.MapperProperties);
-            Record(usage, subscription, "Receiver", subscription.ReceiverProperties);
+            Record(usage, subscription.Id, subscription.Name, subscription.Inactive, "Handler", subscription.HandlerProperties);
+            Record(usage, subscription.Id, subscription.Name, subscription.Inactive, "Mapper", subscription.MapperProperties);
         }
+
+        // A receiver is a scheduled job's. Recorded under the job, which kept its subscription's id.
+        foreach (var job in await dbContext.Set<Domain.ScheduledJobs.ScheduledJob>()
+                     .Where(j => j.DataSourceId == dataSourceId).AsNoTracking().ToListAsync())
+            Record(usage, job.Id, job.Name, job.Inactive, "Receiver", job.ReceiverProperties);
 
         return usage;
     }
 
     static void Record(Dictionary<string, List<DataSourceStatementUsageEntry>> usage,
-        Subscription subscription, string role, IReadOnlyDictionary<string, string> properties)
+        int id, string ownerName, bool inactive, string role, IReadOnlyDictionary<string, string> properties)
     {
         if (properties == null) return;
 
@@ -85,11 +89,11 @@ public class StatementUsageReader(BitweenDbContext dbContext)
 
             entries.Add(new DataSourceStatementUsageEntry
             {
-                SubscriptionId = subscription.Id,
-                SubscriptionName = subscription.Name,
+                SubscriptionId = id,
+                SubscriptionName = ownerName,
                 Role = role,
                 Operation = usageVerb ?? Value(properties, OperationKey) ?? "query",
-                Inactive = subscription.Inactive
+                Inactive = inactive
             });
         }
     }

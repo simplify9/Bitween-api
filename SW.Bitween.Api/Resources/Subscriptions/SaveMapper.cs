@@ -22,7 +22,6 @@ namespace SW.Bitween.Resources.Subscriptions
             entity.SetDictionaries(
                 entity.HandlerProperties,
                 model.MapperProperties.ToDictionary(),
-                entity.ReceiverProperties,
                 entity.DocumentFilter,
                 entity.ValidatorProperties
             );

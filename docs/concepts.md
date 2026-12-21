@@ -53,17 +53,17 @@ A subscription is a configured pipeline. It says what starts it, which adapters 
 |---|---|---|---|
 | API gateway subscription | `GatewayApiCall` | A route on an API gateway, when one of its callers calls | Must be empty. The caller supplies the partner. |
 | Bus gateway subscription | `BusGateway` | A bus gateway route whose filter matches a message | Must be empty. The route can supply a partner. |
-| Scheduled job | `Receiving` | Its schedule, which runs a receiver adapter | Optional |
+| Scheduled job subscription | `Receiving` | A route on a scheduled job, which runs a receiver adapter on its schedule. See [Scheduled jobs](entry-points.md#scheduled-jobs). | Optional; the route can supply one |
 | Aggregation | `Aggregation` | Its schedule, which collects finished exchanges of another subscription | Required |
 | Internal (legacy) | `Internal` | Any document of its information type whose payload passes its match expression | Required |
 | API call (legacy) | `ApiCall` | Its own partner posting to `POST /api/xchanges/{informationType}` | Required |
 
 A subscription holds:
 
-- **Adapters.** A receiver, validator, mapper and handler, each optional depending on the type, each with its own properties. See [Adapters](adapters.md).
+- **Adapters.** A validator, mapper and handler, each optional depending on the type, each with its own properties. A scheduled job's receiver is the job's own. See [Adapters](adapters.md).
 - **Data source.** A broker or database connection that the subscription's adapters run through. See [Data sources](data-sources.md).
 - **Match expression.** A filter over the payload, used by internal subscriptions. Bus gateway routes carry their own.
-- **Schedules** for scheduled jobs and aggregations. See [Scheduling](scheduling.md).
+- **Schedules** for aggregations; a scheduled job's are its own. See [Scheduling](scheduling.md).
 - **Then steps.** What runs after a delivery: response subscriptions, each passed the reply or the original file, with an optional condition and partner. Every step whose condition matches runs, unless the delivery got a bad response and the step's response subscription doesn't also run on a bad response. See [Response routing](exchange-pipeline.md#6-response-routing).
 - **Response message type name.** A bus message type name to publish the handler's response under.
 - **Retry policy.** Either a shared policy or an inline one. See [Retries and alerts](retries-and-alerts.md).

@@ -165,7 +165,7 @@ public class ExchangeStateTests(BitweenFixture fixture)
     {
         var sub = new Subscription(name, documentId) { Inactive = false };
         sub.HandlerId = ConfigurableAdapter;
-        sub.SetDictionaries(handlerProperties, null, null, null, null);
+        sub.SetDictionaries(handlerProperties, null, null, null);
         db.Set<Subscription>().Add(sub);
         return sub;
     }

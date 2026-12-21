@@ -19,7 +19,6 @@ public class SubscriptionExtensionsTests
         sampleDocument.SetDictionaries(new Dictionary<string, string>(){ { "name", "name"},{"country","address.country"}});
         sampleSubscription.SetDictionaries(new Dictionary<string, string>(){},
             new Dictionary<string, string>(),
-            new Dictionary<string, string>(),
             new Dictionary<string, string>()
             {
                 {"name","samer"},

@@ -339,6 +339,9 @@ public class BitweenDbContext(DbContextOptions options, RequestContext requestCo
                     .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
                 bgr.HasOne(p => p.ApiGateway).WithMany(p => p.Routes).HasForeignKey(p => p.ApiGatewayId)
                     .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+                bgr.HasOne(p => p.ScheduledJob).WithMany(p => p.Routes).HasForeignKey(p => p.ScheduledJobId)
+                    .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+                bgr.Property(p => p.NamePattern).HasMaxLength(ScheduledJobRouteCreate.NamePatternMaxLength);
                 // A subscription's Then steps. Restrict: deleting it removes them first, by hand.
                 bgr.HasOne(p => p.AfterSubscription).WithMany().HasForeignKey(p => p.AfterSubscriptionId)
                     .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
@@ -374,7 +377,6 @@ public class BitweenDbContext(DbContextOptions options, RequestContext requestCo
 
                 b.Property(p => p.HandlerProperties).EncryptedJsonb();
                 b.Property(p => p.MapperProperties).EncryptedJsonb();
-                b.Property(p => p.ReceiverProperties).EncryptedJsonb();
                 b.Property(p => p.ValidatorProperties).EncryptedJsonb();
                 b.Property(p => p.DocumentFilter).HasColumnType("jsonb");
 
@@ -382,11 +384,9 @@ public class BitweenDbContext(DbContextOptions options, RequestContext requestCo
 
                 b.Property(p => p.MapperId).HasMaxLength(200);
                 b.Property(p => p.HandlerId).HasMaxLength(200);
-                b.Property(p => p.ReceiverVersion).HasMaxLength(50);
                 b.Property(p => p.ValidatorVersion).HasMaxLength(50);
                 b.Property(p => p.MapperVersion).HasMaxLength(50);
                 b.Property(p => p.HandlerVersion).HasMaxLength(50);
-                b.Property(p => p.ReceiverId).HasMaxLength(200);
                 b.Property(p => p.ValidatorId).HasMaxLength(200);
 
                 b.Property(p => p.Type).HasConversion<byte>();
@@ -917,6 +917,26 @@ public class BitweenDbContext(DbContextOptions options, RequestContext requestCo
             {
                 b.Property(p => p.Id).ValueGeneratedOnAdd();
                 b.HasIndex(p => new { p.SubscriptionId, p.StartedOn });
+                b.HasIndex(p => new { p.ScheduledJobId, p.StartedOn });
+            });
+
+            modelBuilder.Entity<Domain.ScheduledJobs.ScheduledJob>(b =>
+            {
+                b.Property(p => p.Id).ValueGeneratedOnAdd();
+                b.Property(p => p.Name).HasMaxLength(100).IsRequired();
+                b.OwnsMany(p => p.Schedules, sched =>
+                {
+                    sched.Property(p => p.On).HasConversion<long>();
+                    sched.Property(p => p.Recurrence).HasConversion<byte>();
+                    sched.ToTable("scheduled_job_schedule");
+                });
+                b.Property(p => p.ReceiverId).HasMaxLength(200);
+                b.Property(p => p.ReceiverVersion).HasMaxLength(50);
+                b.Property(p => p.ReceiverProperties).EncryptedJsonb();
+                b.Property(p => p.WhenNoRoute).HasConversion<byte>();
+                b.HasOne<Document>().WithMany().HasForeignKey(p => p.DocumentId).OnDelete(DeleteBehavior.Restrict);
+                b.HasOne<DataSource>().WithMany().HasForeignKey(p => p.DataSourceId).IsRequired(false)
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
             modelBuilder.Entity<RetryGroupUsage>(b =>

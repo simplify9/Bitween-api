@@ -43,8 +43,7 @@ public class PartnerPropertiesTests(BitweenFixture fixture)
             MapperId = PartnerMappingRules.MapperId
         };
         subscription.SetDictionaries(new Dictionary<string, string>(),
-            new Dictionary<string, string> { ["MappingRules"] = baseRules ?? Rules(("id", "path", "orderId")) },
-            new Dictionary<string, string>(), null, new Dictionary<string, string>());
+            new Dictionary<string, string> { ["MappingRules"] = baseRules ?? Rules(("id", "path", "orderId")) }, null, new Dictionary<string, string>());
         db.Add(subscription);
         var role = new Role($"Props role {Guid.NewGuid():N}", null,
             [Permissions.Portal.PropertiesView, Permissions.Portal.PropertiesEdit, Permissions.Portal.MappingsView, Permissions.Portal.MappingsEdit],

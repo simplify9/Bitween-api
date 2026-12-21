@@ -48,7 +48,6 @@ public class PartnerTokenTests(BitweenFixture fixture)
             new Dictionary<string, string> { ["Url"] = "http://host/{{partner.merchantSlug}}" },
             new Dictionary<string, string>(),
             new Dictionary<string, string>(),
-            new Dictionary<string, string>(),
             new Dictionary<string, string>());
         db.Set<Subscription>().Add(sub);
         await db.SaveChangesAsync();
@@ -88,7 +87,6 @@ public class PartnerTokenTests(BitweenFixture fixture)
             new Dictionary<string, string> { ["Url"] = "http://host/{{partner.merchantSlug}}" },
             new Dictionary<string, string>(),
             new Dictionary<string, string>(),
-            new Dictionary<string, string>(),
             new Dictionary<string, string>());
         db.Set<Subscription>().Add(sub);
         await db.SaveChangesAsync();
@@ -120,7 +118,6 @@ public class PartnerTokenTests(BitweenFixture fixture)
         sub.Inactive = false;
         sub.SetDictionaries(
             new Dictionary<string, string> { ["Url"] = "http://host/{{partner.merchantSlug}}" },
-            new Dictionary<string, string>(),
             new Dictionary<string, string>(),
             new Dictionary<string, string>(),
             new Dictionary<string, string>());

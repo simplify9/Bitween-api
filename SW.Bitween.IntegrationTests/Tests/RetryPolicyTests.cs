@@ -1204,7 +1204,7 @@ public class RetryPolicyTests(BitweenFixture fixture)
         sub.HandlerId = "sw.bitween.sampleconfigurableadapter";
         sub.SetDictionaries(
             new Dictionary<string, string> { ["SimulateError"] = "true", ["ErrorMessage"] = failure },
-            null, null, null, null);
+            null, null, null);
         db.Set<Subscription>().Add(sub);
         await db.SaveChangesAsync();
         sub.SetRetryPolicy(policy.Id, null);

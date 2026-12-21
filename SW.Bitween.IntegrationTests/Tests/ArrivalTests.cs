@@ -128,13 +128,13 @@ public class ArrivalTests(BitweenFixture fixture)
             docId = doc.Id;
             var target = new Subscription(Unique("Arrival response target"), docId, SubscriptionType.Response)
                 { Inactive = false, HandlerId = Responder };
-            target.SetDictionaries(Props(("Url", "http://host")), Props(), Props(), Props(), Props());
+            target.SetDictionaries(Props(("Url", "http://host")), Props(), Props(), Props());
             db.Add(target);
             await db.SaveChangesAsync();
             targetId = target.Id;
             var source = new Subscription(Unique("Arrival response source"), docId, SubscriptionType.BusGateway)
                 { Inactive = false, HandlerId = Responder };
-            source.SetDictionaries(Props(("Body", "{\"ok\":true}")), Props(), Props(), Props(), Props());
+            source.SetDictionaries(Props(("Body", "{\"ok\":true}")), Props(), Props(), Props());
             db.Add(source);
             db.Add(new Route { AfterSubscription = source, SubscriptionId = targetId });
             var gateway = new BusGateway { Name = Unique("Arrival response bus"), DocumentId = docId };
@@ -243,7 +243,7 @@ public class ArrivalTests(BitweenFixture fixture)
             if (i == failing)
             {
                 sub.MapperId = "NativeMapper";
-                sub.SetDictionaries(Props(), Props(("MappingRules", "")), Props(), Props(), Props());
+                sub.SetDictionaries(Props(), Props(("MappingRules", "")), Props(), Props());
             }
             if (i == paused) sub.Pause();
             subs.Add(sub);

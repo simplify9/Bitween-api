@@ -43,10 +43,15 @@ public class Delete(BitweenDbContext dbContext, RequestContext requestContext, I
                     .Globals.Any(g => g.SetId.Equals(setId, StringComparison.OrdinalIgnoreCase));
 
             var subscriptions = (await dbContext.Set<Subscription>().AsNoTracking()
-                    .Select(s => new { s.Name, s.HandlerProperties, s.MapperProperties, s.ReceiverProperties, s.ValidatorProperties })
+                    .Select(s => new { s.Name, s.HandlerProperties, s.MapperProperties, s.ValidatorProperties })
                     .ToListAsync())
-                .Where(s => References(s.HandlerProperties, s.MapperProperties, s.ReceiverProperties, s.ValidatorProperties))
-                .Select(s => s.Name);
+                .Where(s => References(s.HandlerProperties, s.MapperProperties, s.ValidatorProperties))
+                .Select(s => s.Name)
+                .Concat((await dbContext.Set<Domain.ScheduledJobs.ScheduledJob>().AsNoTracking()
+                        .Select(j => new { j.Name, j.ReceiverProperties })
+                        .ToListAsync())
+                    .Where(j => References(j.ReceiverProperties))
+                    .Select(j => $"the scheduled job {j.Name}"));
 
             var channels = (await dbContext.Set<NotificationChannel>().AsNoTracking()
                     .Select(c => new { c.Name, c.HandlerProperties })

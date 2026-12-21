@@ -436,14 +436,15 @@ public class Subscriptions : Kind
 
     /// <summary>
     /// What runs after a delivery, in the file's form: the subscription each step runs, and only what
-    /// differs from a plain step - a name, <c>passOn: original</c>, a partner, a condition.
+    /// differs from a plain step - a name, <c>passOn: original</c>, a partner, a condition, <c>fallback: true</c>.
     /// </summary>
     static JsonArray Steps(Context ctx, JsonObject api) =>
         new((api["then"] as JsonArray ?? []).OfType<JsonObject>().Select(s => (JsonNode)Step(
             s["name"], ctx.KeyOf("subscriptions", s["subscriptionId"]), (string)s["passOn"],
-            ctx.KeyOf("partners", s["partnerId"]), s["matchExpression"])).ToArray());
+            ctx.KeyOf("partners", s["partnerId"]), s["matchExpression"], (bool?)s["fallback"] == true)).ToArray());
 
-    static JsonObject Step(JsonNode name, string subscription, string passOn, string partner, JsonNode matchExpression) =>
+    static JsonObject Step(JsonNode name, string subscription, string passOn, string partner, JsonNode matchExpression,
+        bool fallback) =>
         Values.Tidy(new JsonObject
         {
             ["name"] = string.IsNullOrWhiteSpace((string)name) ? null : ((string)name).Trim(),
@@ -451,12 +452,14 @@ public class Subscriptions : Kind
             ["passOn"] = string.Equals(passOn, "original", StringComparison.OrdinalIgnoreCase) ? "original" : null,
             ["partner"] = partner,
             ["matchExpression"] = matchExpression?.DeepClone(),
+            ["fallback"] = fallback ? true : null,
         });
 
     /// <summary>The file's steps as <see cref="Steps"/> writes them, for comparing.</summary>
     static JsonArray FileSteps(JsonNode list) =>
         new((list as JsonArray ?? []).OfType<JsonObject>().Select(s => (JsonNode)Step(
-            s["name"], (string)s["subscription"], (string)s["passOn"], (string)s["partner"], s["matchExpression"])).ToArray());
+            s["name"], (string)s["subscription"], (string)s["passOn"], (string)s["partner"], s["matchExpression"],
+            (bool?)s["fallback"] == true)).ToArray());
 
     /// <summary>A response subscription named by a step is made before the one whose step names it.</summary>
     public override IEnumerable<string> NamesOwnKind(JsonObject want) =>
@@ -561,6 +564,7 @@ public class Subscriptions : Kind
                 ["passOn"] = (string)s["passOn"] == "original" ? "Original" : "Reply",
                 ["partnerId"] = (string)s["partner"] is { } partner ? Id(ctx.IdOf("partners", partner)) : null,
                 ["matchExpression"] = s["matchExpression"]?.DeepClone(),
+                ["fallback"] = (bool?)s["fallback"] == true,
             }).ToArray());
         // Left out, Bitween keeps the rows it has; said, even empty, they replace them.
         if (want.ContainsKey("notifications"))
@@ -710,6 +714,7 @@ public class BusGateways : Kind
             ["subscription"] = ctx.KeyOf("subscriptions", r["subscriptionId"]),
             ["partner"] = ctx.KeyOf("partners", r["partnerId"]),
             ["matchExpression"] = r["matchExpression"]?.DeepClone(),
+            ["fallback"] = (bool?)r["fallback"] == true ? true : null,
         })).ToArray());
         return file;
     }
@@ -719,6 +724,7 @@ public class BusGateways : Kind
     /// <summary>A file without a name leaves the route's name alone, as files made before route names did.</summary>
     static bool RouteDiffers(JsonObject want, JsonObject had) =>
         !Values.Same(want["matchExpression"], had["matchExpression"])
+        || ((bool?)want["fallback"] == true) != ((bool?)had["fallback"] == true)
         || (want.ContainsKey("name") && RouteName(want["name"]) != RouteName(had["name"]));
 
     /// <summary>The name as the server stores it: trimmed, and blank as none.</summary>
@@ -792,6 +798,7 @@ public class BusGateways : Kind
                 ["subscriptionId"] = int.Parse(ctx.IdOf("subscriptions", (string)route["subscription"])),
                 ["partnerId"] = partner == null ? null : int.Parse(ctx.IdOf("partners", partner)),
                 ["matchExpression"] = route["matchExpression"]?.DeepClone(),
+                ["fallback"] = (bool?)route["fallback"] == true,
             };
             if (route.ContainsKey("name")) body["name"] = (string)route["name"] ?? "";
             if (!current.TryGetValue(key, out var had)) await ctx.Api.PostAsync($"api/busgateways/{id}/addroute", body);

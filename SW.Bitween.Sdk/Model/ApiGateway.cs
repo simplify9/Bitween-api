@@ -113,6 +113,12 @@ namespace SW.Bitween.Model
 
         /// <summary>Over the call's promoted properties; null runs on every call.</summary>
         public IPropertyMatchSpecification? MatchExpression { get; set; }
+
+        /// <summary>
+        /// Runs only when no other route of the caller took the call. One per caller; no condition
+        /// of its own. It can be the route that answers the caller.
+        /// </summary>
+        public bool Fallback { get; set; }
     }
 
     public class ApiGatewayRouteUpdate : ApiGatewayRouteCreate

@@ -41,7 +41,8 @@ public static class AuditPolicy
     private static readonly HashSet<Type> Audited =
     [
         typeof(Subscription),
-        typeof(Schedule),               // owned by Subscription
+        typeof(Schedule),               // owned by Subscription and ScheduledJob
+        typeof(Domain.ScheduledJobs.ScheduledJob),
         typeof(SubscriptionCategory),
         typeof(Partner),
         typeof(ApiCredential),          // owned by Partner
@@ -95,9 +96,9 @@ public static class AuditPolicy
         [
             nameof(Subscription.HandlerProperties),
             nameof(Subscription.MapperProperties),
-            nameof(Subscription.ReceiverProperties),
             nameof(Subscription.ValidatorProperties)
         ],
+        [typeof(Domain.ScheduledJobs.ScheduledJob)] = [nameof(Domain.ScheduledJobs.ScheduledJob.ReceiverProperties)],
         [typeof(Partner)] = [nameof(Partner.AdapterProperties)],
         [typeof(Notifier)] = [nameof(Notifier.HandlerProperties)],
         [typeof(NotificationChannel)] = [nameof(NotificationChannel.HandlerProperties)],

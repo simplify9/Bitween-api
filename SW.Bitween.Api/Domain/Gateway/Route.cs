@@ -8,8 +8,9 @@ namespace SW.Bitween.Domain.Gateway;
 /// <summary>
 /// Where something that came in goes next: a condition, a subscription to run and the partner to run
 /// it as. Every route has exactly one starting point - a bus gateway, whose messages it picks from, an
-/// API gateway, whose calls it picks from, or a subscription whose delivery it follows (a Then step). Kept in one table so every entry point
-/// reads and is edited the same way.
+/// API gateway, whose calls it picks from, a scheduled job, whose items it picks from, or a subscription
+/// whose delivery it follows (a Then step). Kept in one table so every entry point reads and is edited
+/// the same way.
 /// </summary>
 public class Route : BaseEntity, IAudited
 {
@@ -20,6 +21,24 @@ public class Route : BaseEntity, IAudited
     /// <summary>An API gateway's route: offered every call from its <see cref="Callers"/>.</summary>
     public ApiGateway ApiGateway { get; set; }
     public int? ApiGatewayId { get; set; }
+
+    /// <summary>A scheduled job's route: offered every item that job picks up.</summary>
+    public ScheduledJobs.ScheduledJob ScheduledJob { get; set; }
+    public int? ScheduledJobId { get; set; }
+
+    /// <summary>
+    /// Scheduled job only: the item names it takes, e.g. <c>returns_*</c> - the file name, or an
+    /// email's subject. <c>*</c> is any run of characters and <c>?</c> one; case is ignored. Empty
+    /// takes every name, and an item without one only meets an empty pattern.
+    /// </summary>
+    public string NamePattern { get; set; }
+
+    /// <summary>
+    /// Runs only when no other route of its starting point took what came in - for an API gateway,
+    /// no other route of that caller. One per starting point (per caller on an API gateway). It has
+    /// no condition of its own, and a route that is off takes nothing.
+    /// </summary>
+    public bool Fallback { get; set; }
 
     /// <summary>API gateway only: the partners it is for. None is every caller.</summary>
     public ICollection<RouteCaller> Callers { get; set; } = new List<RouteCaller>();
@@ -59,7 +78,7 @@ public class Route : BaseEntity, IAudited
     public IPropertyMatchSpecification MatchExpression { get; set; }
 
     /// <summary>A Then step that only passes on the reply, unconditionally, as its own partner: what a response link was.</summary>
-    public bool IsPlainReply => AfterSubscriptionId != null && PassOn == ThenPassOn.Reply && MatchExpression == null && PartnerId == null;
+    public bool IsPlainReply => AfterSubscriptionId != null && PassOn == ThenPassOn.Reply && MatchExpression == null && PartnerId == null && !Fallback;
 
     public DateTime CreatedOn { get; set; }
     public string CreatedBy { get; set; }

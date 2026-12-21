@@ -31,6 +31,7 @@ namespace SW.Bitween.Resources.ApiGateways
                 MatchExpression = model.MatchExpression,
                 AnswersCaller = model.AnswersCaller,
                 Inactive = model.Inactive,
+                Fallback = model.Fallback,
             };
             GatewayRouting.SetCallers(route, model.Callers);
 
@@ -78,6 +79,7 @@ namespace SW.Bitween.Resources.ApiGateways
             route.MatchExpression = model.MatchExpression;
             route.AnswersCaller = model.AnswersCaller;
             route.Inactive = model.Inactive;
+            route.Fallback = model.Fallback;
             // Null keeps the name: callers that never send one don't wipe it.
             if (model.Name != null) route.Name = BusGateways.AddRoute.RouteName(model.Name);
             GatewayRouting.SetCallers(route, model.Callers);

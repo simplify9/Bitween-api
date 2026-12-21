@@ -80,6 +80,24 @@ public class ThenStepTests(BitweenFixture fixture)
     }
 
     [Fact]
+    public async Task The_fallback_step_runs_only_when_no_other_steps_condition_matched()
+    {
+        foreach (var (reply, fallbackRuns) in new[] { ("{\"status\":\"OK\"}", true), ("{\"status\":\"REJECTED\"}", false) })
+        {
+            var w = await Arrange(reply);
+            await AddSteps(w.Source,
+                new Route { SubscriptionId = w.ReplyTarget, MatchExpression = new OneOfSpec("$.status", ["REJECTED"]) },
+                new Route { SubscriptionId = w.OtherReplyTarget, Fallback = true });
+
+            var result = await Deliver(w);
+
+            Assert.True(result.Success, result.Exception);
+            var started = Assert.Single(await Started(w.Source));
+            Assert.Equal(fallbackRuns ? w.OtherReplyTarget : w.ReplyTarget, started.SubscriptionId);
+        }
+    }
+
+    [Fact]
     public async Task A_step_naming_a_partner_runs_as_that_partner()
     {
         var w = await Arrange("{\"status\":\"OK\"}");
@@ -278,14 +296,14 @@ public class ThenStepTests(BitweenFixture fixture)
         Subscription Target(string name, int doc)
         {
             var s = new Subscription(Unique(name), doc, SubscriptionType.Response) { Inactive = false, HandlerId = Responder };
-            s.SetDictionaries(Props(), Props(), Props(), Props(), Props());
+            s.SetDictionaries(Props(), Props(), Props(), Props());
             return s;
         }
         var replyTarget = Target("Reply target", typeB.Id);
         var otherReplyTarget = Target("Other reply target", typeB.Id);
         var originalTarget = Target("Original target", typeA.Id);
         var source = new Subscription(Unique("Then source"), typeA.Id, SubscriptionType.BusGateway) { Inactive = false, HandlerId = Responder };
-        source.SetDictionaries(silent ? Props(("Silent", "true")) : Props(("Body", reply)), Props(), Props(), Props(), Props());
+        source.SetDictionaries(silent ? Props(("Silent", "true")) : Props(("Body", reply)), Props(), Props(), Props());
         db.AddRange(replyTarget, otherReplyTarget, originalTarget, source);
         await db.SaveChangesAsync();
         return new Wiring(source.Id, replyTarget.Id, otherReplyTarget.Id, originalTarget.Id, partner.Id);

@@ -31,16 +31,12 @@ public class ReceivingTests(BitweenFixture fixture)
         await db.SaveChangesAsync();
 
         // NativeTestReceiver is matched by class name, which starts with "Native" (case-insensitive "native" prefix)
-        var subscription = new Subscription("Receive Test", document.Id);
-        subscription.ReceiverId = nameof(NativeTestReceiver);
-        subscription.Inactive = false;
-        db.Set<Subscription>().Add(subscription);
-        await db.SaveChangesAsync();
+        var (scheduled, subscription) = await JobSetup.AddAsync(db, document.Id, nameof(NativeTestReceiver));
 
         // Invalidate cache so XchangeService can find the newly created subscription
         cache.Revoke();
 
-        await job.Execute(new ReceivingJobParams(subscription.Id, null));
+        await job.Execute(new ReceivingJobParams(scheduled.Id, null));
 
         // NativeTestReceiver.ListFiles() returns 2 files → 2 Xchanges expected
         var count = await db.Set<Xchange>().CountAsync(x => x.SubscriptionId == subscription.Id);
@@ -59,20 +55,13 @@ public class ReceivingTests(BitweenFixture fixture)
         db.Set<Document>().Add(document);
         await db.SaveChangesAsync();
 
-        var subscription = new Subscription("Receive Attempt Test", document.Id);
-        subscription.ReceiverId = nameof(NativeTestReceiver);
-        subscription.Inactive = false;
-        // SetSchedules() throws "Invalid schedule" with none configured - a real Receiving
-        // subscription always has one, so give this test one too.
-        subscription.SetSchedules(new[] { new Schedule(Recurrence.Hourly, TimeSpan.FromMinutes(30)) });
-        db.Set<Subscription>().Add(subscription);
-        await db.SaveChangesAsync();
+        var (scheduled, subscription) = await JobSetup.AddAsync(db, document.Id, nameof(NativeTestReceiver));
 
         cache.Revoke();
 
-        await job.Execute(new ReceivingJobParams(subscription.Id, null));
+        await job.Execute(new ReceivingJobParams(scheduled.Id, null));
 
-        var attempt = await db.Set<ReceiveAttempt>().SingleAsync(a => a.SubscriptionId == subscription.Id);
+        var attempt = await db.Set<ReceiveAttempt>().SingleAsync(a => a.ScheduledJobId == scheduled.Id);
         Assert.Equal(ReceiveOutcome.Received, attempt.Outcome);
         Assert.Null(attempt.ErrorMessage);
         Assert.Equal(2, attempt.ExchangeIds.Length);
@@ -96,18 +85,13 @@ public class ReceivingTests(BitweenFixture fixture)
         db.Set<Document>().Add(document);
         await db.SaveChangesAsync();
 
-        var subscription = new Subscription("Receive Failure Test", document.Id);
-        subscription.ReceiverId = nameof(NativeFailingTestReceiver);
-        subscription.Inactive = false;
-        subscription.SetSchedules(new[] { new Schedule(Recurrence.Hourly, TimeSpan.FromMinutes(30)) });
-        db.Set<Subscription>().Add(subscription);
-        await db.SaveChangesAsync();
+        var (scheduled, subscription) = await JobSetup.AddAsync(db, document.Id, nameof(NativeFailingTestReceiver));
 
         cache.Revoke();
 
-        await job.Execute(new ReceivingJobParams(subscription.Id, null));
+        await job.Execute(new ReceivingJobParams(scheduled.Id, null));
 
-        var attempt = await db.Set<ReceiveAttempt>().SingleAsync(a => a.SubscriptionId == subscription.Id);
+        var attempt = await db.Set<ReceiveAttempt>().SingleAsync(a => a.ScheduledJobId == scheduled.Id);
         Assert.Equal(ReceiveOutcome.Failed, attempt.Outcome);
         Assert.Contains("Connection refused", attempt.ErrorMessage);
         Assert.Empty(attempt.ExchangeIds);
@@ -127,24 +111,17 @@ public class ReceivingTests(BitweenFixture fixture)
         var document = new Document(null, $"Partly failing {Guid.NewGuid():N}", DocumentFormat.Json);
         db.Set<Document>().Add(document);
         await db.SaveChangesAsync();
-        var subscription = new Subscription($"Partly failing {Guid.NewGuid():N}", document.Id)
-        {
-            ReceiverId = nameof(NativePartlyFailingTestReceiver),
-            Inactive = false,
-        };
-        subscription.SetSchedules(new[] { new Schedule(Recurrence.Hourly, TimeSpan.FromMinutes(30)) });
-        db.Set<Subscription>().Add(subscription);
-        await db.SaveChangesAsync();
+        var (scheduled, subscription) = await JobSetup.AddAsync(db, document.Id, nameof(NativePartlyFailingTestReceiver));
         fixture.App.Services.GetRequiredService<IInfolinkCache>().Revoke();
         var finalizedBefore = NativePartlyFailingTestReceiver.Finalized;
 
-        await job.Execute(new ReceivingJobParams(subscription.Id, null));
+        await job.Execute(new ReceivingJobParams(scheduled.Id, null));
 
         Assert.Equal(2, await db.Set<Xchange>().CountAsync(x => x.SubscriptionId == subscription.Id));
         Assert.DoesNotContain("corrupt.json", NativePartlyFailingTestReceiver.Deleted);
         Assert.True(NativePartlyFailingTestReceiver.Finalized > finalizedBefore);
 
-        var attempt = await db.Set<ReceiveAttempt>().SingleAsync(a => a.SubscriptionId == subscription.Id);
+        var attempt = await db.Set<ReceiveAttempt>().SingleAsync(a => a.ScheduledJobId == scheduled.Id);
         Assert.Equal(ReceiveOutcome.Failed, attempt.Outcome);
         Assert.Contains("corrupt.json", attempt.ErrorMessage);
         Assert.Equal(2, attempt.ExchangeIds.Length);
@@ -162,18 +139,13 @@ public class ReceivingTests(BitweenFixture fixture)
         db.Set<Document>().Add(document);
         await db.SaveChangesAsync();
 
-        var subscription = new Subscription("Receive Empty Test", document.Id);
-        subscription.ReceiverId = nameof(NativeEmptyTestReceiver);
-        subscription.Inactive = false;
-        subscription.SetSchedules(new[] { new Schedule(Recurrence.Hourly, TimeSpan.FromMinutes(30)) });
-        db.Set<Subscription>().Add(subscription);
-        await db.SaveChangesAsync();
+        var (scheduled, subscription) = await JobSetup.AddAsync(db, document.Id, nameof(NativeEmptyTestReceiver));
 
         cache.Revoke();
 
-        await job.Execute(new ReceivingJobParams(subscription.Id, null));
+        await job.Execute(new ReceivingJobParams(scheduled.Id, null));
 
-        var attempt = await db.Set<ReceiveAttempt>().SingleAsync(a => a.SubscriptionId == subscription.Id);
+        var attempt = await db.Set<ReceiveAttempt>().SingleAsync(a => a.ScheduledJobId == scheduled.Id);
         Assert.Equal(ReceiveOutcome.NoNewData, attempt.Outcome);
         Assert.Null(attempt.ErrorMessage);
         Assert.Empty(attempt.ExchangeIds);
@@ -241,8 +213,11 @@ public class ReceivingTests(BitweenFixture fixture)
             var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
             var xchangeService = scope.ServiceProvider.GetRequiredService<XchangeService>();
 
+            // Created the old way, the job kept the subscription's partner on its first route.
+            var jobId = await db.Set<Domain.Gateway.Route>().Where(r => r.SubscriptionId == subscriptionId)
+                .Select(r => r.ScheduledJobId!.Value).SingleAsync();
             await scope.ServiceProvider.GetRequiredService<ReceivingJob>()
-                .Execute(new ReceivingJobParams(subscriptionId, null));
+                .Execute(new ReceivingJobParams(jobId, null));
 
             var received = await db.Set<Xchange>().AsNoTracking()
                 .Where(x => x.SubscriptionId == subscriptionId).ToListAsync();
@@ -261,7 +236,7 @@ public class ReceivingTests(BitweenFixture fixture)
     }
 
     [Fact]
-    public async Task Receiving_job_does_nothing_for_inactive_subscription()
+    public async Task Receiving_job_does_nothing_for_a_job_that_is_off()
     {
         await using var scope = fixture.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
@@ -271,13 +246,10 @@ public class ReceivingTests(BitweenFixture fixture)
         db.Set<Document>().Add(document);
         await db.SaveChangesAsync();
 
-        var subscription = new Subscription("Inactive Receiver", document.Id);
-        subscription.ReceiverId = nameof(NativeTestReceiver);
-        // Inactive = true by default - job should skip it
-        db.Set<Subscription>().Add(subscription);
-        await db.SaveChangesAsync();
+        // An Off job - the job should skip it.
+        var (scheduled, subscription) = await JobSetup.AddAsync(db, document.Id, nameof(NativeTestReceiver), inactive: true);
 
-        await job.Execute(new ReceivingJobParams(subscription.Id, null));
+        await job.Execute(new ReceivingJobParams(scheduled.Id, null));
 
         var count = await db.Set<Xchange>().CountAsync(x => x.SubscriptionId == subscription.Id);
         Assert.Equal(0, count);

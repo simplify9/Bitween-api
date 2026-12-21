@@ -72,8 +72,14 @@ public sealed partial class MirrorService
 
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+        // A scheduled job's receiver counts for the subscriptions its routes run.
+        var receivers = await db.Set<Domain.Gateway.Route>().AsNoTracking()
+            .Where(r => r.ScheduledJobId != null)
+            .Select(r => new { r.SubscriptionId, r.ScheduledJob.ReceiverId }).ToListAsync();
         var subscriptions = (await db.Set<Subscription>().AsNoTracking()
-                .Select(s => new { s.Id, s.Name, s.Type, Adapters = new[] { s.ReceiverId, s.ValidatorId, s.MapperId, s.HandlerId } }).ToListAsync())
+                .Select(s => new { s.Id, s.Name, s.Type, Adapters = new[] { s.ValidatorId, s.MapperId, s.HandlerId } }).ToListAsync())
+            .Select(s => new { s.Id, s.Name, s.Type, Adapters = s.Adapters
+                .Concat(receivers.Where(r => r.SubscriptionId == s.Id).Select(r => r.ReceiverId)).ToArray() })
             .ToDictionary(s => s.Id, s => new { s.Id, s.Name, s.Type, Custom = s.Adapters.Any(a => a != null && !NativeAdapterDiscoveryService.IsNative(a)) });
         var leading = kind.Section switch
         {
