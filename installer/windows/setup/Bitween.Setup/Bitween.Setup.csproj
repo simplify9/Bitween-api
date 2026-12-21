@@ -1,12 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
     The Bitween Setup window. WiX's Burn engine starts it, and it drives Burn and the install
-    scripts. .NET Framework 4.8 because every supported Windows has it, before .NET 10 is installed.
+    scripts. .NET Framework 4.7.2 because every supported Windows has it (Windows Server 2019 and
+    Windows 10 1809 ship 4.7.2, not 4.8), before .NET 10 is installed.
     64-bit, like the bundle it runs in. Not part of SW.Bitween.sln: it builds on Windows only, in
     installer/windows/setup/build.ps1.
   -->
   <PropertyGroup>
-    <TargetFramework>net48</TargetFramework>
+    <TargetFramework>net472</TargetFramework>
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>

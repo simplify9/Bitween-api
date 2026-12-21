@@ -145,7 +145,7 @@
                                         <ColumnDefinition Width="100" />
                                     </Grid.ColumnDefinitions>
                                     <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <TextBlock FontSize="12.5" Text="Type" VerticalAlignment="Center" />
                                     <Border Grid.Column="1" Grid.ColumnSpan="3" BorderBrush="{StaticResource Ink200}" BorderThickness="1" CornerRadius="6" HorizontalAlignment="Left" Margin="0,0,0,8">
@@ -163,6 +163,13 @@
                                     <TextBlock Grid.Row="3" FontSize="12.5" Text="Login" VerticalAlignment="Center" />
                                     <TextBox x:Name="RemoteUser" Grid.Row="3" Grid.Column="1" Text="bitween" ToolTip="A login that owns the database" />
                                     <PasswordBox x:Name="RemotePassword" Grid.Row="3" Grid.Column="3" ToolTip="The login's password" />
+                                    <CheckBox x:Name="RemoteSelfSigned" Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,10,0,0"
+                                              ToolTip="The connection is still encrypted, but Bitween won't check who the server is. Only for a server on a network you trust.">
+                                        <StackPanel Margin="4,0,0,0">
+                                            <TextBlock FontSize="12.5" Text="This server uses a self-signed certificate" />
+                                            <TextBlock Style="{StaticResource Hint}" Margin="0" Text="Leave it off unless connecting fails because of the certificate: Bitween then can't tell the real server from an impostor." />
+                                        </StackPanel>
+                                    </CheckBox>
                                 </Grid>
                             </StackPanel>
                         </RadioButton>

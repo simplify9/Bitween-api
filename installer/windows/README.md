@@ -7,10 +7,21 @@ Settings › Apps. For IT tools, it runs silently:
 
 ```powershell
 Bitween-Setup.exe /quiet                                  # install or upgrade, choosing by itself
-Bitween-Setup.exe /quiet DATABASE=InstallPostgreSql PORT=8081 ADMINPASSWORD=...
-Bitween-Setup.exe /quiet DATABASE=ConnectionString DATABASETYPE=MsSql CONNECTIONSTRING="Server=...;..."
+Bitween-Setup.exe /quiet DATABASE=InstallPostgreSql PORT=8081
 Bitween-Setup.exe /uninstall /quiet REMOVEDATA=1
 ```
+
+Secrets go in environment variables, not on the command line, where other programs and process
+logs can read them: `BITWEEN_ADMIN_PASSWORD` (the administrator's first password, generated when
+not set), `BITWEEN_DATABASE_ADMIN_PASSWORD` (the `postgres` or `root` password, for an existing
+PostgreSQL or MySQL) and `BITWEEN_CONNECTION_STRING` (with `DATABASE=ConnectionString
+DATABASETYPE=MsSql`, `PgSql` or `MySql`). Setup passes them on to the install script. A silent
+install doesn't print the administrator's password: set it yourself, or read
+`Bitween:InitialAdminPassword` in `C:\Program Files\Bitween\appsettings.Production.json`.
+
+For a database on another server, Setup's connection is encrypted and checks the server's
+certificate. Only for a server with a self-signed certificate, on a network you trust, tick *This
+server uses a self-signed certificate*: still encrypted, but the server isn't verified.
 
 Setup runs the two scripts below, which also work on their own. `setup/` holds Setup itself: the
 window (`Bitween.Setup`, WPF on .NET Framework 4.8), the WiX v5 files package and bundle, and

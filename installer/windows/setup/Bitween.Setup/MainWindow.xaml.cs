@@ -247,7 +247,7 @@ namespace Bitween.Setup
                     options.Database = "ConnectionString";
                     options.DatabaseType = RemotePostgreSql.IsChecked == true ? "PgSql" : RemoteMySql.IsChecked == true ? "MySql" : "MsSql";
                     options.ConnectionString = RemoteConnectionString(options.DatabaseType, RemoteServer.Text.Trim(), port,
-                        RemoteDatabase.Text.Trim(), RemoteUser.Text.Trim(), RemotePassword.Password);
+                        RemoteDatabase.Text.Trim(), RemoteUser.Text.Trim(), RemotePassword.Password, RemoteSelfSigned.IsChecked == true);
                 }
             }
             else problem = "Choose where Bitween keeps its data.";
@@ -257,7 +257,11 @@ namespace Bitween.Setup
             return problem == null;
         }
 
-        private static string RemoteConnectionString(string type, string server, int port, string database, string user, string password)
+        /// <summary>
+        /// A connection that is always encrypted and, unless the server's certificate is self-signed,
+        /// checks that the server is who it says it is.
+        /// </summary>
+        private static string RemoteConnectionString(string type, string server, int port, string database, string user, string password, bool selfSigned)
         {
             // The builder quotes a value that needs it, such as a password with a ';'.
             var builder = new DbConnectionStringBuilder();
@@ -268,7 +272,8 @@ namespace Bitween.Setup
                     builder["Database"] = database;
                     builder["User Id"] = user;
                     builder["Password"] = password;
-                    builder["TrustServerCertificate"] = "True";
+                    builder["Encrypt"] = "True";
+                    builder["TrustServerCertificate"] = selfSigned ? "True" : "False";
                     break;
                 case "PgSql":
                     builder["Host"] = server;
@@ -276,6 +281,7 @@ namespace Bitween.Setup
                     builder["Database"] = database;
                     builder["Username"] = user;
                     builder["Password"] = password;
+                    builder["SSL Mode"] = selfSigned ? "Require" : "VerifyFull";
                     break;
                 default:
                     builder["Server"] = server;
@@ -283,6 +289,7 @@ namespace Bitween.Setup
                     builder["Database"] = database;
                     builder["User"] = user;
                     builder["Password"] = password;
+                    builder["SslMode"] = selfSigned ? "Required" : "VerifyFull";
                     break;
             }
             return builder.ConnectionString;
@@ -317,6 +324,8 @@ namespace Bitween.Setup
             var dataDir = DataDirBox.Text.Trim();
             if (problem == null && (!System.IO.Path.IsPathRooted(dataDir) || dataDir.Length < 4))
                 problem = @"The data folder is a full path, such as C:\BitweenData.";
+            if (problem == null && Overlaps(dataDir, ProgramFolder))
+                problem = "Choose a data folder outside the program folder: upgrades replace that folder, and removing Bitween deletes it.";
 
             SettingsProblem.Text = problem;
             SettingsProblem.Visibility = problem == null ? Visibility.Collapsed : Visibility.Visible;
@@ -441,15 +450,20 @@ namespace Bitween.Setup
             DoneTitle.Text = upgraded ? "Bitween is upgraded" : "Bitween is running";
             DoneLead.Text = upgraded ? $"Version {Short(setup.Version)} is running." : "It starts by itself with the server. Windows restarts it if it ever stops.";
             DoneAddress.Text = url;
-            var showPassword = !upgraded && !existing;
+            // A database that was there already may have an administrator with its own password; only
+            // Bitween knows, so show the new one and say so.
+            var showPassword = !upgraded;
             DonePassword.Text = showPassword ? options.AdminPassword : null;
             foreach (var element in new UIElement[] { DonePasswordLabel, DonePassword, DonePasswordCopy })
                 element.Visibility = showPassword ? Visibility.Visible : Visibility.Collapsed;
 
             var notes = new List<string>();
             if (upgraded) notes.Add("Sign in as before.");
-            else if (existing) notes.Add("The database was already there, so the administrator keeps the password it had.");
-            else notes.Add(@"Save the password now: you'll be asked to change it when you first sign in. Settings are in C:\Program Files\Bitween\appsettings.Production.json, readable by administrators only.");
+            else
+            {
+                notes.Add(@"Save the password now: you'll be asked to change it when you first sign in. Settings are in C:\Program Files\Bitween\appsettings.Production.json, readable by administrators only.");
+                if (existing) notes.Add("If Bitween used this database before, the administrator keeps the password it had there.");
+            }
             if (result != null && result.TryGetValue("notes", out var extra) && extra is object[] lines)
                 notes.AddRange(lines.Select(Convert.ToString));
             DoneNote.Text = string.Join(" ", notes);
@@ -674,6 +688,15 @@ namespace Bitween.Setup
         }
 
         private static string Short(string version) => version?.Split('+')[0];
+
+        private static readonly string ProgramFolder = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Bitween");
+
+        private static bool Overlaps(string a, string b)
+        {
+            string Full(string path) => System.IO.Path.GetFullPath(path).TrimEnd('\\') + "\\";
+            try { return Full(a).StartsWith(Full(b), StringComparison.OrdinalIgnoreCase) || Full(b).StartsWith(Full(a), StringComparison.OrdinalIgnoreCase); }
+            catch (Exception) { return false; }
+        }
 
         private static void Open(string target, string argument = null)
         {

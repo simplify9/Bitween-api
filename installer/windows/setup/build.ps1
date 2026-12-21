@@ -4,7 +4,7 @@
 
 .EXAMPLE
     ./build.ps1 -Version 10.0.196
-    ./build.ps1 -Version 10.0.196-dev.279     # a pre-release: Setup's version is 10.0.196.279
+    ./build.ps1 -Version 10.0.196-dev.279     # a pre-release, older than 10.0.196
 #>
 param(
     [Parameter(Mandatory)][string]$Version,
@@ -15,11 +15,12 @@ $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $work = Join-Path $PSScriptRoot 'obj\build'
 
-# Windows Installer takes three numbers; Setup a fourth, so pre-releases of one version still
-# upgrade each other: 10.0.196-dev.279 is files 10.0.196 and Setup 10.0.196.279.
+# Windows Installer takes three numbers, so the files package is 10.0.196 for 10.0.196-dev.279 too.
+# Setup keeps the whole version: Burn orders it like SemVer, so pre-releases of one version upgrade
+# each other in run order, and the release itself (10.0.196) sorts above all of them.
 $numeric = ($Version -split '[-+]')[0]
 $fileVersion = ($numeric.Split('.') | Select-Object -First 3) -join '.'
-$setupVersion = if ($Version -match '-.*?(\d+)$') { "$fileVersion.$($matches[1])" } else { $fileVersion }
+$setupVersion = ($Version -split '\+')[0]
 
 function Invoke-Step([string]$Name, [scriptblock]$Command) {
     Write-Host "== $Name"
