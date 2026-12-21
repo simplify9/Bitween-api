@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Bitween Setup window. WiX's Burn engine starts it, and it drives Burn and the install
+    scripts. .NET Framework 4.7.2 because every supported Windows has it (Windows Server 2019 and
+    Windows 10 1809 ship 4.7.2, not 4.8), before .NET 10 is installed.
+    64-bit, like the bundle it runs in. Not part of SW.Bitween.sln: it builds on Windows only, in
+    installer/windows/setup/build.ps1.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PlatformTarget>x64</PlatformTarget>
+    <SelfContained>false</SelfContained>
+    <AssemblyName>BitweenSetup</AssemblyName>
+    <RootNamespace>Bitween.Setup</RootNamespace>
+    <ApplicationIcon>..\bitween.ico</ApplicationIcon>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <DebugType>embedded</DebugType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="WixToolset.BootstrapperApplicationApi" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" PrivateAssets="all" />
+    <!-- JavaScriptSerializer, for the install script's JSON: nothing extra to ship. -->
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Web" />
+  </ItemGroup>
+</Project>

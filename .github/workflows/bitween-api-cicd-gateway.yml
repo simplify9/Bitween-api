@@ -249,6 +249,22 @@ jobs:
     with:
       version: ${{ needs.Prod.outputs.version }}
 
+  # Bitween Setup for Windows, released beside the CLI the same way: windows-v<x.y.z>-dev.<run> from
+  # develop, windows-v<x.y.z> from the release.
+  windows-develop:
+    needs: Dev
+    uses: ./.github/workflows/windows-installer.yml
+    with:
+      version: ${{ needs.Dev.outputs.version }}
+      prerelease: true
+      run-number: ${{ github.run_number }}
+
+  windows-release:
+    needs: Prod
+    uses: ./.github/workflows/windows-installer.yml
+    with:
+      version: ${{ needs.Prod.outputs.version }}
+
   # The NuGet packages: the SDK, the adapter contract package (SimplyWorks.Bitween.Adapters) adapters
   # reference, and the client (SimplyWorks.Bitween.Client) clients' own programs call Bitween with.
   #

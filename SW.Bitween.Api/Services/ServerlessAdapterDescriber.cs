@@ -121,6 +121,12 @@ public class ServerlessAdapterDescriber(
             {
                 throw Incomplete(adapterId, ex);
             }
+            catch (NotSupportedException ex)
+            {
+                // The adapter can't run on this host at all, such as one built for a .NET version
+                // that isn't installed. Its message says why; unhandled it was a bare 500.
+                throw new BitweenException(ex.Message, ex);
+            }
 
             var startupValues = await serverless.GetExpectedStartupValues()
                                 ?? new Dictionary<string, StartupValue>();
