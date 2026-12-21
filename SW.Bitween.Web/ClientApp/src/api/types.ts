@@ -352,7 +352,28 @@ export interface PartnerDetail extends Partner {
   apiCredentials: ApiCredentialRef[];
   apiGateways: ApiGatewayAttachmentRef[];
   busGatewayRoutes: BusGatewayRouteRef[];
+  /** Every route it goes through, on any gateway or job. Empty when those can't be read. */
+  routes: PartnerRouteUse[];
   recentExchanges: ExchangeRef[];
+}
+/**
+ * A route a partner goes through: on an API gateway it calls, one for it as a caller - named, or for
+ * every caller of the type it sends - and on any gateway or job, one that runs as it.
+ */
+export interface PartnerRouteUse {
+  entryKind: "apiGateway" | "busGateway" | "scheduledJob";
+  entryId: number;
+  entryName: string;
+  routeId: number;
+  /** The route's own name, when it has one. */
+  name: string | null;
+  subscriptionName: string;
+  matchExpression: MatchGroup | null;
+  /** For it as a caller, or running as it. */
+  as: "caller" | "runsAs";
+  answers: boolean;
+  fallback: boolean;
+  off: boolean;
 }
 
 export type InformationTypeFormat = "Json" | "Xml" | "Csv" | "Other";

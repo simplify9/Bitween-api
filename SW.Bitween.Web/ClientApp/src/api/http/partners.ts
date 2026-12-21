@@ -1,7 +1,19 @@
 import type { ApiClient } from "../client";
-import { ApiRequestError, type Paged, type Partner, type PartnerDetail, type PartnerRow, type PortalAccessLevel, type SyncAnswerSettings, type SyncErrorDetail } from "../types";
+import {
+  ApiRequestError,
+  type MatchGroup,
+  type Paged,
+  type Partner,
+  type PartnerDetail,
+  type PartnerRouteUse,
+  type PartnerRow,
+  type PortalAccessLevel,
+  type SyncAnswerSettings,
+  type SyncErrorDetail,
+} from "../types";
 import { exchangeMethods } from "./exchanges";
 import { gatewayMethods } from "./gateways";
+import { scheduledJobMethods } from "./scheduledJobs";
 import { matchSummary } from "../../lib/match";
 import { enrichment, get, post, request } from "./request";
 import { buildListQuery, SEARCHY_RULE } from "./searchQuery";
@@ -100,6 +112,15 @@ async function writePartner(
   };
 }
 
+/** What every kind of route has, for a partner's list of the routes it goes through. */
+const routeUse = (r: { id: number; name: string | null; subscriptionName: string; matchExpression: MatchGroup | null; fallback: boolean }) => ({
+  routeId: r.id,
+  name: r.name,
+  subscriptionName: r.subscriptionName,
+  matchExpression: r.matchExpression,
+  fallback: r.fallback,
+});
+
 export const partnerMethods = {
   async listPartners(): Promise<PartnerRow[]> {
     const res = await get<SearchyResponse<RawPartnerRow>>("/partners");
@@ -150,10 +171,11 @@ export const partnerMethods = {
   async getPartner(id: number): Promise<PartnerDetail> {
     // Only the partner itself is required. The rest come from areas a role that can see partners
     // may not be allowed into, and without them the page still has everything it edits.
-    const [d, apiGateways, busGateways, recentExchanges] = await Promise.all([
+    const [d, apiGateways, busGateways, jobs, recentExchanges] = await Promise.all([
       requireDetail(id),
       enrichment(gatewayMethods.listApiGateways(), []),
       enrichment(gatewayMethods.listBusGateways(), []),
+      enrichment(scheduledJobMethods.listScheduledJobs(), []),
       enrichment(exchangeMethods.searchExchanges({ partnerIds: [id], offset: 0, limit: 8 }), { result: [], total: 0 }),
     ]);
     return {
@@ -177,13 +199,36 @@ export const partnerMethods = {
         lastUsedOn: d.keysLastUsedOn?.[c.key] ?? null,
       })),
       apiGateways: apiGateways
-        .filter((g) => g.attachments.some((a) => a.partnerId === id))
+        // A caller now; an attachment as older gateways had it.
+        .filter((g) => g.callers.some((c) => c.partnerId === id) || g.attachments.some((a) => a.partnerId === id))
         .map((g) => ({ gatewayId: g.id, gatewayName: g.name, urlName: g.urlName })),
       busGatewayRoutes: busGateways.flatMap((g) =>
         g.routes
           .filter((r) => r.partnerId === id)
           .map((r) => ({ gatewayId: g.id, gatewayName: g.name, matchExpression: matchSummary(r.matchExpression) })),
       ),
+      routes: [
+        ...apiGateways.flatMap((g) => {
+          const caller = g.callers.find((c) => c.partnerId === id);
+          return g.routes.flatMap((r): PartnerRouteUse[] => {
+            // Named, or for every caller of the type this one sends.
+            const forIt = !!caller && (r.callers.length ? r.callers.includes(id) : r.informationTypeId === caller.informationTypeId);
+            if (!forIt && r.partnerId !== id) return [];
+            const use = { entryKind: "apiGateway", entryId: g.id, entryName: g.name, answers: forIt && r.answersCaller } as const;
+            return [{ ...use, ...routeUse(r), as: forIt ? "caller" : "runsAs", off: r.inactive }];
+          });
+        }),
+        ...busGateways.flatMap((g) =>
+          g.routes
+            .filter((r) => r.partnerId === id)
+            .map((r): PartnerRouteUse => ({ entryKind: "busGateway", entryId: g.id, entryName: g.name, ...routeUse(r), as: "runsAs", answers: false, off: false })),
+        ),
+        ...jobs.flatMap((j) =>
+          j.routes
+            .filter((r) => r.partnerId === id)
+            .map((r): PartnerRouteUse => ({ entryKind: "scheduledJob", entryId: j.id, entryName: j.name, ...routeUse(r), as: "runsAs", answers: false, off: r.inactive })),
+        ),
+      ],
       recentExchanges: recentExchanges.result.map((x) => ({
         id: x.id,
         informationTypeCode: x.informationTypeCode,
