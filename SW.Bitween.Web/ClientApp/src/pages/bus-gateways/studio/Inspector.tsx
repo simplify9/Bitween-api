@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useRef } from "react";
 import { PanelBottomClose, Plus, X, type LucideIcon } from "lucide-react";
-import { api, type BusGatewayDetail, type InformationTypeFormat, type SubscriptionDetail } from "../../../api";
+import { api, type BusGatewayDetail, type InformationTypeFormat, type SubscriptionDetail, type SubscriptionType } from "../../../api";
 import { useSessionCan } from "../../../auth/useSessionCan";
 import { Badge } from "../../../components/ui/basics";
 import { Checkbox, Field, TextInput } from "../../../components/ui/forms";
@@ -131,6 +131,7 @@ export function RouteBody({
   informationTypeId,
   informationTypeCode,
   informationTypeFormat,
+  subscriptionType,
   disabled,
   partnerTokenSlots,
   onNewPartner,
@@ -140,10 +141,12 @@ export function RouteBody({
   draft: RouteDraft;
   onChange: (patch: Partial<RouteDraft>) => void;
   promotedProperties: { key: string; path: string }[];
-  /** Routes can only run subscriptions carrying the gateway's own type. */
-  informationTypeId: number;
+  /** Routes can only run subscriptions carrying this type. */
+  informationTypeId: number | null;
   informationTypeCode: string;
   informationTypeFormat?: InformationTypeFormat;
+  /** The type of subscription a route on this kind of gateway runs. */
+  subscriptionType: SubscriptionType;
   disabled: boolean;
   /**
    * Adapter slots on the subscription this route runs whose properties contain a
@@ -165,7 +168,7 @@ export function RouteBody({
   const canCreateSubscription = useSessionCan("subscriptions.create");
 
   const candidates = (subscriptions.data ?? []).filter(
-    (s) => s.type === "BusGateway" && s.informationTypeId === informationTypeId,
+    (s) => s.type === subscriptionType && s.informationTypeId === informationTypeId,
   );
 
   return (
