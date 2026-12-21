@@ -94,3 +94,19 @@ describe("a caller's answers on one gateway", () => {
     expect(saved[0].checks).toEqual({ schemaCheck: false, rulesMode: "None", rules: [] });
   });
 });
+
+describe("the callers table", () => {
+  it("says which callers have checks of their own", async () => {
+    openGateway({
+      callers: [
+        caller(7, "Acme"),
+        caller(8, "Globex", { checks: { schemaCheck: false, rulesMode: "None", rules: [] } }),
+      ],
+    });
+
+    const globex = (await screen.findByText("Globex", {}, { timeout: 5000 })).closest("tr")!;
+    expect(within(globex).getByText("schema off, no rules")).toBeVisible();
+    const acme = screen.getByText("Acme").closest("tr")!;
+    expect(within(acme).getAllByText("The gateway's")).toHaveLength(2);
+  });
+});
