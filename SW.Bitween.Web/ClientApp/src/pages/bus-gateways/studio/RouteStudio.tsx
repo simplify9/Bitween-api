@@ -975,7 +975,19 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
                   informationTypeId: null,
                 },
               }));
-            setQuery({ hop: String(activeIndex + 1), node: "subscription", path: pathWith(activeIndex, step) });
+            // Opened on the canvas too, as following a step opens it, so its pipeline - where its delivery
+            // is set - is in view rather than off past the edge.
+            setQuery({
+              hop: String(activeIndex + 1),
+              node: "subscription",
+              path: pathWith(activeIndex, step),
+              then: String(Math.max(openDepth, activeIndex + 1)),
+            });
+            requestAnimationFrame(() =>
+              document
+                .getElementById(`hop-${activeIndex + 1}`)
+                ?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" }),
+            );
           }
         : undefined;
     switch (node) {

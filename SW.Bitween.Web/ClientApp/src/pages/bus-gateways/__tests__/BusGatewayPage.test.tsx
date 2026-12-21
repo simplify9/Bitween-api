@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
 import { onAPhone } from "../../../__tests__/support/phone";
 
@@ -261,6 +261,25 @@ describe("a route's Then steps on the canvas", () => {
     // Clicking the open step shows its settings: the Then panel of the subscription it follows.
     await user.click(opened);
     expect(new URLSearchParams(router.state.location.search).get("node")).toBe("response");
+  });
+
+  it("shows a response subscription defined in the Then panel where it is drawn", async () => {
+    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
+    const user = userEvent.setup();
+    renderApp("/bus-gateways/1?route=5&node=response", {
+      handlers: [
+        ...handlers([{ ...route, then: [] }]),
+        http.get(apiPath("/subscriptions/9"), () => HttpResponse.json(sub(9, "Nozzle sync", "BusGateway"))),
+        ...withSteps().slice(handlers().length + 3),
+      ],
+    });
+
+    await user.click(await screen.findByRole("button", { name: /^Add$/ }, { timeout: 5000 }));
+    await user.click(await screen.findByText("Run a new response subscription"));
+
+    // Its pipeline - where its delivery is set - is brought into view, not left past the edge.
+    await waitFor(() => expect(scrolled.mock.contexts.some((el) => (el as Element).id === "hop-1")).toBe(true));
+    scrolled.mockRestore();
   });
 });
 
