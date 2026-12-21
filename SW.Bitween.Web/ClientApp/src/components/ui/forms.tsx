@@ -43,17 +43,49 @@ export function Field({
   error,
   children,
   htmlFor,
+  inline = false,
 }: {
   label: string;
   hint?: ReactNode;
   error?: string;
   children: ReactNode;
   htmlFor?: string;
+  /**
+   * A row: the label and its hint on the left, the control beside them. For panels with many
+   * settings, so each reads as one line rather than a stack of label, control and note.
+   */
+  inline?: boolean;
 }) {
   const own = useId();
   const id = htmlFor ?? own;
   const noteId = `${id}-note`;
   const note = error || hint;
+  if (inline)
+    return (
+      <FieldContext.Provider value={{ id: htmlFor ? undefined : id, describedBy: note ? noteId : undefined, invalid: !!error }}>
+        <div className="grid gap-x-6 gap-y-1.5 py-2.5 sm:grid-cols-[13rem_minmax(0,1fr)]">
+          <div className="min-w-0 sm:pt-2">
+            <label htmlFor={id} className="block text-[13px] font-medium text-ink-800">
+              {label}
+            </label>
+            {hint && !error && (
+              <p id={noteId} className="mt-0.5 text-[12px] leading-snug text-ink-500">
+                {hint}
+              </p>
+            )}
+          </div>
+          <div className="min-w-0 max-w-2xl">
+            {children}
+            {error && (
+              <p id={noteId} role="alert" className="mt-1.5 flex items-start gap-1 text-[13px] text-danger-700">
+                <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                <span>{error}</span>
+              </p>
+            )}
+          </div>
+        </div>
+      </FieldContext.Provider>
+    );
   return (
     <FieldContext.Provider value={{ id: htmlFor ? undefined : id, describedBy: note ? noteId : undefined, invalid: !!error }}>
       <div className="space-y-1.5">

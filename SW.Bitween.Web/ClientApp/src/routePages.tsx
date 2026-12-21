@@ -60,9 +60,11 @@ export const NewScheduledJobPage = lazy(() => import("./pages/scheduled-jobs/New
 export const ScheduledJobPage = lazy(() => import("./pages/scheduled-jobs/ScheduledJobPage").then((m) => ({ default: m.ScheduledJobPage })));
 export const ScheduledJobsPage = lazy(() => import("./pages/scheduled-jobs/ScheduledJobsPage").then((m) => ({ default: m.ScheduledJobsPage })));
 export const AggregationsPage = lazy(() => import("./pages/aggregations/AggregationsPage").then((m) => ({ default: m.AggregationsPage })));
-export const NewAggregationPage = lazy(() => import("./pages/aggregations/NewAggregationPage").then((m) => ({ default: m.NewAggregationPage })));
+export const NewAggregationPage = lazy(() => import("./pages/aggregations/AggregationPage").then((m) => ({ default: m.NewAggregationPage })));
+export const AggregationPage = lazy(() => import("./pages/aggregations/AggregationPage").then((m) => ({ default: m.AggregationPage })));
 export const ResponseSubscriptionsPage = lazy(() => import("./pages/response-subscriptions/ResponseSubscriptionsPage").then((m) => ({ default: m.ResponseSubscriptionsPage })));
-export const NewResponseSubscriptionPage = lazy(() => import("./pages/response-subscriptions/NewResponseSubscriptionPage").then((m) => ({ default: m.NewResponseSubscriptionPage })));
+export const NewResponseSubscriptionPage = lazy(() => import("./pages/response-subscriptions/ResponseSubscriptionPage").then((m) => ({ default: m.NewResponseSubscriptionPage })));
+export const ResponseSubscriptionPage = lazy(() => import("./pages/response-subscriptions/ResponseSubscriptionPage").then((m) => ({ default: m.ResponseSubscriptionPage })));
 export const RetryPoliciesPage = lazy(() => import("./pages/retry-policies/RetryPoliciesPage").then((m) => ({ default: m.RetryPoliciesPage })));
 export const RetryPolicyPage = lazy(() => import("./pages/retry-policies/RetryPolicyPage").then((m) => ({ default: m.RetryPolicyPage })));
 export const RetryGroupPage = lazy(() => import("./pages/retry-policies/RetryGroupPage").then((m) => ({ default: m.RetryGroupPage })));

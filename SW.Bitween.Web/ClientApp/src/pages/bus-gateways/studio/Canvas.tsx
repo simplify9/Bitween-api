@@ -180,12 +180,15 @@ export function Canvas({
   selectedNode,
   onSelect,
   onAddRoute,
+  addRouteLabel = "Add route",
+  addRouteHint = "Add a route: which messages it picks up, whose values it runs with, and what it runs.",
   catalogs,
   subscriptionNames,
   onOpenListener,
   overlay,
   resetKey,
   routeChosen,
+  single = false,
 }: {
   source: { title: string; detail: string; facts?: string[]; selected: boolean; onSelect: () => void };
   /** What everything arriving is checked against: drawn between where it comes from and the routes. */
@@ -207,6 +210,9 @@ export function Canvas({
   /** A node of any route: selecting one on another route moves to that route. */
   onSelect: (route: number | "new", node: BusNodeId, hop: number) => void;
   onAddRoute?: () => void;
+  /** The add card's words and tooltip, where they differ: a new entry point makes itself first. */
+  addRouteLabel?: string;
+  addRouteHint?: string;
   catalogs: AdapterCatalogs;
   subscriptionNames: { id: number; name: string }[];
   onOpenListener: (listener: BusListener) => void;
@@ -214,18 +220,48 @@ export function Canvas({
   resetKey: string;
   /** False while a new route still has no subscription - there is no chain to draw yet. */
   routeChosen: boolean;
+  /**
+   * One pipeline, not routes: a response subscription or an aggregation. Its one route (the first)
+   * has no card of its own - the pipeline follows where it comes from directly.
+   */
+  single?: boolean;
 }) {
+  const only = single ? routes[0] : undefined;
   return (
-    <PanZoomCanvas resetKey={resetKey} fitLabel="Fit every route" contentClassName="min-h-full min-w-max" overlay={overlay}>
+    <PanZoomCanvas
+      resetKey={resetKey}
+      fitLabel={single ? "Fit the pipeline" : "Fit every route"}
+      contentClassName="min-h-full min-w-max"
+      overlay={overlay}
+    >
       <div className="flex items-center px-6 pt-4 pb-24">
         <SourceNode {...source} />
-        <Connector />
+        {single ? null : <Connector />}
         {checks && (
           <>
             <ChecksNode {...checks} />
             <Connector />
           </>
         )}
+        {only ? (
+          <div className="flex items-center">
+            <HopChain
+              hops={hops}
+              stages={stages}
+              index={0}
+              path={path}
+              onFollow={onFollow}
+              openDepth={openDepth}
+              onOpenDepth={onOpenDepth}
+              activeHop={activeHop}
+              selectedNode={selectedNode}
+              onSelect={(node, hop) => onSelect(only.id, node, hop)}
+              catalogs={catalogs}
+              subscriptionNames={subscriptionNames}
+              onOpenListener={onOpenListener}
+            />
+          </div>
+        ) : single ? null : (
         <div className="flex flex-col">
           {routes.map((r, i) => (
             <div
@@ -243,11 +279,24 @@ export function Canvas({
                 !routeChosen ? (
                   <>
                     <Connector />
-                    <div className="flex w-64 shrink-0 items-center rounded-xl border border-dashed border-ink-300 bg-ink-50/60 px-4 py-3.5">
-                      <p className="text-[13px] text-ink-500">
-                        Pick the subscription this route runs - it appears here, with its whole pipeline.
-                      </p>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelect(r.id, "route", 0);
+                        requestAnimationFrame(() =>
+                          document.querySelector<HTMLElement>('[aria-label="What it runs"]')?.scrollIntoView({ block: "nearest", behavior: "smooth" }),
+                        );
+                      }}
+                      title="Open what this route runs, under the canvas: a new subscription, or one you have"
+                      aria-label="Choose what it runs"
+                      className="flex w-64 shrink-0 items-start gap-2.5 rounded-xl border border-dashed border-warn-400 bg-warn-50/60 px-4 py-3.5 text-left hover:border-warn-500 hover:bg-warn-50"
+                    >
+                      <Plus className="mt-0.5 size-4 shrink-0 text-warn-700" />
+                      <span>
+                        <span className="block text-[13px] font-medium text-ink-800">Choose what it runs</span>
+                        <span className="block text-[12.5px] text-ink-500">A new subscription, or one you have. Its pipeline appears here.</span>
+                      </span>
+                    </button>
                   </>
                 ) : (
                   <HopChain
@@ -283,10 +332,10 @@ export function Canvas({
               <button
                 type="button"
                 onClick={onAddRoute}
-                title="Add a route: which messages it picks up, whose values it runs with, and what it runs."
+                title={addRouteHint}
                 className="flex w-64 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-dashed border-ink-300 bg-white/60 px-4 py-3 text-[13px] font-medium text-ink-600 hover:border-ink-400 hover:bg-white hover:text-ink-800"
               >
-                <Plus className="size-4" /> Add route
+                <Plus className="size-4" /> {addRouteLabel}
               </button>
             </div>
           )}
@@ -294,6 +343,7 @@ export function Canvas({
             <p className="py-2 pl-6 text-[13px] text-ink-500">No routes - every message reaching this gateway is ignored.</p>
           )}
         </div>
+        )}
       </div>
     </PanZoomCanvas>
   );

@@ -204,21 +204,23 @@ test("an aggregation made on its page and rolled up now delivers one roll-up nam
       }, { timeout: 60_000 })
       .toBe(2);
 
+    // Its canvas before it exists: what it rolls up and when on the first card, its delivery on the pipeline.
     await page.goto("aggregations/new");
-    await page.fill("#na-name", name);
+    await page.getByPlaceholder("Name it").fill(name);
     await pickOption(page, "Subscription to roll up", sourceName);
-    await page.getByRole("button", { name: /^Schedule/ }).click();
-    await page.getByRole("button", { name: "Add schedule" }).click();
+    // Its daily run to start with, moved out of the way of the test.
+    await page.getByRole("button", { name: "Edit schedule 1" }).click();
     const schedule = farSchedule();
     await page.locator("#sc-rec").selectOption("Daily");
     await page.fill("#sc-h", String(schedule.hours));
     await page.fill("#sc-m", "0");
-    await page.getByRole("dialog", { name: "Add schedule" }).getByRole("button", { name: "Add schedule" }).click();
-    await page.getByRole("button", { name: /^Delivery/ }).click();
+    await page.getByRole("dialog", { name: "Edit schedule" }).getByRole("button", { name: "Update schedule" }).click();
+    // Off unless asked: its first run collects everything the source ever produced.
+    await page.getByRole("checkbox", { name: /^On as soon as it is made/ }).check();
+    await page.getByRole("button", { name: /^Delivery/ }).filter({ hasText: "Needed" }).first().click();
     await pickOption(page, "handler adapter", "NativeHttpHandler");
     await page.locator("#prop-Url").fill(manifestStore.url);
-    await page.getByRole("checkbox", { name: /^Enable immediately/ }).check();
-    await page.getByRole("button", { name: "Create aggregation" }).click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page).toHaveURL(SUBSCRIPTION_PAGE);
     aggregationId = Number(new URL(page.url()).pathname.split("/").pop());
 

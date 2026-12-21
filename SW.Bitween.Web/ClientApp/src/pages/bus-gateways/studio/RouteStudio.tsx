@@ -48,6 +48,8 @@ import { useTooNarrowForEditor } from "../../../lib/useMediaQuery";
 import { BackLink } from "../../../components/ui/BackLink";
 import { keys } from "../../../api/queryKeys";
 import { useLeaveGuard } from "../../../lib/useLeaveGuard";
+import { returnPath, safeReturn } from "../../../lib/detour";
+import { SubscriptionRunState } from "../../subscriptions/studio/SubscriptionRunState";
 import type { StudioGateway, StudioKind } from "./kind";
 import {
   BUS_NODES,
@@ -73,6 +75,12 @@ import { usePageTitle } from "../../../lib/pageTitle";
 
 /** Which route is open: a saved one's id, the one being added, or none. */
 type Selection = number | "new" | null;
+
+/** A subscription's fields a one-pipeline kind edits on its first card, as the save bar names them. */
+const SOURCE_FIELDS: [keyof SubscriptionDraft, string][] = [
+  ["schedules", "schedule"],
+  ["aggregationTarget", "what it collects"],
+];
 
 /** Which record is being edited, with the snapshot the save bar compares against. */
 interface RouteEdit {
@@ -108,19 +116,26 @@ interface SubscriptionEdit {
  * the same route mounted, and without a key the page you left stayed in its state: its
  * name in the title, read back as an unsaved rename, which Save wrote onto the new gateway.
  */
-export function RouteStudio<G extends StudioGateway, S = undefined>({ kind }: { kind: StudioKind<G, S> }) {
+export function RouteStudio<G extends StudioGateway, S = undefined>({
+  kind,
+  isNew = false,
+}: {
+  kind: StudioKind<G, S>;
+  /** A one-pipeline kind being made: nothing exists until Create. */
+  isNew?: boolean;
+}) {
   const { id = "" } = useParams();
-  return <Studio key={id} kind={kind} />;
+  return <Studio key={isNew ? "new" : id} kind={kind} isNew={isNew && !!kind.single} />;
 }
 
-function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }) {
+function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<G, S>; isNew: boolean }) {
   const { id = "" } = useParams();
-  const gatewayId = Number(id);
+  const gatewayId = isNew ? 0 : Number(id);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const PANEL_HEIGHT_KEY = `${kind.storagePrefix}-panel-height`;
   const PANELS_HIDDEN_KEY = `${kind.storagePrefix}-panels-hidden`;
-  const canEdit = useSessionCan(kind.permissions.edit);
+  const canEdit = useSessionCan(isNew && kind.single ? kind.single.createPermission : kind.permissions.edit);
   const canDelete = useSessionCan(kind.permissions.delete);
   const canEditSubscription = useSessionCan("subscriptions.edit");
   // A route's latest exchanges, in its panel, only for people who may see exchanges.
@@ -132,8 +147,10 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
     queryKey: kind.keys.detail(gatewayId),
     queryFn: () => kind.load(gatewayId),
     retry: false,
+    // A new one has nothing to load: it is the kind's blank until Create.
+    enabled: !isNew,
   });
-  usePageTitle(gateway.data?.name);
+  usePageTitle(isNew ? `New ${kind.noun}` : gateway.data?.name);
   // One list serves three needs: the gateway's own promoted properties, its bus
   // message name, and resolving which type carries a published response.
   const informationTypes = useQuery({
@@ -190,8 +207,19 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
   /** A move the user asked for that would drop unsaved edits. */
   const [guarded, setGuarded] = useState<null | { what: string; go: () => void }>(null);
 
+  // Once: a new one is the kind's blank, as the address it was opened with presets it.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const blank = useMemo(() => (isNew ? kind.single?.blank(params) : undefined), []);
+  // A one-pipeline kind's one route is always the one open: it has no route list to pick from.
+  const onlyRoute = kind.single ? ((isNew ? blank : gateway.data)?.routes[0]?.id ?? null) : undefined;
   const selection: Selection =
-    params.get("route") === "new" ? "new" : params.get("route") ? Number(params.get("route")) : null;
+    onlyRoute !== undefined
+      ? onlyRoute
+      : params.get("route") === "new"
+        ? "new"
+        : params.get("route")
+          ? Number(params.get("route"))
+          : null;
   const nodeParam = params.get("node");
   const node = nodeParam && nodeParam in BUS_NODES ? (nodeParam as BusNodeId) : null;
   const activeHop = Math.min(2, Math.max(0, Number(params.get("hop") ?? 0)));
@@ -232,7 +260,7 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
 
   // --- drafts ---
 
-  const g: G | undefined = gateway.data;
+  const g: G | undefined = isNew ? blank : gateway.data;
 
   // When a restore committed, until the page has loaded what it put back. The drafts stay empty till
   // then, so a reload that fails can't leave them on what was there before, where a save would undo it.
@@ -344,6 +372,17 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
   );
   const setEdit = (change: (e: SubscriptionEdit) => SubscriptionEdit) =>
     setEdits((all) => (active && all[active.id] ? { ...all, [active.id]: change(all[active.id]) } : all));
+  /**
+   * A one-pipeline kind's own subscription, edited from its title or its first card whichever hop is
+   * open - seeded first if its hop has not been opened yet.
+   */
+  const patchOnly = (patch: Partial<SubscriptionDraft>) =>
+    setEdits((all) => {
+      if (id0 === null) return all;
+      const seeded = q0.data && q0.data.id === id0 ? draftOf(q0.data) : null;
+      const current = all[id0] ?? (seeded ? { subscriptionId: id0, draft: seeded, saved: structuredClone(seeded) } : null);
+      return current ? { ...all, [id0]: { ...current, draft: { ...current.draft, ...patch } } } : all;
+    });
 
   // Seed the open hop's edit the first time it is opened. Keyed on the subscription id, so a
   // draft can never be applied to the wrong subscription.
@@ -352,12 +391,14 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
     if (active.id === NEW_SUBSCRIPTION_ID) {
       // Blank, and `saved` blank too: every field the user fills counts as a change,
       // so the save bar names them the same way it does for an existing subscription.
+      // A new one-pipeline kind starts from what the kind presets, e.g. an aggregation's schedule.
+      const start = { ...structuredClone(EMPTY_SUBSCRIPTION), ...(isNew ? structuredClone(kind.single?.seed ?? {}) : {}) };
       setEdits((all) => ({
         ...all,
         [NEW_SUBSCRIPTION_ID]: {
           subscriptionId: NEW_SUBSCRIPTION_ID,
-          draft: structuredClone(EMPTY_SUBSCRIPTION),
-          saved: structuredClone(EMPTY_SUBSCRIPTION),
+          draft: start,
+          saved: structuredClone(start),
         },
       }));
       return;
@@ -366,7 +407,7 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
     if (active.id < 0 || !activeData || activeData.id !== active.id) return;
     const seeded = draftOf(activeData);
     setEdits((all) => ({ ...all, [active.id]: { subscriptionId: active.id, draft: seeded, saved: structuredClone(seeded) } }));
-  }, [active?.id, activeData, edits]);
+  }, [active?.id, activeData, edits, isNew, kind.single?.seed]);
 
   /**
    * Response subscriptions being defined here. Listed wherever a subscription is named, so the
@@ -412,7 +453,8 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
   const editDirty = (e: SubscriptionEdit) =>
     isNewResponseSubscriptionId(e.subscriptionId) || JSON.stringify(e.draft) !== JSON.stringify(e.saved);
   const intIsDirty = chainEdits.some(editDirty);
-  const dirty = nameDirty || settingsDirty || checksDirty || routeIsDirty || intIsDirty || isNewRoute;
+  // A new one is unsaved from the start: the bar holding Create is always there.
+  const dirty = nameDirty || settingsDirty || checksDirty || routeIsDirty || intIsDirty || isNewRoute || isNew;
 
   // Named down to the field. This bar is the last thing between an edit and a
   // change in how live traffic is routed, so it says what a save will write
@@ -431,11 +473,14 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
           routeEdit.draft.answersCaller && routeEdit.draft.takeAnswer && "takes the answer from the other route",
           routeEdit.draft.inactive !== routeEdit.saved.inactive && (routeEdit.draft.inactive ? "off" : "on"),
         ].filter((x): x is string => typeof x === "string"));
-  const subscriptionChanges = (e: SubscriptionEdit) =>
-    (Object.keys(BUS_NODES) as BusNodeId[])
+  const subscriptionChanges = (e: SubscriptionEdit) => [
+    ...(Object.keys(BUS_NODES) as BusNodeId[])
       .filter((n) => OWNER[n] === "subscription" && nodeDirty(n, e.draft, e.saved))
-      .map((n) => BUS_NODES[n].label.toLowerCase());
-  const dirtyLabels = [
+      .map((n) => BUS_NODES[n].label.toLowerCase()),
+    // Edited on a one-pipeline kind's first card, which is no step of the pipeline.
+    ...SOURCE_FIELDS.filter(([f]) => JSON.stringify(e.draft[f]) !== JSON.stringify(e.saved[f])).map(([, label]) => label),
+  ];
+  const dirtyLabels = isNew ? [`a new ${kind.noun}`] : [
     nameDirty && "the gateway name",
     ...settingsChanges,
     checksDirty && "the checks",
@@ -503,6 +548,18 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
     };
   };
 
+  /**
+   * Only what this page changed on subscription `id`: the update merges it over what the server has
+   * now, so a field someone else changed since this page loaded - a Then step added on another
+   * page - is kept rather than written back over.
+   */
+  const changedOf = (id: number): Partial<InlineSubscriptionDraft> => {
+    const saved = edits[id]!.saved as unknown as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(inlineHop(id)).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(saved[key])),
+    ) as Partial<InlineSubscriptionDraft>;
+  };
+
   // Escape closes the open node, but only when it holds nothing unsaved - the
   // same rule the subscription studio applies to its stages.
   useEffect(() => {
@@ -525,7 +582,9 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
   // --- saving ---
 
   const save = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (): Promise<Set<number> | { created: number } | null> => {
+      // A new one-pipeline kind: the pipeline and the kind's own settings, made in one call.
+      if (isNew && kind.single) return { created: await kind.single.create(inlineHop(NEW_SUBSCRIPTION_ID), settings as S) };
       // `inactive` is round-tripped, not edited here: Update replaces the record, so
       // omitting it would reactivate a deactivated gateway on a rename.
       // The kind's settings carry the name with them when they change: one call writes the gateway.
@@ -550,7 +609,7 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
       for (let i = 0; i < chain.length; i++) {
         const own = edits[chain[i].id];
         if (!own || chain[i].id < 0 || !editDirty(own)) continue;
-        await api.updateSubscription(chain[i].id, inlineHop(chain[i].id));
+        await api.updateSubscription(chain[i].id, changedOf(chain[i].id));
       }
 
       if (routeEdit && (isNewRoute || routeIsDirty)) {
@@ -564,6 +623,17 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
       return null;
     },
     onSuccess: async (before) => {
+      if (before && "created" in before) {
+        await queryClient.invalidateQueries({ queryKey: keys.subscriptions.all });
+        void queryClient.invalidateQueries({ queryKey: kind.keys.all });
+        // Its page takes over in place: the same canvas, now of the one that exists. Nothing is left
+        // unsaved, so the leave guard lets it through.
+        // Started from somewhere that waits for it - a Then step's picker on another page - it goes back
+        // there with it picked, as the create page it replaces did.
+        const back = safeReturn(params.get("return"));
+        leave(() => navigate(back ? returnPath(back, before.created) : `${kind.listPath}/${before.created}`, { replace: true }));
+        return;
+      }
       // Both awaited before the drafts are dropped: re-seeding from stale data
       // would leave the save bar up over changes that are already saved.
       const fresh = await queryClient.fetchQuery({
@@ -591,9 +661,13 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
     },
   });
 
-  const { leave, dialog: leaveDialog } = useLeaveGuard(dirty);
+  // A new one asks before it is left only once something has been put in it: an untouched one loses nothing.
+  const newTouched =
+    isNew &&
+    (intIsDirty || (!!g && !!kind.settings && settings !== null && JSON.stringify(settings) !== JSON.stringify(kind.settings.of(g))));
+  const { leave, dialog: leaveDialog } = useLeaveGuard(isNew ? newTouched : dirty);
 
-  if (gateway.isPending) return <LoadingBlock label={`Loading ${kind.noun}…`} />;
+  if (!isNew && gateway.isPending) return <LoadingBlock label={`Loading ${kind.noun}…`} />;
   if (gateway.isError && !isNotFound(gateway.error))
     return <LoadError error={gateway.error} what={`this ${kind.noun}`} onRetry={() => void gateway.refetch()} />;
   if (gateway.isError || !g)
@@ -635,6 +709,7 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
   const missing = [
     ...(checksDirty && checks ? rulesMissing(checks.rules) : []),
     ...(g && settings !== null && kind.settings?.missing ? kind.settings.missing(settings, g) : []),
+    ...(isNew && kind.single?.missing && defining && settings !== null ? kind.single.missing(defining.draft, settings, allSubscriptions.data) : []),
     ...(routeEdit && (isNewRoute || routeIsDirty) && kind.routeMissing
       ? kind.routeMissing(g, routeEdit.draft, routeEdit.draft.subscriptionId === NEW_SUBSCRIPTION_ID, routeEdit.routeId)
       : []),
@@ -821,7 +896,7 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
   };
 
   const addRoute =
-    canEdit && !isNewRoute
+    canEdit && !isNewRoute && !kind.single
       ? () =>
           guard("this route", () => {
             hidePanels(false);
@@ -849,6 +924,20 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
     />
   );
 
+  /** One part of the kind's own route rows, placed by the route panel where that part belongs. */
+  const routeFieldsPart = (part: "who" | "options" | "notice") =>
+    kind.RouteFields && routeEdit ? (
+      <kind.RouteFields
+        gateway={g}
+        routeId={routeEdit.routeId}
+        draft={routeEdit.draft}
+        onChange={(patch) => setRouteEdit((r) => (r ? { ...r, draft: { ...r.draft, ...patch } } : r))}
+        disabled={!canEdit}
+        isNew={isNewRoute}
+        part={part}
+      />
+    ) : null;
+
   const renderNode = () => {
     if (node === "checks" && kind.entryKind && shownChecks)
       return (
@@ -873,23 +962,17 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
           onSettings={(patch: Partial<S>) => setSettings((x) => (x === null ? x : { ...x, ...patch }))}
           unsaved={dirty}
           onRestored={onRestored}
+          pipeline={kind.single ? { draft: d0, onChange: patchOnly, subscription: q0.data, isNew } : undefined}
         />
       );
     if (node === "route")
       return (
         routeEdit && (
           <div className="space-y-6">
-          {kind.RouteFields && (
-            <kind.RouteFields
-              gateway={g}
-              routeId={routeEdit.routeId}
-              draft={routeEdit.draft}
-              onChange={(patch) => setRouteEdit((r) => (r ? { ...r, draft: { ...r.draft, ...patch } } : r))}
-              disabled={!canEdit}
-              isNew={isNewRoute}
-            />
-          )}
           <RouteBody
+            who={routeFieldsPart("who")}
+            options={routeFieldsPart("options")}
+            notice={routeFieldsPart("notice")}
             draft={routeEdit.draft}
             onChange={(patch) => setRouteEdit((r) => (r ? { ...r, draft: { ...r.draft, ...patch } } : r))}
             promotedProperties={ownType?.promotedProperties ?? []}
@@ -913,7 +996,7 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
                 routeEdit.draft.callers,
                 routeEdit.draft.informationTypeId ?? g.routes.find((r) => r.id === routeEdit.routeId)?.informationTypeId ?? null,
               );
-              return taken && routeTitle(taken);
+              return taken && (taken.name?.trim() || taken.subscriptionName || routeTitle(taken));
             })()}
             // Only a new route: updating one takes an existing subscription, never a new one.
             onNewSubscription={
@@ -1006,7 +1089,10 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
                 activeData.type === "Response" ? feedersOf(activeData.id, allSubscriptions.data) : entryPointsOf(activeData)
               }
               onEnabledChanged={(enabled) => enabledChanged(activeData.id, enabled)}
-              response={isResponseHop}
+              // A response subscription's own page says which responses it runs on, by where they come from.
+              response={isResponseHop && !(kind.single && activeIndex === 0)}
+              ownPage={!!kind.single && activeIndex === 0}
+              scheduled={activeData.type === "Aggregation"}
               unsaved={editDirty(edit)}
               // Drop this page's copy: it is seeded again from the restored version, so a later
               // save can't write the old configuration back over it.
@@ -1099,15 +1185,30 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
         <span className="h-5 w-px shrink-0 bg-ink-200 lg:hidden" aria-hidden />
 
         <h1 className="min-w-0 shrink-0 text-[17px] font-semibold tracking-tight text-ink-900">
-          <EditableTitle
-            value={name ?? g.name}
-            onChange={setName}
-            disabled={!canEdit}
-            placeholder="Gateway name"
-          />
+          {kind.single ? (
+            // Its name is its subscription's: edited into that draft, so one save writes it once.
+            <EditableTitle
+              value={d0?.name ?? g.name}
+              onChange={(value) => patchOnly({ name: value })}
+              disabled={!canEdit || !d0}
+              placeholder={isNew ? "Name it" : "Name"}
+            />
+          ) : (
+            <EditableTitle
+              value={name ?? g.name}
+              onChange={setName}
+              disabled={!canEdit}
+              placeholder="Gateway name"
+            />
+          )}
         </h1>
         {/* The run-state switch beside it says Off: the badge says the same, not a second word for it. */}
-        {g.inactive && (
+        {isNew && (
+          <Badge tone="neutral" title="Not made yet: nothing is saved until you press Create.">
+            Not created yet
+          </Badge>
+        )}
+        {!isNew && g.inactive && (
           <Badge tone="warn" title={`Off: this ${kind.noun.split(" ").at(-1)} runs nothing until it is turned back on`}>
             Off
           </Badge>
@@ -1120,24 +1221,31 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
           onSettings={(patch: Partial<S>) => setSettings((x) => (x === null ? x : { ...x, ...patch }))}
           unsaved={dirty}
           onRestored={onRestored}
+          pipeline={kind.single ? { draft: d0, onChange: patchOnly, subscription: q0.data, isNew } : undefined}
         />
 
         <span className="flex-1" />
-        {canEdit && typeof selection === "number" && (
+        {canEdit && typeof selection === "number" && !kind.single && (
           <Button size="sm" onClick={() => setRemovingRoute(selection)}>
             <Trash2 className="size-3.5" /> Remove route
           </Button>
         )}
         {/* Compact: this header is one toolbar line over the canvas, with no room for
             a caption under the control. */}
-        <RunStateControl
-          compact
-          label="Running state"
-          options={kind.runStates}
-          value={g.inactive ? "off" : "running"}
-          onChange={() => setConfirmingActive(true)}
-          disabled={!canEdit}
-        />
+        {kind.single ? (
+          // A subscription's own switch, applied when confirmed: Paused holds its work, Off drops it.
+          q0.data && <SubscriptionRunState compact s={q0.data} onEnabledChanged={(enabled) => enabledChanged(q0.data!.id, enabled)} />
+        ) : (
+          <RunStateControl
+            compact
+            label="Running state"
+            options={kind.runStates}
+            value={g.inactive ? "off" : "running"}
+            onChange={() => setConfirmingActive(true)}
+            disabled={!canEdit}
+          />
+        )}
+        {!isNew && (
         <MoreActionsMenu
           actions={[
             {
@@ -1149,18 +1257,19 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
             },
           ]}
         />
+        )}
       </div>
 
       {/* --- workspace --- */}
       {narrow ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <RouteCards routes={g.routes} rowsById={rowsById} />
+          {!kind.single && <RouteCards routes={g.routes} rowsById={rowsById} />}
           {/* The gateway's own settings stay in reach: only the diagram needs the room. */}
           {node === null && <div className="border-t border-ink-200 bg-white p-4">{renderNode()}</div>}
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
-          {tableView ? (
+          {tableView && !kind.single ? (
             <div className="min-h-0 flex-1 space-y-3 overflow-auto bg-ink-50/40 p-4">
               {filtersBar}
               <RouteTable
@@ -1178,7 +1287,7 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
           ) : (
             <Canvas
               source={{
-                ...kind.source(g, informationTypes.data),
+                ...kind.source(g, informationTypes.data, { draft: d0, settings, subscriptions: allSubscriptions.data }),
                 selected: node === null,
                 onSelect: () => {
                   hidePanels(false);
@@ -1237,17 +1346,18 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
               }
               routeChosen={routeEdit?.draft.subscriptionId != null}
               resetKey={String(gatewayId)}
-              overlay={filtersBar}
+              overlay={kind.single ? undefined : filtersBar}
+              single={!!kind.single}
             />
           )}
 
           {!panelsHidden && (
             <Panels
               icon={node ? BUS_NODES[node].icon : Radar}
-              label={node ? BUS_NODES[node].label : g.name}
+              label={node ? BUS_NODES[node].label : kind.single ? d0?.name || (isNew ? `New ${kind.noun}` : g.name) : g.name}
               description={
                 node === "route"
-                  ? `Which ${kind.arrivals} this route picks up, and whose values it runs with.`
+                  ? `What it picks up, what it runs, and its details. The steps of what it runs are the cards beside it.`
                   : node
                   ? BUS_NODES[node].description
                   : kind.gatewayDescription
@@ -1286,8 +1396,8 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
             )}
           </div>
           <div className="flex shrink-0 gap-2">
-            <Button size="sm" onClick={discard}>
-              {isNewRoute ? "Cancel" : "Discard"}
+            <Button size="sm" onClick={isNew ? () => leave(() => navigate(safeReturn(params.get("return")) ?? kind.listPath)) : discard}>
+              {isNewRoute || isNew ? "Cancel" : "Discard"}
             </Button>
             <Button
               size="sm"
@@ -1296,7 +1406,7 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
               disabled={missing.length > 0}
               onClick={() => save.mutate()}
             >
-              {isNewRoute ? "Create route" : "Save changes"}
+              {isNew ? "Create" : isNewRoute ? "Create route" : "Save changes"}
             </Button>
           </div>
         </div>
@@ -1384,7 +1494,7 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
         <DeleteDialog
           title={`Delete this ${kind.noun}?`}
           name={g.name}
-          impact={[counted(g.routes.length, "route")]}
+          impact={kind.single ? [] : [counted(g.routes.length, "route")]}
           body={
             <>
               <strong className="font-medium text-ink-800">{g.name}</strong> {kind.deleteText}

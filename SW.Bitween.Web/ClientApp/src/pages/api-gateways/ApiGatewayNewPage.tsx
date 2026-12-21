@@ -1,16 +1,20 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api";
-import { Button, FormError } from "../../components/ui/basics";
 import { Field, TextInput } from "../../components/ui/forms";
 import { finishUrlName, suggestSlug, toUrlName, urlNameProblem } from "../../lib/identifiers";
-import { BackLink } from "../../components/ui/BackLink";
-import { StillNeeds, useFormCheck } from "../../components/ui/formCheck";
+import { useFormCheck } from "../../components/ui/formCheck";
+import { DraftStudio } from "../bus-gateways/studio/DraftStudio";
+import { PanelSection } from "../bus-gateways/studio/PanelSection";
 import { keys } from "../../api/queryKeys";
 import { splitErrors } from "../../lib/fieldErrors";
 import { GATEWAY_ERRORS } from "./gatewayErrors";
 
+/**
+ * A new API gateway, on its canvas before it exists: its name and the URL partners call. Its callers,
+ * checks and routes are added on the same canvas once Create has made it.
+ */
 export function ApiGatewayNewPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -19,11 +23,10 @@ export function ApiGatewayNewPage() {
   const [urlTouched, setUrlTouched] = useState(false);
 
   const create = useMutation({
-    mutationFn: () => api.createApiGateway({ name, urlName: finishUrlName(urlName) }),
-    onSuccess: (gateway) => {
+    mutationFn: (_then: { addRoute: boolean }) => api.createApiGateway({ name, urlName: finishUrlName(urlName) }),
+    onSuccess: (gateway, then) => {
       void queryClient.invalidateQueries({ queryKey: keys.apiGateways.all });
-      const base = `/api-gateways/${gateway.id}`;
-      navigate(base, { replace: true });
+      navigate(`/api-gateways/${gateway.id}${then.addRoute ? "?route=new&node=route" : ""}`, { replace: true });
     },
   });
 
@@ -50,22 +53,27 @@ export function ApiGatewayNewPage() {
     { field: "url", failing: !!urlProblem, needs: "a valid URL name", message: urlProblem ?? "", focus: "nag-url" },
   ]);
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    check.submit(() => create.mutate());
-  };
-
   return (
-    <div>
-      <BackLink to="/api-gateways" label="API gateways" />
-
-      <h1 className="text-[22px] font-semibold tracking-tight text-ink-900">New API gateway</h1>
-      <p className="mt-1 text-sm text-ink-500">
-        Partners call its URL with their API key. Add them as its callers next, on its page.
-      </p>
-
-      <form noValidate onSubmit={submit} className="mt-6 max-w-lg space-y-4 rounded-xl border border-ink-200 bg-white p-5">
-        <Field label="Name" htmlFor="nag-name" error={check.errors.name ?? refused.byField.name}>
+    <DraftStudio
+      noun="API gateway"
+      name={name}
+      listPath="/api-gateways"
+      listLabel="API gateways"
+      storagePrefix="bitween-api-studio"
+      source={{
+        title: "Partners call",
+        detail: `/api/gateway/${finishUrlName(urlName) || "…"}`,
+        facts: ["API key in partnerkey", "No callers yet"],
+      }}
+      stages={["validation", "transformation", "delivery", "response"]}
+      description="What it is called, and the URL partners call. Its callers, checks and routes come next, here."
+      missing={check.missing}
+      error={refused.rest}
+      busy={create.isPending}
+      onCreate={(then) => check.submit(() => create.mutate(then))}
+    >
+      <PanelSection title="The gateway" description="Its callers, checks and routes are added here once it is made.">
+        <Field inline label="Name" htmlFor="nag-name" error={check.errors.name ?? refused.byField.name}>
           <TextInput
             id="nag-name"
             required
@@ -79,6 +87,7 @@ export function ApiGatewayNewPage() {
           />
         </Field>
         <Field
+          inline
           label="URL name"
           htmlFor="nag-url"
           error={urlProblem ?? check.errors.url ?? refused.byField.url}
@@ -96,14 +105,7 @@ export function ApiGatewayNewPage() {
             placeholder="orders"
           />
         </Field>
-        <FormError>{refused.rest}</FormError>
-        <div className="flex items-center justify-end gap-3">
-          <StillNeeds missing={check.missing} />
-          <Button type="submit" variant="primary" busy={create.isPending}>
-            Create gateway
-          </Button>
-        </div>
-      </form>
-    </div>
+      </PanelSection>
+    </DraftStudio>
   );
 }

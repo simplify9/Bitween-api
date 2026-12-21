@@ -138,6 +138,8 @@ export const PAGES = definePages({
     title: "New API gateway",
     permission: "api-gateways.create",
     parent: "apiGateways",
+    // Its canvas before it exists: the same full-width page it becomes once made.
+    layout: "full",
   },
   apiGateway: {
     path: "api-gateways/:id",
@@ -177,6 +179,8 @@ export const PAGES = definePages({
     title: "New bus gateway",
     permission: "bus-gateways.create",
     parent: "busGateways",
+    // Its canvas before it exists: the same full-width page it becomes once made.
+    layout: "full",
   },
   busGateway: {
     path: "bus-gateways/:id",
@@ -197,6 +201,8 @@ export const PAGES = definePages({
     title: "New scheduled job",
     permission: "subscriptions.create",
     parent: "scheduledJobs",
+    // Its canvas before it exists: the same full-width page it becomes once made.
+    layout: "full",
   },
   scheduledJob: {
     path: "scheduled-jobs/:id",
@@ -219,12 +225,16 @@ export const PAGES = definePages({
     title: "New aggregation",
     permission: "subscriptions.create",
     parent: "aggregations",
+    // On the canvas the gateways and jobs have: one pipeline, from what it rolls up.
+    layout: "full",
   },
   aggregation: {
     path: "aggregations/:id",
     title: "Aggregation",
     permission: "subscriptions.view",
     parent: "aggregations",
+    // On the canvas the gateways and jobs have: one pipeline, from what it rolls up.
+    layout: "full",
   },
   // Last of the pipelines, because it runs on what one of the others delivered.
   responseSubscriptions: {
@@ -238,12 +248,16 @@ export const PAGES = definePages({
     title: "New response subscription",
     permission: "subscriptions.create",
     parent: "responseSubscriptions",
+    // On the canvas the gateways and jobs have: one pipeline, from where its responses come from.
+    layout: "full",
   },
   responseSubscription: {
     path: "response-subscriptions/:id",
     title: "Response subscription",
     permission: "subscriptions.view",
     parent: "responseSubscriptions",
+    // On the canvas the gateways and jobs have: one pipeline, from where its responses come from.
+    layout: "full",
   },
   subscriptions: {
     path: "subscriptions",

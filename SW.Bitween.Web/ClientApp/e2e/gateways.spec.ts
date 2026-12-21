@@ -14,7 +14,7 @@ test("API gateway: create, add a caller, add a route with its own subscription o
 
   await page.goto("api-gateways/new");
   await page.fill("#nag-name", name);
-  await page.getByRole("button", { name: "Create gateway" }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page).toHaveURL(/\/api-gateways\/\d+$/);
   // The name heads the page and, with nothing selected, the panels under the canvas.
   await expect(page.getByRole("heading", { name }).first()).toBeVisible();
@@ -23,8 +23,9 @@ test("API gateway: create, add a caller, add a route with its own subscription o
   // call, and what it sends - the type its routes' subscriptions carry.
   await page.getByRole("button", { name: "Add caller" }).click();
   const dialog = page.getByRole("dialog", { name: "Add a caller" });
-  await pickOption(page, "Partner", new RegExp(PARTNER));
-  await pickOption(page, "Information type", new RegExp(SEED.informationType));
+  // In the dialog: the canvas has a Partner filter of its own behind it.
+  await pickOption(page, "Partner", new RegExp(PARTNER), dialog);
+  await pickOption(page, "Information type", new RegExp(SEED.informationType), dialog);
   await dialog.getByRole("button", { name: "Add caller" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("button", { name: `Edit ${PARTNER}` })).toBeVisible();
@@ -64,7 +65,7 @@ test("Bus gateway: create, add route with match expression, edit route, remove, 
   // Bus-enabled types only, and this one is the one no seeded gateway already listens for.
   await pickOption(page, "Information type", new RegExp(SEED.busInformationType));
   await expect(page.getByRole("combobox", { name: "Information type" })).toHaveValue(new RegExp(SEED.busInformationType));
-  await page.getByRole("button", { name: "Create gateway" }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page).toHaveURL(/\/bus-gateways\/\d+$/);
   // The name heads the page and, with nothing selected, the panels under the canvas.
   await expect(page.getByRole("heading", { name }).first()).toBeVisible();
@@ -78,7 +79,7 @@ test("Bus gateway: create, add route with match expression, edit route, remove, 
 
   // A new route opens on its own node, which is where its filter lives. Filters match on the
   // information type's promoted properties, which the seed gives this type.
-  const { path } = SEED.busFilterProperty;
+  const { path, key } = SEED.busFilterProperty;
   await page.getByRole("button", { name: "Add a filter" }).click();
   await page.getByRole("combobox", { name: "Property" }).selectOption(path);
   await page.getByRole("textbox", { name: "Values" }).fill("DHL");
@@ -97,11 +98,11 @@ test("Bus gateway: create, add route with match expression, edit route, remove, 
   await page.getByRole("button", { name: "Create route" }).click();
   await expect(page).toHaveURL(/\/bus-gateways\/\d+\?.*route=\d+/);
 
-  // Reload to prove the route round-tripped, filter and all. The route list names each route by
-  // its filter, so that is where the saved expression shows.
+  // Reload to prove the route round-tripped, filter and all. A route card's When block says its
+  // filter, naming the property rather than its path.
   await page.reload();
   await expect(page.getByText(subscriptionName).first()).toBeVisible();
-  await expect(page.getByText(`${path} is DHL`).first()).toBeVisible();
+  await expect(page.getByText(`${key} is DHL`).first()).toBeVisible();
 
   // Edit the route: widen the filter to a second value. This goes through the route update
   // rather than the create, which is the path that has to carry the expression over intact.
@@ -114,8 +115,8 @@ test("Bus gateway: create, add route with match expression, edit route, remove, 
   await expect(page.getByText(/^Unsaved:/)).toHaveCount(0);
 
   await page.reload();
-  await expect(page.getByText(`${path} is one of DHL, UPS`).first()).toBeVisible();
-  await expect(page.getByText(`${path} is DHL`, { exact: true })).toHaveCount(0);
+  await expect(page.getByText(`${key} is one of DHL, UPS`).first()).toBeVisible();
+  await expect(page.getByText(`${key} is DHL`, { exact: true })).toHaveCount(0);
 
   // Remove the route.
   await page.getByRole("button", { name: "Remove route" }).click();

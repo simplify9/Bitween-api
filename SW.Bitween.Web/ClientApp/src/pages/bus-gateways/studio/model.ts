@@ -33,7 +33,7 @@ export type PipelineNode = Extract<BusNodeId, "validation" | "transformation" | 
 
 export const BUS_NODES: Record<BusNodeId, { label: string; description: string; icon: LucideIcon }> = {
   route: {
-    label: "Matches when",
+    label: "Route",
     description: "Which of those messages this route picks up, and whose values it runs with.",
     icon: Filter,
   },

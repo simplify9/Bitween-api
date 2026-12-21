@@ -9,7 +9,7 @@ import { andList, answerClashes, routeLabel } from "./answerClash";
  * What only a route on an API gateway answers: which callers it is for, whether its result answers
  * them, whether it runs at all, and - for a new one - what its subscription carries.
  */
-export function ApiRouteFields({ gateway: g, routeId, draft, onChange, disabled, isNew }: StudioRouteFieldsProps<ApiGatewayDetail>) {
+export function ApiRouteFields({ gateway: g, routeId, draft, onChange, disabled, isNew, part }: StudioRouteFieldsProps<ApiGatewayDetail>) {
   // What its callers send: the types a route here can run.
   const types = [...new Map(g.callers.map((c) => [c.informationTypeId, c.informationTypeName])).entries()];
   const typeId = draft.informationTypeId ?? types[0]?.[0] ?? null;
@@ -17,39 +17,21 @@ export function ApiRouteFields({ gateway: g, routeId, draft, onChange, disabled,
   const named = draft.callers.length > 0;
   const clashes = answerClashes(g, routeId, draft, typeId);
 
-  return (
-    <div className="space-y-5">
-      {g.callers.length === 0 && (
-        <p className="rounded-lg bg-warn-100 px-2.5 py-2 text-[12px] text-warn-700">
-          This gateway has no callers yet, so no call reaches any route. Add them under the gateway's Callers.
-        </p>
-      )}
-      <div className="grid max-w-4xl gap-5 sm:grid-cols-2">
-        <Field
-          label="Carries"
-          htmlFor="ag-route-type"
-          hint={
-            isNew && draft.subscriptionId === null
-              ? "What its callers send. The subscription it runs carries this type."
-              : "What the subscription it runs carries, and so what its callers send."
-          }
-        >
-          {isNew && types.length > 1 && (draft.subscriptionId === null || draft.subscriptionId < 0) ? (
-            <Select
-              id="ag-route-type"
-              value={typeId === null ? "" : String(typeId)}
-              disabled={disabled}
-              options={types.map(([id, name]) => ({ value: String(id), label: name }))}
-              onChange={(e) => onChange({ informationTypeId: Number(e.target.value), callers: [], subscriptionId: draft.subscriptionId })}
-            />
-          ) : (
-            <p className="py-1.5 text-sm text-ink-800">{types.find(([id]) => id === typeId)?.[1] ?? "-"}</p>
-          )}
-        </Field>
-        <div className="space-y-3 pt-6">
+  if (part === "notice")
+    return g.callers.length === 0 ? (
+      <p className="rounded-lg bg-warn-100 px-3 py-2.5 text-[13px] text-warn-700">
+        This gateway has no callers yet, so no call reaches any route. Add them in the gateway's own panels: close this
+        one, or click the Partners call card.
+      </p>
+    ) : null;
+
+  if (part === "options")
+    return (
+      <>
+        <Field inline label="Answer" hint="Its result is what a /sync call gets back. One route per caller.">
+          <div className="space-y-2 pt-1.5">
           <Checkbox
             label="Answers the caller"
-            description="Its result is what a /sync call from its callers gets back. One route per caller."
             checked={draft.answersCaller}
             disabled={disabled}
             onChange={(e) => onChange({ answersCaller: e.target.checked, takeAnswer: false })}
@@ -90,17 +72,46 @@ export function ApiRouteFields({ gateway: g, routeId, draft, onChange, disabled,
                 ))}
             </div>
           )}
+          </div>
+        </Field>
+        <Field inline label="State" hint="Off keeps the route, but it runs nothing.">
+          <div className="pt-1.5">
           <Checkbox
             label="Runs"
-            description="Off keeps the route, but it runs nothing."
             checked={!draft.inactive}
             disabled={disabled}
             onChange={(e) => onChange({ inactive: !e.target.checked })}
           />
-        </div>
-      </div>
+          </div>
+        </Field>
+      </>
+    );
 
-      <Field label="Callers" hint="Which of the gateway's callers it is for. Every caller means every caller sending this type, now and added later.">
+  return (
+    <>
+      <Field
+        inline
+        label="Carries"
+        htmlFor="ag-route-type"
+        hint={
+          isNew && draft.subscriptionId === null
+            ? "What its callers send. Its subscription carries this type."
+            : "What its subscription carries, and so what its callers send."
+        }
+      >
+          {isNew && types.length > 1 && (draft.subscriptionId === null || draft.subscriptionId < 0) ? (
+            <Select
+              id="ag-route-type"
+              value={typeId === null ? "" : String(typeId)}
+              disabled={disabled}
+              options={types.map(([id, name]) => ({ value: String(id), label: name }))}
+              onChange={(e) => onChange({ informationTypeId: Number(e.target.value), callers: [], subscriptionId: draft.subscriptionId })}
+            />
+          ) : (
+            <p className="py-1.5 text-sm text-ink-800">{types.find(([id]) => id === typeId)?.[1] ?? "-"}</p>
+          )}
+      </Field>
+      <Field inline label="Callers" hint="Every caller means every caller sending this type, now and added later.">
         <div className="space-y-2.5">
           <SegmentedControl<"every" | "named">
             label="Who the route is for"
@@ -140,6 +151,6 @@ export function ApiRouteFields({ gateway: g, routeId, draft, onChange, disabled,
           )}
         </div>
       </Field>
-    </div>
+    </>
   );
 }

@@ -1,4 +1,4 @@
-import { type Page } from "@playwright/test";
+import { type Locator, type Page } from "@playwright/test";
 import { ADMIN_EMAIL, ADMIN_PASSWORD } from "./env";
 
 /** Checkbox labels carry their description in the accessible name, so anchor at the start. */
@@ -34,8 +34,8 @@ export const ROTATED_PASSWORD = "R0tated!Pass2";
  * with the UI, so it dismisses the list until it stays shut rather than
  * assuming one Escape is enough.
  */
-export async function pickOption(page: Page, combobox: string | RegExp, option: string | RegExp) {
-  await page.getByRole("combobox", { name: combobox }).click();
+export async function pickOption(page: Page, combobox: string | RegExp, option: string | RegExp, within?: Locator) {
+  await (within ?? page).getByRole("combobox", { name: combobox }).click();
   await page.getByRole("option", { name: option }).click();
 
   const listbox = page.locator('[role="listbox"]');

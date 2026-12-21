@@ -3,8 +3,8 @@ import { pickOption } from "./helpers";
 import { SEED } from "./seed-data";
 
 /**
- * A scheduled job as a person makes one now: its own page - a name, the seeded information type, an
- * HTTP source - then, on its canvas, a route running a new subscription with an HTTP delivery. The
+ * A scheduled job as a person makes one now: on its canvas before it exists - a name, the seeded
+ * information type, an HTTP source - then, once Create has made it, a route running a new subscription with an HTTP delivery. The
  * job is made off; `turnOn` switches it on. `source` and `delivery` fill each adapter's fields.
  */
 export async function createJobWithRoute(
@@ -17,7 +17,7 @@ export async function createJobWithRoute(
   await pickOption(page, "Information type", new RegExp(SEED.informationType));
   await pickOption(page, "receiver adapter", "NativeHttpReceiver");
   await source(page);
-  await page.getByRole("button", { name: "Create job" }).click();
+  await page.getByRole("button", { name: "Create", exact: true }).click();
   await page.waitForURL(/\/scheduled-jobs\/\d+$/, { timeout: 15000 });
 
   await page.getByRole("button", { name: "Add route" }).first().click();
