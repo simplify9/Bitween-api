@@ -95,6 +95,46 @@ public class RetryJobTests(BitweenFixture fixture)
             "A DelayedRetry whose Subscription no longer exists must be removed without creating a retry Xchange.");
     }
 
+    [Fact]
+    public async Task RetryJob_leaves_a_paused_subscriptions_retry_for_later_and_runs_it_once_resumed()
+    {
+        await using var scope = fixture.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+        var xs = scope.ServiceProvider.GetRequiredService<XchangeService>();
+
+        var doc = new Document(null, "RetryJob Paused Doc", DocumentFormat.Json);
+        db.Set<Document>().Add(doc);
+        await db.SaveChangesAsync();
+        var sub = new Subscription("RetryJob Paused Sub", doc.Id) { Inactive = false };
+        db.Set<Subscription>().Add(sub);
+        await db.SaveChangesAsync();
+
+        var failed = await xs.CreateXchange(sub, new XchangeFile("{}"));
+        db.Set<DelayedRetry>().Add(new DelayedRetry { Id = failed.Id, On = DateTime.UtcNow.AddMinutes(-1) });
+        await db.SaveChangesAsync();
+        await db.Set<Subscription>().Where(s => s.Id == sub.Id)
+            .ExecuteUpdateAsync(u => u.SetProperty(s => s.PausedOn, DateTime.UtcNow));
+        // As the job's own scope would: nothing tracked from before the pause.
+        db.ChangeTracker.Clear();
+
+        await BuildJob(db, xs).Execute();
+
+        var waiting = await db.Set<DelayedRetry>().AsNoTracking().SingleAsync(r => r.Id == failed.Id);
+        Assert.True(waiting.On > DateTime.UtcNow.AddMinutes(4), "A paused subscription's retry waits instead of being sent.");
+        Assert.False(await db.Set<Xchange>().AnyAsync(x => x.RetryFor == failed.Id));
+
+        await db.Set<Subscription>().Where(s => s.Id == sub.Id)
+            .ExecuteUpdateAsync(u => u.SetProperty(s => s.PausedOn, (DateTime?)null));
+        await db.Set<DelayedRetry>().Where(r => r.Id == failed.Id)
+            .ExecuteUpdateAsync(u => u.SetProperty(r => r.On, DateTime.UtcNow.AddMinutes(-1)));
+        db.ChangeTracker.Clear();
+
+        await BuildJob(db, xs).Execute();
+
+        Assert.False(await db.Set<DelayedRetry>().AnyAsync(r => r.Id == failed.Id));
+        Assert.True(await db.Set<Xchange>().AnyAsync(x => x.RetryFor == failed.Id));
+    }
+
     // ─── One bad row must not stop the rest ───────────────────────────────────
 
     /// <summary>

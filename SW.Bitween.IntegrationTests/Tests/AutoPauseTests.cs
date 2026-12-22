@@ -51,6 +51,18 @@ public class AutoPauseTests(BitweenFixture fixture)
             .ExecuteUpdateAsync(u => u.SetProperty(s => s.HandlerId, handlerId));
     }
 
+    /// <summary>Makes the subscription's handler fail with exactly this text.</summary>
+    private async Task FailWith(int subscriptionId, string error)
+    {
+        await using var scope = fixture.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+        var sub = await db.Set<Subscription>().SingleAsync(s => s.Id == subscriptionId);
+        sub.HandlerId = Responder;
+        sub.SetDictionaries(new Dictionary<string, string> { ["FailWith"] = error }, sub.MapperProperties,
+            sub.DocumentFilter, sub.ValidatorProperties);
+        await db.SaveChangesAsync();
+    }
+
     /// <summary>Submits one exchange to the subscription and processes it.</summary>
     private async Task<string> Deliver(int subscriptionId)
     {
@@ -128,6 +140,33 @@ public class AutoPauseTests(BitweenFixture fixture)
         await Deliver(id);
         Assert.Equal(afterTwo.PausedOn, (await Reload(id)).PausedOn);
         Assert.Equal(1, await PauseEvents(id));
+    }
+
+    [Fact]
+    public async Task A_destination_asking_for_nothing_more_pauses_at_once_with_no_limit_set()
+    {
+        var id = await NewSubscription(null);
+        await FailWith(id, PauseHint.Prefix + " 410: Gone: ");
+
+        await Deliver(id);
+
+        var sub = await Reload(id);
+        Assert.NotNull(sub.PausedOn);
+        Assert.True(sub.PausedAutomatically);
+        Assert.Equal(1, sub.ConsecutiveFailures);
+        Assert.Contains("410: Gone", sub.LastException);
+        Assert.Equal(1, await PauseEvents(id));
+    }
+
+    [Fact]
+    public async Task A_failure_that_only_quotes_the_marker_pauses_nothing()
+    {
+        var id = await NewSubscription(null);
+        await FailWith(id, "400: the reply said " + PauseHint.Prefix);
+
+        await Deliver(id);
+
+        Assert.Null((await Reload(id)).PausedOn);
     }
 
     [Fact]

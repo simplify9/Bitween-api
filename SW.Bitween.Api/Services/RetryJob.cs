@@ -59,7 +59,7 @@ public class RetryJob(BitweenDbContext dbContext, XchangeService xchangeService,
             {
                 try
                 {
-                    await xchangeService.ExecuteDelayedRetry(delayedRetry);
+                    await xchangeService.ExecuteDelayedRetry(delayedRetry, waitWhilePaused: true);
                     await dbContext.SaveChangesAsync();
                 }
                 catch (Exception ex)

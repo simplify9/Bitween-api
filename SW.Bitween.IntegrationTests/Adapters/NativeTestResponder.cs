@@ -35,6 +35,10 @@ public class NativeTestResponder : INativeInfolinkHandler
             Received.GetOrAdd(body, _ => new()).Enqueue(xchangeFile.Data);
         }
 
+        // Fails with this exact text, as an adapter of any runtime can.
+        if (_settings.TryGetValue("FailWith", out var failWith))
+            throw new Exception(failWith);
+
         if (_settings.TryGetValue("Fail", out var fail) && bool.Parse(fail))
             throw new InvalidOperationException("the partner refused the delivery");
 
