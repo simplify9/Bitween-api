@@ -17,7 +17,7 @@ import { ROUTING_TITLE, routeName } from "./routing";
  * Where an exchange got to: the three-segment strip and the phrase under it. While a stage is
  * underway the phrase gets a spinner, so "Mapping now" reads as happening rather than as a label.
  */
-function PipelineCell({ x }: { x: ExchangeRow }) {
+export function PipelineCell({ x }: { x: ExchangeRow }) {
   const running = journeyStages(x).some((s) => s.state === "running");
   return (
     <span className="flex flex-col gap-1">

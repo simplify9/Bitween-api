@@ -1986,6 +1986,8 @@ export interface ExchangeQuery {
   correlationId?: string;
   /** The exchanges of one arrival: every delivery, retry and response one call, message or file led to. */
   arrivalId?: string;
+  /** The exchanges of any of these arrivals: the deliveries of a page of the grouped list. */
+  arrivalIds?: string[];
   /**
    * Only the newest attempt of each retry chain. A chain is one piece of work however many
    * attempts it took, so this turns a list of failures into a list of things still to deal with.

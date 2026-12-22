@@ -213,9 +213,16 @@ export function ExchangesPage() {
   const refresh = () => {
     setRefreshing(true);
     // The list on screen: the flat one's query is off while grouped, but refetch would run it anyway.
-    void Promise.all([grouped ? arrivals.refetch() : refetch(), breakdown.refetch(), chartParams ? chartBreakdown.refetch() : null]).finally(() =>
-      setRefreshing(false),
-    );
+    // Grouped, the rows also read their deliveries (and an opened arrival its exchanges) by arrival id.
+    const deliveries = () =>
+      queryClient.refetchQueries({
+        predicate: (q) => q.queryKey[0] === "exchanges" && q.queryKey[1] === "search" && String(q.queryKey[2]).startsWith("arrivalId"),
+      });
+    void Promise.all([
+      grouped ? Promise.all([arrivals.refetch(), deliveries()]) : refetch(),
+      breakdown.refetch(),
+      chartParams ? chartBreakdown.refetch() : null,
+    ]).finally(() => setRefreshing(false));
   };
   const rangeEndsNow = !searchParams.get("to") && searchParams.get("range") !== "yesterday";
 

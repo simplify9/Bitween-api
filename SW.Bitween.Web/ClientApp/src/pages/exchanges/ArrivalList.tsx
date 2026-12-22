@@ -1,12 +1,31 @@
 import { clickableRow, clickableRowClass } from "../../components/ui/clickableRow";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { api, type ArrivalKind, type ArrivalRow, type ArrivalStatus } from "../../api";
+import { api, type ArrivalKind, type ArrivalRow, type ArrivalStatus, type ExchangeRow, type ExchangeStatus } from "../../api";
 import { keys } from "../../api/queryKeys";
 import { Badge, LoadError } from "../../components/ui/basics";
+import { ExceptionLine } from "../../components/ui/Exception";
+import { PromotedProps } from "../../components/config/shared";
 import { formatDateTime, timeAgo } from "../../lib/dates";
-import { ExchangeList, type ListSelection } from "./ExchangeList";
+import { ExchangeList, PipelineCell, type ListSelection } from "./ExchangeList";
 import { OurPageLink } from "./exchangeSource";
+import { routeName } from "./routing";
+import { STATUS_LABELS } from "./journey";
+import { StatusBadge } from "./shared";
+
+/** Most exchanges read for one page of arrivals: enough for every delivery of 25 arrivals, mostly. */
+const PAGE_DELIVERIES = 250;
+/** Delivery chips one row shows before "and N more". */
+const CHIPS = 4;
+
+const DOT: Record<ExchangeStatus, string> = {
+  success: "bg-ok-600",
+  failed: "bg-danger-600",
+  badResponse: "bg-warn-600",
+  processing: "bg-focus-500",
+};
+/** The bad ones first: what someone scanning the list is looking for. */
+const WORST: Record<ExchangeStatus, number> = { failed: 0, badResponse: 1, processing: 2, success: 3 };
 
 /** Most deliveries one arrival lists under it; past this, its link opens all of them on the flat list. */
 const DELIVERIES_SHOWN = 50;
@@ -100,6 +119,22 @@ export function ArrivalList({
 }) {
   const head = "px-3 py-2 font-medium";
   const cell = "px-3 py-2.5 align-top";
+  // Every delivery of the arrivals on this page, in one read, so each row says what it led to - its
+  // values, its routes, the error that failed it - without being opened.
+  const ids = rows.filter((r) => !r.xchangeId && r.status !== "NoRoute").map((r) => r.id);
+  const deliveries = useQuery({
+    queryKey: keys.exchanges.search(`arrivalIds=${ids.join(",")}`),
+    queryFn: () => api.searchExchanges({ arrivalIds: ids, latest: true, offset: 0, limit: PAGE_DELIVERIES }, { count: false }),
+    enabled: ids.length > 0,
+    refetchInterval: (q) => (q.state.status === "error" && q.state.data === undefined ? false : refreshMs || false),
+  });
+  // The read is capped for the whole page: when it is full, an arrival may be missing some deliveries.
+  const capped = (deliveries.data?.result.length ?? 0) >= PAGE_DELIVERIES;
+  const byArrival = new Map<string, ExchangeRow[]>();
+  for (const x of deliveries.data?.result ?? []) {
+    if (!x.arrivalId) continue;
+    byArrival.set(x.arrivalId, [...(byArrival.get(x.arrivalId) ?? []), x]);
+  }
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
@@ -112,7 +147,10 @@ export function ArrivalList({
             <th className={head} title="The entry point it came through, and the partner it came from when known.">
               From
             </th>
-            <th className={head} title="The exchanges it led to that ran a subscription, latest attempt of each.">
+            <th
+              className={head}
+              title="Where it went: each delivery's route and how it went, worst first, latest attempt of each. Click one to open it."
+            >
               Deliveries
             </th>
             <th className={head} title="The worst of its deliveries: one failure makes the arrival Failed.">
@@ -131,6 +169,8 @@ export function ArrivalList({
               <ArrivalRowView
                 key={a.id}
                 a={a}
+                exchanges={byArrival.get(a.id)}
+                capped={capped}
                 isOpen={isOpen}
                 onToggle={() => onToggle(a.id)}
                 cell={cell}
@@ -150,6 +190,8 @@ export function ArrivalList({
 
 function ArrivalRowView({
   a,
+  exchanges,
+  capped,
   isOpen,
   onToggle,
   cell,
@@ -160,6 +202,10 @@ function ArrivalRowView({
   refreshMs,
 }: {
   a: ArrivalRow;
+  /** Its exchanges' latest attempts, once read: the deliveries, and a routing step if it had one. */
+  exchanges: ExchangeRow[] | undefined;
+  /** The page's read hit its cap, so this arrival's deliveries may not all be in `exchanges`. */
+  capped: boolean;
   isOpen: boolean;
   onToggle: () => void;
   cell: string;
@@ -169,9 +215,19 @@ function ArrivalRowView({
   selection: ListSelection;
   refreshMs: number;
 }) {
-  // An exchange from before arrivals has nothing under it: its row opens the exchange itself.
-  const single = a.xchangeId;
+  const delivered = (exchanges ?? [])
+    .filter((x) => x.subscriptionId !== null)
+    .sort((x, y) => WORST[x.status] - WORST[y.status]);
+  const routingFailed = (exchanges ?? []).find((x) => x.subscriptionId === null && x.status === "failed");
+  // One delivery and nothing else: the row is that exchange, opened in one click, as on the flat list.
+  const only = delivered.length === 1 && a.deliveries === 1 && a.onHold === 0 && !routingFailed ? delivered[0] : null;
+  // An exchange from before arrivals has nothing under it either: its row opens the exchange itself.
+  const single = a.xchangeId ?? only?.id ?? null;
   const isShown = single ? openId === single : isOpen;
+  // Some missing: the chips and the error line could leave out the worst one, so the counts stand in.
+  const partial = capped && delivered.length < a.deliveries - a.onHold;
+  const values = delivered.find((x) => Object.values(x.promotedProperties ?? {}).some((v) => !!v))?.promotedProperties;
+  const problem = partial ? routingFailed : routingFailed ?? delivered.find((x) => x.exception && (x.status === "failed" || x.status === "badResponse"));
   return (
     <>
       <tr
@@ -182,8 +238,18 @@ function ArrivalRowView({
         aria-label={single ? `Open exchange ${single}` : undefined}
         className={`cursor-pointer border-b border-ink-50 transition-colors ${single ? clickableRowClass : ""} ${isShown ? "bg-ink-50/70" : "hover:bg-ink-50/60"}`}
       >
-        <td className="py-2.5 pl-4 align-top">
-          {single ? (
+        <td className="py-2.5 pl-4 align-top" onClick={only ? (e) => e.stopPropagation() : undefined}>
+          {only ? (
+            selection.enabled && (
+              <input
+                type="checkbox"
+                aria-label={`Select ${only.id}`}
+                className="mt-1 size-3.5 cursor-pointer accent-crimson-600"
+                checked={selection.isSelected(only.id)}
+                onChange={() => selection.toggle(only.id)}
+              />
+            )
+          ) : single ? (
             <span
               className="mt-1.5 ml-1.5 block size-1.5 rounded-full bg-ink-300"
               title="An exchange from before arrivals were recorded. Click the row to open it."
@@ -205,9 +271,13 @@ function ArrivalRowView({
         </td>
         <td className={`${cell} max-w-[24rem]`}>
           <span className="flex min-w-0 flex-col gap-0.5">
-            <span className="truncate font-medium text-ink-800" title={a.inputName ?? undefined}>
-              {a.inputName || a.informationTypeCode || "Document"}
-            </span>
+            {values ? (
+              <PromotedProps properties={values} fallbackId={a.id} />
+            ) : (
+              <span className="truncate font-medium text-ink-800" title={a.inputName ?? undefined}>
+                {a.inputName || a.informationTypeCode || "Document"}
+              </span>
+            )}
             <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-ink-500">
               <span>{KIND[a.kind]}</span>
               {a.informationTypeCode && (
@@ -219,7 +289,15 @@ function ArrivalRowView({
                   {a.informationTypeCode}
                 </OurPageLink>
               )}
+              {values && a.inputName && <span className="truncate" title={a.inputName}>· {a.inputName}</span>}
             </span>
+            {problem?.exception && (
+              <ExceptionLine
+                text={problem.exception}
+                icon
+                className={`max-w-full font-mono text-[11.5px] ${problem.status === "badResponse" ? "text-warn-700" : "text-danger-700"}`}
+              />
+            )}
           </span>
         </td>
         <td className={`${cell} text-[13px]`}>
@@ -243,10 +321,28 @@ function ArrivalRowView({
           </span>
         </td>
         <td className={cell}>
-          <DeliveryCounts a={a} />
+          {only ? (
+            <span className="flex flex-col gap-0.5 text-[13px]">
+              <span className="font-medium text-ink-800">{routeName(only)}</span>
+              {only.partnerName && only.partnerName !== a.partnerName && (
+                <span className="text-xs text-ink-500">Runs as {only.partnerName}</span>
+              )}
+            </span>
+          ) : delivered.length > 1 && !partial ? (
+            <DeliveryChips deliveries={delivered} onOpen={onOpen} />
+          ) : (
+            <DeliveryCounts a={a} />
+          )}
         </td>
         <td className={cell}>
-          <ArrivalStatusBadge status={a.status} />
+          {only ? (
+            <span className="flex flex-col gap-1.5">
+              <StatusBadge status={only.status} />
+              <PipelineCell x={only} />
+            </span>
+          ) : (
+            <ArrivalStatusBadge status={a.status} />
+          )}
         </td>
         <td className="py-2.5 pr-4 pl-3 text-right align-top whitespace-nowrap">
           <span className="text-ink-700 tabular-nums" title={formatDateTime(a.receivedOn)}>
@@ -263,6 +359,36 @@ function ArrivalRowView({
         </tr>
       )}
     </>
+  );
+}
+
+/**
+ * Where each of an arrival's deliveries went and how it went, worst first: a dot and the route's name,
+ * each opening its exchange. So "ERP ✓ · System C ✗" reads without opening the arrival.
+ */
+function DeliveryChips({ deliveries, onOpen }: { deliveries: ExchangeRow[]; onOpen: (id: string) => void }) {
+  const shown = deliveries.slice(0, CHIPS);
+  const more = deliveries.length - shown.length;
+  return (
+    <span className="flex flex-col items-start gap-1">
+      {shown.map((x) => (
+        <button
+          key={x.id}
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpen(x.id);
+          }}
+          title={`${routeName(x)}: ${STATUS_LABELS[x.status]}. Open this delivery.`}
+          aria-label={`Open the ${routeName(x)} delivery: ${STATUS_LABELS[x.status]}`}
+          className="flex max-w-56 items-center gap-1.5 rounded px-1 text-left text-[13px] text-ink-700 hover:bg-ink-100"
+        >
+          <span className={`size-2 shrink-0 rounded-full ${DOT[x.status]}`} aria-hidden />
+          <span className="truncate">{routeName(x)}</span>
+        </button>
+      ))}
+      {more > 0 && <span className="px-1 text-xs text-ink-500">and {more} more</span>}
+    </span>
   );
 }
 

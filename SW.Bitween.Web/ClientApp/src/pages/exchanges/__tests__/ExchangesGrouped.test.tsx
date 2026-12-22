@@ -95,14 +95,21 @@ describe("grouping by arrival", () => {
     });
 
     const first = (await screen.findByText("orders.json")).closest("tr")!;
-    expect(within(first).getByText("3 deliveries")).toBeTruthy();
-    expect(within(first).getByText(", 1 failed")).toBeTruthy();
     expect(within(first).getByText("Failed")).toBeTruthy();
     expect(within(screen.getByText("unrouted.json").closest("tr")!).getByText("No route")).toBeTruthy();
+    // Where it went and how, worst first, and the error that failed it - without opening it.
+    const chips = await within(first).findAllByRole("button", { name: /^Open the .* delivery/ });
+    expect(chips.map((c) => c.getAttribute("aria-label"))).toEqual([
+      "Open the Map to System C delivery: Failed",
+      "Open the Save to ERP delivery: Success",
+    ]);
+    expect(within(first).getByText("Connection refused")).toBeTruthy();
+    // One read for every arrival on the page; the one nothing matched isn't asked about.
+    expect(asked.some((q) => q.getAll("filter").includes("ArrivalId:1:a-1") && q.getAll("filter").includes("LatestOnly:1:true"))).toBe(true);
 
     await user.click(within(first).getByRole("button", { name: "Show its deliveries" }));
-    expect(await screen.findByText(/Map to System C/)).toBeTruthy();
-    expect(asked.some((q) => q.getAll("filter").includes("ArrivalId:1:a-1"))).toBe(true);
+    // The arrival's own row, and its delivery's under it.
+    await vi.waitFor(() => expect(screen.getAllByRole("row", { name: /Map to System C/ }).length).toBeGreaterThan(1));
   });
 
   it("groups by default, and shows the flat list on its own while the server can't group yet", async () => {
@@ -165,6 +172,7 @@ describe("grouping by arrival", () => {
   it("refreshes the arrivals, not the hidden flat list, when Refresh is pressed", async () => {
     let arrivalsAsked = 0;
     let flatAsked = 0;
+    let deliveriesAsked = 0;
     const { user } = renderApp("/exchanges", {
       handlers: [
         ...around,
@@ -172,18 +180,24 @@ describe("grouping by arrival", () => {
           arrivalsAsked++;
           return HttpResponse.json({ result: [arrival("a-1")], totalCount: 0 });
         }),
-        http.get(/\/api\/xchanges(\?|$)/, () => {
-          flatAsked++;
+        http.get(/\/api\/xchanges(\?|$)/, ({ request }) => {
+          // The page's own read of its arrivals' deliveries isn't the flat list.
+          if (!new URL(request.url).searchParams.getAll("filter").some((f) => f.startsWith("ArrivalId:"))) flatAsked++;
+          else deliveriesAsked++;
           return HttpResponse.json({ result: [], totalCount: 0 });
         }),
       ],
     });
     await screen.findByText("orders.json");
+    await vi.waitFor(() => expect(deliveriesAsked).toBeGreaterThan(0));
     const before = arrivalsAsked;
+    const deliveriesBefore = deliveriesAsked;
 
     await user.click(screen.getByRole("button", { name: "Refresh" }));
 
     await vi.waitFor(() => expect(arrivalsAsked).toBeGreaterThan(before));
+    // The rows' deliveries too, so a delivery that finished shows with live refresh paused.
+    await vi.waitFor(() => expect(deliveriesAsked).toBeGreaterThan(deliveriesBefore));
     expect(flatAsked).toBe(0);
   });
 
@@ -198,5 +212,76 @@ describe("grouping by arrival", () => {
 
     await user.click(await screen.findByRole("button", { name: "Edit filter: Arrival is a-1" }));
     expect(await screen.findByDisplayValue("a-1")).toBeTruthy();
+  });
+
+  it("opens an arrival with one delivery in one click, showing its values, route and pipeline", async () => {
+    const { user, router } = renderApp("/exchanges", {
+      handlers: [
+        ...around,
+        http.get(apiPath("/arrivals"), () =>
+          HttpResponse.json({ result: [arrival("a-1", { deliveries: 1, failed: 1 })], totalCount: 0 }),
+        ),
+        http.get(/\/api\/xchanges(\?|$)/, () =>
+          HttpResponse.json({
+            result: [{ ...delivery("x-2", "Map to System C", false), promotedProperties: { awb: "AWB-1" } }],
+            totalCount: 0,
+          }),
+        ),
+        http.get(apiPath("/xchanges/x-2"), () => HttpResponse.json(null, { status: 404 })),
+        http.get(apiPath("/arrivals/a-1"), () => HttpResponse.json(arrival("a-1", { deliveries: 1, failed: 1 }))),
+      ],
+    });
+
+    const row = await screen.findByRole("row", { name: "Open exchange x-2" });
+    expect(within(row).getByText("AWB-1")).toBeTruthy();
+    expect(within(row).getByText("Map to System C")).toBeTruthy();
+    expect(within(row).getByText(/^Failed while/)).toBeTruthy();
+    expect(within(row).queryByRole("button", { name: "Show its deliveries" })).toBeNull();
+
+    await user.click(row);
+    expect(router.state.location.search).toContain("x-2");
+  });
+
+  it("shows the counts, not a partial list of routes, when the page's read of deliveries is cut short", async () => {
+    // 250 is the page-wide cap: this arrival's other 50, its failure among them, were left out.
+    const many = Array.from({ length: 250 }, (_, i) => ({
+      ...delivery(`x-${i}`, `Route ${i}`, true),
+      promotedProperties: { awb: `AWB-${i}` },
+    }));
+    renderApp("/exchanges", {
+      handlers: [
+        ...around,
+        http.get(apiPath("/arrivals"), () =>
+          HttpResponse.json({ result: [arrival("a-1", { deliveries: 300, failed: 1 })], totalCount: 0 }),
+        ),
+        http.get(/\/api\/xchanges(\?|$)/, () => HttpResponse.json({ result: many, totalCount: 0 })),
+      ],
+    });
+
+    // Its values show once the deliveries are read; the counts stand in for the routes.
+    expect(await screen.findByText("AWB-0")).toBeTruthy();
+    expect(screen.getByText("300 deliveries")).toBeTruthy();
+    expect(screen.getByText(", 1 failed")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Open the Route 0 delivery/ })).toBeNull();
+  });
+
+  it("takes the arrival's values from a delivery that has some", async () => {
+    renderApp("/exchanges", {
+      handlers: [
+        ...around,
+        http.get(apiPath("/arrivals"), () => HttpResponse.json({ result: [arrival("a-1", { deliveries: 2 })], totalCount: 0 })),
+        http.get(/\/api\/xchanges(\?|$)/, () =>
+          HttpResponse.json({
+            result: [
+              { ...delivery("x-1", "To ERP", false), promotedProperties: { awb: null } },
+              { ...delivery("x-2", "To System C", true), promotedProperties: { awb: "AWB-2" } },
+            ],
+            totalCount: 0,
+          }),
+        ),
+      ],
+    });
+
+    expect(await screen.findByText("AWB-2")).toBeTruthy();
   });
 });
