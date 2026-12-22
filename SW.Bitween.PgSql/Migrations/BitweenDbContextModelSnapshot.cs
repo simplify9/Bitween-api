@@ -1524,6 +1524,10 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("auth_method");
 
+                    b.Property<string>("CheckRules")
+                        .HasColumnType("text")
+                        .HasColumnName("check_rules");
+
                     b.Property<string>("CreatedBy")
                         .HasColumnType("text")
                         .HasColumnName("created_by");
@@ -1591,6 +1595,10 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("partner_key_header");
 
+                    b.Property<bool>("SchemaCheck")
+                        .HasColumnType("boolean")
+                        .HasColumnName("schema_check");
+
                     b.Property<string>("SignatureHeader")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
@@ -1644,6 +1652,10 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("partner_id");
 
+                    b.Property<string>("CheckRules")
+                        .HasColumnType("text")
+                        .HasColumnName("check_rules");
+
                     b.Property<string>("CreatedBy")
                         .HasColumnType("text")
                         .HasColumnName("created_by");
@@ -1681,6 +1693,14 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("no_route_status");
 
+                    b.Property<byte>("RulesMode")
+                        .HasColumnType("smallint")
+                        .HasColumnName("rules_mode");
+
+                    b.Property<bool?>("SchemaCheck")
+                        .HasColumnType("boolean")
+                        .HasColumnName("schema_check");
+
                     b.Property<string>("UnansweredBody")
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)")
@@ -1710,6 +1730,10 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnName("id");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CheckRules")
+                        .HasColumnType("text")
+                        .HasColumnName("check_rules");
 
                     b.Property<string>("CreatedBy")
                         .HasColumnType("text")
@@ -1752,6 +1776,10 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("name");
+
+                    b.Property<bool>("SchemaCheck")
+                        .HasColumnType("boolean")
+                        .HasColumnName("schema_check");
 
                     b.HasKey("Id")
                         .HasName("pk_bus_gateway");
@@ -2412,6 +2440,10 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("text[]")
                         .HasColumnName("references");
 
+                    b.Property<int?>("RouteId")
+                        .HasColumnType("integer")
+                        .HasColumnName("route_id");
+
                     b.Property<IReadOnlyDictionary<string, string>>("SourceValues")
                         .HasColumnType("jsonb")
                         .HasColumnName("source_values");
@@ -2944,6 +2976,10 @@ namespace SW.Bitween.PgSql.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("CheckRules")
+                        .HasColumnType("text")
+                        .HasColumnName("check_rules");
+
                     b.Property<int>("ConsecutiveFailures")
                         .HasColumnType("integer")
                         .HasColumnName("consecutive_failures");
@@ -3011,6 +3047,10 @@ namespace SW.Bitween.PgSql.Migrations
                     b.Property<DateTime?>("RunningSince")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("running_since");
+
+                    b.Property<bool>("SchemaCheck")
+                        .HasColumnType("boolean")
+                        .HasColumnName("schema_check");
 
                     b.Property<byte>("WhenNoRoute")
                         .HasColumnType("smallint")
@@ -3461,6 +3501,10 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
                         .HasColumnName("retry_for");
+
+                    b.Property<int?>("RouteId")
+                        .HasColumnType("integer")
+                        .HasColumnName("route_id");
 
                     b.Property<IReadOnlyDictionary<string, string>>("SourceValues")
                         .HasColumnType("jsonb")

@@ -66,6 +66,7 @@ namespace SW.Bitween.Resources.BusGateways
                 // Masked as the data source's own properties are: what it declares secret, and any
                 // well-known credential name. Saving the sentinel back keeps the stored value.
                 EndpointProperties = DataSources.Secrets.Mask(gateway.EndpointProperties, dataSource?.SecretProperties),
+                Checks = Services.EntryCheck.Read(gateway),
                 RoutesCount = gateway.Routes.Count,
                 Routes = gateway.Routes.Select(r => new BusGatewayRouteDto
                 {

@@ -5,9 +5,9 @@ Every exchange starts at one of these entry points, and all of them lead into th
 | Entry point | Subscription type | Runs the validator | Honours pause |
 |---|---|---|---|
 | API gateway | `GatewayApiCall` | Yes | No |
-| Bus gateway route | `BusGateway` | No | Yes |
+| Bus gateway route | `BusGateway` | Yes, in its delivery | Yes |
 | Bus message to an internal subscription | `Internal` | No | Yes |
-| Scheduled job | `Receiving` | No | No |
+| Scheduled job | `Receiving` | Yes, in its delivery | No |
 | Aggregation | `Aggregation` | No | No |
 | Legacy API call | `ApiCall` | Yes | No |
 | Exchange created by hand | Any | No | No |
@@ -55,9 +55,12 @@ Bitween checks each call in this order.
 | The caller proves who it is the way the gateway asks. See [Authentication](#authentication) | 401 |
 | That partner is a caller of this gateway | 401 |
 | The gateway is active | 503, saying the gateway is deactivated |
-| The body matches its information type's schema | 400 `SCHEMA_MISMATCH` |
+| The body matches its information type's schema, unless the gateway or the caller switched it off. See [Checks](#checks) | 400 `SCHEMA_MISMATCH` |
+| The body meets the gateway's rules, as the caller has them | 400 `CHECKS_FAILED`, with each rule's message |
 | Some route runs: active, for this caller, of its type, its condition met, or else the caller's fallback route | The gateway's no-route answer, 422 `{"error":"NO_ROUTE"}` by default |
-| The validator of every route that runs accepts the body, before any of them starts | Validation error |
+| The validator of the route that answers the caller accepts the body | Validation error |
+
+Every route's validator also runs in its own delivery, the answering route's included: one that refuses the body fails that delivery only, and the rest still deliver.
 
 A **fallback route** takes only the calls no other route of their caller took. A caller has at most one, and it has no condition of its own; it can be the route that answers the caller. To make one, tick **Fallback** in the route's panel on the gateway's canvas.
 
@@ -71,6 +74,29 @@ A payload its information type drops as a [duplicate](concepts.md#duplicates) is
 exchange it repeats, and the header `Bitween-Duplicate-Of`.
 
 Deactivation is checked after authorization on purpose, so only callers learn that the gateway exists.
+
+## Checks
+
+What arrives is checked in layers, before any route runs:
+
+| Level | What it checks | Set on |
+|---|---|---|
+| Information type | Its schema: JSON Schema or XSD | The information type |
+| Entry point | Rules everything arriving at it must meet; the schema on or off | The API gateway, bus gateway or scheduled job |
+| Caller | Its own rules over the gateway's: the gateway's (**Same**), the gateway's and its own (**Add**), its own instead (**Replace**), or none (**None**); the schema on or off for its calls | The caller, on an API gateway |
+| Route | Its subscription's validator | The subscription |
+
+A **rule** is a condition built like a route's filter, and the message the sender is told when a document doesn't meet it, for example "currency is one of USD", "Only USD is accepted". A rule a document can't be read for doesn't pass.
+
+Where a refusal shows:
+
+- **API gateway:** at the door, while the caller waits: 400 `SCHEMA_MISMATCH` or `CHECKS_FAILED`, counted under the gateway's turned-away calls (`schema`, `checks`). Nothing is delivered. The validator of the route that answers the caller also runs at the door, as before. A body that can't be read meets no rule.
+- **Bus gateway and scheduled job:** nobody is on the line, so each delivery the message or item started fails, with `Refused by checks:` and every rule it didn't meet. It can be retried once the rule or the data is fixed.
+- **Route:** its subscription's validator fails that delivery only.
+
+The schema is on for every entry point unless switched off. Switching it off, for an entry point or a caller, lets in documents the schema refuses, so other partners on the same type are still checked; the change is kept in History. A routing exchange isn't checked itself: each gateway it reaches checks the deliveries it starts. What no route started - internal subscriptions run by type, exchanges made by hand, and any made before this version - is checked against the schema, as before.
+
+`POST /api/entrychecks` tries a sample document against an entry point's checks, unsaved edits included, and says how each check went and where it comes from. See the [API reference](api-reference.md).
 
 ### Authentication
 

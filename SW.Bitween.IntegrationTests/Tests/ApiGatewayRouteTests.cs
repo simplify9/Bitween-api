@@ -236,18 +236,6 @@ public class ApiGatewayRouteTests(BitweenFixture fixture)
     }
 
     [Fact]
-    public async Task Every_validator_a_call_runs_checks_it_before_anything_is_delivered()
-    {
-        var w = await Arrange();
-        await AddRoute(w, new ApiGatewayRouteCreate { SubscriptionId = w.Erp, AnswersCaller = true });
-        await AddRoute(w, new ApiGatewayRouteCreate { SubscriptionId = w.Validated });
-
-        await Assert.ThrowsAsync<SWValidationException>(() => Call(w, w.Key, "{\"Id\":50}"));
-
-        Assert.Empty(await ExchangesOf(w.Erp, w.Validated));
-    }
-
-    [Fact]
     public async Task Saving_refuses_two_routes_answering_one_caller_and_a_partner_that_isnt_a_caller()
     {
         var w = await Arrange();

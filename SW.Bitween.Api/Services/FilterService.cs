@@ -158,7 +158,8 @@ namespace SW.Bitween
                     filterResult.GatewayHits.Add(new GatewayHit
                     {
                         SubscriptionId = route.SubscriptionId,
-                        PartnerId = route.PartnerId
+                        PartnerId = route.PartnerId,
+                        RouteId = route.Id,
                     });
                 }
             }

@@ -1265,6 +1265,9 @@ namespace SW.Bitween.MsSql.Migrations
                     b.Property<int>("AuthMethod")
                         .HasColumnType("int");
 
+                    b.Property<string>("CheckRules")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("CreatedBy")
                         .HasColumnType("nvarchar(max)");
 
@@ -1317,6 +1320,9 @@ namespace SW.Bitween.MsSql.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<bool>("SchemaCheck")
+                        .HasColumnType("bit");
+
                     b.Property<string>("SignatureHeader")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
@@ -1359,6 +1365,9 @@ namespace SW.Bitween.MsSql.Migrations
                     b.Property<int>("PartnerId")
                         .HasColumnType("int");
 
+                    b.Property<string>("CheckRules")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("CreatedBy")
                         .HasColumnType("nvarchar(max)");
 
@@ -1387,6 +1396,12 @@ namespace SW.Bitween.MsSql.Migrations
                     b.Property<int?>("NoRouteStatus")
                         .HasColumnType("int");
 
+                    b.Property<byte>("RulesMode")
+                        .HasColumnType("tinyint");
+
+                    b.Property<bool?>("SchemaCheck")
+                        .HasColumnType("bit");
+
                     b.Property<string>("UnansweredBody")
                         .HasMaxLength(4000)
                         .HasColumnType("nvarchar(4000)");
@@ -1410,6 +1425,9 @@ namespace SW.Bitween.MsSql.Migrations
                         .HasColumnType("int");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CheckRules")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("CreatedBy")
                         .HasColumnType("nvarchar(max)");
@@ -1444,6 +1462,9 @@ namespace SW.Bitween.MsSql.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<bool>("SchemaCheck")
+                        .HasColumnType("bit");
 
                     b.HasKey("Id");
 
@@ -1973,6 +1994,9 @@ namespace SW.Bitween.MsSql.Migrations
                         .HasMaxLength(1024)
                         .HasColumnType("nvarchar(1024)");
 
+                    b.Property<int?>("RouteId")
+                        .HasColumnType("int");
+
                     b.Property<string>("SourceValues")
                         .HasColumnType("nvarchar(max)");
 
@@ -2404,6 +2428,9 @@ namespace SW.Bitween.MsSql.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("CheckRules")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<int>("ConsecutiveFailures")
                         .HasColumnType("int");
 
@@ -2457,6 +2484,9 @@ namespace SW.Bitween.MsSql.Migrations
 
                     b.Property<DateTime?>("RunningSince")
                         .HasColumnType("datetime2");
+
+                    b.Property<bool>("SchemaCheck")
+                        .HasColumnType("bit");
 
                     b.Property<byte>("WhenNoRoute")
                         .HasColumnType("tinyint");
@@ -2825,6 +2855,9 @@ namespace SW.Bitween.MsSql.Migrations
                         .HasMaxLength(50)
                         .IsUnicode(false)
                         .HasColumnType("varchar(50)");
+
+                    b.Property<int?>("RouteId")
+                        .HasColumnType("int");
 
                     b.Property<string>("SourceValues")
                         .HasColumnType("nvarchar(max)");

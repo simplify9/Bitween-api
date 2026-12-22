@@ -42,7 +42,7 @@ public class Get(BitweenDbContext dbContext, RequestContext requestContext, Adap
 }
 
 public class Create(BitweenDbContext dbContext, RequestContext requestContext, AdapterRequirements adapterRequirements,
-    SubscriptionSchedulerService scheduler) : ICommandHandler<ScheduledJobCreate, object>
+    SubscriptionSchedulerService scheduler, IInfolinkCache cache) : ICommandHandler<ScheduledJobCreate, object>
 {
     public async Task<object> Handle(ScheduledJobCreate model)
     {
@@ -53,13 +53,16 @@ public class Create(BitweenDbContext dbContext, RequestContext requestContext, A
         await JobWrites.Apply(dbContext, adapterRequirements, job, model);
         dbContext.Add(job);
         await dbContext.SaveChangesAsync();
+        // Its deliveries read its checks from the cache: this node's now, even if the broadcast fails.
+        cache.Revoke();
+        await cache.BroadcastRevoke();
         await scheduler.Sync(job, Array.Empty<Schedule>());
         return job.Id;
     }
 }
 
 public class Update(BitweenDbContext dbContext, RequestContext requestContext, AdapterRequirements adapterRequirements,
-    SubscriptionSchedulerService scheduler) : ICommandHandler<int, ScheduledJobUpdate, object>
+    SubscriptionSchedulerService scheduler, IInfolinkCache cache) : ICommandHandler<int, ScheduledJobUpdate, object>
 {
     public async Task<object> Handle(int key, ScheduledJobUpdate model)
     {
@@ -74,6 +77,8 @@ public class Update(BitweenDbContext dbContext, RequestContext requestContext, A
         job.Name = JobWrites.Name(model.Name);
         await JobWrites.Apply(dbContext, adapterRequirements, job, model);
         await dbContext.SaveChangesAsync();
+        cache.Revoke();
+        await cache.BroadcastRevoke();
         await scheduler.Sync(job, oldSchedules);
         return null;
     }
@@ -242,6 +247,7 @@ internal static class JobReads
         DataSourceId = job.DataSourceId,
         Inactive = job.Inactive,
         WhenNoRoute = job.WhenNoRoute,
+        Checks = Services.EntryCheck.Read(job),
         ReceiveOn = job.ReceiveOn,
         IsRunning = job.IsRunning,
         RunningSince = job.RunningSince,
@@ -322,6 +328,7 @@ internal static class JobWrites
         await Services.Connections.ConnectionReferences.EnsureExist(dbContext, job.ReceiverProperties);
         job.DataSourceId = model.DataSourceId;
         job.WhenNoRoute = model.WhenNoRoute;
+        Services.EntryCheck.Apply(job, model.Checks);
         job.Inactive = model.Inactive;
 
         var schedules = (model.Schedules ?? []).Select(dto => new Schedule(dto.Recurrence,

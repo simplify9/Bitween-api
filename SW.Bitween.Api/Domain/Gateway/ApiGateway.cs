@@ -5,8 +5,14 @@ using SW.PrimitiveTypes;
 
 namespace SW.Bitween.Domain.Gateway;
 
-public class ApiGateway : BaseEntity, IAudited, ISyncAnswerLevel, IGatewayAnswers
+public class ApiGateway : BaseEntity, IAudited, ISyncAnswerLevel, IGatewayAnswers, IEntryChecks
 {
+    /// <summary>Whether the information type's schema is checked on what arrives here.</summary>
+    public bool SchemaCheck { get; set; } = true;
+
+    /// <summary>Rules everything arriving here must meet, besides the schema.</summary>
+    public List<CheckRule> CheckRules { get; set; } = new();
+
     public string Name { get; set; }
     public string UrlName { get; set; }
 

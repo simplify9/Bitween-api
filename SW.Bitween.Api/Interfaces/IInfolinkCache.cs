@@ -26,6 +26,11 @@ public interface IInfolinkCache
     /// </summary>
     public Task<IReadOnlySet<int>> BusGatewaysFedByAsync(int documentId, int? brokerGatewayId) =>
         Task.FromResult<IReadOnlySet<int>>(null);
+    /// <summary>
+    /// What a route's deliveries are checked against, from its entry point. Null for a route it doesn't
+    /// know - deleted since, or a cache that doesn't keep them - whose deliveries get the schema only.
+    /// </summary>
+    public Task<Services.RouteEntry> RouteEntryAsync(int routeId) => Task.FromResult<Services.RouteEntry>(null);
     public Task<Notifier[]> ListNotifiersAsync();
     public Task<NotificationChannel> NotificationChannelByIdAsync(int channelId);
 

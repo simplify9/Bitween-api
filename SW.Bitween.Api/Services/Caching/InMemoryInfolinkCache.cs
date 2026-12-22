@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using SW.Bitween.Domain;
 using SW.Bitween.Domain.Gateway;
+using SW.Bitween.Services;
 using SW.PrimitiveTypes;
 
 namespace SW.Bitween;
@@ -85,6 +86,30 @@ public class InMemoryBitweenCache(IMemoryCache memoryCache, IServiceScopeFactory
                 .Where(s => mappedIds.Contains(s.Id))
                 .ToDictionaryAsync(s => s.Id, s => s.MapperProperties);
             var partnersById = cachedPartners.ToDictionary(p => p.Id);
+            // Every delivery a route started is checked against its entry point's checks. Only the
+            // checks of a job, not its receiver settings, which hold secrets.
+            var jobChecks = await repo.Set<Domain.ScheduledJobs.ScheduledJob>().AsNoTracking()
+                .Select(j => new
+                {
+                    Checks = new StoredEntryChecks { Name = j.Name, SchemaCheck = j.SchemaCheck, CheckRules = j.CheckRules },
+                    RouteIds = j.Routes.Select(r => r.Id).ToList(),
+                })
+                .ToArrayAsync();
+            var routeEntries = new Dictionary<int, RouteEntry>();
+            foreach (var g in cachedBusGateways)
+            {
+                var checks = new RouteEntry(RouteEntryKind.BusGateway, EntryCheck.For(g));
+                foreach (var r in g.Routes ?? []) routeEntries[r.Id] = checks;
+            }
+            foreach (var r in cachedApiGateways.SelectMany(g => g.Routes ?? []))
+                routeEntries[r.Id] = new RouteEntry(RouteEntryKind.ApiGateway, null);
+            foreach (var j in jobChecks)
+            {
+                var checks = new RouteEntry(RouteEntryKind.ScheduledJob, EntryCheck.For(j.Checks));
+                foreach (var id in j.RouteIds) routeEntries[id] = checks;
+            }
+            foreach (var r in cachedThen.Values.SelectMany(steps => steps))
+                routeEntries[r.Id] = new RouteEntry(RouteEntryKind.ThenStep, EffectiveChecks.SchemaOnly);
             // And one reading a partner property they may no longer see, which ours doesn't read.
             var cachedPartnerMappings = partnerMappings
                 .Where(m => PartnerMappingRules.Fits(m, oursById.GetValueOrDefault(m.SubscriptionId),
@@ -112,6 +137,7 @@ public class InMemoryBitweenCache(IMemoryCache memoryCache, IServiceScopeFactory
             _cache.Set(nameof(Partner), partnersById, span);
             _cache.Set(nameof(ApiGateway), cachedApiGateways, span);
             _cache.Set(nameof(PartnerMapping), cachedPartnerMappings, span);
+            _cache.Set(nameof(RouteEntry), routeEntries, span);
             return;
         }
     }
@@ -169,6 +195,9 @@ public class InMemoryBitweenCache(IMemoryCache memoryCache, IServiceScopeFactory
             ? new HashSet<int> { id }
             : (await Cached<BusGateway[]>(nameof(BusGateway)))
             .Where(g => g.DocumentId == documentId && g.DataSourceId == null).Select(g => g.Id).ToHashSet();
+
+    public async Task<RouteEntry> RouteEntryAsync(int routeId) =>
+        (await Cached<Dictionary<int, RouteEntry>>(nameof(RouteEntry))).GetValueOrDefault(routeId);
 
     public async Task<Route[]> ListThenStepsAsync(int subscriptionId) =>
         (await Cached<Dictionary<int, Route[]>>(ThenKey)).GetValueOrDefault(subscriptionId) ?? [];
@@ -339,6 +368,7 @@ public class InMemoryBitweenCache(IMemoryCache memoryCache, IServiceScopeFactory
         _cache.Remove(nameof(Partner));
         _cache.Remove(nameof(ApiGateway));
         _cache.Remove(nameof(PartnerMapping));
+        _cache.Remove(nameof(RouteEntry));
         // Load() caches this one too. Leaving it out here meant no write of any kind could
         // clear a global value: it sat for its full ten minutes regardless.
         _cache.Remove(nameof(GlobalAdapterValuesSet));

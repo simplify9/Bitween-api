@@ -15,8 +15,14 @@ namespace SW.Bitween.Domain.ScheduledJobs;
 /// run history, bookmarks and the scheduler's triggers all still find it; that subscription became
 /// its first route.
 /// </summary>
-public class ScheduledJob : BaseEntity, IAudited
+public class ScheduledJob : BaseEntity, IAudited, Gateway.IEntryChecks
 {
+    /// <summary>Whether the information type's schema is checked on what arrives here.</summary>
+    public bool SchemaCheck { get; set; } = true;
+
+    /// <summary>Rules everything arriving here must meet, besides the schema.</summary>
+    public List<CheckRule> CheckRules { get; set; } = new();
+
     private ScheduledJob()
     {
         _Schedules = new HashSet<Schedule>();

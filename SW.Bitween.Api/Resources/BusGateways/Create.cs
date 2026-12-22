@@ -32,9 +32,12 @@ public class Create(BitweenDbContext dbContext, RequestContext requestContext, I
                 Endpoint = model.DataSourceId == null ? null : model.Endpoint,
                 EndpointProperties = model.EndpointProperties ?? new()
             };
+            Services.EntryCheck.Apply(entity, model.Checks);
 
             _dbContext.Add(entity);
             await _dbContext.SaveChangesAsync();
+            // This node's cache now, even if the broadcast to the others fails.
+            cache.Revoke();
             await cache.BroadcastRevoke();
             return entity.Id;
         }

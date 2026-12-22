@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using SW.Bitween.Domain;
 using SW.Bitween.Domain.Gateway;
 using SW.Bitween.Model;
+using SW.Bitween.Services;
 using SW.PrimitiveTypes;
 
 namespace SW.Bitween.Controllers;
@@ -182,12 +183,21 @@ public class GatewayController(
             ? new NativeAdapters.ParsedXchangeFile(json, fileName)
             : new XchangeFile(json, fileName);
 
-        // Told now, while the partner is still on the line, rather than as a failed exchange later.
-        var schemaErrors = document is null
-            ? []
-            : await DocumentSchema.Check(document.DocumentFormat, document.ValidationSchema, xchangeFile);
-        if (schemaErrors.Count > 0)
-            return new CreatedCall(BadRequest(new { error = "SCHEMA_MISMATCH", errors = schemaErrors }));
+        // Told now, while the partner is still on the line, rather than as a failed exchange later: the
+        // schema and the gateway's rules, as this caller has them. A route's own check, its
+        // subscription's validator, runs in its delivery and fails only that one.
+        var checks = await EntryCheck.Run(filterService, document, xchangeFile,
+            EntryCheck.For(apiGateway, caller, partner.Name));
+        if (checks.FirstOrDefault(c => c.IsSchema && !c.Passed) is { } schemaFailed)
+        {
+            activity.Refused(gatewayApiName, "schema", 400, address);
+            return new CreatedCall(BadRequest(new { error = "SCHEMA_MISMATCH", errors = schemaFailed.Errors }));
+        }
+        if (checks.Where(c => !c.Passed).SelectMany(c => c.Errors).ToList() is { Count: > 0 } ruleErrors)
+        {
+            activity.Refused(gatewayApiName, "checks", 400, address);
+            return new CreatedCall(BadRequest(new { error = "CHECKS_FAILED", errors = ruleErrors }));
+        }
 
         // Every route for this caller whose condition the call meets runs - side by side, under the
         // call's one arrival. Only subscriptions of the caller's type: they read what it sends.
@@ -211,15 +221,14 @@ public class GatewayController(
         if (runs.Count == 0 && fallback.Route != null) runs.Add(fallback);
         // The one whose result a /sync call is answered with; the others run on their own.
         var answering = runs.FirstOrDefault(r => r.Route.AnswersCaller);
+        // Its validator is the caller's own check, so it is told now, as it always was. Other routes'
+        // validators fail only their own delivery: one strict destination doesn't turn the call away.
+        if (answering.Subscription is { ValidatorId: not null } answeringSubscription)
+            await xchangeService.RunValidator(answeringSubscription.ValidatorRef,
+                answeringSubscription.ValidatorProperties.ToDictionary().Fill(partner, globalAdapterValuesSet), xchangeFile);
         var main = answering.Subscription ?? runs.FirstOrDefault().Subscription;
         if (main != null)
             Services.Metrics.DbCommandTally.Current?.AttributeTo(DateTime.UtcNow, main.Id, partner.Id);
-
-        // Checked once, before anything is delivered: every validator the call's routes name, so a
-        // call one of them refuses starts none of them.
-        foreach (var checking in runs.Select(r => r.Subscription).DistinctBy(x => x.Id))
-            await xchangeService.RunValidator(checking.ValidatorRef,
-                checking.ValidatorProperties.ToDictionary().Fill(partner, globalAdapterValuesSet), xchangeFile);
 
         var xchangeReferences = new List<string> { callerReference };
 
@@ -287,7 +296,7 @@ public class GatewayController(
             {
                 var runsAs = route.PartnerId is { } runsAsId ? await cache.PartnerByIdAsync(runsAsId) ?? partner : partner;
                 var made = await xchangeService.CreateXchange(runsSubscription, xchangeFile, xchangeReferences.ToArray(),
-                    correlationId, runsAs, globalAdapterValuesSet, arrivalId: arrival.Id);
+                    correlationId, runsAs, globalAdapterValuesSet, arrivalId: arrival.Id, routeId: route.Id);
                 // The call's own exchange: the answering route's, else the first.
                 if (xchange == null || route == answering.Route) xchange = made;
             }

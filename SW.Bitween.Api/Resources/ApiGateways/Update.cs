@@ -30,6 +30,7 @@ public class Update(BitweenDbContext dbContext, RequestContext requestContext)
             if (model.FailureAnswer != null) entity.FailureAnswer = model.FailureAnswer.Value;
             SyncAnswerLevels.Apply(entity, model.SyncAnswers);
             GatewayAnswers.Apply(entity, model.Answers);
+            Services.EntryCheck.Apply(entity, model.Checks);
             if (model.Authentication != null)
                 GatewayAuthentication.Apply(entity, model.Authentication);
 
