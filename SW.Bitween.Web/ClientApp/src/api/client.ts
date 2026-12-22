@@ -858,7 +858,7 @@ export interface ApiClient {
 
   // - exchanges -
   /** With `portal`, the signed-in partner's own, through the partner portal's API. */
-  searchExchanges(query: ExchangeQuery, opts?: { count?: boolean; portal?: boolean }): Promise<Paged<ExchangeRow>>;
+  searchExchanges(query: ExchangeQuery, opts?: { count?: boolean; portal?: boolean; partnerNames?: boolean }): Promise<Paged<ExchangeRow>>;
   getExchangeBreakdown(query: ExchangeQuery, opts?: { portal?: boolean }): Promise<ExchangeBreakdown>;
   /** The list grouped by arrival. Our team's only. */
   searchArrivals(query: ExchangeQuery, opts?: { count?: boolean }): Promise<Paged<ArrivalRow>>;

@@ -28,6 +28,7 @@ import { adapterIncomplete } from "../../subscriptions/studio/faces";
 import { Canvas, type Hop, type RouteView, type WhenView } from "./Canvas";
 import { CanvasFilters } from "./CanvasFilters";
 import { RouteTable } from "./RouteTable";
+import { RecentExchanges } from "./RecentExchanges";
 import { ChecksPanel } from "./ChecksPanel";
 import { effectiveCheckLines, rulesMissing, type ChecksType } from "./checks";
 import {
@@ -122,6 +123,8 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
   const canEdit = useSessionCan(kind.permissions.edit);
   const canDelete = useSessionCan(kind.permissions.delete);
   const canEditSubscription = useSessionCan("subscriptions.edit");
+  // A route's latest exchanges, in its panel, only for people who may see exchanges.
+  const canSeeExchanges = useSessionCan("exchanges.view");
   const narrow = useTooNarrowForEditor();
   const [params, setParams] = useSearchParams();
 
@@ -141,6 +144,14 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
   const allGateways = useQuery({ queryKey: keys.busGateways.list, queryFn: () => api.listBusGateways() });
   const partners = useQuery({ queryKey: keys.partners.list, queryFn: () => api.listPartners() });
   const rowsById = useSubscriptionRowsById();
+  // Each route's last 7 days, on its card. Optional: without the right to see monitoring, cards go without.
+  const health = useQuery({
+    queryKey: keys.metrics.subscriptions(7),
+    queryFn: () => api.getSubscriptionHealth(7),
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+  const statsBySubscription = new Map((health.data?.subscriptions ?? []).map((s) => [s.subscriptionId, s]));
   const allSubscriptions = useSubscriptionsCache();
   const catalogs = {
     receivers: useAdapterCatalog("receiver"),
@@ -704,6 +715,7 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
         ...kind.routeFacts?.(g, draft),
         ownMapping: r.ownMapping,
         health: routeHealth(rowsById.get(r.subscriptionId)),
+        stats: statsBySubscription.get(r.subscriptionId) ?? null,
         dirty: routeEdit?.routeId === r.id && routeIsDirty,
         steps: {
           validatorId: r.validatorId ?? null,
@@ -904,6 +916,10 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
                 : undefined
             }
           />
+          {canSeeExchanges &&
+            typeof routeEdit.routeId === "number" &&
+            routeEdit.saved?.subscriptionId != null &&
+            routeEdit.saved.subscriptionId > 0 && <RecentExchanges subscriptionId={routeEdit.saved.subscriptionId} />}
           {typeof routeEdit.routeId === "number" && <RouteHistory routeId={routeEdit.routeId} />}
           </div>
         )

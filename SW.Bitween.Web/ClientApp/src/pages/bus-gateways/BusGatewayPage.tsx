@@ -200,6 +200,10 @@ const busKind: StudioKind<BusGatewayDetail> = {
       g.dataSourceId == null
         ? (informationTypes?.find((t) => t.id === g.informationTypeId)?.busMessageTypeName ?? g.informationTypeCode)
         : (g.endpoint ?? g.informationTypeCode),
+    facts: [
+      g.dataSourceId == null ? "Messages published on Bitween's bus" : `Connection: ${g.dataSourceState ?? "not known yet"}`,
+      g.routes.length === 0 ? "No routes: every message is ignored" : `Every message offered to ${g.routes.length === 1 ? "its route" : `all ${g.routes.length} routes`}`,
+    ],
   }),
   Toolbar: BusToolbar,
   GatewayPanels: BusGatewayPanels,

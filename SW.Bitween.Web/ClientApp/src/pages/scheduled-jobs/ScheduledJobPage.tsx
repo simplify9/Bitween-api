@@ -333,6 +333,17 @@ const jobKind: StudioKind<ScheduledJob, JobSettings> = {
   source: (job) => ({
     title: receiverLabel(job.receiverId, job.dataSourceId),
     detail: job.inactive ? "Off" : schedulesSummary(job.schedules),
+    facts: [
+      ...(job.isRunning
+        ? ["Running now"]
+        : !job.inactive && job.nextReceiveOn
+          ? [`Next run ${timeUntil(job.nextReceiveOn)}`]
+          : []),
+      // Only failures: a job that hasn't run yet has no failures either, so none isn't a run that went through.
+      ...(job.consecutiveFailures > 0
+        ? [`Last ${job.consecutiveFailures === 1 ? "run" : `${job.consecutiveFailures} runs`} failed`]
+        : []),
+    ],
   }),
   Toolbar: JobToolbar,
   GatewayPanels: JobPanels,

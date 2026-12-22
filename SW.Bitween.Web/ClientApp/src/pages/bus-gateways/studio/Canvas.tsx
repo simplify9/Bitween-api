@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, useContext } from "react";
 import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../../../api";
@@ -7,6 +7,8 @@ import { conditionLines, thenStepWhen, type ConditionLines } from "../../../lib/
 import { ArrowUpRight, ChevronLeft, ChevronRight, Filter, Plus, Radio, Radar, ShieldCheck, Workflow } from "lucide-react";
 import type { SubscriptionRow, ThenStep } from "../../../api";
 import { PanZoomCanvas } from "../../../components/ui/PanZoomCanvas";
+import { CanvasZoom, COMPACT_BELOW } from "../../../components/ui/canvasZoom";
+import { timeAgo } from "../../../lib/dates";
 import { Connector, StageNode } from "../../subscriptions/studio/StageRail";
 import { faceOf, type AdapterCatalogs } from "../../subscriptions/studio/faces";
 import {
@@ -107,6 +109,42 @@ export interface RouteView {
   /** Its subscription's steps as saved, for a route that isn't selected. */
   steps: (Pick<SubscriptionDraft, "mapperId" | "handlerId" | "then" | "responseMessageTypeName"> & { validatorId?: string | null }) | null;
   subscriptionName: string;
+  /** Its subscription's last 7 days, when they can be read. */
+  stats?: RouteStats | null;
+}
+
+/** How a route's subscription did over the last 7 days. */
+export interface RouteStats {
+  total: number;
+  failed: number;
+  badResponse: number;
+  /** The hour of its latest exchange, ISO; null for none in the window. */
+  lastExchangeHour: string | null;
+}
+
+/** "118 ok · 2 failed · 3h ago": the last 7 days in one line, the bad numbers in their colour. */
+export function StatsLine({ stats, className = "" }: { stats: RouteStats; className?: string }) {
+  const ok = stats.total - stats.failed - stats.badResponse;
+  return (
+    <span
+      className={`flex flex-wrap items-center gap-x-1.5 text-[12px] tabular-nums ${className}`}
+      title={`Last 7 days: ${stats.total} exchanges, ${stats.failed} failed, ${stats.badResponse} with a bad response${
+        stats.lastExchangeHour ? `. Latest in the hour of ${new Date(stats.lastExchangeHour).toLocaleString()}` : ""
+      }`}
+    >
+      {stats.total === 0 ? (
+        <span className="text-ink-500">Nothing in 7 days</span>
+      ) : (
+        <>
+          <span className="text-ok-700">{ok} ok</span>
+          {stats.failed > 0 && <span className="text-danger-700">· {stats.failed} failed</span>}
+          {stats.badResponse > 0 && <span className="text-warn-700">· {stats.badResponse} bad</span>}
+        </>
+      )}
+      {/* Its latest can be older than the 7 days counted: an idle route still says when it last ran. */}
+      {stats.lastExchangeHour && <span className="text-ink-500">· {timeAgo(stats.lastExchangeHour)}</span>}
+    </span>
+  );
 }
 
 /**
@@ -143,7 +181,7 @@ export function Canvas({
   resetKey,
   routeChosen,
 }: {
-  source: { title: string; detail: string; selected: boolean; onSelect: () => void };
+  source: { title: string; detail: string; facts?: string[]; selected: boolean; onSelect: () => void };
   /** What everything arriving is checked against: drawn between where it comes from and the routes. */
   checks?: ChecksView;
   routes: RouteView[];
@@ -295,7 +333,8 @@ const CHECK_LINES = 4;
  * pages to know what is checked.
  */
 function ChecksNode({ lines, caller, selected, dirty, onSelect }: ChecksView) {
-  const shown = lines.slice(0, CHECK_LINES);
+  const compact = useContext(CanvasZoom) < COMPACT_BELOW;
+  const shown = compact ? [] : lines.slice(0, CHECK_LINES);
   const more = lines.length - shown.length;
   return (
     <button
@@ -323,6 +362,8 @@ function ChecksNode({ lines, caller, selected, dirty, onSelect }: ChecksView) {
       </div>
       {lines.length === 0 ? (
         <p className="mt-2 text-[13px] text-ink-500">Nothing is checked</p>
+      ) : compact ? (
+        <p className="mt-2 text-[13px] text-ink-700">{lines.length === 1 ? "1 check" : `${lines.length} checks`}</p>
       ) : (
         <ul className="mt-2 space-y-1">
           {shown.map((l, i) => (
@@ -344,23 +385,38 @@ function ChecksNode({ lines, caller, selected, dirty, onSelect }: ChecksView) {
 function SourceNode({
   title,
   detail,
+  facts,
   selected,
   onSelect,
 }: {
   title: string;
   detail: string;
+  /** What someone looking at it wants without opening it: how partners sign in, when it next runs. */
+  facts?: string[];
   selected: boolean;
   onSelect: () => void;
 }) {
+  const compact = useContext(CanvasZoom) < COMPACT_BELOW;
   return (
-    <StageNode
-      face={{ title, detail, state: "set", dirty: false }}
-      label="Source"
-      icon={Radar}
-      selected={selected}
-      onSelect={onSelect}
-      className="w-60"
-    />
+    <div className="flex w-60 shrink-0 flex-col">
+      <StageNode
+        face={{ title, detail: compact ? undefined : detail, state: "set", dirty: false }}
+        label="Source"
+        icon={Radar}
+        selected={selected}
+        onSelect={onSelect}
+        className="w-60"
+      />
+      {!compact && facts && facts.length > 0 && (
+        <ul className="mt-1.5 space-y-0.5 px-1 text-[12px] text-ink-600" aria-label="About the source">
+          {facts.map((f) => (
+            <li key={f} className="truncate" title={f}>
+              {f}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -372,6 +428,8 @@ function SourceNode({
  * in a tooltip that sat over the text it repeated.
  */
 function RouteNode({ route, selected, onSelect }: { route: RouteView; selected: boolean; onSelect: () => void }) {
+  // Zoomed out, the details can't be read: the name and health dot only, so many routes stay legible.
+  const compact = useContext(CanvasZoom) < COMPACT_BELOW;
   return (
     <button
       type="button"
@@ -398,6 +456,12 @@ function RouteNode({ route, selected, onSelect }: { route: RouteView; selected: 
         {route.dirty && (
           <span className="size-2 shrink-0 rounded-full bg-warn-700" title="Unsaved changes" aria-label="Unsaved changes" />
         )}
+        {/* Zoomed out the badges below are hidden; an off route still says so, whatever its health. */}
+        {compact && route.off && (
+          <span className="shrink-0 rounded bg-ink-100 px-1 text-[11px] font-medium text-ink-700" title="Kept, but runs nothing.">
+            Off
+          </span>
+        )}
         {route.id !== "new" && (
           <span
             className={`size-2 shrink-0 rounded-full ${HEALTH_DOT[route.health]}`}
@@ -409,18 +473,19 @@ function RouteNode({ route, selected, onSelect }: { route: RouteView; selected: 
       <p className="mt-2 truncate text-[14px] font-semibold text-ink-800" title={route.title}>
         {route.title}
       </p>
-      <WhenBlock when={route.when} full={route.condition} />
-      {route.pattern && (
+      {!compact && <WhenBlock when={route.when} full={route.condition} />}
+      {!compact && route.stats && <StatsLine stats={route.stats} className="mt-1.5" />}
+      {!compact && route.pattern && (
         <p className="mt-1 truncate font-mono text-[12px] text-ink-600" title={`Takes only items named ${route.pattern}`}>
           {route.pattern}
         </p>
       )}
-      {route.callers && (
+      {!compact && route.callers && (
         <p className="mt-1 truncate text-[12px] text-ink-500" title={`For ${route.callers}`}>
           For <span className="text-ink-700">{route.callers}</span>
         </p>
       )}
-      <p className="mt-1 flex items-center gap-1.5 text-[12px] text-ink-500">
+      <p className={`mt-1 flex items-center gap-1.5 text-[12px] text-ink-500 ${compact ? "hidden" : ""}`}>
         <span className="min-w-0 truncate">
           {route.partnerName ? <>Runs as <span className="text-ink-700">{route.partnerName}</span></> : route.noPartner}
         </span>

@@ -154,7 +154,7 @@ export interface StudioKind<G extends StudioGateway, S = undefined> {
   deleteText: string;
 
   /** The canvas's first node: where what it routes comes from. */
-  source: (gateway: G, informationTypes: InformationTypeRow[] | undefined) => { title: string; detail: string };
+  source: (gateway: G, informationTypes: InformationTypeRow[] | undefined) => { title: string; detail: string; facts?: string[] };
   /** The toolbar's own items, after the name. */
   Toolbar: ComponentType<StudioPartProps<G, S>>;
   /** The panels shown when nothing on the canvas is selected. */

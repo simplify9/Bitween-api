@@ -276,7 +276,18 @@ const apiKind: StudioKind<ApiGatewayDetail, ApiGatewaySettings> = {
   removeRouteText: "Calls stop reaching",
   deleteText: "stops answering, and its callers and routes are removed. The subscriptions behind them are kept.",
 
-  source: (g) => ({ title: "Partners call", detail: `/api/gateway/${g.urlName}` }),
+  source: (g) => ({
+    title: "Partners call",
+    detail: `/api/gateway/${g.urlName}`,
+    facts: [
+      g.authentication.method === "Jwt"
+        ? "Signed in with tokens"
+        : g.authentication.method === "Signature"
+          ? "Signed requests"
+          : `API key in ${g.authentication.keyHeader || g.defaultKeyHeader || "partnerkey"}`,
+      g.callers.length === 0 ? "No callers yet" : g.callers.length === 1 ? "1 caller" : `${g.callers.length} callers`,
+    ],
+  }),
   Toolbar: ApiToolbar,
   GatewayPanels: ApiGatewayPanels,
   gatewayDescription: "The gateway itself: its callers, address, answers and history. Pick a route or a step on the canvas to see its panels.",

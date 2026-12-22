@@ -372,13 +372,22 @@ export const exchangeMethods = {
    */
   async searchExchanges(
     query: ExchangeQuery,
-    { count = true, portal = false }: { count?: boolean; portal?: boolean } = {},
+    {
+      count = true,
+      portal = false,
+      partnerNames = true,
+    }: {
+      count?: boolean;
+      portal?: boolean;
+      /** Off for a list that shows no partner, so reading it doesn't take the right to list partners. */
+      partnerNames?: boolean;
+    } = {},
   ): Promise<Paged<ExchangeRow>> {
     const path = portal ? "/portal/xchangesearch" : "/xchanges";
     const [res, partnerNameById] = await Promise.all([
       get<SearchyResponse<RawXchangeRow>>(`${path}?${buildExchangeQuery(query)}${count ? "" : "&count=false"}`),
       // A partner's people see only their own, and may not list partners.
-      portal ? Promise.resolve(new Map<number, string>()) : partnerNameMap(),
+      portal || !partnerNames ? Promise.resolve(new Map<number, string>()) : partnerNameMap(),
     ]);
     return { result: res.result.map((r) => toExchangeRow(r, partnerNameById, portal)), total: res.totalCount };
   },

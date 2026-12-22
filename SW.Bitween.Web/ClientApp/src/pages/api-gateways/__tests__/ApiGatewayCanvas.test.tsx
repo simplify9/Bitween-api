@@ -114,4 +114,16 @@ describe("an API gateway's canvas", () => {
     await user.click(screen.getByRole("option", { name: /Initech.*a route runs as it/ }));
     expect(screen.getByText("1 of 4 routes")).toBeVisible();
   });
+
+  it("still marks an off route zoomed out, where only names and health show", async () => {
+    const { user } = openGateway(detail);
+    await screen.findByRole("button", { name: "Route: Old copy" }, { timeout: 5000 });
+
+    for (let i = 0; i < 4; i++) await user.click(screen.getByRole("button", { name: "Zoom out" }));
+
+    const off = within(screen.getByRole("button", { name: "Route: Old copy" })).getAllByText("Off");
+    expect(off.some((badge) => !badge.closest(".hidden"))).toBe(true);
+    // The source's detail goes with the rest of the detail.
+    expect(screen.queryByText("/api/gateway/orders")).toBeNull();
+  });
 });
