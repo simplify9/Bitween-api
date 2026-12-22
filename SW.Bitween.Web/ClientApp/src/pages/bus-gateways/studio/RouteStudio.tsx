@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Radar, Trash2 } from "lucide-react";
+import { Plus, Radar, Trash2 } from "lucide-react";
 import { api, type EntryChecks, type InlineSubscriptionDraft, type MatchGroup, type SubscriptionDetail } from "../../../api";
 import { useSessionCan } from "../../../auth/useSessionCan";
 import { Badge, Button, EmptyState, FormError, LoadError, LoadingBlock } from "../../../components/ui/basics";
@@ -27,6 +27,7 @@ import {
 import { adapterIncomplete } from "../../subscriptions/studio/faces";
 import { Canvas, type Hop, type RouteView, type WhenView } from "./Canvas";
 import { CanvasFilters } from "./CanvasFilters";
+import { RouteTable } from "./RouteTable";
 import { ChecksPanel } from "./ChecksPanel";
 import { effectiveCheckLines, rulesMissing, type ChecksType } from "./checks";
 import {
@@ -794,6 +795,35 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
     await queryClient.invalidateQueries({ queryKey: kind.keys.all });
   };
 
+  const addRoute =
+    canEdit && !isNewRoute
+      ? () =>
+          guard("this route", () => {
+            hidePanels(false);
+            setRouteEdit(null);
+            setEdits({});
+            setQuery({ route: "new", node: "route", hop: null, then: null });
+          })
+      : undefined;
+  // Many routes read better as rows: the same search and filters, sortable, a row opening its panels.
+  const tableView = params.get("view") === "table";
+  const filtersBar = (
+    <CanvasFilters
+      value={filters}
+      onChange={setFilters}
+      partners={routePartners}
+      partnerLabel={kind.filter.label}
+      partnerNone={kind.filter.none}
+      shown={shownCount}
+      total={g.routes.length}
+      onJump={jumpToFirst}
+      panelsHidden={panelsHidden}
+      onShowPanels={() => hidePanels(false)}
+      view={tableView ? "table" : "canvas"}
+      onView={(v) => setQuery({ view: v === "table" ? "table" : null })}
+    />
+  );
+
   const renderNode = () => {
     if (node === "checks" && kind.entryKind && shownChecks)
       return (
@@ -1083,92 +1113,86 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
-          <Canvas
-            source={{
-              ...kind.source(g, informationTypes.data),
-              selected: node === null,
-              onSelect: () => {
-                hidePanels(false);
-                setQuery({ node: null });
-              },
-            }}
-            checks={
-              kind.entryKind && shownChecks
-                ? {
-                    lines: effectiveCheckLines(shownChecks, checksType.hasSchema, checksLabel, filteredCaller),
-                    caller: filteredCaller?.partnerName,
-                    selected: node === "checks",
-                    dirty: checksDirty,
-                    onSelect: () => {
-                      hidePanels(false);
-                      setQuery({ node: "checks" });
-                    },
-                  }
-                : undefined
-            }
-            routes={routeViews}
-            selectedRoute={selection}
-            hops={hops}
-            stages={kind.stages}
-            path={path}
-            onFollow={(hop, step) => {
-              setQuery({
-                path: pathWith(hop, step),
-                hop: String(hop + 1),
-                node: "subscription",
-                then: String(Math.max(openDepth, hop + 1)),
-              });
-              requestAnimationFrame(() =>
-                document.getElementById(`hop-${hop + 1}`)?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" }),
-              );
-            }}
-            openDepth={openDepth}
-            onOpenDepth={(depth) => {
-              setQuery({ then: depth ? String(depth) : null });
-              // What was opened is to the right of the screen more often than not.
-              if (depth > openDepth)
-                requestAnimationFrame(() =>
-                  document.getElementById(`hop-${depth}`)?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" }),
-                );
-            }}
-            activeHop={activeIndex}
-            selectedNode={node}
-            onSelect={(route, nextNode, hop) => select(route, nextNode, hop)}
-            onAddRoute={
-              canEdit && !isNewRoute
-                ? () =>
-                    guard("this route", () => {
-                      hidePanels(false);
-                      setRouteEdit(null);
-                      setEdits({});
-                      setQuery({ route: "new", node: "route", hop: null, then: null });
-                    })
-                : undefined
-            }
-            catalogs={catalogs}
-            subscriptionNames={[...(allSubscriptions.data ?? []), ...pendingResponses]}
-            onOpenListener={(l) =>
-              kind.subscriptionType === "BusGateway" && l.gatewayId === gatewayId
-                ? select(l.routeId)
-                : guard("this route", () => leave(() => navigate(`/bus-gateways/${l.gatewayId}?route=${l.routeId}&node=route`)))
-            }
-            routeChosen={routeEdit?.draft.subscriptionId != null}
-            resetKey={String(gatewayId)}
-            overlay={
-              <CanvasFilters
-                value={filters}
-                onChange={setFilters}
-                partners={routePartners}
-                partnerLabel={kind.filter.label}
-                partnerNone={kind.filter.none}
-                shown={shownCount}
-                total={g.routes.length}
-                onJump={jumpToFirst}
-                panelsHidden={panelsHidden}
-                onShowPanels={() => hidePanels(false)}
+          {tableView ? (
+            <div className="min-h-0 flex-1 space-y-3 overflow-auto bg-ink-50/40 p-4">
+              {filtersBar}
+              <RouteTable
+                routes={routeViews}
+                selectedRoute={selection}
+                onSelect={(id) => select(id)}
+                forLabel={kind.filter.label === "Partner" ? "Callers" : "Runs as"}
               />
-            }
-          />
+              {addRoute && (
+                <Button size="sm" onClick={addRoute} title={`Add a route to this ${kind.noun}`}>
+                  <Plus className="size-4" /> Add route
+                </Button>
+              )}
+            </div>
+          ) : (
+            <Canvas
+              source={{
+                ...kind.source(g, informationTypes.data),
+                selected: node === null,
+                onSelect: () => {
+                  hidePanels(false);
+                  setQuery({ node: null });
+                },
+              }}
+              checks={
+                kind.entryKind && shownChecks
+                  ? {
+                      lines: effectiveCheckLines(shownChecks, checksType.hasSchema, checksLabel, filteredCaller),
+                      caller: filteredCaller?.partnerName,
+                      selected: node === "checks",
+                      dirty: checksDirty,
+                      onSelect: () => {
+                        hidePanels(false);
+                        setQuery({ node: "checks" });
+                      },
+                    }
+                  : undefined
+              }
+              routes={routeViews}
+              selectedRoute={selection}
+              hops={hops}
+              stages={kind.stages}
+              path={path}
+              onFollow={(hop, step) => {
+                setQuery({
+                  path: pathWith(hop, step),
+                  hop: String(hop + 1),
+                  node: "subscription",
+                  then: String(Math.max(openDepth, hop + 1)),
+                });
+                requestAnimationFrame(() =>
+                  document.getElementById(`hop-${hop + 1}`)?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" }),
+                );
+              }}
+              openDepth={openDepth}
+              onOpenDepth={(depth) => {
+                setQuery({ then: depth ? String(depth) : null });
+                // What was opened is to the right of the screen more often than not.
+                if (depth > openDepth)
+                  requestAnimationFrame(() =>
+                    document.getElementById(`hop-${depth}`)?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" }),
+                  );
+              }}
+              activeHop={activeIndex}
+              selectedNode={node}
+              onSelect={(route, nextNode, hop) => select(route, nextNode, hop)}
+              onAddRoute={addRoute}
+              catalogs={catalogs}
+              subscriptionNames={[...(allSubscriptions.data ?? []), ...pendingResponses]}
+              onOpenListener={(l) =>
+                kind.subscriptionType === "BusGateway" && l.gatewayId === gatewayId
+                  ? select(l.routeId)
+                  : guard("this route", () => leave(() => navigate(`/bus-gateways/${l.gatewayId}?route=${l.routeId}&node=route`)))
+              }
+              routeChosen={routeEdit?.draft.subscriptionId != null}
+              resetKey={String(gatewayId)}
+              overlay={filtersBar}
+            />
+          )}
 
           {!panelsHidden && (
             <Panels
