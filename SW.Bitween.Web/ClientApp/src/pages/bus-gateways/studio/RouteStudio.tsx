@@ -222,12 +222,20 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
 
   const g: G | undefined = gateway.data;
 
+  // When a restore committed, until the page has loaded what it put back. The drafts stay empty till
+  // then, so a reload that fails can't leave them on what was there before, where a save would undo it.
+  const [restoredAt, setRestoredAt] = useState<number | null>(null);
   useEffect(() => {
-    if (g && name === null) setName(g.name);
-  }, [g, name]);
+    if (restoredAt !== null && gateway.isSuccess && gateway.dataUpdatedAt >= restoredAt) setRestoredAt(null);
+  }, [restoredAt, gateway.isSuccess, gateway.dataUpdatedAt]);
+  const seed = restoredAt === null ? g : undefined;
+
   useEffect(() => {
-    if (g && kind.settings && settings === null) setSettings(kind.settings.of(g));
-  }, [g, kind.settings, settings]);
+    if (seed && name === null) setName(seed.name);
+  }, [seed, name]);
+  useEffect(() => {
+    if (seed && kind.settings && settings === null) setSettings(kind.settings.of(seed));
+  }, [seed, kind.settings, settings]);
 
   useEffect(() => {
     if (selection === null) {
@@ -771,6 +779,21 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
         : all,
     );
 
+  /**
+   * After a version is restored: the drafts are dropped and seed again from the restored one once it
+   * has loaded, however many tries that takes, never from what was there before.
+   */
+  const onRestored = async () => {
+    setRestoredAt(Date.now());
+    setName(null);
+    setSettings(null);
+    setChecks(null);
+    setRouteEdit(null);
+    setEdits({});
+    setQuery({ route: null, node: null, hop: null, then: null });
+    await queryClient.invalidateQueries({ queryKey: kind.keys.all });
+  };
+
   const renderNode = () => {
     if (node === "checks" && kind.entryKind && shownChecks)
       return (
@@ -793,6 +816,8 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
           informationTypes={informationTypes.data}
           settings={settings as S}
           onSettings={(patch: Partial<S>) => setSettings((x) => (x === null ? x : { ...x, ...patch }))}
+          unsaved={dirty}
+          onRestored={onRestored}
         />
       );
     if (node === "route")
@@ -1016,6 +1041,8 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
           informationTypes={informationTypes.data}
           settings={settings as S}
           onSettings={(patch: Partial<S>) => setSettings((x) => (x === null ? x : { ...x, ...patch }))}
+          unsaved={dirty}
+          onRestored={onRestored}
         />
 
         <span className="flex-1" />

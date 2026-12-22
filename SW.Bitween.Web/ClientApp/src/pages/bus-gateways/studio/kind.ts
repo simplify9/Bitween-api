@@ -59,6 +59,10 @@ export interface StudioPartProps<G extends StudioGateway, S = undefined> {
   /** The kind's own settings as edited, when it has any; saved with everything else. */
   settings: S;
   onSettings: (patch: Partial<S>) => void;
+  /** Anything on the page is unsaved: a restore drops it. */
+  unsaved: boolean;
+  /** After a version is restored: reloads it and drops the page's own copy of everything. */
+  onRestored: () => Promise<void>;
 }
 
 /** A route's own fields only some kinds have, above the ones every route has. */

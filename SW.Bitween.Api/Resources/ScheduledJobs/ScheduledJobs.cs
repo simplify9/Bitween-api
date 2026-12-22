@@ -36,13 +36,14 @@ public class Get(BitweenDbContext dbContext, RequestContext requestContext, Adap
                   ?? throw new SWNotFoundException(key.ToString());
         var row = await JobReads.Row(dbContext, job);
         await JobReads.AddSteps(dbContext, row);
-        row.ReceiverProperties = await Subscriptions.Get.Mask(startupValues, job.ReceiverId, row.ReceiverProperties);
+        // By the pinned version's settings: a secret the current version dropped is still a secret.
+        row.ReceiverProperties = await Subscriptions.Get.Mask(startupValues, job.ReceiverRef, row.ReceiverProperties);
         return row;
     }
 }
 
 public class Create(BitweenDbContext dbContext, RequestContext requestContext, AdapterRequirements adapterRequirements,
-    SubscriptionSchedulerService scheduler, IInfolinkCache cache) : ICommandHandler<ScheduledJobCreate, object>
+    SubscriptionSchedulerService scheduler, IInfolinkCache cache, EntryPointRevisions revisions = null) : ICommandHandler<ScheduledJobCreate, object>
 {
     public async Task<object> Handle(ScheduledJobCreate model)
     {
@@ -57,12 +58,13 @@ public class Create(BitweenDbContext dbContext, RequestContext requestContext, A
         cache.Revoke();
         await cache.BroadcastRevoke();
         await scheduler.Sync(job, Array.Empty<Schedule>());
+        await (revisions?.RecordAsync(EntryPointKind.ScheduledJob, job.Id) ?? System.Threading.Tasks.Task.CompletedTask);
         return job.Id;
     }
 }
 
 public class Update(BitweenDbContext dbContext, RequestContext requestContext, AdapterRequirements adapterRequirements,
-    SubscriptionSchedulerService scheduler, IInfolinkCache cache) : ICommandHandler<int, ScheduledJobUpdate, object>
+    SubscriptionSchedulerService scheduler, IInfolinkCache cache, EntryPointRevisions revisions = null) : ICommandHandler<int, ScheduledJobUpdate, object>
 {
     public async Task<object> Handle(int key, ScheduledJobUpdate model)
     {
@@ -79,9 +81,16 @@ public class Update(BitweenDbContext dbContext, RequestContext requestContext, A
         await dbContext.SaveChangesAsync();
         cache.Revoke();
         await cache.BroadcastRevoke();
-        await scheduler.Sync(job, oldSchedules);
+        if (SyncSchedules) await scheduler.Sync(job, oldSchedules);
+        await (revisions?.RecordAsync(EntryPointKind.ScheduledJob, key) ?? System.Threading.Tasks.Task.CompletedTask);
         return null;
     }
+
+    /// <summary>
+    /// Off while a restore saves: the scheduler's store isn't in the restore's transaction, so the
+    /// restore syncs it once that has committed.
+    /// </summary>
+    internal bool SyncSchedules { get; set; } = true;
 }
 
 /// <summary>The job and its routes. The subscriptions the routes ran stay: others may run them too.</summary>
@@ -135,7 +144,7 @@ public class ClearRunning(BitweenDbContext dbContext, RequestContext requestCont
 }
 
 [HandlerName(nameof(AddRoute))]
-public class AddRoute(BitweenDbContext dbContext, RequestContext requestContext, AdapterRequirements adapterRequirements)
+public class AddRoute(BitweenDbContext dbContext, RequestContext requestContext, AdapterRequirements adapterRequirements, EntryPointRevisions revisions = null)
     : ICommandHandler<int, ScheduledJobRouteCreate, object>
 {
     public async Task<object> Handle(int jobId, ScheduledJobRouteCreate model)
@@ -159,12 +168,13 @@ public class AddRoute(BitweenDbContext dbContext, RequestContext requestContext,
         RouteFallbacks.Check(route, job.Routes, "This job");
         job.Routes.Add(route);
         await dbContext.SaveChangesAsync();
+        await (revisions?.RecordAsync(EntryPointKind.ScheduledJob, jobId) ?? System.Threading.Tasks.Task.CompletedTask);
         return route.Id;
     }
 }
 
 [HandlerName(nameof(UpdateRoute))]
-public class UpdateRoute(BitweenDbContext dbContext, RequestContext requestContext)
+public class UpdateRoute(BitweenDbContext dbContext, RequestContext requestContext, EntryPointRevisions revisions = null)
     : ICommandHandler<int, ScheduledJobRouteUpdate, object>
 {
     public async Task<object> Handle(int jobId, ScheduledJobRouteUpdate model)
@@ -180,12 +190,13 @@ public class UpdateRoute(BitweenDbContext dbContext, RequestContext requestConte
         await JobWrites.SetRoute(dbContext, route, model);
         RouteFallbacks.Check(route, job.Routes, "This job");
         await dbContext.SaveChangesAsync();
+        await (revisions?.RecordAsync(EntryPointKind.ScheduledJob, jobId) ?? System.Threading.Tasks.Task.CompletedTask);
         return null;
     }
 }
 
 [HandlerName(nameof(RemoveRoute))]
-public class RemoveRoute(BitweenDbContext dbContext, RequestContext requestContext)
+public class RemoveRoute(BitweenDbContext dbContext, RequestContext requestContext, EntryPointRevisions revisions = null)
     : ICommandHandler<int, RemoveScheduledJobRoute, object>
 {
     public async Task<object> Handle(int jobId, RemoveScheduledJobRoute request)
@@ -196,6 +207,7 @@ public class RemoveRoute(BitweenDbContext dbContext, RequestContext requestConte
                     ?? throw new SWNotFoundException($"Route with Id {request.RouteId} not found in scheduled job {jobId}");
         dbContext.Remove(route);
         await dbContext.SaveChangesAsync();
+        await (revisions?.RecordAsync(EntryPointKind.ScheduledJob, jobId) ?? System.Threading.Tasks.Task.CompletedTask);
         return null;
     }
 }

@@ -6,6 +6,7 @@ import { keys } from "../../api/queryKeys";
 import { useSessionCan } from "../../auth/useSessionCan";
 import { AdapterConfig } from "../../components/config/AdapterConfig";
 import { HistoryCard } from "../../components/config/HistoryCard";
+import { EntryVersionsPanel } from "../bus-gateways/studio/EntryVersionsPanel";
 import { ScheduleEditor } from "../../components/config/ScheduleEditor";
 import { Button, FormError } from "../../components/ui/basics";
 import { ConfirmDialog } from "../../components/ui/overlays";
@@ -127,9 +128,17 @@ const SECTIONS = [
   { id: "noroute", label: "When no route matches", title: "What happens to an item none of its routes takes" },
   { id: "runs", label: "Runs", title: "Every run: what it found, and where each item went" },
   { id: "history", label: "History", title: "Every change to the job's own settings" },
+  { id: "versions", label: "Versions", title: "Each save of the job and its routes; put one back in one step" },
 ] as const;
 
-function JobPanels({ gateway: job, canEdit, settings, onSettings }: StudioPartProps<ScheduledJob, JobSettings>) {
+function JobPanels({
+  gateway: job,
+  canEdit,
+  settings,
+  onSettings,
+  unsaved,
+  onRestored,
+}: StudioPartProps<ScheduledJob, JobSettings>) {
   const [section, setSection] = useState<(typeof SECTIONS)[number]["id"]>("source");
   const bindsToDataSource = useBindsToDataSource();
   if (!settings) return null;
@@ -222,6 +231,16 @@ function JobPanels({ gateway: job, canEdit, settings, onSettings }: StudioPartPr
       )}
       {section === "runs" && <ReceiveAttemptsPanel subscriptionId={job.routes[0]?.subscriptionId ?? 0} scheduledJobId={job.id} kind="receiving" />}
       {section === "history" && <HistoryCard entityName="ScheduledJob" entityKey={job.id} />}
+      {section === "versions" && (
+        <EntryVersionsPanel
+          entryKind="scheduledJob"
+          entryId={job.id}
+          noun="job"
+          editPermission="subscriptions.edit"
+          unsaved={unsaved}
+          onRestored={onRestored}
+        />
+      )}
     </div>
   );
 }

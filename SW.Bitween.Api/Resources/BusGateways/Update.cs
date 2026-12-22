@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace SW.Bitween.Resources.BusGateways
 {
-public class Update(BitweenDbContext dbContext, RequestContext requestContext, IInfolinkCache cache)
+public class Update(BitweenDbContext dbContext, RequestContext requestContext, IInfolinkCache cache, EntryPointRevisions revisions = null)
         : ICommandHandler<int, BusGatewayUpdate, object>
     {
         private readonly BitweenDbContext _dbContext = dbContext;
@@ -39,6 +39,7 @@ public class Update(BitweenDbContext dbContext, RequestContext requestContext, I
             // This node's cache now, even if the broadcast to the others fails.
             cache.Revoke();
             await cache.BroadcastRevoke();
+            await (revisions?.RecordAsync(EntryPointKind.BusGateway, key) ?? System.Threading.Tasks.Task.CompletedTask);
             return null;
         }
 

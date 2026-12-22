@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 namespace SW.Bitween.Resources.BusGateways
 {
     [HandlerName(nameof(RemoveRoute))]
-public class RemoveRoute(BitweenDbContext dbContext, RequestContext requestContext, IInfolinkCache cache)
+public class RemoveRoute(BitweenDbContext dbContext, RequestContext requestContext, IInfolinkCache cache, EntryPointRevisions revisions = null)
         : ICommandHandler<int, RemoveRouteRequest, object>
     {
         public async Task<object> Handle(int gatewayId, RemoveRouteRequest request)
@@ -23,6 +23,7 @@ public class RemoveRoute(BitweenDbContext dbContext, RequestContext requestConte
             dbContext.Remove(route);
             await dbContext.SaveChangesAsync();
             await cache.BroadcastRevoke();
+            await (revisions?.RecordAsync(EntryPointKind.BusGateway, gatewayId) ?? System.Threading.Tasks.Task.CompletedTask);
             return null;
         }
     }

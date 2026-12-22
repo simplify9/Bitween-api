@@ -33,7 +33,9 @@ const handlers = (routes: unknown[] = []) => [
     HttpResponse.json({ ...gateway(1, "Label distribution"), routes, routesCount: routes.length }),
   ),
   http.get(apiPath("/busgateways/2"), () => HttpResponse.json(gateway(2, "Tracking fan-out"))),
-  ...["/adapters/Catalog", "/datasources/Providers"].map((p) => http.get(apiPath(p), () => HttpResponse.json([]))),
+  ...["/adapters/Catalog", "/datasources/Providers", "/entrypointversions/history"].map((p) =>
+    http.get(apiPath(p), () => HttpResponse.json([])),
+  ),
   ...["/busgateways", "/documents", "/partners", "/subscriptions", "/audit"].map((p) =>
     http.get(apiPath(p), () => HttpResponse.json(noRows)),
   ),

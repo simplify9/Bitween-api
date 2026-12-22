@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api, type ApiGatewayDetail } from "../../api";
 import { keys } from "../../api/queryKeys";
 import { HistoryCard } from "../../components/config/HistoryCard";
+import { EntryVersionsPanel } from "../bus-gateways/studio/EntryVersionsPanel";
 import { SyncAnswerFields } from "../../components/config/SyncAnswerFields";
 import { firstSet } from "../../components/config/syncAnswers";
 import { CopyField } from "../../components/ui/CopyField";
@@ -62,6 +63,7 @@ const SECTIONS = [
   { id: "answers", label: "What /sync answers", title: "How long /sync waits, what a failure says, and the answers when no route runs" },
   { id: "refused", label: "Turned away", title: "Calls refused since this node started, and why" },
   { id: "history", label: "History", title: "Every change to the gateway's own settings" },
+  { id: "versions", label: "Versions", title: "Each save of the gateway, its callers and routes; put one back in one step" },
 ] as const;
 
 /** The gateway's own panels: one section at a time, picked from a row of pills. */
@@ -70,6 +72,8 @@ function ApiGatewayPanels({
   canEdit,
   settings,
   onSettings,
+  unsaved,
+  onRestored,
 }: StudioPartProps<ApiGatewayDetail, ApiGatewaySettings>) {
   const [section, setSection] = useState<(typeof SECTIONS)[number]["id"]>("callers");
   if (!settings) return null;
@@ -141,6 +145,16 @@ function ApiGatewayPanels({
       )}
       {section === "refused" && <GatewayRejections gatewayId={g.id} />}
       {section === "history" && <HistoryCard entityName="ApiGateway" entityKey={g.id} />}
+      {section === "versions" && (
+        <EntryVersionsPanel
+          entryKind="apiGateway"
+          entryId={g.id}
+          noun="gateway"
+          editPermission="api-gateways.edit"
+          unsaved={unsaved}
+          onRestored={onRestored}
+        />
+      )}
     </div>
   );
 }

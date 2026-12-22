@@ -91,6 +91,14 @@ public class ScheduledJob : BaseEntity, IAudited, Gateway.IEntryChecks
         ReceiveOn = _Schedules.Next() ?? throw new BitweenException("Invalid schedule.");
     }
 
+    /// <summary>No schedules at all: only a job that is off can have none.</summary>
+    public void ClearSchedules()
+    {
+        if (!Inactive) throw new BitweenException("A job that is on needs a schedule.");
+        _Schedules.Clear();
+        ReceiveOn = null;
+    }
+
     public void SetReceiveNow() => ReceiveOn = DateTime.UtcNow.AddMinutes(-1);
 
     /// <summary>Lets the next scheduled run start: for a flag left behind by a run that died.</summary>

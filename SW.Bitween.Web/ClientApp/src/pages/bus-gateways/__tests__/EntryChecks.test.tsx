@@ -73,7 +73,9 @@ function open({ server = { gateway }, renameFails = false }: { server?: { gatewa
           ],
         });
       }),
-      ...["/adapters/Catalog", "/datasources/Providers"].map((p) => http.get(apiPath(p), () => HttpResponse.json([]))),
+      ...["/adapters/Catalog", "/datasources/Providers", "/entrypointversions/history"].map((p) =>
+        http.get(apiPath(p), () => HttpResponse.json([])),
+      ),
       ...["/busgateways", "/partners", "/subscriptions", "/audit", "/apigateways", "/xchanges"].map((p) =>
         http.get(apiPath(p), () => HttpResponse.json(noRows)),
       ),

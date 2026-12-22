@@ -1475,6 +1475,42 @@ namespace SW.Bitween.MsSql.Migrations
                     b.ToTable("BusGateways", (string)null);
                 });
 
+            modelBuilder.Entity("SW.Bitween.Domain.Gateway.EntryPointRevision", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("EntryId")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("Kind")
+                        .HasColumnType("tinyint");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SavedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime>("SavedOn")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Snapshot")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Kind", "EntryId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("EntryPointRevisions", (string)null);
+                });
+
             modelBuilder.Entity("SW.Bitween.Domain.Gateway.Route", b =>
                 {
                     b.Property<int>("Id")

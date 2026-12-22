@@ -1,5 +1,12 @@
 import type { AddBusRouteInput, AttachPartnerInput } from "./http/gateways";
-import type { CallerChecks, EntryChecks, EntryChecksTestResult, EntryKind } from "./types";
+import type {
+  CallerChecks,
+  EntryChecks,
+  EntryChecksTestResult,
+  EntryKind,
+  EntryPointRevision,
+  EntryPointRevisionDetail,
+} from "./types";
 import type {
   MappingCheckResult,
   SyncAnswerSettings,
@@ -790,6 +797,11 @@ export interface ApiClient {
   }): Promise<EntryChecksTestResult>;
   /** Saves an entry point's checks on their own. */
   saveEntryChecks(entryKind: EntryKind, entryId: number, checks: EntryChecks): Promise<void>;
+  /** An entry point's versions, newest first. */
+  listEntryPointRevisions(entryKind: EntryKind, entryId: number): Promise<EntryPointRevision[]>;
+  getEntryPointRevision(entryKind: EntryKind, entryId: number, number: number): Promise<EntryPointRevisionDetail>;
+  /** Puts the entry point back as the version had it - settings, checks, callers, routes - as one more version. */
+  restoreEntryPointRevision(entryKind: EntryKind, entryId: number, number: number): Promise<void>;
   createCategory(input: { code: string; description: string }): Promise<number>;
   updateCategory(id: number, input: { code: string; description: string }): Promise<void>;
   /** Refused while any subscription is filed under it. */

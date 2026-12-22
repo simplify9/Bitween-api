@@ -11,7 +11,7 @@ namespace SW.Bitween.Resources.ApiGateways
     /// runs this subscription instead - or one is added. Also sets its sync answers.
     /// </summary>
     [HandlerName(nameof(UpdatePartner))]
-    public class UpdatePartner(BitweenDbContext dbContext, RequestContext requestContext)
+    public class UpdatePartner(BitweenDbContext dbContext, RequestContext requestContext, EntryPointRevisions revisions = null)
         : ICommandHandler<int, ApiGatewayPartnerCreate, object>
     {
         public async Task<object> Handle(int gatewayId, ApiGatewayPartnerCreate model)
@@ -36,6 +36,7 @@ namespace SW.Bitween.Resources.ApiGateways
             {
                 SyncAnswerLevels.Apply(caller, model.SyncAnswers);
                 await dbContext.SaveChangesAsync();
+                await (revisions?.RecordAsync(EntryPointKind.ApiGateway, gatewayId) ?? System.Threading.Tasks.Task.CompletedTask);
                 return null;
             }
 
@@ -67,6 +68,7 @@ namespace SW.Bitween.Resources.ApiGateways
 
             await GatewayRouting.Check(dbContext, gateway, route, subscription.DocumentId);
             await dbContext.SaveChangesAsync();
+            await (revisions?.RecordAsync(EntryPointKind.ApiGateway, gatewayId) ?? System.Threading.Tasks.Task.CompletedTask);
             return null;
         }
     }

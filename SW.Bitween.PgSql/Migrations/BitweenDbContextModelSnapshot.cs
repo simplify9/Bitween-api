@@ -1793,6 +1793,51 @@ namespace SW.Bitween.PgSql.Migrations
                     b.ToTable("bus_gateway", "infolink");
                 });
 
+            modelBuilder.Entity("SW.Bitween.Domain.Gateway.EntryPointRevision", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("EntryId")
+                        .HasColumnType("integer")
+                        .HasColumnName("entry_id");
+
+                    b.Property<byte>("Kind")
+                        .HasColumnType("smallint")
+                        .HasColumnName("kind");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer")
+                        .HasColumnName("number");
+
+                    b.Property<string>("SavedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("saved_by");
+
+                    b.Property<DateTime>("SavedOn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("saved_on");
+
+                    b.Property<string>("Snapshot")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("snapshot");
+
+                    b.HasKey("Id")
+                        .HasName("pk_entry_point_revision");
+
+                    b.HasIndex("Kind", "EntryId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_entry_point_revision_kind_entry_id_number");
+
+                    b.ToTable("entry_point_revision", "infolink");
+                });
+
             modelBuilder.Entity("SW.Bitween.Domain.Gateway.Route", b =>
                 {
                     b.Property<int>("Id")
