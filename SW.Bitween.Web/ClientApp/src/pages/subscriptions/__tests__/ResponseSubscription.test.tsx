@@ -10,6 +10,9 @@ import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
  * (ResponseSubscriptionTests); this is what the page offers and what it sends.
  */
 
+// A response subscription's page is the canvas, which scrolls - and jsdom has no scrolling.
+Element.prototype.scrollTo ??= () => {};
+Element.prototype.scrollIntoView ??= () => {};
 // The picker's dropdown watches its anchor's size when it closes, which jsdom cannot measure.
 globalThis.ResizeObserver ??= class {
   observe() {}
@@ -166,7 +169,8 @@ describe("a subscription's Then steps", () => {
   it("a save of something else keeps the steps someone added since the page loaded", async () => {
     const subject = raw({ id: 21, name: "Label follow-up", type: "Response", handlerId: "NativeHttpHandler", then: [step(1, 20)] });
     const { handlers, saves } = backend([subject]);
-    const { user } = renderApp("/subscriptions/21?stage=trigger", { handlers });
+    // Its own page: the canvas, where what it runs on is its first card's panels.
+    const { user } = renderApp("/response-subscriptions/21", { handlers });
     const badResponses = await screen.findByRole("checkbox", { name: /Also run on a bad response/ });
 
     // Another operator adds a step while this page is open.
@@ -229,16 +233,16 @@ describe("a subscription's Then steps", () => {
   });
 });
 
-describe("a response subscription's Trigger node", () => {
+describe("a response subscription's first card", () => {
   it("lists what feeds it, and saves whether a bad response counts", async () => {
     const feeder = raw({ id: 11, name: "Acme labels", type: "BusGateway", handlerId: "NativeHttpHandler", responseSubscriptionId: 20, then: [step(1, 20)] });
     const { handlers, saves } = backend([RESPONSE, feeder]);
-    const { user } = renderApp("/subscriptions/20?stage=trigger", { handlers });
+    const { user } = renderApp("/response-subscriptions/20", { handlers });
 
     const feeders = await screen.findByRole("table");
     expect(within(feeders).getByRole("link", { name: "Acme labels" })).toHaveAttribute("href", "/subscriptions/11");
 
-    await user.click(screen.getByRole("checkbox", { name: /Also run on a bad response/ }));
+    await user.click(await screen.findByRole("checkbox", { name: /Also run on a bad response/ }));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
     await waitFor(() => expect(saves).toHaveLength(1));
@@ -294,7 +298,8 @@ describe("following a response chain", () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/response-subscriptions/20"));
     // A fresh page, not the one just left with its id swapped.
-    expect(await screen.findByRole("textbox", { name: "Name" })).toHaveValue("Store shipment labels");
+    // The title and the first card's Name row both edit it.
+    expect((await screen.findAllByRole("textbox", { name: "Name" }))[0]).toHaveValue("Store shipment labels");
     expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
     // And the way back up.
     expect(screen.getByRole("link", { name: "Acme orders" })).toHaveAttribute("href", "/subscriptions/10");

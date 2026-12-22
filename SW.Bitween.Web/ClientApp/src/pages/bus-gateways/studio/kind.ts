@@ -8,11 +8,13 @@ import type {
   InlineSubscriptionDraft,
   MatchGroup,
   PermissionKey,
+  SubscriptionDetail,
+  SubscriptionInfo,
   SubscriptionType,
   ThenStep,
 } from "../../../api";
 import type { RunStateOption } from "../../../components/layout/HeaderActions";
-import type { PipelineNode, RouteDraft } from "./model";
+import type { PipelineNode, RouteDraft, SubscriptionDraft } from "./model";
 
 /** A route as the studio reads it, whichever kind of gateway it is on. */
 export interface StudioRoute {
@@ -65,6 +67,36 @@ export interface StudioPartProps<G extends StudioGateway, S = undefined> {
   unsaved: boolean;
   /** After a version is restored: reloads it and drops the page's own copy of everything. */
   onRestored: () => Promise<void>;
+  /** A kind that is one pipeline: that pipeline's subscription as edited, which its panels edit too. */
+  pipeline?: StudioPipeline;
+}
+
+/** The one subscription of a kind that is one pipeline, as its panels see it. */
+export interface StudioPipeline {
+  /** Null until it has loaded. */
+  draft: SubscriptionDraft | null;
+  onChange: (patch: Partial<SubscriptionDraft>) => void;
+  /** Saved; absent before Create. */
+  subscription?: SubscriptionDetail;
+  /** Being made: nothing is saved until Create. */
+  isNew: boolean;
+}
+
+/**
+ * A kind that is one subscription rather than an entry point with routes - a response subscription,
+ * an aggregation: drawn on the same canvas as its one pipeline, with no route list. Its gateway is a
+ * stand-in holding one route, whose subscription is the thing itself.
+ */
+export interface StudioSingle<G extends StudioGateway, S> {
+  /** What a new one starts from: one route, running a subscription being defined. Given the page's address, which can preset it. */
+  blank: (params: URLSearchParams) => G;
+  /** What its pipeline starts as, over a blank subscription. */
+  seed?: Partial<SubscriptionDraft>;
+  /** What else blocks Create, beyond a name and a delivery. */
+  missing?: (draft: SubscriptionDraft, settings: S, subscriptions: SubscriptionInfo[] | undefined) => string[];
+  /** Makes it from the pipeline as edited and the kind's own settings, and gives its id. */
+  create: (draft: InlineSubscriptionDraft, settings: S) => Promise<number>;
+  createPermission: PermissionKey;
 }
 
 /** A route's own fields only some kinds have, above the ones every route has. */
@@ -76,6 +108,8 @@ export interface StudioRouteFieldsProps<G extends StudioGateway> {
   onChange: (patch: Partial<RouteDraft>) => void;
   disabled: boolean;
   isNew: boolean;
+  /** Which of its rows: what the route picks up, its own settings, or a warning above them all. */
+  part: "who" | "options" | "notice";
 }
 
 /**
@@ -155,8 +189,14 @@ export interface StudioKind<G extends StudioGateway, S = undefined> {
   /** What deleting it does, after its name. */
   deleteText: string;
 
-  /** The canvas's first node: where what it routes comes from. */
-  source: (gateway: G, informationTypes: InformationTypeRow[] | undefined) => { title: string; detail: string; facts?: string[] };
+  /** The canvas's first node: where what it routes comes from. A one-pipeline kind is also handed it as edited. */
+  source: (
+    gateway: G,
+    informationTypes: InformationTypeRow[] | undefined,
+    edited?: { draft: SubscriptionDraft | null; settings: S | null; subscriptions: SubscriptionInfo[] | undefined },
+  ) => { title: string; detail: string; facts?: string[] };
+  /** One subscription, drawn as its one pipeline: no routes, no filters. */
+  single?: StudioSingle<G, S>;
   /** The toolbar's own items, after the name. */
   Toolbar: ComponentType<StudioPartProps<G, S>>;
   /** The panels shown when nothing on the canvas is selected. */

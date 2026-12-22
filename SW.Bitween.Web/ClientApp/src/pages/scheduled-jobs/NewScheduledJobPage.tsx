@@ -1,19 +1,21 @@
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type Schedule } from "../../api";
 import { keys } from "../../api/queryKeys";
-import { Button, FormError } from "../../components/ui/basics";
 import { Field, TextInput } from "../../components/ui/forms";
 import { AdapterConfig } from "../../components/config/AdapterConfig";
 import { useAdapterCatalog } from "../../components/config/adapterCatalog";
 import { ScheduleEditor } from "../../components/config/ScheduleEditor";
 import { InfoTypePicker } from "../../components/config/pickers";
-import { BackLink } from "../../components/ui/BackLink";
-import { FieldProblem, StillNeeds, useFormCheck } from "../../components/ui/formCheck";
+import { FieldProblem, useFormCheck } from "../../components/ui/formCheck";
 import { adapterIncomplete } from "../subscriptions/studio/faces";
 import { DataSourceBinding } from "../subscriptions/studio/DataSourceBinding";
 import { useBindsToDataSource } from "../data-sources/providers";
+import { DraftStudio } from "../bus-gateways/studio/DraftStudio";
+import { PanelSection } from "../bus-gateways/studio/PanelSection";
+import { schedulesSummary } from "../../lib/schedules";
+import { receiverLabel } from "./receivers";
 
 interface Draft {
   name: string;
@@ -35,9 +37,9 @@ const EMPTY: Draft = {
 };
 
 /**
- * A new scheduled job, as a new gateway is made: what it is (a name and the type it reads), where it
- * reads from and when. What happens to what it reads is its routes, added on its page - so it is made
- * off, and turned on there once it has somewhere to send things.
+ * A new scheduled job, on its canvas before it exists: what it is (a name and the type it reads), where
+ * it reads from and when. What happens to what it reads is its routes, added on the same canvas once
+ * Create has made it - so it is made off, and turned on there once it has somewhere to send things.
  */
 export function NewScheduledJobPage() {
   const navigate = useNavigate();
@@ -48,7 +50,7 @@ export function NewScheduledJobPage() {
   const update = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
 
   const create = useMutation({
-    mutationFn: () =>
+    mutationFn: (_then: { addRoute: boolean }) =>
       api.createScheduledJob({
         name: draft.name.trim(),
         informationTypeId: draft.informationTypeId!,
@@ -60,9 +62,9 @@ export function NewScheduledJobPage() {
         inactive: true,
         whenNoRoute: "Leave",
       }),
-    onSuccess: (id) => {
+    onSuccess: (id, then) => {
       void queryClient.invalidateQueries({ queryKey: keys.scheduledJobs.all });
-      navigate(`/scheduled-jobs/${id}`, { replace: true });
+      navigate(`/scheduled-jobs/${id}${then.addRoute ? "?route=new&node=route" : ""}`, { replace: true });
     },
   });
 
@@ -104,90 +106,78 @@ export function NewScheduledJobPage() {
     },
   ]);
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    check.submit(() => create.mutate());
-  };
   const sourceProblem = check.errors.source ?? check.errors.sourceFields;
 
   return (
-    <div>
-      <BackLink to="/scheduled-jobs" label="Scheduled jobs" />
-
-      <h1 className="text-[22px] font-semibold tracking-tight text-ink-900">New scheduled job</h1>
-      <p className="mt-1 text-sm text-ink-500">
-        Reads documents in on a schedule. Add its routes afterwards on its page - where each item goes and what it
-        runs - then turn it on.
-      </p>
-
-      <form noValidate onSubmit={submit} className="mt-6 max-w-3xl space-y-6 rounded-xl border border-ink-200 bg-white p-5">
-        <div className="grid gap-5 sm:grid-cols-2">
-          <Field label="Name" htmlFor="nj-name" error={check.errors.name}>
-            <TextInput
-              id="nj-name"
-              required
-              autoFocus
-              value={draft.name}
-              onChange={(e) => update({ name: e.target.value })}
-              placeholder="e.g. Acme purchase-order intake"
-            />
-          </Field>
-          <Field label="Carries" htmlFor="nj-type" hint="The information type it reads. Its routes run subscriptions of it." error={check.errors.type}>
-            <InfoTypePicker id="nj-type" value={draft.informationTypeId} onChange={(id) => update({ informationTypeId: id })} />
-          </Field>
-        </div>
-
-        <section aria-labelledby="nj-source-title" className="space-y-3">
-          <div>
-            <h2 id="nj-source-title" className="text-sm font-semibold text-ink-900">
-              Source
-            </h2>
-            <p className="text-[13px] text-ink-500">Where it reads documents from: a folder, a bucket, a mailbox, an HTTP API or a database.</p>
-          </div>
-          {sourceProblem && <FieldProblem id="nj-source-problem">{sourceProblem}</FieldProblem>}
-          <AdapterConfig
-            kind="receiver"
-            adapterId={draft.receiverId}
-            properties={draft.receiverProperties}
-            onChange={(receiverId, receiverProperties) =>
-              // A connection belongs to receivers that read a data source; another receiver drops it.
-              update({ receiverId, receiverProperties, dataSourceId: bindsToDataSource(receiverId, "receiver") ? draft.dataSourceId : null })
-            }
-            disabled={false}
+    <DraftStudio
+      noun="scheduled job"
+      name={draft.name}
+      listPath="/scheduled-jobs"
+      listLabel="Scheduled jobs"
+      madeOff
+      storagePrefix="bitween-job-studio"
+      source={{
+        title: draft.receiverId ? receiverLabel(draft.receiverId, draft.dataSourceId) : "Pick a source",
+        detail: draft.schedules.length ? schedulesSummary(draft.schedules) : "No schedule yet",
+        facts: ["Made off: turned on once it has routes"],
+      }}
+      stages={["validation", "transformation", "delivery", "response"]}
+      description="What it reads, where from and when. Its routes - where each item goes and what it runs - come next, here."
+      missing={check.missing}
+      error={create.error?.message}
+      busy={create.isPending}
+      onCreate={(then) => check.submit(() => create.mutate(then))}
+    >
+      <PanelSection title="The job" description="Its routes are added here once it is made.">
+        <Field inline label="Name" htmlFor="nj-name" error={check.errors.name}>
+          <TextInput
+            id="nj-name"
             required
+            autoFocus
+            value={draft.name}
+            onChange={(e) => update({ name: e.target.value })}
+            placeholder="e.g. Acme purchase-order intake"
           />
-          {bindsToDataSource(draft.receiverId, "receiver") && (
-            <DataSourceBinding
-              slot="receiver"
-              siblings={[]}
-              dataSourceId={draft.dataSourceId}
-              properties={draft.receiverProperties}
-              onDataSourceChange={(dataSourceId) => update({ dataSourceId })}
-              onPropertiesChange={(receiverProperties) => update({ receiverProperties })}
-              disabled={false}
-            />
-          )}
-        </section>
+        </Field>
+        <Field inline label="Carries" htmlFor="nj-type" hint="The information type it reads. Its routes run subscriptions of it." error={check.errors.type}>
+          <InfoTypePicker id="nj-type" value={draft.informationTypeId} onChange={(id) => update({ informationTypeId: id })} />
+        </Field>
+      </PanelSection>
 
-        <section aria-labelledby="nj-schedule-title" className="space-y-3">
-          <div>
-            <h2 id="nj-schedule-title" className="text-sm font-semibold text-ink-900">
-              Schedule
-            </h2>
-            <p className="text-[13px] text-ink-500">When it checks its source for new documents.</p>
-          </div>
-          {check.errors.schedule && <FieldProblem id="nj-schedule-problem">{check.errors.schedule}</FieldProblem>}
-          <ScheduleEditor schedules={draft.schedules} onChange={(schedules) => update({ schedules })} disabled={false} />
-        </section>
-
-        <FormError>{create.error?.message}</FormError>
-        <div className="flex items-center justify-end gap-3">
-          <StillNeeds missing={check.missing} />
-          <Button type="submit" variant="primary" busy={create.isPending} title="Make the job, off, and open it to add its routes">
-            Create job
-          </Button>
+      <PanelSection title="Source" description="Where it reads documents from: a folder, a bucket, a mailbox, an HTTP API or a database." needed={draft.receiverId === null}>
+        <div className="space-y-3 py-3">
+        {sourceProblem && <FieldProblem id="nj-source-problem">{sourceProblem}</FieldProblem>}
+        <AdapterConfig
+          kind="receiver"
+          adapterId={draft.receiverId}
+          properties={draft.receiverProperties}
+          onChange={(receiverId, receiverProperties) =>
+            // A connection belongs to receivers that read a data source; another receiver drops it.
+            update({ receiverId, receiverProperties, dataSourceId: bindsToDataSource(receiverId, "receiver") ? draft.dataSourceId : null })
+          }
+          disabled={false}
+          required
+        />
+        {bindsToDataSource(draft.receiverId, "receiver") && (
+          <DataSourceBinding
+            slot="receiver"
+            siblings={[]}
+            dataSourceId={draft.dataSourceId}
+            properties={draft.receiverProperties}
+            onDataSourceChange={(dataSourceId) => update({ dataSourceId })}
+            onPropertiesChange={(receiverProperties) => update({ receiverProperties })}
+            disabled={false}
+          />
+        )}
         </div>
-      </form>
-    </div>
+      </PanelSection>
+
+      <PanelSection title="Schedule" description="When it checks its source for new documents." needed={draft.schedules.length === 0}>
+        <div className="space-y-3 py-3">
+        {check.errors.schedule && <FieldProblem id="nj-schedule-problem">{check.errors.schedule}</FieldProblem>}
+        <ScheduleEditor schedules={draft.schedules} onChange={(schedules) => update({ schedules })} disabled={false} />
+        </div>
+      </PanelSection>
+    </DraftStudio>
   );
 }

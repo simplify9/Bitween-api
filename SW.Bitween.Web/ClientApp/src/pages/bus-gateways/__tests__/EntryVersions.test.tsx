@@ -37,8 +37,13 @@ const around = [
     http.get(apiPath(p), () => HttpResponse.json(noRows)),
   ),
 ];
-const versionsPanel = async () =>
-  within(((await screen.findByText("Versions", { selector: "h2, h3" }, { timeout: 5000 })).closest("section") ?? document.body) as HTMLElement);
+/** Its own panels show one section at a time: Versions is picked from their pills first. */
+const openVersions = async () => {
+  const tab = await screen.findByRole("tab", { name: "Versions" }, { timeout: 5000 });
+  if (tab.getAttribute("aria-selected") !== "true") tab.click();
+  return (await screen.findByText("Versions", { selector: "h2, h3" }, { timeout: 5000 })).closest("section") ?? document.body;
+};
+const versionsPanel = async () => within((await openVersions()) as HTMLElement);
 
 describe("an entry point's versions", () => {
   it("lists what each save changed, compares one with now, and restores it", async () => {
@@ -86,7 +91,7 @@ describe("an entry point's versions", () => {
       ],
     });
 
-    const versions = (await screen.findByText("Versions", { selector: "h2, h3" }, { timeout: 5000 })).closest("section") ?? document.body;
+    const versions = await openVersions();
     expect(await within(versions as HTMLElement).findByText("Checks, a route changed")).toBeTruthy();
     expect(within(versions as HTMLElement).getByText("First version recorded")).toBeTruthy();
 

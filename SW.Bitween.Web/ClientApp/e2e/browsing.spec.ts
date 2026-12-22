@@ -92,7 +92,7 @@ test("the flow map draws an API gateway as a card that opens the gateway's page"
 
   await page.goto("flow");
   await expect(page.getByRole("heading", { name: "Flow map" })).toBeVisible();
-  await expect(page.getByText(/\d+ gateways? · \d+ messages?/)).toBeVisible();
+  await expect(page.getByText(/\d+ gateways? · \d+ jobs? · \d+ messages?/)).toBeVisible();
   const card = page.getByRole("link", { name: new RegExp(gatewayName) });
   await expect(card).toBeVisible();
   await card.click();

@@ -3,9 +3,18 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
 
+// jsdom has neither, and the new job opens on its canvas, which uses both.
+Element.prototype.scrollTo ??= () => {};
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+
 /**
- * A new scheduled job is made as a new gateway is: a name, the type it reads, its source and its
- * schedule. It is made off - it has no routes yet - and opens on its own page to add them.
+ * A new scheduled job opens on its canvas before it exists, as a new gateway does: a name, the type it
+ * reads, its source and its schedule. It is made off - it has no routes yet - and its page takes over in
+ * place, to add them.
  */
 const empty = { result: [], totalCount: 0 };
 const shipment = {
@@ -41,15 +50,15 @@ describe("a new scheduled job", () => {
         }),
         http.get(apiPath("/scheduledjobs/9"), () => new HttpResponse(null, { status: 404 })),
         ...["/datasources/Providers"].map((p) => http.get(apiPath(p), () => HttpResponse.json([]))),
-        ...["/globaladaptervaluessets", "/partners", "/connections", "/subscriptions"].map((p) =>
+        ...["/globaladaptervaluessets", "/partners", "/connections", "/subscriptions", "/busgateways"].map((p) =>
           http.get(apiPath(p), () => HttpResponse.json(empty)),
         ),
       ],
     });
 
     // No delivery, mapper or notifications here any more: those belong to its routes.
-    expect(await screen.findByRole("heading", { name: "New scheduled job" }, { timeout: 5000 })).toBeVisible();
-    expect(screen.queryByText(/Delivery/)).toBeNull();
+    expect(await screen.findByRole("heading", { name: "New scheduled job", level: 1 }, { timeout: 5000 })).toBeVisible();
+    expect(screen.getByText("Not created yet")).toBeVisible();
 
     await user.type(screen.getByLabelText("Name"), "Acme pickup");
     await user.click(screen.getByRole("combobox", { name: "Information type" }));
@@ -57,7 +66,7 @@ describe("a new scheduled job", () => {
     await user.click(screen.getByRole("combobox", { name: "receiver adapter" }));
     await user.click(await screen.findByRole("option", { name: /NativeHttpReceiver|HTTP/ }));
     await user.type(await screen.findByLabelText(/^URL|^Url/), "https://acme.example/feed");
-    await user.click(screen.getByRole("button", { name: "Create job" }));
+    await user.click(screen.getByRole("button", { name: "Create" }));
 
     await expect.poll(() => sent.length).toBe(1);
     expect(sent[0]).toMatchObject({

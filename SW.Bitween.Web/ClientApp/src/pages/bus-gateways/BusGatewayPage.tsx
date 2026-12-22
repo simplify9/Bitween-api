@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, type BusGatewayDetail } from "../../api";
 import { keys } from "../../api/queryKeys";
@@ -8,6 +9,8 @@ import { GatewayPanels } from "./studio/Inspector";
 import { EntryVersionsPanel } from "./studio/EntryVersionsPanel";
 import type { StudioKind, StudioPartProps } from "./studio/kind";
 import type { RouteDraft } from "./studio/model";
+import { SectionTabs } from "./studio/SectionTabs";
+import { HistoryCard } from "../../components/config/HistoryCard";
 import { RouteStudio } from "./studio/RouteStudio";
 
 /**
@@ -102,18 +105,30 @@ function BusToolbar({ gateway: g, canEdit, informationTypes }: StudioPartProps<B
   );
 }
 
+const BUS_SECTIONS = [
+  { id: "overview", label: "Overview", title: "What it carries, where it listens, its routes and state" },
+  { id: "history", label: "History", title: "Every change to the gateway's own settings" },
+  { id: "versions", label: "Versions", title: "Each save of the gateway, its checks and routes; put one back in one step" },
+] as const;
+
+/** The gateway's own panels: one section at a time, as an API gateway's and a job's are. */
 function BusGatewayPanels({ gateway, canEdit, informationTypes, unsaved, onRestored }: StudioPartProps<BusGatewayDetail>) {
   const [, setEditing] = useSourceDialog();
+  const [section, setSection] = useState<(typeof BUS_SECTIONS)[number]["id"]>("overview");
   const ownType = informationTypes?.find((t) => t.id === gateway.informationTypeId);
   return (
-    <>
-      <GatewayPanels
-        gateway={gateway}
-        informationTypeCode={gateway.informationTypeCode}
-        busMessageTypeName={ownType?.busMessageTypeName ?? null}
-        onEditSource={canEdit ? () => setEditing(true) : undefined}
-      />
-      <div className="mt-5">
+    <div className="space-y-4">
+      <SectionTabs label="Gateway sections" sections={BUS_SECTIONS} value={section} onChange={setSection} />
+      {section === "overview" && (
+        <GatewayPanels
+          gateway={gateway}
+          informationTypeCode={gateway.informationTypeCode}
+          busMessageTypeName={ownType?.busMessageTypeName ?? null}
+          onEditSource={canEdit ? () => setEditing(true) : undefined}
+        />
+      )}
+      {section === "history" && <HistoryCard entityName="BusGateway" entityKey={gateway.id} />}
+      {section === "versions" && (
         <EntryVersionsPanel
           entryKind="busGateway"
           entryId={gateway.id}
@@ -122,8 +137,8 @@ function BusGatewayPanels({ gateway, canEdit, informationTypes, unsaved, onResto
           unsaved={unsaved}
           onRestored={onRestored}
         />
-      </div>
-    </>
+      )}
+    </div>
   );
 }
 

@@ -1,22 +1,13 @@
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type InformationTypeRow } from "../../api";
-import { Button, FormError } from "../../components/ui/basics";
 import { Field, TextInput } from "../../components/ui/forms";
 import { InfoTypePicker } from "../../components/config/pickers";
-import { BackLink } from "../../components/ui/BackLink";
-import { StillNeeds, useFormCheck } from "../../components/ui/formCheck";
+import { useFormCheck } from "../../components/ui/formCheck";
 import { keys } from "../../api/queryKeys";
-
-/** Local draft state with the patch-and-clear shape the form body uses. */
-function useDraft<T extends object>(initial: T) {
-  const [draft, setDraft] = useState<T>(initial);
-  const update = (patch: Partial<T>) => setDraft((d) => ({ ...d, ...patch }));
-  const clear = () => setDraft(initial);
-  return [draft, update, clear] as const;
-}
-
+import { DraftStudio } from "./studio/DraftStudio";
+import { PanelSection } from "./studio/PanelSection";
 
 interface Draft {
   name: string;
@@ -26,20 +17,25 @@ interface Draft {
 const EMPTY: Draft = { name: "", informationTypeId: null };
 const busEnabled = (t: InformationTypeRow) => t.busEnabled;
 
+/**
+ * A new bus gateway, on its canvas before it exists: its name and what it listens for. Where it
+ * listens - the internal bus or a connection - and its routes are set on the same canvas once Create
+ * has made it.
+ */
 export function BusGatewayNewPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-
-  const [draft, update, clear] = useDraft<Draft>(EMPTY);
-
+  const [draft, setDraft] = useState<Draft>(EMPTY);
+  const update = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
+  const informationTypes = useQuery({ queryKey: keys.informationTypes.list, queryFn: () => api.listInformationTypes() });
+  const type = informationTypes.data?.find((t) => t.id === draft.informationTypeId);
 
   const create = useMutation({
-    mutationFn: () => api.createBusGateway({ name: draft.name, informationTypeId: draft.informationTypeId! }),
-    onSuccess: (gateway) => {
-      clear();
+    mutationFn: (_then: { addRoute: boolean }) =>
+      api.createBusGateway({ name: draft.name, informationTypeId: draft.informationTypeId! }),
+    onSuccess: (gateway, then) => {
       void queryClient.invalidateQueries({ queryKey: keys.busGateways.all });
-      const base = `/bus-gateways/${gateway.id}`;
-      navigate(base, { replace: true });
+      navigate(`/bus-gateways/${gateway.id}${then.addRoute ? "?route=new&node=route" : ""}`, { replace: true });
     },
   });
 
@@ -60,22 +56,27 @@ export function BusGatewayNewPage() {
     },
   ]);
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    check.submit(() => create.mutate());
-  };
-
   return (
-    <div>
-      <BackLink to="/bus-gateways" label="Bus gateways" />
-
-      <h1 className="text-[22px] font-semibold tracking-tight text-ink-900">New bus gateway</h1>
-      <p className="mt-1 text-sm text-ink-500">
-        Listens for one information type on the message bus. Add routes afterwards on its page.
-      </p>
-
-      <form noValidate onSubmit={submit} className="mt-6 max-w-lg space-y-5 rounded-xl border border-ink-200 bg-white p-5">
-        <Field label="Name" htmlFor="nbg-name" error={check.errors.name}>
+    <DraftStudio
+      noun="bus gateway"
+      name={draft.name}
+      listPath="/bus-gateways"
+      listLabel="Bus gateways"
+      storagePrefix="bitween-bus-studio"
+      source={{
+        title: "Internal bus",
+        detail: type ? (type.busMessageTypeName ?? type.code ?? type.name) : "Pick what it listens for",
+        facts: ["Messages published on Bitween's bus", "Another broker can be picked once it is made"],
+      }}
+      stages={["validation", "transformation", "delivery", "response"]}
+      description="What it is called, and the information type it listens for. Where it listens and its routes come next, here."
+      missing={check.missing}
+      error={create.error?.message}
+      busy={create.isPending}
+      onCreate={(then) => check.submit(() => create.mutate(then))}
+    >
+      <PanelSection title="The gateway" description="Where it listens and its routes are set here once it is made.">
+        <Field inline label="Name" htmlFor="nbg-name" error={check.errors.name}>
           <TextInput
             id="nbg-name"
             required
@@ -85,8 +86,8 @@ export function BusGatewayNewPage() {
             placeholder="e.g. ERP events"
           />
         </Field>
-
         <Field
+          inline
           label="Listens for"
           htmlFor="nbg-type"
           hint="Only bus-enabled information types can be listened for. The choice is permanent."
@@ -100,15 +101,7 @@ export function BusGatewayNewPage() {
             busRequired
           />
         </Field>
-
-        <FormError>{create.error?.message}</FormError>
-        <div className="flex items-center justify-end gap-3">
-          <StillNeeds missing={check.missing} />
-          <Button type="submit" variant="primary" busy={create.isPending}>
-            Create gateway
-          </Button>
-        </div>
-      </form>
-    </div>
+      </PanelSection>
+    </DraftStudio>
   );
 }
