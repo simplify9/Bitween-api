@@ -354,7 +354,6 @@ export interface PartnerDetail extends Partner {
   busGatewayRoutes: BusGatewayRouteRef[];
   /** Every route it goes through, on any gateway or job. Empty when those can't be read. */
   routes: PartnerRouteUse[];
-  recentExchanges: ExchangeRef[];
 }
 /**
  * A route a partner goes through: on an API gateway it calls, one for it as a caller - named, or for
