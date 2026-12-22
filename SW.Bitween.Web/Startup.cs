@@ -1107,7 +1107,11 @@ namespace SW.Bitween.Web
                         // returning browser skip the request entirely. Without this header it isn't
                         // told anything and falls back to guessing a freshness window from the
                         // file's age, which differs between browsers and shrinks after each deploy.
-                        context.Response.Headers["Cache-Control"] = "public, max-age=31536000, immutable";
+                        // Only for a file that's there: while a deploy rolls, a request can reach a
+                        // pod of the other build, and its 404 kept by a CDN in front would break the
+                        // page for everyone long after both pods agree. Nothing keeps that 404.
+                        var found = context.Response.StatusCode is >= 200 and < 300 or StatusCodes.Status304NotModified;
+                        context.Response.Headers["Cache-Control"] = found ? "public, max-age=31536000, immutable" : "no-store";
                     }
                     else if (contentType.Contains("text/html", StringComparison.OrdinalIgnoreCase))
                     {
