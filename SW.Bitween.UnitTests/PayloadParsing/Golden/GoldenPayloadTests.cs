@@ -593,6 +593,8 @@ public class GoldenCache : DispatchProxy
         nameof(IInfolinkCache.ListBusGatewayRoutesByDocumentAsync) => Task.FromResult(routes[(int)args![0]!]),
         // Every route the corpus has, wherever the message came from.
         nameof(IInfolinkCache.BusGatewaysFedByAsync) => Task.FromResult<IReadOnlySet<int>>(null!),
+        // A route's subscription, which has to be running for the route to take anything: every one is.
+        nameof(IInfolinkCache.SubscriptionByIdAsync) => Task.FromResult(Internal((int)args![0]!, null)),
         _ => throw new NotSupportedException($"The golden cache does not answer {method?.Name}."),
     };
 }

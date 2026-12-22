@@ -130,9 +130,14 @@ public class InMemoryBitweenCache(IMemoryCache memoryCache, IServiceScopeFactory
     /// <summary>A cached set, loading every set first when it has expired or been revoked.</summary>
     private async Task<T> Cached<T>(string name)
     {
-        if (_cache.TryGetValue(name, out T cached)) return cached;
-        await Load();
-        return _cache.Get<T>(name);
+        // A revoke can clear the sets between the load storing them and this reading them back: then
+        // it loads again, rather than handing back nothing.
+        for (var attempt = 0; ; attempt++)
+        {
+            if (_cache.TryGetValue(name, out T cached)) return cached;
+            if (attempt == MaxLoadAttempts) throw new InvalidOperationException($"The cached {name} kept being cleared while it loaded.");
+            await Load();
+        }
     }
 
     public async Task<Document[]> ListDocumentsAsync() => await Cached<Document[]>(nameof(Document));
