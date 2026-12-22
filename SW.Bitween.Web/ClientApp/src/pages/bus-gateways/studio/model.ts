@@ -1,4 +1,4 @@
-import { Filter, Workflow, type LucideIcon } from "lucide-react";
+import { Filter, ShieldCheck, Workflow, type LucideIcon } from "lucide-react";
 import type {
   BusGatewayRow,
   InformationTypeRow,
@@ -19,11 +19,11 @@ export type { SubscriptionDraft };
  * - a route that opened "Delivery" and a subscription page that opened
  * "Delivery" have to be editing the same field.
  *
- * `validation` is absent on purpose: `RunValidator` is only reached from the
- * partner-key API path, so a validator on a bus-gateway subscription is stored
- * and never run. See the note in the subscription studio's `stages.ts`.
+ * A route's validator runs in each delivery the route starts, on every kind of
+ * entry point; an API gateway's answering route also runs it at the door.
  */
 export type BusNodeId =
+  | "checks"
   | "route"
   | "subscription"
   | Extract<StageId, "validation" | "transformation" | "delivery" | "response">;
@@ -36,6 +36,11 @@ export const BUS_NODES: Record<BusNodeId, { label: string; description: string; 
     label: "Matches when",
     description: "Which of those messages this route picks up, and whose values it runs with.",
     icon: Filter,
+  },
+  checks: {
+    label: "Checks",
+    description: "What everything arriving here is checked against, before any route runs.",
+    icon: ShieldCheck,
   },
   subscription: {
     label: "Subscription",
@@ -51,7 +56,8 @@ export const BUS_NODES: Record<BusNodeId, { label: string; description: string; 
 };
 
 /** Which record a node writes to - the studio saves the two separately. */
-export const OWNER: Record<BusNodeId, "route" | "subscription"> = {
+export const OWNER: Record<BusNodeId, "gateway" | "route" | "subscription"> = {
+  checks: "gateway",
   route: "route",
   subscription: "subscription",
   validation: "subscription",

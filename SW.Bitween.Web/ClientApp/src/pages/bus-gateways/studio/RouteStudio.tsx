@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Radar, Trash2 } from "lucide-react";
-import { api, type InlineSubscriptionDraft, type MatchGroup, type SubscriptionDetail } from "../../../api";
+import { api, type EntryChecks, type InlineSubscriptionDraft, type MatchGroup, type SubscriptionDetail } from "../../../api";
 import { useSessionCan } from "../../../auth/useSessionCan";
 import { Badge, Button, EmptyState, FormError, LoadError, LoadingBlock } from "../../../components/ui/basics";
 import { isNotFound } from "../../../components/ui/isNotFound";
@@ -27,6 +27,8 @@ import {
 import { adapterIncomplete } from "../../subscriptions/studio/faces";
 import { Canvas, type Hop, type RouteView, type WhenView } from "./Canvas";
 import { CanvasFilters } from "./CanvasFilters";
+import { ChecksPanel } from "./ChecksPanel";
+import { effectiveCheckLines, rulesMissing, type ChecksType } from "./checks";
 import {
   DeliveryBody,
   Panels,
@@ -149,6 +151,11 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
   const [name, setName] = useState<string | null>(null);
   /** The kind's own settings of the gateway, as edited; null until it has loaded, or for a kind with none. */
   const [settings, setSettings] = useState<S | null>(null);
+  /**
+   * The entry point's checks as edited, saved from the one save bar; null while untouched, so an
+   * untouched page always shows - and never writes back - what the server has now.
+   */
+  const [checks, setChecks] = useState<EntryChecks | null>(null);
   const [routeEdit, setRouteEdit] = useState<RouteEdit | null>(null);
   /**
    * One per hop that has been opened, by subscription id. Kept per hop rather than for the open
@@ -366,12 +373,14 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
   const nameDirty = !!g && name !== null && name !== g.name;
   const settingsChanges = g && kind.settings && settings !== null ? kind.settings.changes(settings, g) : [];
   const settingsDirty = settingsChanges.length > 0;
+  const checksDirty = !!g?.checks && checks !== null && JSON.stringify(checks) !== JSON.stringify(g.checks);
+  const shownChecks = checks ?? (kind.entryKind ? (g?.checks ?? null) : null);
   const isNewRoute = routeEdit?.routeId === "new";
   const routeIsDirty = !!routeEdit && routeEdit.saved !== null && routeDirty(routeEdit.draft, routeEdit.saved);
   const editDirty = (e: SubscriptionEdit) =>
     isNewResponseSubscriptionId(e.subscriptionId) || JSON.stringify(e.draft) !== JSON.stringify(e.saved);
   const intIsDirty = chainEdits.some(editDirty);
-  const dirty = nameDirty || settingsDirty || routeIsDirty || intIsDirty || isNewRoute;
+  const dirty = nameDirty || settingsDirty || checksDirty || routeIsDirty || intIsDirty || isNewRoute;
 
   // Named down to the field. This bar is the last thing between an edit and a
   // change in how live traffic is routed, so it says what a save will write
@@ -397,6 +406,7 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
   const dirtyLabels = [
     nameDirty && "the gateway name",
     ...settingsChanges,
+    checksDirty && "the checks",
     isNewRoute ? "a new route" : routeIsDirty && `the route (${routeChanges.join(", ")})`,
     ...chainEdits
       .filter(editDirty)
@@ -410,6 +420,7 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
   const discard = () => {
     setName(g?.name ?? null);
     setSettings(g && kind.settings ? kind.settings.of(g) : null);
+    setChecks(null);
     setRouteEdit(null);
     setEdits({});
     if (isNewRoute) setQuery({ route: null, node: null, hop: null, then: null });
@@ -470,13 +481,14 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
       const el = document.activeElement;
       if (el instanceof HTMLElement && ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName)) return;
       if (OWNER[node] === "route" && (routeIsDirty || isNewRoute)) return;
+      if (OWNER[node] === "gateway" && checksDirty) return;
       if (OWNER[node] === "subscription" && edit && nodeDirty(node, edit.draft, edit.saved)) return;
       setQuery({ node: null });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [node, routeIsDirty, isNewRoute, edit]);
+  }, [node, routeIsDirty, isNewRoute, edit, checksDirty]);
 
   // --- saving ---
 
@@ -485,6 +497,14 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
       // `inactive` is round-tripped, not edited here: Update replaces the record, so
       // omitting it would reactivate a deactivated gateway on a rename.
       // The kind's settings carry the name with them when they change: one call writes the gateway.
+      // On their own endpoint, so they can't write back an older copy of the settings saved next.
+      if (checksDirty && checks !== null) {
+        await api.saveEntryChecks(kind.entryKind!, g!.id, checks);
+        // Saved, whatever fails after: the page now holds them as the server does, so Discard can't
+        // put back what was there before.
+        queryClient.setQueryData<G>(kind.keys.detail(gatewayId), (old) => (old ? { ...old, checks } : old));
+        setChecks(null);
+      }
       if (settingsDirty && settings !== null) await kind.settings!.save(g!, settings, name ?? g!.name);
       else if (nameDirty && name !== null) await kind.saveName(g!, name);
       // A subscription being defined here is not written on its own: it goes with the
@@ -531,6 +551,7 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
       setEdits({});
       setName(fresh.name);
       if (kind.settings) setSettings(kind.settings.of(fresh));
+      setChecks(null);
       if (before) {
         const created = fresh.routes.find((r) => !before.has(r.id));
         setQuery({ route: created ? String(created.id) : null, hop: null, node: created ? "route" : null });
@@ -580,6 +601,7 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
   // half-made, and the server refuses it too.
   const defining = edits[NEW_SUBSCRIPTION_ID];
   const missing = [
+    ...(checksDirty && checks ? rulesMissing(checks.rules) : []),
     ...(g && settings !== null && kind.settings?.missing ? kind.settings.missing(settings, g) : []),
     ...(routeEdit && (isNewRoute || routeIsDirty) && kind.routeMissing
       ? kind.routeMissing(g, routeEdit.draft, routeEdit.draft.subscriptionId === NEW_SUBSCRIPTION_ID, routeEdit.routeId)
@@ -610,7 +632,9 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
   const nodeIsDirty = node
     ? OWNER[node] === "route"
       ? routeIsDirty || isNewRoute
-      : OWNER[node] === "subscription" && !!edit && nodeDirty(node, edit.draft, edit.saved)
+      : OWNER[node] === "gateway"
+        ? checksDirty
+        : OWNER[node] === "subscription" && !!edit && nodeDirty(node, edit.draft, edit.saved)
     : false;
 
   /**
@@ -718,6 +742,20 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
   };
   const routePartners = kind.filter.partners(g);
 
+  // What everything arriving is checked against: read as the entry point's type, and - with a caller
+  // picked in the partner filter - as that caller has them, against the type it sends.
+  const checksCallers = kind.checksCallers?.(g);
+  const filteredCaller = checksCallers?.find((c) => String(c.partnerId) === filters.partner) ?? null;
+  const checksTypeRow = informationTypes.data?.find((t) => t.id === (filteredCaller?.informationTypeId ?? kind.routeType(g, null)));
+  const checksType: ChecksType = {
+    id: checksTypeRow?.id ?? null,
+    name: checksTypeRow?.name ?? kind.routeTypeCode?.(g) ?? "Its information type",
+    format: checksTypeRow?.format,
+    properties: checksTypeRow?.promotedProperties ?? [],
+    hasSchema: !!checksTypeRow?.validationSchema,
+  };
+  const checksLabel = `this ${kind.noun.split(" ").at(-1)}`;
+
   /** Keeps a hop's draft in step after its running state changed underneath it. */
   const enabledChanged = (subscriptionId: number, enabled: boolean) =>
     setEdits((all) =>
@@ -734,7 +772,20 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
     );
 
   const renderNode = () => {
-    if (!node)
+    if (node === "checks" && kind.entryKind && shownChecks)
+      return (
+        <ChecksPanel
+          checks={shownChecks}
+          onChange={setChecks}
+          disabled={!canEdit}
+          type={checksType}
+          entryKind={kind.entryKind}
+          entryId={g.id}
+          arrivals={kind.arrivals}
+          callers={checksCallers}
+        />
+      );
+    if (!node || node === "checks")
       return (
         <kind.GatewayPanels
           gateway={g}
@@ -1014,6 +1065,20 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
                 setQuery({ node: null });
               },
             }}
+            checks={
+              kind.entryKind && shownChecks
+                ? {
+                    lines: effectiveCheckLines(shownChecks, checksType.hasSchema, checksLabel, filteredCaller),
+                    caller: filteredCaller?.partnerName,
+                    selected: node === "checks",
+                    dirty: checksDirty,
+                    onSelect: () => {
+                      hidePanels(false);
+                      setQuery({ node: "checks" });
+                    },
+                  }
+                : undefined
+            }
             routes={routeViews}
             selectedRoute={selection}
             hops={hops}
@@ -1164,6 +1229,7 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
             const go = guarded.go;
             setName(g.name);
             if (kind.settings) setSettings(kind.settings.of(g));
+            setChecks(null);
             setRouteEdit(null);
             setEdits({});
             go();

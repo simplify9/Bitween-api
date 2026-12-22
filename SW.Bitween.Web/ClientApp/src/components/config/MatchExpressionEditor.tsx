@@ -187,6 +187,7 @@ export function MatchExpressionEditor({
   disabled,
   informationTypeId,
   format,
+  wording,
 }: {
   value: MatchGroup | null;
   onChange: (value: MatchGroup | null) => void;
@@ -200,6 +201,8 @@ export function MatchExpressionEditor({
   informationTypeId?: number | null;
   /** The type's format. CSV and Other are never read, so no filter on them can pass. */
   format?: InformationTypeFormat;
+  /** What it says with no condition, and its add button, where it isn't a route's filter - a check's rule. */
+  wording?: { empty: string; add: string };
 }) {
   // Not `disabled`: that says whether this filter can be edited, which is a different
   // grant from the one that would let you go and add the properties it needs.
@@ -239,7 +242,13 @@ export function MatchExpressionEditor({
     return (
       <div className="space-y-2.5">
         <p className="text-sm text-ink-600">
-          No filter - <strong className="font-medium">every message</strong> is picked up.
+          {wording ? (
+            wording.empty
+          ) : (
+            <>
+              No filter - <strong className="font-medium">every message</strong> is picked up.
+            </>
+          )}
         </p>
         {!disabled && (
           <Button
@@ -249,7 +258,7 @@ export function MatchExpressionEditor({
               onChange({ op: "and", children: properties.length ? [emptyCondition(properties[0].path)] : [] })
             }
           >
-            <Plus className="size-3.5" /> Add a filter
+            <Plus className="size-3.5" /> {wording?.add ?? "Add a filter"}
           </Button>
         )}
         {properties.length === 0 && (

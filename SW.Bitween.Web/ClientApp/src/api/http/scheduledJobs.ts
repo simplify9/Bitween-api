@@ -1,3 +1,4 @@
+import { toEntryChecks, type RawEntryChecks } from "./entryChecks";
 import type { ApiClient } from "../client";
 import type { NoRouteAction, ScheduledJob, ScheduledJobInput, ScheduledJobRouteInput } from "../types";
 import { toMatchGroup, toRawMatchExpression, type RawMatchSpec } from "./matchExpression";
@@ -24,6 +25,7 @@ interface RawScheduledJob {
   schedules: RawSchedule[] | null;
   inactive: boolean;
   whenNoRoute: NoRouteAction | number;
+  checks?: RawEntryChecks | null;
   receiveOn: string | null;
   isRunning: boolean;
   consecutiveFailures: number;
@@ -65,6 +67,7 @@ const toScheduledJob = (raw: RawScheduledJob): ScheduledJob => ({
   schedules: (raw.schedules ?? []).map((s) => ({ ...s })),
   inactive: raw.inactive,
   whenNoRoute: typeof raw.whenNoRoute === "number" ? (NO_ROUTE[raw.whenNoRoute] ?? "Leave") : raw.whenNoRoute,
+  checks: toEntryChecks(raw.checks),
   nextReceiveOn: raw.receiveOn ?? null,
   isRunning: raw.isRunning,
   consecutiveFailures: raw.consecutiveFailures,

@@ -2,7 +2,15 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import { api, type ApiGatewayCaller, type ApiGatewayDetail, type GatewayAnswerSettings, type SyncAnswerSettings } from "../../api";
+import {
+  api,
+  type ApiGatewayCaller,
+  type ApiGatewayDetail,
+  type CallerChecks,
+  type CheckRulesMode,
+  type GatewayAnswerSettings,
+  type SyncAnswerSettings,
+} from "../../api";
 import { keys } from "../../api/queryKeys";
 import { Badge, Button, FormError } from "../../components/ui/basics";
 import { Field } from "../../components/ui/forms";
@@ -12,6 +20,9 @@ import { InfoTypePicker, PartnerPicker } from "../../components/config/pickers";
 import { SyncAnswerFields } from "../../components/config/SyncAnswerFields";
 import { firstSet, syncAnswersProblem } from "../../components/config/syncAnswers";
 import { GatewayAnswerFields } from "./GatewayAnswerFields";
+import { SegmentedControl } from "../../components/ui/SegmentedControl";
+import { RulesEditor } from "../bus-gateways/studio/ChecksPanel";
+import { rulesMissing } from "../bus-gateways/studio/checks";
 import { answerProblem, answerText, DEFAULT_ANSWERS } from "./gatewaySettings";
 
 /**
@@ -185,6 +196,14 @@ export function CallersSection({ gateway: g, canEdit }: { gateway: ApiGatewayDet
 
 const NO_SYNC: SyncAnswerSettings = { errorDetail: null, longestWaitSeconds: null };
 const NO_ANSWERS: GatewayAnswerSettings = { noRoute: null, unanswered: null };
+const SAME_CHECKS: CallerChecks = { schemaCheck: null, rulesMode: "Same", rules: [] };
+
+const RULES_MODES: { value: CheckRulesMode; label: string; title: string }[] = [
+  { value: "Same", label: "Gateway's", title: "The gateway's rules, nothing of its own" },
+  { value: "Add", label: "Add", title: "The gateway's rules and its own" },
+  { value: "Replace", label: "Replace", title: "Its own rules instead of the gateway's" },
+  { value: "None", label: "None", title: "No rules at all: neither the gateway's nor its own" },
+];
 
 /** Adds a caller, or changes one: what it sends, and the answers it gets that differ from the gateway's. */
 function CallerDialog({
@@ -203,6 +222,9 @@ function CallerDialog({
   );
   const [syncAnswers, setSyncAnswers] = useState<SyncAnswerSettings>(caller?.syncAnswers ?? NO_SYNC);
   const [answers, setAnswers] = useState<GatewayAnswerSettings>(caller?.answers ?? NO_ANSWERS);
+  const [checks, setChecks] = useState<CallerChecks>(caller?.checks ?? SAME_CHECKS);
+  const informationTypes = useQuery({ queryKey: keys.informationTypes.list, queryFn: () => api.listInformationTypes() });
+  const sentType = informationTypes.data?.find((t) => t.id === informationTypeId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const named = caller !== null && g.routes.some((r) => r.callers.includes(caller.partnerId));
@@ -219,6 +241,9 @@ function CallerDialog({
     (informationTypeId === null && "Pick what it sends.") ||
     syncAnswersProblem(syncAnswers) ||
     answerProblem(answers) ||
+    ((checks.rulesMode === "Add" || checks.rulesMode === "Replace") && rulesMissing(checks.rules).length > 0
+      ? "Give every rule a condition."
+      : "") ||
     "";
 
   const save = async () => {
@@ -227,7 +252,7 @@ function CallerDialog({
     try {
       await api.saveApiGatewayCaller(
         g.id,
-        { partnerId: partnerId!, informationTypeId: informationTypeId!, syncAnswers, answers },
+        { partnerId: partnerId!, informationTypeId: informationTypeId!, syncAnswers, answers, checks },
         caller === null,
       );
       await queryClient.invalidateQueries({ queryKey: keys.apiGateways.all });
@@ -318,6 +343,71 @@ function CallerDialog({
               unanswered: answerText(g.answers.unanswered, DEFAULT_ANSWERS.unanswered),
             }}
           />
+        </div>
+
+        <div>
+          <p className="mb-2 text-[13px] font-medium text-ink-700">Its checks</p>
+          <p className="mb-2 text-[12px] text-ink-500">
+            Over the gateway's: what its calls must meet before any route runs. Changes are kept in History.
+          </p>
+          <div className="space-y-4">
+            <Field
+              label="Schema"
+              hint={
+                sentType && !sentType.validationSchema
+                  ? `${sentType.name} has no schema, so this changes nothing yet.`
+                  : `${sentType?.name ?? "Its type"}'s schema, on its calls.`
+              }
+            >
+              <SegmentedControl<"same" | "on" | "off">
+                label="Schema for this caller"
+                value={checks.schemaCheck === null ? "same" : checks.schemaCheck ? "on" : "off"}
+                onChange={(v) => setChecks({ ...checks, schemaCheck: v === "same" ? null : v === "on" })}
+                options={[
+                  {
+                    value: "same",
+                    label: `As the gateway (${g.checks.schemaCheck ? "checked" : "off"})`,
+                    title: "Whatever the gateway does",
+                  },
+                  { value: "on", label: "Checked", title: "Its calls must match the schema" },
+                  { value: "off", label: "Off", title: "Its calls get in whether they match the schema or not" },
+                ]}
+              />
+              {checks.schemaCheck === false && (
+                <p role="status" className="mt-2 rounded-lg bg-warn-100 px-2.5 py-2 text-[12px] text-warn-700">
+                  Its calls that don't match the schema get in. Other callers keep their existing checks.
+                </p>
+              )}
+            </Field>
+            <Field label="Rules" hint="How its own rules sit with the gateway's.">
+              <SegmentedControl<CheckRulesMode>
+                label="Rules for this caller"
+                value={checks.rulesMode}
+                onChange={(rulesMode) => setChecks({ ...checks, rulesMode })}
+                options={RULES_MODES}
+              />
+              {checks.rulesMode === "None" && g.checks.rules.length > 0 && (
+                <p role="status" className="mt-2 rounded-lg bg-warn-100 px-2.5 py-2 text-[12px] text-warn-700">
+                  None of the gateway's {g.checks.rules.length} rules apply to its calls.
+                </p>
+              )}
+            </Field>
+            {(checks.rulesMode === "Add" || checks.rulesMode === "Replace") && (
+              <RulesEditor
+                rules={checks.rules}
+                onChange={(rules) => setChecks({ ...checks, rules })}
+                type={{
+                  id: sentType?.id ?? null,
+                  name: sentType?.name ?? "Its type",
+                  format: sentType?.format,
+                  properties: sentType?.promotedProperties ?? [],
+                  hasSchema: !!sentType?.validationSchema,
+                }}
+                disabled={false}
+                idPrefix="caller-rule"
+              />
+            )}
+          </div>
         </div>
 
         <FormError>{error || (problem && partnerId !== null ? problem : "")}</FormError>

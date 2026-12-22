@@ -28,7 +28,8 @@ import { feederOf, returnPath, safeReturn, useDetour } from "../../lib/detour";
 import { notificationSlot, notificationsIncomplete, withPickedChannel } from "../../lib/notificationChannels";
 import { NotificationsPanel } from "../subscriptions/studio/NotificationsPanel";
 
-const STAGES_HERE = stagesFor("Response");
+// Validation is set once it exists, on its own page: this one makes the rest in one go.
+const STAGES_HERE = stagesFor("Response").filter((s) => s !== "validation");
 
 type Draft = Pick<
   StudioDraft,

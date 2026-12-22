@@ -1,6 +1,9 @@
 import type { ComponentType } from "react";
 import type { QueryKey } from "@tanstack/react-query";
 import type {
+  CallerChecks,
+  EntryChecks,
+  EntryKind,
   InformationTypeRow,
   InlineSubscriptionDraft,
   MatchGroup,
@@ -44,6 +47,8 @@ export interface StudioGateway {
   name: string;
   inactive: boolean;
   routes: StudioRoute[];
+  /** What everything arriving is checked against, before any route runs. */
+  checks?: EntryChecks;
 }
 
 /** What a kind's own parts of the page are handed. */
@@ -131,6 +136,10 @@ export interface StudioKind<G extends StudioGateway, S = undefined> {
     has: (gateway: G, route: StudioRoute, partnerId: number) => boolean;
   };
   settings?: StudioSettings<G, S>;
+  /** Which kind of entry point its checks are saved and tested as; none: the kind has no checks. */
+  entryKind?: EntryKind;
+  /** An API gateway's callers, each with its own checks over the gateway's. */
+  checksCallers?: (gateway: G) => { partnerId: number; partnerName: string; informationTypeId: number; checks: CallerChecks }[];
 
   runStates: RunStateOption<"running" | "off">[];
   /** The body of the dialog turning it on or off. */
