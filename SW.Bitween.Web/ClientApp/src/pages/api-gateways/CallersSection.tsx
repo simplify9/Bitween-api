@@ -141,6 +141,28 @@ export function CallersSection({ gateway: g, canEdit }: { gateway: ApiGatewayDet
             },
           },
           {
+            header: "Own checks",
+            headerTitle: "Checks it has that differ from the gateway's: the schema switched for it, or rules added, replaced or dropped.",
+            cell: (c) => {
+              const n = c.checks.rules.length;
+              const own = [
+                c.checks.schemaCheck === false && "schema off",
+                c.checks.schemaCheck === true && "schema checked",
+                c.checks.rulesMode === "Add" && `${n} more ${n === 1 ? "rule" : "rules"}`,
+                c.checks.rulesMode === "Replace" && `its own ${n === 1 ? "rule" : `${n} rules`}`,
+                c.checks.rulesMode === "None" && "no rules",
+              ].filter(Boolean);
+              return own.length ? (
+                // Off lets in what the gateway would refuse: worth a second look.
+                <span className={`text-[13px] ${c.checks.schemaCheck === false || c.checks.rulesMode === "None" ? "text-warn-700" : "text-ink-700"}`}>
+                  {own.join(", ")}
+                </span>
+              ) : (
+                <span className="text-[13px] text-ink-500">The gateway's</span>
+              );
+            },
+          },
+          {
             header: "",
             className: "w-20 text-right",
             cell: (c) =>
@@ -388,7 +410,9 @@ function CallerDialog({
               />
               {checks.rulesMode === "None" && g.checks.rules.length > 0 && (
                 <p role="status" className="mt-2 rounded-lg bg-warn-100 px-2.5 py-2 text-[12px] text-warn-700">
-                  None of the gateway's {g.checks.rules.length} rules apply to its calls.
+                  {g.checks.rules.length === 1
+                    ? "The gateway's rule doesn't apply to its calls."
+                    : `None of the gateway's ${g.checks.rules.length} rules apply to its calls.`}
                 </p>
               )}
             </Field>

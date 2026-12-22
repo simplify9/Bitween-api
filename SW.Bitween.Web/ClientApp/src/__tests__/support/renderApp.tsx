@@ -86,6 +86,8 @@ export function renderApp(path: string, { as = {}, config = {}, handlers = [] }:
     http.get(apiPath("/subscriptioncategories"), () => HttpResponse.json({ result: [], totalCount: 0 })),
     // A partner's own mappings, which their page lists: none, unless a test says.
     http.get(apiPath("/partners/:id/ownmappings"), () => HttpResponse.json([])),
+    // The scheduled jobs, which a partner's page reads for the routes that run as it: none, unless a test says.
+    http.get(apiPath("/scheduledjobs"), () => HttpResponse.json([])),
     // A subscription's versions, which its overview lists: none recorded, unless a test says.
     http.get(apiPath("/subscriptions/history"), () => HttpResponse.json([])),
     // A receiver's bookmark, which a receiving subscription's runs show: none, unless a test says.

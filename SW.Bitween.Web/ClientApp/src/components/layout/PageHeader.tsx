@@ -30,7 +30,9 @@ export function PageHeader({
               <button
                 onClick={() => setHelpOpen((o) => !o)}
                 aria-expanded={helpOpen}
-                aria-label={`How ${title.toLowerCase()} works`}
+                // "About", not "How … works": most titles are plural, and "How exchanges works" read wrong.
+                aria-label={`About ${title.toLowerCase()}`}
+                title={`About ${title.toLowerCase()}: what it is and how it works`}
                 className="touch-target relative rounded-full p-0.5 text-ink-300 hover:text-crimson-600"
               >
                 <CircleHelp className="size-4.5" />

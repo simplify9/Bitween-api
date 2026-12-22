@@ -9,9 +9,13 @@ const none = { result: [], totalCount: 0 };
 describe("New subscription", () => {
   it("asks what starts it and goes where that kind is created", async () => {
     const { user, router } = renderApp("/subscriptions", {
-      handlers: ["/subscriptions", "/documents", "/partners", "/apigateways", "/busgateways"].map((p) =>
-        http.get(apiPath(p), () => HttpResponse.json(none)),
-      ),
+      handlers: [
+        ...["/subscriptions", "/documents", "/partners", "/apigateways", "/busgateways"].map((p) =>
+          http.get(apiPath(p), () => HttpResponse.json(none)),
+        ),
+        // Where "On a schedule" lands: the new job page, which reads the receivers it offers.
+        ...["/adapters/Catalog", "/datasources/Providers"].map((p) => http.get(apiPath(p), () => HttpResponse.json([]))),
+      ],
     });
 
     // Offered in the header, and in the empty list.

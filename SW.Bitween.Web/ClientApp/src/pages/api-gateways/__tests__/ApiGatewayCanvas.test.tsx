@@ -115,6 +115,23 @@ describe("an API gateway's canvas", () => {
     expect(screen.getByText("1 of 4 routes")).toBeVisible();
   });
 
+  it("says on every route's Delivery card where it delivers, not only on the open route", async () => {
+    openGateway({
+      ...detail,
+      routes: [route(1, { name: "Save to ERP", handlerId: "NativeHttpHandler", deliveryTarget: "erp.example.com/orders" })],
+    });
+
+    expect(await screen.findByText("erp.example.com/orders", {}, { timeout: 5000 })).toBeVisible();
+  });
+
+  it("speaks of calls, not messages, in a route's filter", async () => {
+    const { user } = openGateway(detail, [http.get(apiPath("/subscriptions/:id"), () => new HttpResponse(null, { status: 404 }))]);
+    await user.click(await screen.findByRole("button", { name: "Route: Save to ERP" }, { timeout: 5000 }));
+
+    expect(await screen.findByText("every call")).toBeVisible();
+    expect(screen.queryByText("every message")).toBeNull();
+  });
+
   it("still marks an off route zoomed out, where only names and health show", async () => {
     const { user } = openGateway(detail);
     await screen.findByRole("button", { name: "Route: Old copy" }, { timeout: 5000 });

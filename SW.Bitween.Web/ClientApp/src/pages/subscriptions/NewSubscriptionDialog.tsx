@@ -14,7 +14,7 @@ const WAYS: Way[] = [
   {
     icon: <Webhook />,
     title: "A partner calls Bitween",
-    body: "On an API gateway, attach the partner and create its subscription there.",
+    body: "On an API gateway, add the partner as a caller and a route to a new subscription.",
     to: "/api-gateways",
     permission: "api-gateways.view",
   },

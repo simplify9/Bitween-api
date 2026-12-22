@@ -1,8 +1,11 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test, expect, type Page } from "@playwright/test";
-import { pickOption, signInAsAdmin, SUBSCRIPTION_PAGE, moreAction } from "./helpers";
-import { SEED } from "./seed-data";
+import { signInAsAdmin, moreAction } from "./helpers";
+
+/** A job's page, opened on the route just made. */
+const SUBSCRIPTION_PAGE_WITH_ROUTE = /\/scheduled-jobs\/\d+\?/;
+import { createJobWithRoute, turnOn } from "./jobs";
 
 /**
  * The HTTP adapters' "Login" auth, against a partner API that logs in its own way: it wants
@@ -73,22 +76,18 @@ async function fillLogin(page: Page) {
 test("HTTP receiver and handler log in with a custom body and token path", async ({ page }) => {
   const name = `Playwright HTTP login ${Date.now()}`;
 
-  await page.goto("scheduled-jobs/new");
-  await page.fill("#nj-name", name);
-  await pickOption(page, "Information type", new RegExp(SEED.informationType));
-
-  await pickOption(page, "receiver adapter", "NativeHttpReceiver");
-  await page.locator("#prop-Url").fill(`${base}/feed`);
-  await fillLogin(page);
-  await page.getByRole("button", { name: "Close this step" }).click();
-
-  await page.getByRole("button", { name: /^Delivery/ }).click();
-  await pickOption(page, "handler adapter", "NativeHttpHandler");
-  await page.locator("#prop-Url").fill(`${base}/sink`);
-  await fillLogin(page);
-
-  await page.getByRole("button", { name: "Create job" }).click();
-  await expect(page).toHaveURL(SUBSCRIPTION_PAGE);
+  await createJobWithRoute(page, name, {
+    source: async (p) => {
+      await p.locator("#prop-Url").fill(`${base}/feed`);
+      await fillLogin(p);
+    },
+    delivery: async (p) => {
+      await p.locator("#prop-Url").fill(`${base}/sink`);
+      await fillLogin(p);
+    },
+  });
+  await expect(page).toHaveURL(SUBSCRIPTION_PAGE_WITH_ROUTE);
+  await turnOn(page);
 
   await page.getByRole("button", { name: "Receive now" }).click();
   await page.getByRole("dialog", { name: "Receive now?" }).getByRole("button", { name: "Receive now" }).click();
@@ -109,7 +108,10 @@ test("HTTP receiver and handler log in with a custom body and token path", async
   expect(sink.auth).toBe(`Bearer ${TOKEN}`);
   expect(JSON.parse(sink.body)).toMatchObject({ orderId: "pw-1" });
 
+  // The job goes, as the job spec deletes one: it has a route, so its name is asked for.
   await moreAction(page, "Delete");
-  await page.getByRole("button", { name: "Delete subscription" }).click();
-  await expect(page).toHaveURL(/\/subscriptions$/);
+  const deleting = page.getByRole("dialog", { name: "Delete this scheduled job?" });
+  await deleting.getByRole("textbox").fill(name);
+  await deleting.getByRole("button", { name: "Delete job" }).click();
+  await expect(page).toHaveURL(/\/scheduled-jobs$/);
 });

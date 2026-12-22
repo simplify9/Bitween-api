@@ -46,6 +46,7 @@ interface RawScheduledJobRoute {
   ownMapping?: boolean;
   mapperId?: string | null;
   handlerId?: string | null;
+  deliveryTarget?: string | null;
   responseMessageTypeName?: string | null;
   then?: RawThenStep[] | null;
 }
@@ -86,6 +87,7 @@ const toScheduledJob = (raw: RawScheduledJob): ScheduledJob => ({
     ownMapping: r.ownMapping ?? false,
     mapperId: r.mapperId ?? null,
     handlerId: r.handlerId ?? null,
+    deliveryTarget: r.deliveryTarget ?? null,
     then: toThenSteps(r.then).map((t, i) => ({ ...t, subscriptionName: r.then![i].subscriptionName ?? `Subscription ${t.subscriptionId}` })),
     responseMessageTypeName: r.responseMessageTypeName ?? null,
   })),

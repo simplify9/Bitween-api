@@ -203,6 +203,8 @@ export const PAGES = definePages({
     title: "Scheduled job",
     permission: "subscriptions.view",
     parent: "scheduledJobs",
+    // The route studio, as a gateway's page is: the canvas and its panels scroll on their own.
+    layout: "full",
   },
   // Directly under scheduled jobs: it is the other thing that runs on a schedule, and it collects
   // what one of these produced.

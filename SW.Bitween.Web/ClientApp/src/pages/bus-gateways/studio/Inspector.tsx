@@ -178,6 +178,8 @@ export function RouteBody({
   });
   const canCreatePartner = useSessionCan("partners.create");
   const canCreateSubscription = useSessionCan("subscriptions.create");
+  // One of what arrives: "call", "message", "item".
+  const item = arrivals.replace(/s$/, "");
 
   const candidates = (subscriptions.data ?? []).filter(
     (s) => s.type === subscriptionType && s.informationTypeId === informationTypeId,
@@ -195,7 +197,7 @@ export function RouteBody({
           value={draft.name}
           disabled={disabled}
           maxLength={200}
-          placeholder={draft.fallback ? OTHERWISE : conditionText(draft.matchExpression, promotedProperties)}
+          placeholder={draft.fallback ? OTHERWISE : conditionText(draft.matchExpression, promotedProperties, `Every ${item}`)}
           onChange={(e) => onChange({ name: e.target.value })}
           className="max-w-xl"
         />
@@ -223,6 +225,7 @@ export function RouteBody({
             disabled={disabled}
             informationTypeId={informationTypeId}
             format={informationTypeFormat}
+            item={item}
           />
         </Field>
       )}

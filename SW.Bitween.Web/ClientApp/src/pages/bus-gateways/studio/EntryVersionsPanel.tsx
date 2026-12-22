@@ -66,13 +66,15 @@ export function EntryVersionsPanel({
   });
   const [comparing, setComparing] = useState<number | null>(null);
   const [restoring, setRestoring] = useState<EntryPointRevision | null>(null);
+  // Only an API gateway has callers.
+  const parts = entryKind === "apiGateway" ? ["settings", "checks", "callers"] : ["settings", "checks"];
   const newest = revisions.data?.[0]?.number;
   const oldest = revisions.data?.[revisions.data.length - 1]?.number;
 
   return (
     <Panel
       title="Versions"
-      description={`Each save that changed this ${noun}: its settings, checks, callers or routes. Kept from the first save after versions existed, 50 at most.`}
+      description={`Each save that changed this ${noun}: its ${parts.join(", ")} or routes. Kept from the first save after versions existed, 50 at most.`}
     >
       {revisions.isLoading ? (
         <LoadingBlock />
@@ -140,7 +142,7 @@ export function EntryVersionsPanel({
           confirmLabel="Restore"
           body={
             <p className="text-sm text-ink-600">
-              The {noun}'s settings, checks, callers and routes are put back as version #{restoring.number} had them, in
+              The {noun}'s {parts.join(", ")} and routes are put back as version #{restoring.number} had them, in
               one go, and recorded as a new version. A route it had that is gone since comes back with a new id. Whether it
               is running doesn't change, and secrets are kept.
               {unsaved && ` Your unsaved changes on this page are dropped.`}

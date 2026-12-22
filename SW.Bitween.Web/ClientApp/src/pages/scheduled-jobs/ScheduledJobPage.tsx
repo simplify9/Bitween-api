@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DownloadCloud } from "lucide-react";
 import { api, type NoRouteAction, type Schedule, type ScheduledJob } from "../../api";
@@ -73,10 +73,39 @@ function JobToolbar({ gateway: job }: StudioPartProps<ScheduledJob, JobSettings>
   const receive = useMutation({ mutationFn: () => api.receiveScheduledJobNow(job.id), onSuccess: refresh });
   const clear = useMutation({ mutationFn: () => api.clearScheduledJobRunning(job.id), onSuccess: refresh });
 
+  // A run that is due or under way - Receive now makes one due at once - ends in moments: keep reading
+  // the job until it has, so the page shows the next run as the schedule has it, not "overdue". Two
+  // minutes at most: a run that takes longer, or a scheduler that is down, is for the Runs tab to show.
+  const overdueBy = job.nextReceiveOn ? Date.now() - new Date(job.nextReceiveOn).getTime() : -1;
+  const waiting = !job.inactive && (job.isRunning || overdueBy >= 0);
+  const polls = useRef(0);
+  useEffect(() => {
+    if (!waiting) {
+      polls.current = 0;
+      return;
+    }
+    const timer = setInterval(() => {
+      if (++polls.current > 40) return clearInterval(timer);
+      refresh();
+    }, 3000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh only invalidates; its identity doesn't matter.
+  }, [waiting]);
+  const nextRun = job.inactive
+    ? "Off, never runs"
+    : job.isRunning
+      ? "Running now"
+      : job.nextReceiveOn
+        ? // Just come due, it is about to run; long overdue, something is keeping it from running.
+          overdueBy >= 0 && overdueBy < 120_000
+          ? "Due now"
+          : `Next run ${timeUntil(job.nextReceiveOn)}`
+        : schedulesSummary(job.schedules);
+
   return (
     <>
       <span className="shrink-0 text-[12px] text-ink-500" title="When the schedule runs it next">
-        {job.inactive ? "Off, never runs" : job.nextReceiveOn ? `Next run ${timeUntil(job.nextReceiveOn)}` : schedulesSummary(job.schedules)}
+        {nextRun}
       </span>
       {stuck && (
         <span

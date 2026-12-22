@@ -154,6 +154,8 @@ namespace SW.Bitween.Model
         public string? ValidatorId { get; set; }
         public string? MapperId { get; set; }
         public string? HandlerId { get; set; }
+        /// <summary>Where its subscription delivers, in a few words: a host and path, a folder, a bucket. Null when it can't be said.</summary>
+        public string? DeliveryTarget { get; set; }
         public string? ResponseMessageTypeName { get; set; }
         public List<ThenStep> Then { get; set; } = new();
     }

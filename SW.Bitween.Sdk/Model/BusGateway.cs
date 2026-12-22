@@ -80,6 +80,8 @@ namespace SW.Bitween.Model
         /// <summary>The subscription's steps, so every route can be drawn without loading each subscription.</summary>
         public string? MapperId { get; set; }
         public string? HandlerId { get; set; }
+        /// <summary>Where its subscription delivers, in a few words: a host and path, a folder, a bucket. Null when it can't be said.</summary>
+        public string? DeliveryTarget { get; set; }
         /// <summary>Set only when the subscription's one Then step plainly hands on the reply. See <see cref="Then"/>.</summary>
         public int? ResponseSubscriptionId { get; set; }
         public string? ResponseSubscriptionName { get; set; }

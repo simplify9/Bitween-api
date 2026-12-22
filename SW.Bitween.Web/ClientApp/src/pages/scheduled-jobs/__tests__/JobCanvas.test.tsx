@@ -123,3 +123,31 @@ describe("a scheduled job's canvas", () => {
     expect(bodies[1]).toMatchObject({ name: "Aramex SFTP pickup", whenNoRoute: "Drop", documentId: 3 });
   });
 });
+
+describe("a scheduled job's next run", () => {
+  it("is read again while a run is under way, until the schedule's next run shows", async () => {
+    let reads = 0;
+    const started = Date.now();
+    const tomorrow = new Date(Date.now() + 15 * 3600_000).toISOString();
+    renderApp("/scheduled-jobs/1", {
+      handlers: [
+        http.get(apiPath("/scheduledjobs/1"), () => {
+          reads++;
+          // Receive now: due a minute ago, and running - then done, the next run tomorrow.
+          return HttpResponse.json(
+            Date.now() - started < 2500
+              ? { ...job("NativeSftpReceiver", []), isRunning: true, receiveOn: new Date(Date.now() - 60_000).toISOString() }
+              : { ...job("NativeSftpReceiver", []), receiveOn: tomorrow },
+          );
+        }),
+        ...backend("NativeSftpReceiver", []).slice(1),
+      ],
+    });
+
+    // In the toolbar, and on the source card.
+    expect(await screen.findAllByText("Running now", {}, { timeout: 5000 })).not.toHaveLength(0);
+    expect(await screen.findAllByText("Next run in 15h", {}, { timeout: 8000 })).not.toHaveLength(0);
+    expect(screen.queryByText(/overdue/)).toBeNull();
+    expect(reads).toBeGreaterThan(1);
+  }, 15000);
+});

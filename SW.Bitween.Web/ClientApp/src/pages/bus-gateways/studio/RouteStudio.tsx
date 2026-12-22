@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Radar, Trash2 } from "lucide-react";
@@ -241,6 +241,18 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
     if (restoredAt !== null && gateway.isSuccess && gateway.dataUpdatedAt >= restoredAt) setRestoredAt(null);
   }, [restoredAt, gateway.isSuccess, gateway.dataUpdatedAt]);
   const seed = restoredAt === null ? g : undefined;
+
+  // A link to one route - from Exchanges, a shared address - opens with that route in view, wherever
+  // the canvas has it. Once, on load: after that the canvas is the user's to move.
+  const shownOnLoad = useRef(false);
+  useEffect(() => {
+    if (shownOnLoad.current || !g) return;
+    shownOnLoad.current = true;
+    if (typeof selection !== "number") return;
+    requestAnimationFrame(() =>
+      document.getElementById(`route-${selection}`)?.scrollIntoView({ block: "nearest", inline: "nearest" }),
+    );
+  }, [g, selection]);
 
   useEffect(() => {
     if (seed && name === null) setName(seed.name);
@@ -721,6 +733,7 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
           validatorId: r.validatorId ?? null,
           mapperId: r.mapperId,
           handlerId: r.handlerId,
+          deliveryTarget: r.deliveryTarget,
           then: r.then,
           responseMessageTypeName: r.responseMessageTypeName,
         },
@@ -963,7 +976,19 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
                   informationTypeId: null,
                 },
               }));
-            setQuery({ hop: String(activeIndex + 1), node: "subscription", path: pathWith(activeIndex, step) });
+            // Opened on the canvas too, as following a step opens it, so its pipeline - where its delivery
+            // is set - is in view rather than off past the edge.
+            setQuery({
+              hop: String(activeIndex + 1),
+              node: "subscription",
+              path: pathWith(activeIndex, step),
+              then: String(Math.max(openDepth, activeIndex + 1)),
+            });
+            requestAnimationFrame(() =>
+              document
+                .getElementById(`hop-${activeIndex + 1}`)
+                ?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" }),
+            );
           }
         : undefined;
     switch (node) {
@@ -1070,7 +1095,8 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
       {/* --- toolbar --- */}
       <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-ink-200 bg-white px-4 py-2.5">
         <BackLink to={kind.listPath} label={kind.listLabel} className="shrink-0" />
-        <span className="h-5 w-px shrink-0 bg-ink-200" aria-hidden />
+        {/* With the back link, which only small screens show: the breadcrumb leads back on a desktop. */}
+        <span className="h-5 w-px shrink-0 bg-ink-200 lg:hidden" aria-hidden />
 
         <h1 className="min-w-0 shrink-0 text-[17px] font-semibold tracking-tight text-ink-900">
           <EditableTitle
@@ -1080,7 +1106,12 @@ function Studio<G extends StudioGateway, S>({ kind }: { kind: StudioKind<G, S> }
             placeholder="Gateway name"
           />
         </h1>
-        {g.inactive && <Badge tone="warn">Deactivated</Badge>}
+        {/* The run-state switch beside it says Off: the badge says the same, not a second word for it. */}
+        {g.inactive && (
+          <Badge tone="warn" title={`Off: this ${kind.noun.split(" ").at(-1)} runs nothing until it is turned back on`}>
+            Off
+          </Badge>
+        )}
         <kind.Toolbar
           gateway={g}
           canEdit={canEdit}

@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
-import { pickOption, signInAsAdmin, moreAction } from "./helpers";
-import { SEED } from "./seed-data";
+import { signInAsAdmin, moreAction } from "./helpers";
+import { createJobWithRoute, turnOn } from "./jobs";
 
 /**
  * What the pickers and stage cards call the two HTTP adapters once one is chosen. Each adapter's
@@ -17,42 +17,25 @@ test.beforeEach(async ({ page }) => {
 test("scheduled job create, adapters, on/off, receive now, list, delete", async ({ page }) => {
   const name = `Playwright Job ${Date.now()}`;
 
-  await page.goto("scheduled-jobs/new");
-  await page.fill("#nj-name", name);
+  // Made as a person makes one: the job's page (source and schedule), then its first route on its
+  // canvas, running a new subscription with an HTTP delivery.
+  await createJobWithRoute(page, name, {
+    source: async (p) => {
+      await expect(p.getByRole("combobox", { name: "receiver adapter" })).toHaveValue(RECEIVER_LABEL);
+      await p.locator("#prop-Url").fill("https://example.com/feed");
+    },
+    delivery: async (p) => {
+      await expect(p.getByRole("combobox", { name: "handler adapter" })).toHaveValue(HANDLER_LABEL);
+      await p.locator("#prop-Url").fill("https://example.com/sink");
+    },
+  });
 
-  // The information type is a searchable picker, and the stages below it are cards that open
-  // in place - there is no wizard to "Continue" through any more.
-  await pickOption(page, "Information type", new RegExp(SEED.informationType));
-  await expect(page.getByRole("combobox", { name: "Information type" })).toHaveValue(new RegExp(SEED.informationType));
-
-  // Source - open by default. Receiver adapter plus its one required prop.
-  await pickOption(page, "receiver adapter", "NativeHttpReceiver");
-  await expect(page.getByRole("combobox", { name: "receiver adapter" })).toHaveValue(RECEIVER_LABEL);
-  await page.locator("#prop-Url").fill("https://example.com/feed");
-  await expect(page.locator("#prop-Url")).toHaveValue("https://example.com/feed");
-
-  // Collapse Source before opening Delivery: only one stage is open at a time, which is what
-  // keeps #prop-Url unambiguous below.
-  await page.getByRole("button", { name: "Close this step" }).click();
-
-  // Delivery - handler adapter and its required prop (transformation stays "Passes through").
-  // Only one stage is open at a time, so #prop-Url is unambiguous here.
-  await page.getByRole("button", { name: /^Delivery/ }).click();
-  await pickOption(page, "handler adapter", "NativeHttpHandler");
-  await expect(page.getByRole("combobox", { name: "handler adapter" })).toHaveValue(HANDLER_LABEL);
-  await page.locator("#prop-Url").fill("https://example.com/sink");
-  await expect(page.locator("#prop-Url")).toHaveValue("https://example.com/sink");
-
-  // "Enable immediately" is checked by default.
-  await page.getByRole("button", { name: "Create job" }).click();
-
-  // A job opens on its own canvas: its source, and its first route running what was just made.
-  await expect(page).toHaveURL(/\/scheduled-jobs\/\d+$/);
+  // It is made off - it had no routes yet - and a job has no pause: it is on or off.
   await expect(page.getByRole("heading", { name }).first()).toBeVisible();
   const state = page.getByRole("radiogroup", { name: "Running state" });
-  await expect(state.getByRole("radio", { name: "Running" })).toBeChecked();
-  // A job has no pause: it is on or off.
+  await expect(state.getByRole("radio", { name: "Off" })).toBeChecked();
   await expect(state.getByRole("radio", { name: "Paused" })).toHaveCount(0);
+  await turnOn(page);
 
   // Off and back on, applied on confirm rather than waiting for a save.
   await state.getByRole("radio", { name: "Off" }).click();
@@ -70,9 +53,9 @@ test("scheduled job create, adapters, on/off, receive now, list, delete", async 
   await page.getByRole("dialog", { name: "Receive now?" }).getByRole("button", { name: "Receive now" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  // Reload to prove the adapters persisted: the receiver under the job's Source, the handler on
-  // the route's Delivery card.
-  await page.reload();
+  // Load it afresh, on the job itself rather than its route, to prove the adapters persisted: the
+  // receiver under the job's Source, the handler on the route's Delivery card.
+  await page.goto(page.url().split("?")[0]);
   await expect(page.getByRole("combobox", { name: "receiver adapter" })).toHaveValue(RECEIVER_LABEL);
   await expect(page.locator("#prop-Url")).toHaveValue("https://example.com/feed");
   const delivery = page.getByRole("button", { name: /^Delivery/ }).first();

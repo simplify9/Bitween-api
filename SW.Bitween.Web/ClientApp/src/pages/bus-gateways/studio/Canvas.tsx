@@ -8,8 +8,8 @@ import { ArrowUpRight, ChevronLeft, ChevronRight, Filter, Plus, Radio, Radar, Sh
 import type { SubscriptionRow, ThenStep } from "../../../api";
 import { PanZoomCanvas } from "../../../components/ui/PanZoomCanvas";
 import { CanvasZoom, COMPACT_BELOW } from "../../../components/ui/canvasZoom";
-import { timeAgo } from "../../../lib/dates";
-import { Connector, StageNode } from "../../subscriptions/studio/StageRail";
+import { hourAgo } from "../../../lib/dates";
+import { Connector, StageNode, type StageFace } from "../../subscriptions/studio/StageRail";
 import { faceOf, type AdapterCatalogs } from "../../subscriptions/studio/faces";
 import {
   BUS_NODES,
@@ -107,7 +107,13 @@ export interface RouteView {
   /** False when the search or filters leave it out: drawn faded, still clickable. */
   matches: boolean;
   /** Its subscription's steps as saved, for a route that isn't selected. */
-  steps: (Pick<SubscriptionDraft, "mapperId" | "handlerId" | "then" | "responseMessageTypeName"> & { validatorId?: string | null }) | null;
+  steps:
+    | (Pick<SubscriptionDraft, "mapperId" | "handlerId" | "then" | "responseMessageTypeName"> & {
+        validatorId?: string | null;
+        /** Where it delivers, as the server says it: its settings aren't loaded for every route. */
+        deliveryTarget?: string | null;
+      })
+    | null;
   subscriptionName: string;
   /** Its subscription's last 7 days, when they can be read. */
   stats?: RouteStats | null;
@@ -142,7 +148,7 @@ export function StatsLine({ stats, className = "" }: { stats: RouteStats; classN
         </>
       )}
       {/* Its latest can be older than the 7 days counted: an idle route still says when it last ran. */}
-      {stats.lastExchangeHour && <span className="text-ink-500">· {timeAgo(stats.lastExchangeHour)}</span>}
+      {stats.lastExchangeHour && <span className="text-ink-500">· {hourAgo(stats.lastExchangeHour)}</span>}
     </span>
   );
 }
@@ -369,7 +375,7 @@ function ChecksNode({ lines, caller, selected, dirty, onSelect }: ChecksView) {
           {shown.map((l, i) => (
             <li key={i} className="flex items-center gap-1.5 text-[12px]">
               <span className={`min-w-0 flex-1 truncate ${l.off ? "text-warn-700" : "text-ink-700"}`}>{l.text}</span>
-              <span className="max-w-[45%] shrink-0 truncate rounded bg-ink-100 px-1.5 py-0.5 text-[10px] text-ink-600">
+              <span className="max-w-[60%] shrink-0 truncate rounded bg-ink-100 px-1.5 py-0.5 text-[10px] text-ink-600">
                 {l.from}
               </span>
             </li>
@@ -556,12 +562,13 @@ function SavedSteps({
           <Fragment key={node}>
             {i > 0 && <Connector />}
             <StageNode
-              face={faceOf(node, { type: "BusGateway", draft, catalogs, subscriptionNames })}
+              face={withTarget(node, faceOf(node, { type: "BusGateway", draft, catalogs, subscriptionNames }), route.steps?.deliveryTarget)}
               label={BUS_NODES[node].label}
               icon={BUS_NODES[node].icon}
               selected={false}
               onSelect={() => onSelect(node)}
-              className="w-48"
+              // Room for its longest label, TRANSFORMATION, in full.
+              className="w-52"
             />
           </Fragment>
         ))}
@@ -569,6 +576,10 @@ function SavedSteps({
     </>
   );
 }
+
+/** A saved route's Delivery card says where, as the selected route's does: the address the server gave. */
+const withTarget = (node: PipelineNode, face: StageFace, target: string | null | undefined): StageFace =>
+  node === "delivery" && target && !face.detail ? { ...face, detail: target } : face;
 
 /** What `faceOf` needs beyond the four saved steps a route carries. Empty, so nothing reads as set. */
 const EMPTY_STEPS: Partial<SubscriptionDraft> = {

@@ -81,6 +81,7 @@ namespace SW.Bitween.Resources.BusGateways
                     OwnMapping = r.PartnerId != null && own.Contains((r.SubscriptionId, r.PartnerId)),
                     MapperId = r.Subscription?.MapperId,
                     HandlerId = r.Subscription?.HandlerId,
+                    DeliveryTarget = r.Subscription == null ? null : Services.DeliveryTarget.Of(r.Subscription.HandlerId, r.Subscription.HandlerProperties),
                     ResponseSubscriptionId = ResponseStep(r.SubscriptionId)?.SubscriptionId,
                     ResponseSubscriptionName = ResponseStep(r.SubscriptionId)?.Subscription?.Name,
                     ResponseMessageTypeName = r.Subscription?.ResponseMessageTypeName,

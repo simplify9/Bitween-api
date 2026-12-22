@@ -21,6 +21,10 @@ describe("the page registry", () => {
     for (const item of NAV_GROUPS.flatMap((g) => g.items)) expect(item.permissions, item.id).not.toHaveLength(0);
   });
 
+  it("lays out every route studio page full width, alike", () => {
+    for (const id of ["apiGateway", "busGateway", "scheduledJob"] as PageId[]) expect(PAGES[id].layout, id).toBe("full");
+  });
+
   it("walks a page's trail and fills in its path", () => {
     expect(pageTrail("gatewaySubscriptionNew")).toEqual([
       "apiGateways",

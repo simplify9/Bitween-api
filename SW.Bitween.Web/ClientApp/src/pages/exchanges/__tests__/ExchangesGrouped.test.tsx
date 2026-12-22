@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
@@ -263,6 +263,28 @@ describe("grouping by arrival", () => {
     expect(screen.getByText("300 deliveries")).toBeTruthy();
     expect(screen.getByText(", 1 failed")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Open the Route 0 delivery/ })).toBeNull();
+  });
+
+  it("folds From and Received into the other cells while an exchange is open beside the list", async () => {
+    const { user } = renderApp("/exchanges", {
+      handlers: [
+        ...around,
+        http.get(apiPath("/arrivals"), () =>
+          HttpResponse.json({ result: [arrival("a-1", { deliveries: 1, failed: 1, partnerName: "Aramex" })], totalCount: 0 }),
+        ),
+        http.get(/\/api\/xchanges(\?|$)/, () => HttpResponse.json({ result: [delivery("x-2", "Map to System C", false)], totalCount: 0 })),
+        http.get(apiPath("/xchanges/x-2"), () => HttpResponse.json(null, { status: 404 })),
+        http.get(apiPath("/arrivals/a-1"), () => HttpResponse.json(arrival("a-1", { deliveries: 1, failed: 1 }))),
+      ],
+    });
+
+    expect(await screen.findByRole("columnheader", { name: /From/ })).toBeVisible();
+    await user.click(await screen.findByRole("row", { name: "Open exchange x-2" }));
+
+    await waitFor(() => expect(screen.queryByRole("columnheader", { name: /From/ })).toBeNull());
+    expect(screen.queryByRole("columnheader", { name: /Received/ })).toBeNull();
+    const row = screen.getByRole("row", { name: "Open exchange x-2" });
+    expect(within(row).getByText("· Internal bus · Aramex")).toBeVisible();
   });
 
   it("takes the arrival's values from a delivery that has some", async () => {
