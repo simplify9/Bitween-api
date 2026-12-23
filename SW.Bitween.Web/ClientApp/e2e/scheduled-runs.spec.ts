@@ -29,11 +29,13 @@ async function startEndpoint(reply = "ok") {
   return { url, received, close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
 }
 
+const twelveHoursOn = () => new Date(Date.now() + 12 * 3_600_000);
+
 /** A schedule twelve hours from now, so it never fires while the test is running. */
 const farSchedule = () => ({
   recurrence: "Daily",
   days: 0,
-  hours: (new Date().getUTCHours() + 12) % 24,
+  hours: twelveHoursOn().getUTCHours(),
   minutes: 0,
   backwards: false,
 });
@@ -210,10 +212,9 @@ test("an aggregation made on its page and rolled up now delivers one roll-up nam
     await pickOption(page, "Subscription to roll up", sourceName);
     // Its daily run to start with, moved out of the way of the test.
     await page.getByRole("button", { name: "Edit schedule 1" }).click();
-    const schedule = farSchedule();
     await page.locator("#sc-rec").selectOption("Daily");
-    await page.fill("#sc-h", String(schedule.hours));
-    await page.fill("#sc-m", "0");
+    // The dialog takes the browser's own time, which here is this machine's.
+    await page.fill("#sc-t", `${String(twelveHoursOn().getHours()).padStart(2, "0")}:00`);
     await page.getByRole("dialog", { name: "Edit schedule" }).getByRole("button", { name: "Update schedule" }).click();
     // Off unless asked: its first run collects everything the source ever produced.
     await page.getByRole("checkbox", { name: /^On as soon as it is made/ }).check();

@@ -5,7 +5,7 @@ import { keys } from "../../api/queryKeys";
 import { useSessionCan } from "../../auth/useSessionCan";
 import { Button, LoadError, LoadingBlock } from "../ui/basics";
 import { ConfirmDialog, Dialog } from "../ui/overlays";
-import { formatDateTime, timeAgo } from "../../lib/dates";
+import { formatDateTime, localTimes, timeAgo } from "../../lib/dates";
 import { PartnerChangeBadge, PartnerChangeDialog } from "./PartnerChangeDialog";
 
 /**
@@ -57,7 +57,7 @@ export function PartnerMappingHistoryDialog({
                   {timeAgo(v.requestedOn)}
                   {v.requestedBy ? ` by ${v.requestedBy}` : ""}
                   {v.decidedBy && v.status !== "withdrawn" ? `, ${v.status} by ${v.decidedBy}` : ""}
-                  {v.note ? ` · ${v.note}` : ""}
+                  {v.note ? ` · ${localTimes(v.note)}` : ""}
                 </div>
               </div>
               <Button size="sm" onClick={() => setOpened(v.id)} title="What this change asked for">

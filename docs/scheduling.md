@@ -4,7 +4,7 @@ Scheduled jobs and aggregations run on schedules. Bitween uses Quartz, with its 
 
 ## Schedules
 
-A subscription can have several schedules. Each has a recurrence and a time, always in UTC.
+A subscription can have several schedules. Each has a recurrence and a time, kept and run in UTC. The admin UI shows and takes them in the viewer's own time zone, with the UTC time beside it, so where clocks change a schedule moves by an hour on the viewer's clock.
 
 | Recurrence | Time fields | Quartz cron |
 |---|---|---|
@@ -32,7 +32,7 @@ Saving a scheduled job or an aggregation replaces its Quartz triggers, and switc
 | Retry job | The **Retry poll schedule** setting, every minute by default | Runs due automatic retries, dropping any whose exchange was already retried |
 | Receive attempt cleanup | `Bitween:ReceiveAttemptCleanupCron`, 03:00 UTC daily by default | Deletes receive attempts older than `Bitween:ReceiveAttemptRetentionDays`, 30 days by default |
 | Inbound message prune | `Bitween:InboundMessagePruneCron`, 03:30 UTC daily by default | Deletes broker deduplication keys older than each data source's window |
-| Exchange retention | The **Retention schedule** setting, 04:00 daily by default | Archives and removes exchanges older than **Keep exchanges (days)**. Does nothing while that is 0. See [Data retention](operations.md#data-retention). |
+| Exchange retention | The **Retention schedule** setting, 04:00 UTC daily by default | Archives and removes exchanges older than **Keep exchanges (days)**. Does nothing while that is 0. See [Data retention](operations.md#data-retention). |
 
 A job never runs concurrently with itself on one scheduler, and missed fires are skipped rather than caught up.
 

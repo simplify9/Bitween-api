@@ -1,5 +1,5 @@
 import type { ApiClient } from "../client";
-import type { AiCandidate, AiCheckResult, AiProvider, AggregationRetentionCheck, ClusterNodes, InstanceAbout, RetentionProposal, RetentionStatus, Schedule, SettingRow } from "../types";
+import type { AiCandidate, AiCheckResult, AiProvider, AggregationRetentionCheck, ClusterNodes, InstanceAbout, RetentionProposal, RetentionRun, RetentionStatus, Schedule, SettingRow } from "../types";
 import { get, post, request } from "./request";
 import { toRawSchedules } from "./subscriptionBody";
 
@@ -25,6 +25,10 @@ export const settingsMethods = {
 
   getRetention(refresh = false): Promise<RetentionStatus> {
     return get<RetentionStatus>(`/retention${refresh ? "?refresh=true" : ""}`);
+  },
+
+  getRetentionRun(): Promise<RetentionRun> {
+    return get<RetentionRun>("/retention/run");
   },
 
   previewRetention(proposal: RetentionProposal): Promise<RetentionStatus> {

@@ -35,6 +35,7 @@ import { Statements, type StatementSeed } from "./Statements";
 import { SchemaBrowser } from "./SchemaBrowser";
 import { draftOf, editableFingerprint, type Draft } from "./draft";
 import { ExceptionLine } from "../../components/ui/Exception";
+import { formatDateTime } from "../../lib/dates";
 import { useLeaveGuard } from "../../lib/useLeaveGuard";
 import { usePageTitle } from "../../lib/pageTitle";
 
@@ -372,7 +373,7 @@ export function DataSourcePage() {
             <dl className="grid grid-cols-1 gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
               <Row label="Held by">{d.ownedByNode ?? "Not running on any node"}</Row>
               <Row label="Last heartbeat">
-                {d.lastHeartbeatOn ? new Date(d.lastHeartbeatOn).toLocaleString() : "-"}
+                {formatDateTime(d.lastHeartbeatOn ?? "")}
               </Row>
               <Row label="Consecutive restarts">{String(d.consecutiveFailures)}</Row>
               {relational ? (

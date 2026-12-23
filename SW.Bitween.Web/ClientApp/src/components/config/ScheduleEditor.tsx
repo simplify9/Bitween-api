@@ -1,13 +1,18 @@
 import { useState } from "react";
 import { CalendarClock, Pencil, Plus, Trash2 } from "lucide-react";
 import type { Recurrence, Schedule } from "../../api";
-import { WEEKDAYS, localTimePreview, scheduleSummary } from "../../lib/schedules";
+import { WEEKDAYS, monthlyDays, scheduleSummary, toLocal, toUtc, utcSummary } from "../../lib/schedules";
 import { Button } from "../ui/basics";
 import { Checkbox, Field, Select, TextInput } from "../ui/forms";
 import { Dialog } from "../ui/overlays";
 
+/** On the viewer's own clock, like everything in the dialog. */
 const DEFAULT_SCHEDULE: Schedule = { recurrence: "Daily", days: 0, hours: 2, minutes: 0, backwards: false };
 
+const pad = (n: number) => String(n).padStart(2, "0");
+const monthDay = (day: number) => (day === 0 ? "Last day" : String(day));
+
+/** Asks in the viewer's own time, and hands the schedule back in UTC, as Bitween keeps it. */
 function ScheduleDialog({
   initial,
   onSubmit,
@@ -17,7 +22,7 @@ function ScheduleDialog({
   onSubmit: (schedule: Schedule) => void;
   onClose: () => void;
 }) {
-  const [draft, setDraft] = useState<Schedule>(initial ?? DEFAULT_SCHEDULE);
+  const [draft, setDraft] = useState<Schedule>(initial ? toLocal(initial) : DEFAULT_SCHEDULE);
   const set = <K extends keyof Schedule>(key: K, value: Schedule[K]) =>
     setDraft((d) => ({ ...d, [key]: value }));
 
@@ -29,8 +34,16 @@ function ScheduleDialog({
       days: recurrence === "Monthly" ? Math.min(Math.max(d.days, 1), 27) : recurrence === "Weekly" ? Math.min(d.days, 6) : 0,
     }));
 
+  const kept = toUtc(draft);
+  const { first, last } = monthlyDays(draft);
+  const wrongDay = draft.recurrence === "Monthly" && (draft.days < first || draft.days > last);
+  // The picked day stays listed when a change of time rules it out, with the reason under it.
+  const monthOptions = Array.from({ length: 29 }, (_, day) => day).filter(
+    (day) => (day >= first && day <= last) || day === draft.days,
+  );
+
   const submit = () => {
-    onSubmit(draft);
+    onSubmit(kept);
     onClose();
   };
 
@@ -63,39 +76,50 @@ function ScheduleDialog({
             </Field>
           )}
           {draft.recurrence === "Monthly" && (
-            <Field label="On day" htmlFor="sc-dom" hint="1-27, so it exists in every month.">
-              <TextInput
+            <Field
+              label="On day"
+              htmlFor="sc-dom"
+              hint="A day that exists in every month."
+              error={
+                wrongDay
+                  ? `At this time, pick ${first === 0 ? "the last day, or a day up to 26" : `a day from ${first} to ${last}`}.`
+                  : undefined
+              }
+            >
+              <Select
                 id="sc-dom"
-                type="number"
-                min={1}
-                max={27}
-                value={draft.days}
-                onChange={(e) => set("days", Math.min(Math.max(Number(e.target.value), 1), 27))}
+                value={String(draft.days)}
+                onChange={(e) => set("days", Number(e.target.value))}
+                options={monthOptions.map((day) => ({ value: String(day), label: monthDay(day) }))}
               />
             </Field>
           )}
-          {draft.recurrence !== "Hourly" && (
-            <Field label="At hour (UTC)" htmlFor="sc-h">
+          {draft.recurrence === "Hourly" ? (
+            <Field label="At minute" htmlFor="sc-m">
               <TextInput
-                id="sc-h"
+                id="sc-m"
                 type="number"
                 min={0}
-                max={23}
-                value={draft.hours}
-                onChange={(e) => set("hours", Math.min(Math.max(Number(e.target.value), 0), 23))}
+                max={59}
+                value={draft.minutes}
+                onChange={(e) => set("minutes", Math.min(Math.max(Number(e.target.value), 0), 59))}
+              />
+            </Field>
+          ) : (
+            <Field label="At (your time)" htmlFor="sc-t">
+              <TextInput
+                id="sc-t"
+                type="time"
+                required
+                value={`${pad(draft.hours)}:${pad(draft.minutes)}`}
+                onChange={(e) => {
+                  const [hours, minutes] = e.target.value.split(":").map(Number);
+                  // Empty while part of it is cleared.
+                  if (e.target.value) setDraft((d) => ({ ...d, hours, minutes }));
+                }}
               />
             </Field>
           )}
-          <Field label="At minute (UTC)" htmlFor="sc-m">
-            <TextInput
-              id="sc-m"
-              type="number"
-              min={0}
-              max={59}
-              value={draft.minutes}
-              onChange={(e) => set("minutes", Math.min(Math.max(Number(e.target.value), 0), 59))}
-            />
-          </Field>
         </div>
 
         <Checkbox
@@ -105,14 +129,16 @@ function ScheduleDialog({
           onChange={(e) => set("backwards", e.target.checked)}
         />
 
-        <div className="rounded-lg bg-ink-50 px-3 py-2 text-[13px]">
-          <p className="text-ink-600">{scheduleSummary(draft)}</p>
-          <p className="text-ink-500">→ {localTimePreview(draft)} in your timezone</p>
-        </div>
+        {!wrongDay && (
+          <div className="rounded-lg bg-ink-50 px-3 py-2 text-[13px]">
+            <p className="text-ink-600">{scheduleSummary(kept)}</p>
+            <p className="text-ink-500">Kept as {utcSummary(kept)}, so your time for it moves if your clocks change.</p>
+          </div>
+        )}
 
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" onClick={submit}>
+          <Button variant="primary" onClick={submit} disabled={wrongDay}>
             {initial ? "Update schedule" : "Add schedule"}
           </Button>
         </div>
@@ -144,7 +170,9 @@ export function ScheduleEditor({
           {schedules.map((s, i) => (
             <li key={i} className="flex items-center gap-2.5 text-sm">
               <CalendarClock className="size-3.5 shrink-0 text-ink-300" aria-hidden />
-              <span className="min-w-0 flex-1 truncate text-ink-800">{scheduleSummary(s)}</span>
+              <span className="min-w-0 flex-1 truncate text-ink-800" title={`In your time zone. Kept as ${utcSummary(s)}`}>
+                {scheduleSummary(s)}
+              </span>
               {!disabled && (
                 <span className="flex gap-1">
                   <button

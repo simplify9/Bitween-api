@@ -316,7 +316,7 @@ public class XchangeExportController(BitweenDbContext dbContext, RequestContext 
         if (ids.Count == 0) return (null, Refuse("NOTHING_SELECTED", "Select at least one exchange to export."));
         if (ids.Count > limit)
         {
-            var count = string.IsNullOrWhiteSpace(request.Filter) ? ids.Count : await selection.Count(request, limit);
+            var count = XchangeSelection.SearchOf(request) is null ? ids.Count : await selection.Count(request, limit);
             return (null, Refuse("TOO_MANY",
                 $"{count:n0} exchanges is more than the {limit:n0} one export can take. Narrow the filter and export the rest after."));
         }

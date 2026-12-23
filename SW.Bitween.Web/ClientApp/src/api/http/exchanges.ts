@@ -6,6 +6,7 @@ import type {
   BulkRetryPlan,
   BulkRetrySelection,
   ExchangeBreakdown,
+  ExchangeCurl,
   ExchangeQuery,
   NegatableExchangeFilter,
   ExchangeRow,
@@ -299,10 +300,10 @@ function buildScheduledRetryQuery(query: ScheduledRetryQuery): string {
 }
 
 /**
- * A selection as the bulk endpoints take it. The filter goes over as the same query-string
- * fragment the list itself sends, percent-encoded the way the backend's parser expects (see
- * `searchyQueryString`), and the backend re-runs it - the client never has to enumerate ids it
- * has not loaded.
+ * A selection as the bulk endpoints take it. The filters go over as the same `Field:Rule:Value`
+ * the list itself sends, and the backend re-runs them - the client never has to enumerate ids it
+ * has not loaded. A list, not a query string: a firewall in front of Bitween can take `filter=`
+ * in a body for the HTML attribute of that name, and refuse the request as cross-site scripting.
  */
 const selectionBody = (selection: BulkRetrySelection) => {
   if ("ids" in selection) return { ids: selection.ids };
@@ -310,9 +311,9 @@ const selectionBody = (selection: BulkRetrySelection) => {
   // With no filters set, "everything" still has to go over as a filter: an empty one reads as no
   // filter at all, and the selection would fall back to the ticked ids, which are none. Asking for
   // every attempt, not only the newest, matches everything without narrowing it.
-  const filters = buildExchangeFilters(selection.matching);
-  if (!filters.toString()) filters.append("filter", "LatestOnly:1:false");
-  return { filter: searchyQueryString(filters), excludeIds: selection.excludeIds };
+  const filters = buildExchangeFilters(selection.matching).getAll("filter");
+  if (!filters.length) filters.push("LatestOnly:1:false");
+  return { filters, excludeIds: selection.excludeIds };
 };
 
 /**
@@ -443,6 +444,10 @@ export const exchangeMethods = {
       `/xchanges?filter=${encodeURIComponent(`RetryFor:1:${id}`)}&sort=StartedOn:2&size=1`,
     );
     return { id: res.result[0]?.id ?? id };
+  },
+
+  getExchangeCurl(id: string): Promise<ExchangeCurl> {
+    return get<ExchangeCurl>(`/xchanges/curl?id=${encodeURIComponent(id)}`);
   },
 
   /**

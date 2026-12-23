@@ -92,6 +92,18 @@ public class ExchangeRetentionInfo
     public DateTime? Oldest { get; set; }
 }
 
+/// <summary>The retention job's own run, apart from what its settings do.</summary>
+public class RetentionRun
+{
+    /// <summary>On any of the servers.</summary>
+    public bool RunningNow { get; set; }
+
+    /// <summary>When it last started; while it runs, when this run did. Null before its first.</summary>
+    public DateTime? LastRanOn { get; set; }
+
+    public DateTime? NextRunOn { get; set; }
+}
+
 /// <summary>Aggregation schedules to check against how long exchanges are kept, before they're saved.</summary>
 public class AggregationRetentionRequest
 {

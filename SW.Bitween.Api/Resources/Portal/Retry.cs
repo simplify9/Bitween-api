@@ -113,8 +113,8 @@ public class PortalBulkRetry(BitweenDbContext dbContext, RequestContext requestC
         XchangeBulkRetry request)
     {
         var caller = await PortalCaller.EnsureAsync(dbContext, requestContext, Model.Permissions.Portal.ExchangesOperate);
-        if (!string.IsNullOrWhiteSpace(request.Filter))
-            PortalExchangeViews.EnsureAllowed(new SearchyRequest(request.Filter), caller);
+        if (SW.Bitween.Resources.Xchanges.XchangeSelection.SearchOf(request) is { } search)
+            PortalExchangeViews.EnsureAllowed(search, caller);
         request.Reset = true;
         request.Reason = "Bulk retry from the partner portal";
         return caller;
