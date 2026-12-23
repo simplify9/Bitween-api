@@ -33,11 +33,22 @@ public class GetLastRuns(
     {
         await requestContext.EnsurePermission(dbContext, Model.Permissions.Subscriptions.View);
 
+        // Aggregations by their subscription; scheduled jobs by the job, whose runs carry its id,
+        // answered under its first subscription as the scheduled-jobs list names it.
         var subscriptions = await dbContext.Set<Subscription>()
             .AsNoTracking()
-            .Where(s => s.Type == SubscriptionType.Receiving || s.Type == SubscriptionType.Aggregation)
-            .Select(s => new { s.Id, s.Type })
+            .Where(s => s.Type == SubscriptionType.Aggregation)
+            .Select(s => new { s.Id, ReportAs = s.Id, s.Type, JobId = (int?)null })
             .ToListAsync();
+        subscriptions.AddRange(await dbContext.Set<Domain.ScheduledJobs.ScheduledJob>().AsNoTracking()
+            .Select(j => new
+            {
+                j.Id,
+                ReportAs = j.Routes.OrderBy(r => r.Id).Select(r => (int?)r.SubscriptionId).FirstOrDefault() ?? j.Id,
+                Type = SubscriptionType.Receiving,
+                JobId = (int?)j.Id
+            })
+            .ToListAsync());
 
         var since = DateTime.UtcNow.AddDays(-schedulerOptions.RetentionDays);
         var results = new List<SubscriptionLastRunModel>();
@@ -76,7 +87,8 @@ public class GetLastRuns(
             var last = window[0];
             results.Add(new SubscriptionLastRunModel
             {
-                SubscriptionId = s.Id,
+                SubscriptionId = s.ReportAs,
+                ScheduledJobId = s.JobId,
                 StartedOn = last.StartTimeUtc,
                 EndedOn = last.EndTimeUtc,
                 DurationMs = last.DurationMs,

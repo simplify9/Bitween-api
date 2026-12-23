@@ -51,20 +51,21 @@ A subscription is a configured pipeline. It says what starts it, which adapters 
 
 | UI name | Type in code | Started by | Partner on the subscription |
 |---|---|---|---|
-| API gateway subscription | `GatewayApiCall` | A partner calling an API gateway it is attached to | Must be empty. The caller supplies the partner. |
+| API gateway subscription | `GatewayApiCall` | A route on an API gateway, when one of its callers calls | Must be empty. The caller supplies the partner. |
 | Bus gateway subscription | `BusGateway` | A bus gateway route whose filter matches a message | Must be empty. The route can supply a partner. |
-| Scheduled job | `Receiving` | Its schedule, which runs a receiver adapter | Optional |
+| Scheduled job subscription | `Receiving` | A route on a scheduled job, which runs a receiver adapter on its schedule. See [Scheduled jobs](entry-points.md#scheduled-jobs). | Optional; the route can supply one |
 | Aggregation | `Aggregation` | Its schedule, which collects finished exchanges of another subscription | Required |
 | Internal (legacy) | `Internal` | Any document of its information type whose payload passes its match expression | Required |
 | API call (legacy) | `ApiCall` | Its own partner posting to `POST /api/xchanges/{informationType}` | Required |
 
 A subscription holds:
 
-- **Adapters.** A receiver, validator, mapper and handler, each optional depending on the type, each with its own properties. See [Adapters](adapters.md).
+- **Adapters.** A validator, mapper and handler, each optional depending on the type, each with its own properties. A scheduled job's receiver is the job's own. See [Adapters](adapters.md).
 - **Data source.** A broker or database connection that the subscription's adapters run through. See [Data sources](data-sources.md).
 - **Match expression.** A filter over the payload, used by internal subscriptions. Bus gateway routes carry their own.
-- **Schedules** for scheduled jobs and aggregations. See [Scheduling](scheduling.md).
-- **Response routing.** A bus message type name to publish the handler's response under. Older subscriptions may instead feed the response straight into another subscription.
+- **Schedules** for aggregations; a scheduled job's are its own. See [Scheduling](scheduling.md).
+- **Then steps.** What runs after a delivery: response subscriptions, each passed the reply or the original file, with an optional condition and partner. Every step whose condition matches runs, unless the delivery got a bad response and the step's response subscription doesn't also run on a bad response. See [Response routing](exchange-pipeline.md#6-response-routing).
+- **Response message type name.** A bus message type name to publish the handler's response under.
 - **Retry policy.** Either a shared policy or an inline one. See [Retries and alerts](retries-and-alerts.md).
 - **Work group** and **category.**
 - **State.** Inactive, paused, the running flag, consecutive failures and the last exception.
@@ -92,7 +93,7 @@ An **arrival** is one thing that came in: an API gateway call, a message from th
 
 An arrival has no status of its own. Its status is the worst of its exchanges' latest attempts: *Failed* if any delivery failed, then *Bad response*, *On hold* (waiting for a paused subscription), *Processing*, and *Success* when every delivery succeeded. An arrival nothing matched is *No route*. A failed delivery that a retry then delivered counts as delivered.
 
-Exchanges from before arrivals were recorded have none.
+Exchanges from before arrivals were recorded have none. The grouped Exchanges list shows each of them as a row of its own.
 
 ## Result
 
@@ -121,7 +122,7 @@ A global value set is a named dictionary shared by all adapters. Adapters refere
 
 ## Gateways
 
-- An **API gateway** is an HTTP endpoint at `/api/gateway/{urlName}/sync` or `/async`. Each attached partner is paired with the subscription that runs when that partner calls.
+- An **API gateway** is an HTTP endpoint at `/api/gateway/{urlName}/sync` or `/async`. Its callers are the partners allowed to call it, each sending one information type. Its routes say what a call runs: every route for the caller whose condition the call meets, with one marked to answer a `/sync` call. See [Entry points](entry-points.md#api-gateways).
 - A **bus gateway** listens for one information type, either on Bitween's internal bus or on a queue of a customer's broker. Each of its **routes** has an optional name, an optional match expression, an optional partner and a bus gateway subscription to run.
 
 ## Other terms

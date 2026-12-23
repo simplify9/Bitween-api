@@ -262,11 +262,37 @@ export interface Subscription {
   receiverProperties?: KeyAndValue[];
   validatorProperties?: KeyAndValue[];
   matchExpression?: MatchExpression | null;
+  /**
+   * What runs after a delivery. Left out of a save, the steps stay as they are; sent, the list
+   * replaces them, unless it is the list read back unchanged.
+   */
+  then?: ThenStep[] | null;
+  /** The single step that hands on the reply, every time - the response link from before Then steps. */
   responseSubscriptionId?: number | null;
   responseMessageTypeName?: string | null;
   retryPolicyId?: number | null;
   notifications?: { channelId: number; onFailure: boolean; onBadResult: boolean; onSuccess: boolean; onQuiet: boolean }[] | null;
   [more: string]: unknown;
+}
+
+/** One thing that runs after a subscription delivers: an existing response subscription, or one made with it. */
+export type ThenStep = ThenStepFields & (
+  | { /** The response subscription it runs. */ subscriptionId: number; newSubscription?: null }
+  | { /** A response subscription made in the same save, which it runs. */ newSubscription: Subscription; subscriptionId?: number }
+);
+
+interface ThenStepFields {
+  id?: number | null;
+  name?: string | null;
+  subscriptionName?: string | null;
+  /** The delivery's reply (default), or the file the delivery was given. */
+  passOn?: "Reply" | "Original";
+  /** Read from what it passes on. Null runs it every time. */
+  matchExpression?: MatchExpression | null;
+  /** The partner it runs as; null runs it as the delivery's partner. */
+  partnerId?: number | null;
+  /** Runs only when no other step's condition matched. One per delivery; no condition of its own. */
+  fallback?: boolean;
 }
 
 export interface Area<TRow, TDetail, TCreate = TDetail, TUpdate = TDetail, TQuery = ListQuery> {
@@ -310,13 +336,80 @@ export interface ApiGatewayAuthentication {
   signatureToleranceSeconds?: number | null;
 }
 
+/** A rule a document must meet to get in, and what the sender is told when it doesn't. */
+export interface CheckRule {
+  expression: MatchExpression;
+  message?: string | null;
+}
+
+/** What an entry point checks everything arriving at it against. Left out on an update, kept. */
+export interface EntryChecks {
+  /** The information type's schema. On unless switched off. */
+  schemaCheck: boolean;
+  rules: CheckRule[];
+}
+
+/** A caller's checks over its gateway's. Left out on an update, kept. */
+export interface CallerChecks {
+  /** Null does as the gateway does. */
+  schemaCheck?: boolean | null;
+  /** The gateway's rules, the gateway's and its own, its own instead, or none. */
+  rulesMode: "Same" | "Add" | "Replace" | "None";
+  rules: CheckRule[];
+}
+
 export interface ApiGateway {
   name: string;
   urlName: string;
   inactive?: boolean;
   authentication?: ApiGatewayAuthentication;
+  /** One row per caller, naming the subscription whose result answers it. See `routes` for everything a call runs. */
   partners?: { partnerId: number; subscriptionId: number; partnerName: string; subscriptionName: string }[];
+  /** What a call is answered when it runs no route, or none that answers its caller. Empty answers the default. */
+  answers?: GatewayAnswerSettings | null;
+  checks?: EntryChecks | null;
+  callers?: (ApiGatewayCaller & { partnerName: string; documentName: string })[];
+  routes?: (ApiGatewayRoute & { id: number; subscriptionName: string; partnerName: string | null })[];
   [more: string]: unknown;
+}
+
+export interface GatewayAnswerSetting {
+  /** 200 to 599. */
+  status: number;
+  body?: string | null;
+}
+
+export interface GatewayAnswerSettings {
+  /** No route ran. Default 422 `{"error":"NO_ROUTE"}`. */
+  noRoute?: GatewayAnswerSetting | null;
+  /** Routes ran, none answers this caller. Default 202 with the exchange id. */
+  unanswered?: GatewayAnswerSetting | null;
+}
+
+export interface ApiGatewayCaller {
+  partnerId: number;
+  /** The information type its calls carry; routes for it run subscriptions of this type. */
+  documentId: number;
+  syncAnswers?: { errorDetail?: string | null; longestWaitSeconds?: number | null } | null;
+  answers?: GatewayAnswerSettings | null;
+  checks?: CallerChecks | null;
+}
+
+export interface ApiGatewayRoute {
+  /** Optional label. On an update, leaving it out keeps the current one and "" clears it. */
+  name?: string | null;
+  subscriptionId?: number;
+  newIntegration?: unknown;
+  /** Partner ids it is for. Empty: every caller. */
+  callers?: number[];
+  /** Its result answers a /sync call from its callers; at most one per caller. */
+  answersCaller?: boolean;
+  inactive?: boolean;
+  /** Whose {{partner.…}} values it runs with; null runs as the caller. */
+  partnerId?: number | null;
+  matchExpression?: MatchExpression | null;
+  /** Runs only when no other route of the caller took the call. One per caller; no condition of its own. */
+  fallback?: boolean;
 }
 
 export interface ApiGateways extends Area<ApiGateway & { id: number }, ApiGateway & { id: number }, ApiGateway> {
@@ -325,6 +418,12 @@ export interface ApiGateways extends Area<ApiGateway & { id: number }, ApiGatewa
   attachPartner(id: number, attachment: { partnerId: number; subscriptionId?: number; newIntegration?: unknown }): Promise<void>;
   updatePartner(id: number, partnerId: number, subscriptionId: number): Promise<void>;
   detachPartner(id: number, partnerId: number): Promise<void>;
+  addCaller(id: number, caller: ApiGatewayCaller): Promise<void>;
+  updateCaller(id: number, caller: ApiGatewayCaller): Promise<void>;
+  removeCaller(id: number, partnerId: number): Promise<void>;
+  addRoute(id: number, route: ApiGatewayRoute): Promise<number>;
+  updateRoute(id: number, route: ApiGatewayRoute & { routeId: number }): Promise<void>;
+  removeRoute(id: number, routeId: number): Promise<void>;
 }
 
 export interface BusGatewayRoute {
@@ -334,19 +433,79 @@ export interface BusGatewayRoute {
   newIntegration?: unknown;
   partnerId?: number | null;
   matchExpression?: MatchExpression | null;
+  /** Runs only when no other route took the message. One per gateway; no condition of its own. */
+  fallback?: boolean;
 }
 
 export interface BusGateway {
   name: string;
   documentId: number;
   inactive?: boolean;
-  routes?: (BusGatewayRoute & { id: number; subscriptionName: string; partnerName: string | null })[];
+  checks?: EntryChecks | null;
+  routes?: (BusGatewayRoute & {
+    id: number;
+    subscriptionName: string;
+    partnerName: string | null;
+    /** Its subscription's Then steps, with the names of the response subscriptions they run. */
+    then?: (ThenStep & { subscriptionName: string | null })[];
+  })[];
   [more: string]: unknown;
 }
 
 export interface BusGateways extends Area<BusGateway & { id: number }, BusGateway & { id: number }, BusGateway> {
   addRoute(id: number, route: BusGatewayRoute): Promise<number>;
   updateRoute(id: number, route: BusGatewayRoute & { routeId: number }): Promise<void>;
+  removeRoute(id: number, routeId: number): Promise<void>;
+}
+
+/** What a job does with an item no route takes: leaves it, drops it, or fails the run. */
+export type NoRouteAction = "Leave" | "Drop" | "Fail";
+
+export interface ScheduledJobRoute {
+  /** Optional label. On an update, leaving it out keeps the current one and "" clears it. */
+  name?: string | null;
+  /** A Receiving subscription of the job's information type. */
+  subscriptionId?: number;
+  newIntegration?: unknown;
+  /** The item names it takes, such as `returns_*`: the file name, or an email's subject. Null takes every name. */
+  namePattern?: string | null;
+  matchExpression?: MatchExpression | null;
+  /** Whose {{partner.…}} values it runs with; null runs with none. */
+  partnerId?: number | null;
+  /** Runs only when no other route took the item. One per job; no conditions of its own. */
+  fallback?: boolean;
+  inactive?: boolean;
+}
+
+export interface ScheduledJob {
+  name: string;
+  documentId: number;
+  receiverId?: string | null;
+  receiverVersion?: string | null;
+  /** Private ones come back as `__private__`; sending that back keeps them. */
+  receiverProperties?: { key: string; value: string }[];
+  dataSourceId?: number | null;
+  schedules?: { recurrence: unknown; days: number; hours: number; minutes: number; backwards: boolean }[];
+  /** Off: never scheduled. A job has no pause. */
+  inactive?: boolean;
+  whenNoRoute?: NoRouteAction;
+  checks?: EntryChecks | null;
+  [more: string]: unknown;
+}
+
+export interface ScheduledJobRow extends ScheduledJob {
+  id: number;
+  receiveOn: string | null;
+  isRunning: boolean;
+  routes: (ScheduledJobRoute & { id: number; subscriptionName: string; partnerName: string | null })[];
+}
+
+export interface ScheduledJobs extends Area<ScheduledJobRow, ScheduledJobRow, ScheduledJob> {
+  /** Every job with its routes; receiver settings are left out. */
+  list(): Promise<ScheduledJobRow[]>;
+  receiveNow(id: number): Promise<void>;
+  addRoute(id: number, route: ScheduledJobRoute): Promise<number>;
+  updateRoute(id: number, route: ScheduledJobRoute & { routeId: number }): Promise<void>;
   removeRoute(id: number, routeId: number): Promise<void>;
 }
 
@@ -448,6 +607,7 @@ export declare class BitweenClient {
   readonly informationTypes: InformationTypes;
   readonly apiGateways: ApiGateways;
   readonly busGateways: BusGateways;
+  readonly scheduledJobs: ScheduledJobs;
   readonly notificationChannels: NotificationChannels;
   readonly connections: Connections;
   readonly adapters: Adapters;

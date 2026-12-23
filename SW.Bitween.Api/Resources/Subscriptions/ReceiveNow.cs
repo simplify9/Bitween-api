@@ -15,8 +15,16 @@ namespace SW.Bitween.Resources.Subscriptions
 
             var entity = await dbContext.FindAsync<Subscription>(key)
                          ?? throw new SWNotFoundException(key.ToString());
-            entity.SetReceiveNow();
-            await dbContext.SaveChangesAsync();
+
+            // A scheduled job asked for by its subscription, the old way: the job runs.
+            var job = await ScheduledJobs.JobLinks.JobOf(dbContext, key);
+            if (job != null)
+            {
+                job.SetReceiveNow();
+                await dbContext.SaveChangesAsync();
+                await subScheduler.RunNow(job);
+                return null;
+            }
 
             await subScheduler.RunNow(entity);
             return null;

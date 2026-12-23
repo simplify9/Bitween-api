@@ -11,7 +11,7 @@ import type { FlowEdge, FlowGraph, FlowNode, FlowNodeKind } from "./model";
 
 export const NODE_W = 216;
 /** Uniform, so every edge can anchor at a known mid-height without measuring. */
-export const NODE_H = 92;
+export const NODE_H = 108;
 const GAP_X = 92;
 const GAP_Y = 22;
 const PAD = 28;

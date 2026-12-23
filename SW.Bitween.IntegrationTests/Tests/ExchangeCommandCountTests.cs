@@ -149,7 +149,7 @@ public class ExchangeCommandCountTests(BitweenFixture fixture, ITestOutputHelper
         var subscription = new Subscription($"Commands sub {Guid.NewGuid():N}", document.Id,
             SubscriptionType.GatewayApiCall) { Inactive = false, HandlerId = nameof(NativeTestResponder) };
         subscription.SetDictionaries(
-            new Dictionary<string, string>(), new Dictionary<string, string>(), new Dictionary<string, string>(),
+            new Dictionary<string, string>(), new Dictionary<string, string>(),
             new Dictionary<string, string>(), new Dictionary<string, string>());
         db.Add(subscription);
         await db.SaveChangesAsync();
@@ -158,7 +158,7 @@ public class ExchangeCommandCountTests(BitweenFixture fixture, ITestOutputHelper
         {
             Name = $"Commands gateway {Guid.NewGuid():N}",
             UrlName = urlName,
-            Partners = [new ApiGatewayPartner { PartnerId = partner.Id, SubscriptionId = subscription.Id }],
+            Callers = GatewayLinks.Callers((partner.Id, subscription)), Routes = GatewayLinks.Routes((partner.Id, subscription)),
         });
         await db.SaveChangesAsync();
         scope.ServiceProvider.GetRequiredService<IInfolinkCache>().Revoke();

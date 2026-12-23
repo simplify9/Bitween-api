@@ -12,17 +12,18 @@ import { AdapterConfig } from "../../../components/config/AdapterConfig";
 import type { SourceDocument } from "../../../components/config/sourceValues";
 import { MatchExpressionEditor } from "../../../components/config/MatchExpressionEditor";
 import { HealthBadge } from "../../../components/config/shared";
-import { ResponseFields } from "../../subscriptions/studio/ResponseFields";
+import { ResponseFields, type ThenCandidate } from "../../subscriptions/studio/ResponseFields";
 import { keys } from "../../../api/queryKeys";
 import { workGroupQueueName } from "../../../lib/busMessageName";
 import { ExceptionBlock } from "../../../components/ui/Exception";
-import { conditionText, type SubscriptionDraft, type RouteDraft } from "./model";
+import { conditionText, OTHERWISE, type SubscriptionDraft, type RouteDraft } from "./model";
 import { HistoryCard } from "../../../components/config/HistoryCard";
 import { Overview } from "../../subscriptions/studio/Overview";
 import { Fact } from "../../subscriptions/studio/Fact";
 import { SubscriptionRunState } from "../../subscriptions/studio/SubscriptionRunState";
 import type { EntryPoint } from "../../subscriptions/studio/model";
 import { subscriptionPath } from "../../../lib/subscriptionPaths";
+import { PanelSection } from "./PanelSection";
 
 /**
  * The panels under the canvas: the selected node's form, or the gateway's own panels when
@@ -50,7 +51,8 @@ export function Panels({
   dirty: boolean;
   height: number;
   onResize: (height: number) => void;
-  onHide: () => void;
+  /** Absent where hiding them would leave nothing to fill in: a new entry point's own panels. */
+  onHide?: () => void;
   /** Absent on the gateway's own panels - there is nothing further out to close to. */
   onClose?: () => void;
   children: React.ReactNode;
@@ -93,6 +95,7 @@ export function Panels({
           </h2>
           <p className="truncate text-[12px] text-ink-500">{description}</p>
         </div>
+        {onHide && (
         <button
           type="button"
           onClick={onHide}
@@ -106,6 +109,7 @@ export function Panels({
         >
           <PanelBottomClose className="size-4" /> Hide panels
         </button>
+        )}
         {onClose && (
           <button
             type="button"
@@ -131,19 +135,33 @@ export function RouteBody({
   informationTypeId,
   informationTypeCode,
   informationTypeFormat,
+  subscriptionType,
+  arrivals,
+  noPartner,
   disabled,
   partnerTokenSlots,
   onNewPartner,
   onEditPartner,
   onNewSubscription,
+  fallbackTakenBy,
+  fallbackScope = "gateway",
+  who,
+  options,
+  notice,
 }: {
   draft: RouteDraft;
   onChange: (patch: Partial<RouteDraft>) => void;
   promotedProperties: { key: string; path: string }[];
-  /** Routes can only run subscriptions carrying the gateway's own type. */
-  informationTypeId: number;
+  /** Routes can only run subscriptions carrying this type. */
+  informationTypeId: number | null;
   informationTypeCode: string;
   informationTypeFormat?: InformationTypeFormat;
+  /** The type of subscription a route on this kind of gateway runs. */
+  subscriptionType: SubscriptionType;
+  /** What arrives at the gateway: "messages", or "calls". */
+  arrivals: string;
+  /** What running with no partner of its own means here. */
+  noPartner: { field: string; label: string; hint: string };
   disabled: boolean;
   /**
    * Adapter slots on the subscription this route runs whose properties contain a
@@ -155,6 +173,16 @@ export function RouteBody({
   onEditPartner: (partnerId: number) => void;
   /** Absent on a saved route: only a new one can bring its own subscription with it. */
   onNewSubscription?: () => void;
+  /** The route that is already the fallback here, which stops this one being one too. */
+  fallbackTakenBy?: string;
+  /** What there is one fallback per: "caller", or the kind's own noun. */
+  fallbackScope?: string;
+  /** The kind's own rows about what the route picks up: an API route's callers, a job route's names. */
+  who?: React.ReactNode;
+  /** The kind's own rows about the route itself: whether it runs, whether it answers. */
+  options?: React.ReactNode;
+  /** Above everything: what stops the route working at all. */
+  notice?: React.ReactNode;
 }) {
   const partners = useQuery({ queryKey: keys.partners.list, queryFn: () => api.listPartners() });
   const subscriptions = useQuery({
@@ -163,56 +191,137 @@ export function RouteBody({
   });
   const canCreatePartner = useSessionCan("partners.create");
   const canCreateSubscription = useSessionCan("subscriptions.create");
+  // One of what arrives: "call", "message", "item".
+  const item = arrivals.replace(/s$/, "");
 
   const candidates = (subscriptions.data ?? []).filter(
-    (s) => s.type === "BusGateway" && s.informationTypeId === informationTypeId,
+    (s) => s.type === subscriptionType && s.informationTypeId === informationTypeId,
   );
 
+  const subscriptionMissing = draft.subscriptionId === null;
   return (
-    <div className="space-y-5">
-      <Field
-        label="Name"
-        htmlFor="bs-route-name"
-        hint="Optional. Shown on the canvas instead of the filter, e.g. what the filter means."
-      >
-        <TextInput
-          id="bs-route-name"
-          value={draft.name}
-          disabled={disabled}
-          maxLength={200}
-          placeholder={conditionText(draft.matchExpression, promotedProperties)}
-          onChange={(e) => onChange({ name: e.target.value })}
-          className="max-w-xl"
-        />
-      </Field>
-      <Field
-        label="Filter"
-        hint={`Which ${informationTypeCode} messages this route picks up. No filter picks up every one of them.`}
-      >
-        <MatchExpressionEditor
-          value={draft.matchExpression}
-          onChange={(matchExpression) => onChange({ matchExpression })}
-          properties={promotedProperties}
-          disabled={disabled}
-          informationTypeId={informationTypeId}
-          format={informationTypeFormat}
-        />
-      </Field>
-
-      <div className="grid max-w-4xl gap-5 sm:grid-cols-2">
+    <div className="space-y-4">
+      {notice}
+      <PanelSection step={1} title="What it picks up" description={`Which ${informationTypeCode} ${arrivals} come down this route.`}>
+        {who}
         <Field
-          label="Partner"
-          htmlFor="bs-partner"
-          hint="Whose {{partner.…}} values the adapters resolve against."
+          inline
+          label="Fallback"
+          hint={`Takes the ${arrivals} no other route picked up. One per ${fallbackScope}.`}
         >
+          <div className="pt-1.5" title={fallbackTakenBy && !draft.fallback ? `"${fallbackTakenBy}" is already the fallback. Only one route can be.` : undefined}>
+            <Checkbox
+              label="Fallback route"
+              description={draft.fallback ? "It has no filter of its own." : undefined}
+              title={`A fallback route runs only when none of the other routes' filters matched. One per ${fallbackScope}.`}
+              checked={draft.fallback}
+              disabled={disabled || (!draft.fallback && !!fallbackTakenBy)}
+              // A fallback has no filter of its own: the server refuses one that does.
+              onChange={(e) => onChange(e.target.checked ? { fallback: true, matchExpression: null } : { fallback: false })}
+            />
+            {fallbackTakenBy && !draft.fallback && (
+              <p className="mt-1 text-[12px] text-ink-500">"{fallbackTakenBy}" is already the fallback.</p>
+            )}
+          </div>
+        </Field>
+        {!draft.fallback && (
+          <Field inline label="Filter" hint={`No filter picks up every ${item}.`}>
+            <MatchExpressionEditor
+              value={draft.matchExpression}
+              onChange={(matchExpression) => onChange({ matchExpression })}
+              properties={promotedProperties}
+              disabled={disabled}
+              informationTypeId={informationTypeId}
+              format={informationTypeFormat}
+              item={item}
+            />
+          </Field>
+        )}
+      </PanelSection>
+
+      <PanelSection
+        step={2}
+        title="What it runs"
+        description="The subscription whose pipeline - transformation, delivery and what follows - runs on each one."
+        needed={subscriptionMissing}
+      >
+        {subscriptionMissing && onNewSubscription && canCreateSubscription && !disabled ? (
+          // A new route's first real choice: offered as two plain ways in, not a picker with a link under it.
+          <div className="grid gap-3 py-3 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={onNewSubscription}
+              title="Define its subscription here: its steps appear on the canvas to fill in, and it is saved with the route."
+              aria-label="New subscription"
+              className="flex items-start gap-3 rounded-lg border border-crimson-300 bg-white px-3.5 py-3 text-left hover:border-crimson-400 hover:bg-crimson-50/40"
+            >
+              <Plus className="mt-0.5 size-4 shrink-0 text-crimson-600" />
+              <span>
+                <span className="block text-[13.5px] font-medium text-ink-900">New subscription</span>
+                <span className="block text-[12.5px] text-ink-500">Build its pipeline on the canvas. Saved with the route.</span>
+              </span>
+            </button>
+            <div className="rounded-lg border border-ink-200 px-3.5 py-3">
+              <label htmlFor="bs-subscription" className="block text-[13.5px] font-medium text-ink-900">
+                Or one you have
+              </label>
+              <p className="mb-2 text-[12.5px] text-ink-500">Only subscriptions carrying {informationTypeCode} can run here.</p>
+              <SearchSelect
+                id="bs-subscription"
+                aria-label="Subscription"
+                value=""
+                disabled={subscriptions.isPending}
+                placeholder={candidates.length ? "Pick a subscription…" : "None carry this type yet"}
+                onChange={(v) => v !== "" && onChange({ subscriptionId: Number(v) })}
+                options={candidates.map((s) => ({ value: String(s.id), label: s.name }))}
+              />
+            </div>
+          </div>
+        ) : (
+          <Field inline label="Subscription" htmlFor="bs-subscription" hint={`Carries ${informationTypeCode}. Click its cards on the canvas to edit its steps.`}>
+            <SearchSelect
+              id="bs-subscription"
+              aria-label="Subscription"
+              value={draft.subscriptionId === null ? "" : String(draft.subscriptionId)}
+              disabled={disabled || subscriptions.isPending || (draft.subscriptionId !== null && draft.subscriptionId < 0)}
+              placeholder={draft.subscriptionId !== null && draft.subscriptionId < 0 ? "New subscription, defined on the canvas" : "Pick a subscription…"}
+              onChange={(v) => v !== "" && onChange({ subscriptionId: Number(v) })}
+              options={candidates.map((s) => ({ value: String(s.id), label: s.name }))}
+            />
+            <PanelLinks
+              view={draft.subscriptionId !== null && draft.subscriptionId > 0 ? `/subscriptions/${draft.subscriptionId}` : undefined}
+              onCreate={canCreateSubscription && !disabled && draft.subscriptionId === null ? onNewSubscription : undefined}
+              createLabel="New subscription"
+            />
+          </Field>
+        )}
+      </PanelSection>
+
+      <PanelSection step={3} title="Route details">
+        <Field
+          inline
+          label="Name"
+          htmlFor="bs-route-name"
+          hint="Optional. The card's title. Left empty, it is titled by its subscription."
+        >
+          <TextInput
+            id="bs-route-name"
+            value={draft.name}
+            disabled={disabled}
+            maxLength={200}
+            placeholder={draft.fallback ? OTHERWISE : conditionText(draft.matchExpression, promotedProperties, `Every ${item}`)}
+            onChange={(e) => onChange({ name: e.target.value })}
+          />
+        </Field>
+        <Field inline label={noPartner.field} htmlFor="bs-partner" hint="Whose {{partner.…}} values its adapters fill in.">
           <SearchSelect
             id="bs-partner"
-            aria-label="Partner"
+            aria-label={noPartner.field}
             value={draft.partner === "none" ? "none" : String(draft.partner)}
             disabled={disabled || partners.isPending}
             onChange={(v) => onChange({ partner: v === "none" ? "none" : Number(v) })}
             options={[
-              { value: "none", label: "No partner", hint: "Runs without {{partner.…}} values" },
+              { value: "none", label: noPartner.label, hint: noPartner.hint },
               ...(partners.data ?? [])
                 .filter((p) => !p.isSystem)
                 .map((p) => ({
@@ -223,9 +332,7 @@ export function RouteBody({
             ]}
           />
           <PanelLinks
-            onEdit={
-              typeof draft.partner === "number" ? () => onEditPartner(draft.partner as number) : undefined
-            }
+            onEdit={typeof draft.partner === "number" ? () => onEditPartner(draft.partner as number) : undefined}
             editLabel="Edit its values"
             onCreate={canCreatePartner && !disabled ? onNewPartner : undefined}
             createLabel="New partner"
@@ -244,28 +351,8 @@ export function RouteBody({
             </p>
           )}
         </Field>
-
-        <Field
-          label="Runs the subscription"
-          htmlFor="bs-subscription"
-          hint={`Only subscriptions carrying ${informationTypeCode} can run here.`}
-        >
-          <SearchSelect
-            id="bs-subscription"
-            aria-label="Subscription"
-            value={draft.subscriptionId === null ? "" : String(draft.subscriptionId)}
-            disabled={disabled || subscriptions.isPending}
-            placeholder="Pick a subscription…"
-            onChange={(v) => v !== "" && onChange({ subscriptionId: Number(v) })}
-            options={candidates.map((s) => ({ value: String(s.id), label: s.name }))}
-          />
-          <PanelLinks
-            view={draft.subscriptionId !== null ? `/subscriptions/${draft.subscriptionId}` : undefined}
-            onCreate={canCreateSubscription && !disabled ? onNewSubscription : undefined}
-            createLabel="New subscription"
-          />
-        </Field>
-      </div>
+        {options}
+      </PanelSection>
     </div>
   );
 }
@@ -303,8 +390,12 @@ export function SubscriptionBody({
 
   return (
     <div className="space-y-4">
-      <div className="grid max-w-5xl gap-5 sm:grid-cols-3">
-        <Field label="Name" htmlFor="bs-int-name">
+      <PanelSection
+        title="The subscription"
+        description="Name it here; its steps are the cards beside it on the canvas - click each to fill it in."
+        needed={draft.name.trim().length < 2}
+      >
+        <Field inline label="Name" htmlFor="bs-int-name" hint="At least two characters.">
           <TextInput
             id="bs-int-name"
             value={draft.name}
@@ -314,7 +405,25 @@ export function SubscriptionBody({
             onChange={(e) => onChange({ name: e.target.value })}
           />
         </Field>
-        <Field label="Work group" htmlFor="bs-int-wg" hint="Which queue lane its messages wait in.">
+        {response?.informationType && (
+          <Field inline label="Carries" htmlFor="bs-int-type" hint="What the responses it runs on are. Fixed once made.">
+            <InfoTypePicker id="bs-int-type" value={response.informationType.value} onChange={response.informationType.onChange} />
+          </Field>
+        )}
+        {response && (
+          <Field inline label="Bad responses" hint="Whether it also runs when the delivery that fed it failed.">
+            <div className="pt-1.5">
+              <Checkbox
+                label="Also run on a bad response"
+                description="On, it also gets the error bodies, so its mapper has to be able to read them."
+                checked={draft.runOnBadResponses}
+                disabled={disabled}
+                onChange={(e) => onChange({ runOnBadResponses: e.target.checked })}
+              />
+            </div>
+          </Field>
+        )}
+        <Field inline label="Work group" htmlFor="bs-int-wg" hint="Which queue lane its messages wait in.">
           <SearchSelect
             id="bs-int-wg"
             value={draft.workGroupId === null ? "" : String(draft.workGroupId)}
@@ -330,7 +439,7 @@ export function SubscriptionBody({
             }))}
           />
         </Field>
-        <Field label="Retry policy" htmlFor="bs-int-rp">
+        <Field inline label="Retry policy" htmlFor="bs-int-rp" hint="What happens when its delivery fails.">
           <SearchSelect
             id="bs-int-rp"
             value={draft.retryPolicyId === null ? "" : String(draft.retryPolicyId)}
@@ -340,38 +449,38 @@ export function SubscriptionBody({
             options={(retryPolicies.data ?? []).map((p) => ({ value: String(p.id), label: p.name }))}
           />
         </Field>
-      </div>
-
-      {response && (
-        <div className="grid max-w-5xl gap-5 sm:grid-cols-2">
-          {response.informationType && (
-            <Field label="Carries" htmlFor="bs-int-type" hint="The information type of the responses it runs on.">
-              <InfoTypePicker
-                id="bs-int-type"
-                value={response.informationType.value}
-                onChange={response.informationType.onChange}
-              />
-            </Field>
-          )}
-          <Checkbox
-            label="Also run on a bad response"
-            description="Off, it only runs when the delivery that fed it succeeded. On, it also gets the error bodies, so its mapper has to be able to read them."
-            checked={draft.runOnBadResponses}
-            disabled={disabled}
-            onChange={(e) => onChange({ runOnBadResponses: e.target.checked })}
-          />
-        </div>
-      )}
-
-      {health && (
-        <p className="flex items-center gap-2 text-[13px] text-ink-500">
-          Right now: <HealthBadge {...health} />
-        </p>
-      )}
-      {lastException && (
-        <ExceptionBlock text={lastException} title="Last error" />
-      )}
+        {health && (
+          <Field inline label="Right now">
+            <div className="pt-1.5">
+              <HealthBadge {...health} />
+            </div>
+          </Field>
+        )}
+      </PanelSection>
+      {lastException && <ExceptionBlock text={lastException} title="Last error" />}
     </div>
+  );
+}
+
+/** The validator: checks a call before anything is delivered, and refuses it with its reasons. */
+export function ValidationBody({
+  draft,
+  onChange,
+  disabled,
+}: {
+  draft: SubscriptionDraft;
+  onChange: (patch: Partial<SubscriptionDraft>) => void;
+  disabled: boolean;
+}) {
+  return (
+    <AdapterConfig
+      kind="validator"
+      adapterId={draft.validatorId}
+      properties={draft.validatorProperties}
+      onChange={(validatorId, validatorProperties) => onChange({ validatorId, validatorProperties })}
+      disabled={disabled}
+      noneLabel="None - every call goes through"
+    />
   );
 }
 
@@ -429,34 +538,43 @@ export function ResponseBody({
   onChange,
   disabled,
   candidates,
+  informationTypeId,
+  openStep,
   onNewResponseSubscription,
   onOpenResponseSubscription,
 }: {
   draft: SubscriptionDraft;
   onChange: (patch: Partial<SubscriptionDraft>) => void;
   disabled: boolean;
-  candidates: { id: number; name: string; type: SubscriptionType }[];
+  candidates: ThenCandidate[];
+  /** This subscription's own information type: the original file's. */
+  informationTypeId?: number | null;
+  /** The step open as the next hop on the canvas. */
+  openStep?: number;
   /** Draws a new response subscription as the next hop; absent where the canvas stops. */
   onNewResponseSubscription?: () => void;
-  onOpenResponseSubscription?: (id: number) => void;
+  onOpenResponseSubscription?: (id: number, step: number) => void;
 }) {
   return (
     <div className="space-y-3">
       <ResponseFields
         handlerId={draft.handlerId}
-        responseSubscriptionId={draft.responseSubscriptionId}
+        then={draft.then}
         responseMessageTypeName={draft.responseMessageTypeName}
         onChange={onChange}
         disabled={disabled}
         candidates={candidates}
+        informationTypeId={informationTypeId}
+        openStep={openStep}
         idPrefix="bs-resp"
         onNewResponseSubscription={onNewResponseSubscription}
         onOpenResponseSubscription={onOpenResponseSubscription}
       />
       {draft.handlerId !== null && (
         <p className="text-[12px] text-ink-500">
-          A bus message is a fan-out - every route bound to that message's information type picks
-          it up, on this gateway and any other.
+          A bus message is a fan-out - every gateway listening on Bitween's internal bus picks it
+          up through its routes for that message's information type, this one included if it
+          listens there.
         </p>
       )}
     </div>
@@ -524,6 +642,8 @@ export function SubscriptionPanels({
   response,
   onRestored,
   unsaved,
+  ownPage = false,
+  scheduled = false,
 }: {
   s: SubscriptionDetail;
   draft: SubscriptionDraft;
@@ -537,6 +657,10 @@ export function SubscriptionPanels({
   onRestored: () => void;
   /** This page holds unsaved changes to it, which a restore drops. */
   unsaved: boolean;
+  /** Shown on its own page - a response subscription's, an aggregation's: no link to where you are. */
+  ownPage?: boolean;
+  /** Runs on a schedule of its own - an aggregation - so its overview says when it runs next and last. */
+  scheduled?: boolean;
 }) {
   return (
     <div className="space-y-5">
@@ -551,17 +675,22 @@ export function SubscriptionPanels({
             />
           </Field>
         </div>
-        <div className="space-y-1.5">
-          <p className="text-[13px] font-medium text-ink-700">Running state</p>
-          <SubscriptionRunState s={s} onEnabledChanged={onEnabledChanged} />
-        </div>
-        <Link
-          to={subscriptionPath(s.id, s.type)}
-          className="pb-2 text-[13px] font-medium link"
-          title="Its own page, with the same panels and nothing else around them"
-        >
-          Open its page
-        </Link>
+        {/* Its own page has the switch on its toolbar already. */}
+        {!ownPage && (
+          <div className="space-y-1.5">
+            <p className="text-[13px] font-medium text-ink-700">Running state</p>
+            <SubscriptionRunState s={s} onEnabledChanged={onEnabledChanged} />
+          </div>
+        )}
+        {!ownPage && (
+          <Link
+            to={subscriptionPath(s.id, s.type)}
+            className="pb-2 text-[13px] font-medium link"
+            title="Its own page, with the same panels and nothing else around them"
+          >
+            Open its page
+          </Link>
+        )}
       </div>
       {response && (
         <Checkbox
@@ -578,7 +707,7 @@ export function SubscriptionPanels({
         set={(key, value) => onChange({ [key]: value } as Partial<SubscriptionDraft>)}
         canEdit={!disabled}
         entryPoints={entryPoints}
-        scheduled={false}
+        scheduled={scheduled}
         onRestored={onRestored}
         unsaved={unsaved}
       />
@@ -588,7 +717,7 @@ export function SubscriptionPanels({
 
 /** A route's own history: its filter, partner, name and subscription changes. */
 export function RouteHistory({ routeId }: { routeId: number }) {
-  return <HistoryCard entityName="BusGatewayRoute" entityKey={routeId} />;
+  return <HistoryCard entityName="Route" entityKey={routeId} />;
 }
 
 /**
@@ -608,7 +737,7 @@ export function GatewayPanels({
 }) {
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-start gap-x-10 gap-y-4 border-b border-ink-200 px-1 pb-5">
+      <div className="flex flex-wrap items-start gap-x-10 gap-y-4 px-1 pb-2">
         <Fact label="Carries">
           <Link to={`/information-types/${gateway.informationTypeId}`} className="hover:link">
             {informationTypeCode}
@@ -642,7 +771,6 @@ export function GatewayPanels({
         </Fact>
         <Fact label="State">{gateway.inactive ? "Off" : "Running"}</Fact>
       </div>
-      <HistoryCard entityName="BusGateway" entityKey={gateway.id} />
     </div>
   );
 }

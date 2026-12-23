@@ -14,10 +14,60 @@ namespace SW.Bitween.Model
         GatewayApiCall = 16,
         BusGateway = 32,
         /// <summary>
-        /// Runs on what another subscription's delivery handed back, and on nothing else: its only
-        /// entry point is being named as that subscription's <c>ResponseSubscriptionId</c>.
+        /// Runs on what another subscription's delivery handed on, and on nothing else: its only
+        /// entry point is being one of that subscription's <c>Then</c> steps.
         /// </summary>
         Response = 64,
+    }
+
+    /// <summary>What a Then step hands to the subscription it runs.</summary>
+    public enum ThenPassOn
+    {
+        /// <summary>The reply the delivery got back. Nothing runs when there was none.</summary>
+        Reply = 0,
+        /// <summary>The file the delivery was given, as it arrived - before any mapping. Runs whether or not there was a reply.</summary>
+        Original = 1,
+    }
+
+    /// <summary>
+    /// One thing that runs after a subscription delivers. A delivery runs every step whose condition
+    /// matches, side by side.
+    /// </summary>
+    public class ThenStep
+    {
+        public const int NameMaxLength = 200;
+
+        /// <summary>Set on a read. Ignored on a save: the list sent is the list kept.</summary>
+        public int? Id { get; set; }
+
+        /// <summary>Optional label, shown instead of the condition.</summary>
+        public string? Name { get; set; }
+
+        /// <summary>The response subscription it runs. Ignored when <see cref="NewSubscription"/> is sent.</summary>
+        public int SubscriptionId { get; set; }
+
+        /// <summary>
+        /// A response subscription to create and run here, in the same save. Its <c>DocumentId</c> is
+        /// the information type of what is passed on.
+        /// </summary>
+        public InlineIntegrationCreate? NewSubscription { get; set; }
+
+        /// <summary>Set on a read.</summary>
+        public string? SubscriptionName { get; set; }
+
+        public ThenPassOn PassOn { get; set; }
+
+        /// <summary>
+        /// Read from the file passed on, by the promoted properties of the information type of the
+        /// subscription it runs. Null runs it every time.
+        /// </summary>
+        public IPropertyMatchSpecification? MatchExpression { get; set; }
+
+        /// <summary>The partner it runs as. Null: the partner of the delivery it follows.</summary>
+        public int? PartnerId { get; set; }
+
+        /// <summary>Runs only when none of the other steps' conditions matched. One per delivery; no condition of its own.</summary>
+        public bool Fallback { get; set; }
     }
 
     public class SubscriptionReceiveNow
@@ -65,6 +115,9 @@ namespace SW.Bitween.Model
     {
         public int SubscriptionId { get; set; }
 
+        /// <summary>The scheduled job this is about; null for an aggregation.</summary>
+        public int? ScheduledJobId { get; set; }
+
         /// <summary>Finished runs in the recent window - in-progress runs are excluded, being neither.</summary>
         public int RecentTotal { get; set; }
 
@@ -102,6 +155,10 @@ namespace SW.Bitween.Model
         public bool? ResponseBad { get; set; }
         /// <summary>Null when the document type promotes nothing.</summary>
         public IDictionary<string, string>? PromotedProperties { get; set; }
+
+        /// <summary>The subscription it ran through: on a scheduled job, the route the item went to.</summary>
+        public int? SubscriptionId { get; set; }
+        public string? SubscriptionName { get; set; }
     }
 
     public class ReceiveAttemptModel
@@ -114,11 +171,18 @@ namespace SW.Bitween.Model
         /// <summary>Null unless the attempt failed.</summary>
         public string? ErrorMessage { get; set; }
         public ICollection<ReceiveAttemptExchangeRef> Exchanges { get; set; } = [];
+
+        /// <summary>A scheduled job's run: the items no route took, by name, whatever the job then did with them.</summary>
+        public ICollection<string> Unrouted { get; set; } = [];
     }
 
     public class SearchReceiveAttemptsModel
     {
+        /// <summary>An aggregation, or a scheduled job by its subscription as before. Ignored when <see cref="ScheduledJobId"/> is set.</summary>
         public int SubscriptionId { get; set; }
+
+        /// <summary>A scheduled job's runs.</summary>
+        public int? ScheduledJobId { get; set; }
         public ReceiveOutcome? Outcome { get; set; }
         public int? Offset { get; set; }
         public int? Limit { get; set; }
@@ -163,6 +227,9 @@ namespace SW.Bitween.Model
     public class SubscriptionScheduleHealthModel
     {
         public int SubscriptionId { get; set; }
+
+        /// <summary>The scheduled job this is about; null for an aggregation.</summary>
+        public int? ScheduledJobId { get; set; }
 
         /// <summary>Schedules configured on the subscription.</summary>
         public int ScheduleCount { get; set; }
@@ -251,11 +318,26 @@ namespace SW.Bitween.Model
         /// empty collection asks for none, which SetSchedules refuses on a Receiving type.
         /// </summary>
         public ICollection<ScheduleView>? Schedules { get; set; }
+
+        /// <summary>
+        /// What runs after a delivery. Null on a save leaves the steps as they are; a list - empty
+        /// included - replaces them. When the list sent is the one read back unchanged, a change to
+        /// <see cref="ResponseSubscriptionId"/> is applied instead, so reading a subscription, changing
+        /// its response link and saving it whole keeps working.
+        /// </summary>
+        public List<ThenStep>? Then { get; set; }
+
+        /// <summary>
+        /// The one Then step that hands on the reply, every time, as the delivery's partner - what a
+        /// response link was before Then steps. Read: set only when that is the subscription's single
+        /// step. Saved: replaces that step, or adds it to a subscription with none; refused on one with
+        /// any other kind of step, which <see cref="Then"/> edits instead.
+        /// </summary>
         public int? ResponseSubscriptionId { get; set; }
 
         /// <summary>
         /// A response subscription to create and hand the response to, in the same transaction as
-        /// this one - instead of <see cref="ResponseSubscriptionId"/>, never with it. Its
+        /// this one - instead of <see cref="ResponseSubscriptionId"/>, never with it or with <see cref="Then"/>. Its
         /// <c>DocumentId</c> is the information type of the responses it runs on.
         /// </summary>
         public InlineIntegrationCreate? NewResponseSubscription { get; set; }
@@ -340,6 +422,12 @@ namespace SW.Bitween.Model
         public int Id { get; set; }
         public string DocumentName { get; set; } = null!;
         public bool? IsRunning { get; set; }
+
+        /// <summary>
+        /// The deliveries' own run of failures. Differs from <see cref="SubscriptionUpdate.ConsecutiveFailures"/>
+        /// only for a scheduled job's subscription, where that one is the job's failed runs.
+        /// </summary>
+        public int DeliveryFailures { get; set; }
 
         /// <summary>
         /// The global values and partner properties its adapters reference. The list leaves the

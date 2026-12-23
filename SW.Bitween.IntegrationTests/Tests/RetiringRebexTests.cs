@@ -57,11 +57,10 @@ public class RetiringRebexTests(BitweenFixture fixture)
         await using var scope = fixture.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
         var lowered = Rebex.Select(r => r.ToLower()).ToList();
-        foreach (var s in await db.Set<Subscription>().Where(s => lowered.Contains(s.ReceiverId.ToLower()) || lowered.Contains(s.HandlerId.ToLower())).ToListAsync())
-        {
-            if (lowered.Contains(s.ReceiverId?.ToLower())) s.ReceiverId = null;
-            if (lowered.Contains(s.HandlerId?.ToLower())) s.HandlerId = null;
-        }
+        foreach (var s in await db.Set<Subscription>().Where(s => lowered.Contains(s.HandlerId.ToLower())).ToListAsync())
+            s.HandlerId = null;
+        foreach (var j in await db.Set<Domain.ScheduledJobs.ScheduledJob>().Where(j => lowered.Contains(j.ReceiverId.ToLower())).ToListAsync())
+            j.ReceiverId = null;
         foreach (var n in await db.Set<Notifier>().Where(n => lowered.Contains(n.HandlerId.ToLower())).ToListAsync())
             n.HandlerId = null;
         await db.Set<NotificationChannel>().Where(c => lowered.Contains(c.HandlerId.ToLower())).ExecuteDeleteAsync();
@@ -81,9 +80,16 @@ public class RetiringRebexTests(BitweenFixture fixture)
         await db.SaveChangesAsync();
         var subscription = new Subscription(Unique("Rebex sub"), document.Id, SubscriptionType.Internal, partner.Id)
         {
-            ReceiverId = receiverId, HandlerId = handlerId, Inactive = inactive,
+            HandlerId = handlerId, Inactive = inactive,
         };
         db.Set<Subscription>().Add(subscription);
+        // A receiver is a scheduled job's, kept under the subscription's id as a job moved out of one is.
+        if (receiverId != null)
+        {
+            var job = new Domain.ScheduledJobs.ScheduledJob(subscription.Name, document.Id) { ReceiverId = receiverId, Inactive = inactive };
+            job.Routes.Add(new Domain.Gateway.Route { Subscription = subscription });
+            db.Add(job);
+        }
         await db.SaveChangesAsync();
         return subscription.Id;
     }
@@ -93,8 +99,10 @@ public class RetiringRebexTests(BitweenFixture fixture)
         await using var scope = fixture.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
         var s = await db.Set<Subscription>().SingleAsync(s => s.Id == subscriptionId);
-        s.ReceiverId = null;
         s.HandlerId = null;
+        foreach (var job in await db.Set<Domain.ScheduledJobs.ScheduledJob>()
+                     .Where(j => j.Routes.Any(r => r.SubscriptionId == subscriptionId)).ToListAsync())
+            job.ReceiverId = null;
         await db.SaveChangesAsync();
     }
 

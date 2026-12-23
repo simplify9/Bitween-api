@@ -46,16 +46,17 @@ test("a response subscription made on its page and picked on a delivering subscr
   let responseId: number | null = null;
 
   try {
-    // The response subscription, on its own page.
+    // The response subscription, on its canvas before it exists: name and type on its first card,
+    // its delivery on the pipeline beside it.
     const responseName = `Playwright Label Store ${s}`;
     await page.goto("response-subscriptions");
     await page.getByRole("button", { name: "New response subscription" }).first().click();
-    await page.fill("#nr-name", responseName);
+    await page.fill("#rs-name", responseName);
     await pickOption(page, "Information type", new RegExp(SEED.informationType));
-    // Delivery is the step that is open to begin with.
+    await page.getByRole("button", { name: /^Delivery/ }).filter({ hasText: "Needed" }).first().click();
     await pickOption(page, "handler adapter", "NativeHttpHandler");
     await page.locator("#prop-Url").fill(labelStore.url);
-    await page.getByRole("button", { name: "Create response subscription" }).click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page).toHaveURL(SUBSCRIPTION_PAGE);
     responseId = Number(new URL(page.url()).pathname.split("/").pop());
 
@@ -78,11 +79,15 @@ test("a response subscription made on its page and picked on a delivering subscr
     // Hand its answer to the response subscription, on its Response step.
     await page.goto(`subscriptions/${feederId}`);
     await page.getByRole("button", { name: /^Response/ }).click();
-    await pickOption(page, "Hand the response to", responseName);
+    // A Then step running it, handing on the reply.
+    await page.getByRole("button", { name: /^Add/ }).first().click();
+    await page.getByRole("button", { name: /Run a response subscription/ }).click();
+    await pickOption(page, "Then step 1: response subscription", responseName);
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect(page.getByRole("button", { name: "Save changes" })).toHaveCount(0);
     await page.reload();
-    await expect(page.getByRole("combobox", { name: "Hand the response to" })).toHaveValue(responseName);
+    // Saved, the step is folded to one line naming what it runs.
+    await expect(page.getByRole("group", { name: "Then step 1" }).getByText(responseName)).toBeVisible();
     expect((await api.get<{ responseSubscriptionId: number | null }>(`/subscriptions/${feederId}`)).responseSubscriptionId).toBe(
       responseId,
     );

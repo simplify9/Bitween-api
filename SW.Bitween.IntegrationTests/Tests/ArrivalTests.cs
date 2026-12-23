@@ -128,19 +128,20 @@ public class ArrivalTests(BitweenFixture fixture)
             docId = doc.Id;
             var target = new Subscription(Unique("Arrival response target"), docId, SubscriptionType.Response)
                 { Inactive = false, HandlerId = Responder };
-            target.SetDictionaries(Props(("Url", "http://host")), Props(), Props(), Props(), Props());
+            target.SetDictionaries(Props(("Url", "http://host")), Props(), Props(), Props());
             db.Add(target);
             await db.SaveChangesAsync();
             targetId = target.Id;
             var source = new Subscription(Unique("Arrival response source"), docId, SubscriptionType.BusGateway)
-                { Inactive = false, HandlerId = Responder, ResponseSubscriptionId = targetId };
-            source.SetDictionaries(Props(("Body", "{\"ok\":true}")), Props(), Props(), Props(), Props());
+                { Inactive = false, HandlerId = Responder };
+            source.SetDictionaries(Props(("Body", "{\"ok\":true}")), Props(), Props(), Props());
             db.Add(source);
+            db.Add(new Route { AfterSubscription = source, SubscriptionId = targetId });
             var gateway = new BusGateway { Name = Unique("Arrival response bus"), DocumentId = docId };
             db.Add(gateway);
             await db.SaveChangesAsync();
             sourceId = source.Id;
-            db.Add(new BusGatewayRoute { BusGatewayId = gateway.Id, SubscriptionId = sourceId });
+            db.Add(new Route { BusGatewayId = gateway.Id, SubscriptionId = sourceId });
             await db.SaveChangesAsync();
         }
 
@@ -219,6 +220,34 @@ public class ArrivalTests(BitweenFixture fixture)
         Assert.Equal(1, (await Row(arrivalId)).OnHold);
     }
 
+    [Fact]
+    public async Task Exchanges_from_before_arrivals_are_listed_on_their_own()
+    {
+        var (docId, _) = await Routes(2, failing: 1);
+        var arrival = await Submit(docId);
+        foreach (var x in (await ExchangesOf(arrival.Id)).Where(x => x.SubscriptionId != null)) await Run(x.Id);
+        var exchanges = await ExchangesOf(arrival.Id);
+        // As an upgrade leaves them: no arrival recorded.
+        await using (var scope = fixture.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+            await db.Set<Xchange>().Where(x => x.ArrivalId == arrival.Id)
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.ArrivalId, (string)null));
+            await db.Set<Arrival>().Where(a => a.Id == arrival.Id).ExecuteDeleteAsync();
+        }
+
+        var rows = await GroupedRows($"DocumentId:1:{docId}");
+        Assert.Equal(exchanges.Select(x => x.Id).Order(), rows.Select(r => r.Id).Order());
+        Assert.All(rows, r => Assert.Equal(("Exchange", r.Id), (r.Kind, r.XchangeId)));
+        var failing = exchanges.Single(x => x.SubscriptionId != null && x.Status == XchangeStatus.Failed);
+        Assert.Equal("Failed", rows.Single(r => r.Id == failing.Id).Status);
+        Assert.Equal(0, rows.Single(r => r.Id == exchanges.Single(x => x.SubscriptionId == null).Id).Deliveries);
+
+        Assert.Equal([failing.Id], await Grouped("StatusFilter:1:3", $"DocumentId:1:{docId}"));
+        Assert.DoesNotContain(failing.Id, await Grouped("StatusFilter:1:1", $"DocumentId:1:{docId}"));
+        Assert.Equal(2, (await Grouped("StatusFilter:1:1", $"DocumentId:1:{docId}")).Length);
+    }
+
     // --- arrange and run ---
 
     /// <summary>
@@ -242,14 +271,14 @@ public class ArrivalTests(BitweenFixture fixture)
             if (i == failing)
             {
                 sub.MapperId = "NativeMapper";
-                sub.SetDictionaries(Props(), Props(("MappingRules", "")), Props(), Props(), Props());
+                sub.SetDictionaries(Props(), Props(("MappingRules", "")), Props(), Props());
             }
             if (i == paused) sub.Pause();
             subs.Add(sub);
         }
         db.AddRange(subs);
         await db.SaveChangesAsync();
-        db.AddRange(subs.Select(s => new BusGatewayRoute { BusGatewayId = gateway.Id, SubscriptionId = s.Id }));
+        db.AddRange(subs.Select(s => new Route { BusGatewayId = gateway.Id, SubscriptionId = s.Id }));
         await db.SaveChangesAsync();
         return (doc.Id, subs.Select(s => s.Id).ToArray());
     }
@@ -299,7 +328,28 @@ public class ArrivalTests(BitweenFixture fixture)
             .Handle(arrivalId);
     }
 
-    private async Task<string[]> Grouped(params string[] filters)
+    [Fact]
+    public async Task The_deliveries_of_a_page_of_arrivals_are_read_in_one_search()
+    {
+        var (docId, subs) = await Routes(2);
+        var first = await Submit(docId);
+        var second = await Submit(docId);
+
+        await using var scope = fixture.CreateScope();
+        var search = new SW.Bitween.Resources.Xchanges.Search(scope.ServiceProvider.GetRequiredService<BitweenDbContext>(),
+            scope.ServiceProvider.GetRequiredService<XchangeService>(), scope.Superuser());
+        var response = (SearchyResponse<XchangeRow>)await search.Handle(
+            new SearchyRequest([$"ArrivalId:9:text|{first.Id}|{second.Id}", "LatestOnly:1:true"]) { PageSize = 50 });
+
+        var rows = response.Result.Where(r => r.SubscriptionId != null).ToList();
+        Assert.Equal(4, rows.Count);
+        Assert.Equal(new[] { first.Id, second.Id }.Order(), rows.Select(r => r.ArrivalId).Distinct().Order());
+    }
+
+    private async Task<string[]> Grouped(params string[] filters) =>
+        (await GroupedRows(filters)).Select(r => r.Id).ToArray();
+
+    private async Task<List<ArrivalRow>> GroupedRows(params string[] filters)
     {
         await using var scope = fixture.CreateScope();
         var sp = scope.ServiceProvider;
@@ -309,7 +359,7 @@ public class ArrivalTests(BitweenFixture fixture)
         var response = (SearchyResponse<ArrivalRow>)await ActivatorUtilities.CreateInstance<Resources.Arrivals.Search>(sp)
             .Handle(new SearchyRequest(filters) { PageSize = 50, CountRows = true });
         Assert.Equal(response.Result.Count(), response.TotalCount);
-        return response.Result.Select(r => r.Id).ToArray();
+        return response.Result.ToList();
     }
 
     private static Dictionary<string, string> Props(params (string Key, string Value)[] pairs) =>

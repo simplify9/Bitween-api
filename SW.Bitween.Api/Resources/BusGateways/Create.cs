@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 
 namespace SW.Bitween.Resources.BusGateways
 {
-public class Create(BitweenDbContext dbContext, RequestContext requestContext, IInfolinkCache cache)
+public class Create(BitweenDbContext dbContext, RequestContext requestContext, IInfolinkCache cache, EntryPointRevisions revisions = null)
         : ICommandHandler<BusGatewayCreate, object>
     {
         private readonly BitweenDbContext _dbContext = dbContext;
@@ -32,10 +32,14 @@ public class Create(BitweenDbContext dbContext, RequestContext requestContext, I
                 Endpoint = model.DataSourceId == null ? null : model.Endpoint,
                 EndpointProperties = model.EndpointProperties ?? new()
             };
+            Services.EntryCheck.Apply(entity, model.Checks);
 
             _dbContext.Add(entity);
             await _dbContext.SaveChangesAsync();
+            // This node's cache now, even if the broadcast to the others fails.
+            cache.Revoke();
             await cache.BroadcastRevoke();
+            await (revisions?.RecordAsync(EntryPointKind.BusGateway, entity.Id) ?? System.Threading.Tasks.Task.CompletedTask);
             return entity.Id;
         }
 

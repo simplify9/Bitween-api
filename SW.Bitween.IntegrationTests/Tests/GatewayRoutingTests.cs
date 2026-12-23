@@ -77,7 +77,7 @@ public class GatewayRoutingTests(BitweenFixture fixture)
             await db.SaveChangesAsync();
 
             // No MatchExpression at all - the "send me everything on this type" route.
-            db.Set<BusGatewayRoute>().Add(new BusGatewayRoute
+            db.Set<Route>().Add(new Route
             {
                 BusGatewayId = gateway.Id,
                 SubscriptionId = integration.Id,
@@ -112,14 +112,14 @@ public class GatewayRoutingTests(BitweenFixture fixture)
             jordan = jordanIntegration.Id;
             emirates = emiratesIntegration.Id;
 
-            db.Set<BusGatewayRoute>().AddRange(
-                new BusGatewayRoute
+            db.Set<Route>().AddRange(
+                new Route
                 {
                     BusGatewayId = gateway.Id,
                     SubscriptionId = jordan,
                     MatchExpression = new OneOfSpec("country", ["JO"]),
                 },
-                new BusGatewayRoute
+                new Route
                 {
                     BusGatewayId = gateway.Id,
                     SubscriptionId = emirates,
@@ -134,6 +134,40 @@ public class GatewayRoutingTests(BitweenFixture fixture)
         // one that lets nothing through, and only checking both sides catches it.
         Assert.Contains(result.GatewayHits, h => h.SubscriptionId == jordan);
         Assert.DoesNotContain(result.GatewayHits, h => h.SubscriptionId == emirates);
+    }
+
+    [Fact]
+    public async Task A_gateways_fallback_takes_only_the_messages_none_of_its_other_routes_took()
+    {
+        int docId, jordan, rest;
+
+        await using (var scope = fixture.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+            docId = await OrdersDocument(db, "Routing with a fallback");
+
+            var jordanIntegration = BusGatewayIntegration(Unique("Jordan pipeline"), docId);
+            var restIntegration = BusGatewayIntegration(Unique("Everything else"), docId);
+            db.Set<Subscription>().AddRange(jordanIntegration, restIntegration);
+            var gateway = new BusGateway { Name = Unique("Fallback bus"), DocumentId = docId };
+            db.Set<BusGateway>().Add(gateway);
+            await db.SaveChangesAsync();
+
+            jordan = jordanIntegration.Id;
+            rest = restIntegration.Id;
+            db.Set<Route>().AddRange(
+                new Route { BusGatewayId = gateway.Id, SubscriptionId = jordan, MatchExpression = new OneOfSpec("country", ["JO"]) },
+                new Route { BusGatewayId = gateway.Id, SubscriptionId = rest, Fallback = true });
+            await db.SaveChangesAsync();
+        }
+
+        var fromJordan = await Dispatch(docId, "{\"country\":\"JO\",\"channel\":\"web\"}");
+        Assert.Contains(fromJordan.GatewayHits, h => h.SubscriptionId == jordan);
+        Assert.DoesNotContain(fromJordan.GatewayHits, h => h.SubscriptionId == rest);
+
+        var fromElsewhere = await Dispatch(docId, "{\"country\":\"AE\",\"channel\":\"web\"}");
+        Assert.Contains(fromElsewhere.GatewayHits, h => h.SubscriptionId == rest);
+        Assert.DoesNotContain(fromElsewhere.GatewayHits, h => h.SubscriptionId == jordan);
     }
 
     [Fact]
@@ -158,7 +192,7 @@ public class GatewayRoutingTests(BitweenFixture fixture)
             integrationId = integration.Id;
             partnerId = partner.Id;
 
-            db.Set<BusGatewayRoute>().Add(new BusGatewayRoute
+            db.Set<Route>().Add(new Route
             {
                 BusGatewayId = gateway.Id,
                 SubscriptionId = integrationId,
@@ -195,7 +229,7 @@ public class GatewayRoutingTests(BitweenFixture fixture)
             integrationId = integration.Id;
             gatewayId = gateway.Id;
 
-            db.Set<BusGatewayRoute>().Add(new BusGatewayRoute
+            db.Set<Route>().Add(new Route
             {
                 BusGatewayId = gatewayId,
                 SubscriptionId = integrationId,

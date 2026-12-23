@@ -153,7 +153,7 @@ public class SubscriptionLifecycleTests(BitweenFixture fixture)
             db.Set<BusGateway>().Add(gateway);
             await db.SaveChangesAsync();
 
-            db.Set<BusGatewayRoute>().Add(new BusGatewayRoute { BusGatewayId = gateway.Id, SubscriptionId = id });
+            db.Set<Route>().Add(new Route { BusGatewayId = gateway.Id, SubscriptionId = id });
             await db.SaveChangesAsync();
         }
 
@@ -204,12 +204,12 @@ public class SubscriptionLifecycleTests(BitweenFixture fixture)
             var gateway = new BusGateway { Name = "First bus", DocumentId = documentId };
             db.Set<BusGateway>().Add(gateway);
             await db.SaveChangesAsync();
-            db.Set<BusGatewayRoute>().Add(new BusGatewayRoute { BusGatewayId = gateway.Id, SubscriptionId = id });
+            db.Set<Route>().Add(new Route { BusGatewayId = gateway.Id, SubscriptionId = id });
 
             var second = new BusGateway { Name = "Second bus", DocumentId = documentId };
             db.Set<BusGateway>().Add(second);
             await db.SaveChangesAsync();
-            db.Set<BusGatewayRoute>().Add(new BusGatewayRoute { BusGatewayId = second.Id, SubscriptionId = id });
+            db.Set<Route>().Add(new Route { BusGatewayId = second.Id, SubscriptionId = id });
 
             await db.SaveChangesAsync();
         }
@@ -244,23 +244,22 @@ public class SubscriptionLifecycleTests(BitweenFixture fixture)
     public async Task Deleting_a_scheduled_job_removes_its_triggers()
     {
         var (documentId, _) = await Groundwork();
-        int id;
+        int id, jobId;
         await using (var scope = fixture.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
-            var subscription = new Subscription(Unique("Scheduled"), documentId);
-            subscription.SetSchedules([new Schedule(Recurrence.Daily, TimeSpan.FromHours(3))]);
-            subscription.Inactive = false;
-            db.Add(subscription);
+            var (job, subscription) = await JobSetup.AddAsync(db, documentId, null, withSchedule: false);
+            job.SetSchedules([new Schedule(Recurrence.Daily, TimeSpan.FromHours(3))]);
             await db.SaveChangesAsync();
-            id = subscription.Id;
-            await scope.ServiceProvider.GetRequiredService<SubscriptionSchedulerService>().ScheduleAll(subscription);
+            (id, jobId) = (subscription.Id, job.Id);
+            await scope.ServiceProvider.GetRequiredService<SubscriptionSchedulerService>().ScheduleAll(job);
         }
 
         var schedules = (RecordingScheduleRepository)fixture.CreateScope().ServiceProvider.GetRequiredService<IScheduleRepository>();
-        var key = ScheduleToCronExtension.ScheduleKeyFor("receiver", id, new Schedule(Recurrence.Daily, TimeSpan.FromHours(3)));
+        var key = ScheduleToCronExtension.ScheduleKeyFor("receiver", jobId, new Schedule(Recurrence.Daily, TimeSpan.FromHours(3)));
         Assert.True(schedules.Scheduled.ContainsKey(key));
 
+        // Deleted the old way, by the subscription it ran: the job that only ran it goes, and its triggers.
         await Delete(id);
 
         Assert.False(schedules.Scheduled.ContainsKey(key));

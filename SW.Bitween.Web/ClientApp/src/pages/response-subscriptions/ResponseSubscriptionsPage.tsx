@@ -185,7 +185,7 @@ export function ResponseSubscriptionsPage() {
               headerTitle: "The subscriptions that hand it their delivery's response. With none, it never runs.",
               wrap: true,
               cell: (r) => {
-                const feeders = setups.filter((s) => s.responseSubscriptionId === r.id);
+                const feeders = setups.filter((s) => s.then.some((t) => t.subscriptionId === r.id));
                 if (feeders.length === 0) return <ProblemText plain>Nothing</ProblemText>;
                 return (
                   <LinkListCell

@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using SW.Bitween.Domain;
 using SW.Bitween.Domain.Gateway;
+using SW.Bitween.Services;
 using SW.PrimitiveTypes;
 
 namespace SW.Bitween;
@@ -66,10 +67,16 @@ public class InMemoryBitweenCache(IMemoryCache memoryCache, IServiceScopeFactory
             var cachedWorkGroups = await repo.Set<WorkGroup>().AsNoTracking().ToArrayAsync();
             var cachedGlobalValues = await repo.Set<GlobalAdapterValuesSet>().AsNoTracking().ToArrayAsync();
             var cachedBusGateways = await repo.Set<BusGateway>().Include(g => g.Routes).AsNoTracking().ToArrayAsync();
-            // Partners with their keys, and API gateways with the partners attached to them: every
-            // gateway call and every exchange with a partner read these from the database.
+            // Every delivery reads its subscription's Then steps.
+            var cachedThen = (await repo.Set<Route>().AsNoTracking().Where(r => r.AfterSubscriptionId != null)
+                    .OrderBy(r => r.Id).ToArrayAsync())
+                .GroupBy(r => r.AfterSubscriptionId!.Value).ToDictionary(g => g.Key, g => g.ToArray());
+            // Partners with their keys, and API gateways with their callers and routes: every gateway
+            // call and every exchange with a partner read these from the database.
             var cachedPartners = await repo.Set<Partner>().AsNoTracking().ToArrayAsync();
-            var cachedApiGateways = await repo.Set<ApiGateway>().Include(g => g.Partners).AsNoTracking().ToArrayAsync();
+            var cachedApiGateways = await repo.Set<ApiGateway>().Include(g => g.Callers)
+                .Include(g => g.Routes.OrderBy(r => r.Id)).ThenInclude(r => r.Callers)
+                .AsSplitQuery().AsNoTracking().ToArrayAsync();
             // A partner's mapping that reads a global value ours no longer sends is set aside, and the
             // partner gets ours, until they change theirs. Checked here because every change to a
             // subscription or a partner mapping reloads this.
@@ -79,13 +86,37 @@ public class InMemoryBitweenCache(IMemoryCache memoryCache, IServiceScopeFactory
                 .Where(s => mappedIds.Contains(s.Id))
                 .ToDictionaryAsync(s => s.Id, s => s.MapperProperties);
             var partnersById = cachedPartners.ToDictionary(p => p.Id);
+            // Every delivery a route started is checked against its entry point's checks. Only the
+            // checks of a job, not its receiver settings, which hold secrets.
+            var jobChecks = await repo.Set<Domain.ScheduledJobs.ScheduledJob>().AsNoTracking()
+                .Select(j => new
+                {
+                    Checks = new StoredEntryChecks { Name = j.Name, SchemaCheck = j.SchemaCheck, CheckRules = j.CheckRules },
+                    RouteIds = j.Routes.Select(r => r.Id).ToList(),
+                })
+                .ToArrayAsync();
+            var routeEntries = new Dictionary<int, RouteEntry>();
+            foreach (var g in cachedBusGateways)
+            {
+                var checks = new RouteEntry(RouteEntryKind.BusGateway, EntryCheck.For(g));
+                foreach (var r in g.Routes ?? []) routeEntries[r.Id] = checks;
+            }
+            foreach (var r in cachedApiGateways.SelectMany(g => g.Routes ?? []))
+                routeEntries[r.Id] = new RouteEntry(RouteEntryKind.ApiGateway, null);
+            foreach (var j in jobChecks)
+            {
+                var checks = new RouteEntry(RouteEntryKind.ScheduledJob, EntryCheck.For(j.Checks));
+                foreach (var id in j.RouteIds) routeEntries[id] = checks;
+            }
+            foreach (var r in cachedThen.Values.SelectMany(steps => steps))
+                routeEntries[r.Id] = new RouteEntry(RouteEntryKind.ThenStep, EffectiveChecks.SchemaOnly);
             // And one reading a partner property they may no longer see, which ours doesn't read.
             var cachedPartnerMappings = partnerMappings
                 .Where(m => PartnerMappingRules.Fits(m, oursById.GetValueOrDefault(m.SubscriptionId),
                     PartnerPortalAccess.VisibleKeys(partnersById.GetValueOrDefault(m.PartnerId))))
                 .ToDictionary(m => (m.SubscriptionId, m.PartnerId));
-            foreach (var attachment in cachedApiGateways.SelectMany(g => g.Partners ?? []))
-                attachment.Partner = partnersById.GetValueOrDefault(attachment.PartnerId);
+            foreach (var caller in cachedApiGateways.SelectMany(g => g.Callers ?? []))
+                caller.Partner = partnersById.GetValueOrDefault(caller.PartnerId);
 
             if (Volatile.Read(ref _generation) != generation && attempt < MaxLoadAttempts - 1)
             {
@@ -102,9 +133,11 @@ public class InMemoryBitweenCache(IMemoryCache memoryCache, IServiceScopeFactory
             _cache.Set(nameof(WorkGroup), cachedWorkGroups, span);
             _cache.Set(nameof(GlobalAdapterValuesSet), cachedGlobalValues, span);
             _cache.Set(nameof(BusGateway), cachedBusGateways, span);
+            _cache.Set(ThenKey, cachedThen, span);
             _cache.Set(nameof(Partner), partnersById, span);
             _cache.Set(nameof(ApiGateway), cachedApiGateways, span);
             _cache.Set(nameof(PartnerMapping), cachedPartnerMappings, span);
+            _cache.Set(nameof(RouteEntry), routeEntries, span);
             return;
         }
     }
@@ -123,9 +156,14 @@ public class InMemoryBitweenCache(IMemoryCache memoryCache, IServiceScopeFactory
     /// <summary>A cached set, loading every set first when it has expired or been revoked.</summary>
     private async Task<T> Cached<T>(string name)
     {
-        if (_cache.TryGetValue(name, out T cached)) return cached;
-        await Load();
-        return _cache.Get<T>(name);
+        // A revoke can clear the sets between the load storing them and this reading them back: then
+        // it loads again, rather than handing back nothing.
+        for (var attempt = 0; ; attempt++)
+        {
+            if (_cache.TryGetValue(name, out T cached)) return cached;
+            if (attempt == MaxLoadAttempts) throw new InvalidOperationException($"The cached {name} kept being cleared while it loaded.");
+            await Load();
+        }
     }
 
     public async Task<Document[]> ListDocumentsAsync() => await Cached<Document[]>(nameof(Document));
@@ -150,10 +188,24 @@ public class InMemoryBitweenCache(IMemoryCache memoryCache, IServiceScopeFactory
                ?? gateways.FirstOrDefault(g => string.Equals(g.UrlName, urlName, StringComparison.OrdinalIgnoreCase));
     }
 
-    public Task<BusGatewayRoute[]> ListBusGatewayRoutesByDocumentAsync(int documentId) =>
+    const string ThenKey = "Then";
+
+    public async Task<IReadOnlySet<int>> BusGatewaysFedByAsync(int documentId, int? brokerGatewayId) =>
+        brokerGatewayId is { } id
+            ? new HashSet<int> { id }
+            : (await Cached<BusGateway[]>(nameof(BusGateway)))
+            .Where(g => g.DocumentId == documentId && g.DataSourceId == null).Select(g => g.Id).ToHashSet();
+
+    public async Task<RouteEntry> RouteEntryAsync(int routeId) =>
+        (await Cached<Dictionary<int, RouteEntry>>(nameof(RouteEntry))).GetValueOrDefault(routeId);
+
+    public async Task<Route[]> ListThenStepsAsync(int subscriptionId) =>
+        (await Cached<Dictionary<int, Route[]>>(ThenKey)).GetValueOrDefault(subscriptionId) ?? [];
+
+    public Task<Route[]> ListBusGatewayRoutesByDocumentAsync(int documentId) =>
         ListBusGatewayRoutesByDocumentAsync(documentId, null);
 
-    public async Task<BusGatewayRoute[]> ListBusGatewayRoutesByDocumentAsync(int documentId, IReadOnlySet<int> alsoSwitchedOff)
+    public async Task<Route[]> ListBusGatewayRoutesByDocumentAsync(int documentId, IReadOnlySet<int> alsoSwitchedOff)
     {
         if (!_cache.TryGetValue(nameof(BusGateway), out BusGateway[] cachedBusGateways))
         {
@@ -166,7 +218,7 @@ public class InMemoryBitweenCache(IMemoryCache memoryCache, IServiceScopeFactory
         // being one of the places it lands.
         return cachedBusGateways
             .Where(g => g.DocumentId == documentId && (!g.Inactive || alsoSwitchedOff?.Contains(g.Id) == true))
-            .SelectMany(g => g.Routes ?? Enumerable.Empty<BusGatewayRoute>())
+            .SelectMany(g => g.Routes ?? Enumerable.Empty<Route>())
             .ToArray();
     }
 
@@ -312,9 +364,11 @@ public class InMemoryBitweenCache(IMemoryCache memoryCache, IServiceScopeFactory
         _cache.Remove(nameof(Document));
         _cache.Remove(nameof(WorkGroup));
         _cache.Remove(nameof(BusGateway));
+        _cache.Remove(ThenKey);
         _cache.Remove(nameof(Partner));
         _cache.Remove(nameof(ApiGateway));
         _cache.Remove(nameof(PartnerMapping));
+        _cache.Remove(nameof(RouteEntry));
         // Load() caches this one too. Leaving it out here meant no write of any kind could
         // clear a global value: it sat for its full ten minutes regardless.
         _cache.Remove(nameof(GlobalAdapterValuesSet));

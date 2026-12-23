@@ -1,3 +1,4 @@
+using SW.Bitween.Domain.ScheduledJobs;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -20,6 +21,11 @@ namespace SW.Bitween.Resources.Subscriptions;
 /// <see cref="Document.AggregationDocumentId"/> rather than anything the caller sent - copying
 /// the model over it would corrupt the subscription.
 /// </para>
+/// <para>
+/// A Receiving subscription's receiver, data source and schedules belong to its scheduled job now.
+/// Given the job, they are put on it, so an older caller that still sends them on the subscription
+/// keeps working; without one they are ignored.
+/// </para>
 /// </summary>
 internal static class SubscriptionConfigurationApplier
 {
@@ -33,9 +39,9 @@ internal static class SubscriptionConfigurationApplier
     internal record StoredAdapters(string Handler, string Mapper, string Receiver, string Validator,
         string HandlerRef, string MapperRef, string ReceiverRef, string ValidatorRef)
     {
-        public static StoredAdapters Of(Subscription subscription) => new(
-            subscription.HandlerId, subscription.MapperId, subscription.ReceiverId, subscription.ValidatorId,
-            subscription.HandlerRef, subscription.MapperRef, subscription.ReceiverRef, subscription.ValidatorRef);
+        public static StoredAdapters Of(Subscription subscription, ScheduledJob job = null) => new(
+            subscription.HandlerId, subscription.MapperId, job?.ReceiverId, subscription.ValidatorId,
+            subscription.HandlerRef, subscription.MapperRef, job?.ReceiverRef, subscription.ValidatorRef);
     }
 
     /// <param name="stored">
@@ -45,11 +51,11 @@ internal static class SubscriptionConfigurationApplier
     /// for one being created.
     /// </param>
     public static async Task Apply(BitweenDbContext dbContext, AdapterRequirements adapterRequirements,
-        Subscription entity, SubscriptionConfiguration model, StoredAdapters stored = null)
+        Subscription entity, SubscriptionConfiguration model, StoredAdapters stored = null, ScheduledJob job = null)
     {
         // Whether a stored secret may be kept depends on the adapter it was stored for. See
         // AdapterSecretProperties.MayKeepStoredSecrets.
-        stored ??= StoredAdapters.Of(entity);
+        stored ??= StoredAdapters.Of(entity, job);
         var (oldHandler, oldMapper, oldReceiver, oldValidator) =
             (stored.Handler, stored.Mapper, stored.Receiver, stored.Validator);
         var (oldHandlerRef, oldMapperRef, oldReceiverRef, oldValidatorRef) =
@@ -71,33 +77,27 @@ internal static class SubscriptionConfigurationApplier
 
         await adapterRequirements.EnsureRunnable("handler", model.HandlerId, pins.Handler, Changed(oldHandlerRef, model.HandlerId, pins.Handler));
         await adapterRequirements.EnsureRunnable("mapper", model.MapperId, pins.Mapper, Changed(oldMapperRef, model.MapperId, pins.Mapper));
-        await adapterRequirements.EnsureRunnable("receiver", model.ReceiverId, pins.Receiver, Changed(oldReceiverRef, model.ReceiverId, pins.Receiver));
+        if (job != null)
+            await adapterRequirements.EnsureRunnable("receiver", model.ReceiverId, pins.Receiver, Changed(oldReceiverRef, model.ReceiverId, pins.Receiver));
         await adapterRequirements.EnsureRunnable("validator", model.ValidatorId, pins.Validator, Changed(oldValidatorRef, model.ValidatorId, pins.Validator));
 
         entity.HandlerVersion = pins.Handler;
         entity.MapperVersion = pins.Mapper;
-        entity.ReceiverVersion = pins.Receiver;
         entity.ValidatorVersion = pins.Validator;
 
-        entity.ReceiverId = model.ReceiverId;
         entity.ValidatorId = model.ValidatorId;
         entity.MapperId = model.MapperId;
         entity.HandlerId = model.HandlerId;
         entity.DataSourceId = model.DataSourceId;
+        if (job != null)
+        {
+            job.ReceiverId = model.ReceiverId;
+            job.ReceiverVersion = pins.Receiver;
+            job.DataSourceId = model.DataSourceId;
+        }
         entity.CategoryId = model.CategoryId;
         entity.WorkGroupId = model.WorkGroupId;
-        entity.ResponseSubscriptionId = model.ResponseSubscriptionId;
-        if (model.NewResponseSubscription != null)
-        {
-            if (model.ResponseSubscriptionId != null)
-                throw new SWValidationException(ResponseRoutingValidation.Code,
-                    "Hand the response to an existing response subscription or to a new one, not both.");
-
-            // Staged, not saved: EF inserts it first and fills ResponseSubscriptionId from it on the
-            // caller's one save, so a subscription pointing at one that was never committed can't happen.
-            entity.ResponseSubscription = await InlineIntegration.Stage(dbContext, adapterRequirements,
-                model.NewResponseSubscription, model.NewResponseSubscription.DocumentId, SubscriptionType.Response);
-        }
+        await ThenSteps.Apply(dbContext, adapterRequirements, entity, model);
         entity.ResponseMessageTypeName = model.ResponseMessageTypeName;
         entity.RunOnBadResponses = model.RunOnBadResponses;
         if (model.AutoPauseAfterFailures is < 1 or > 1000)
@@ -114,19 +114,24 @@ internal static class SubscriptionConfigurationApplier
         // schedules is what SetSchedules throws on, and a create that mentions no schedule at
         // all is the old, still-supported "empty subscription" call.
         if (model.Schedules != null)
-            entity.SetSchedules(model.Schedules.Select(dto => new Schedule(dto.Recurrence,
-                System.TimeSpan.Parse($"{dto.Days}.{dto.Hours}:{dto.Minutes}:0"), dto.Backwards)).ToList());
+        {
+            var schedules = model.Schedules.Select(dto => new Schedule(dto.Recurrence,
+                System.TimeSpan.Parse($"{dto.Days}.{dto.Hours}:{dto.Minutes}:0"), dto.Backwards)).ToList();
+            if (job != null) job.SetSchedules(schedules);
+            else entity.SetSchedules(schedules);
+        }
 
         entity.SetDictionaries(
             MergeWithOriginal(entity.HandlerProperties, model.HandlerProperties, oldHandler, model.HandlerId),
             MergeWithOriginal(entity.MapperProperties, model.MapperProperties, oldMapper, model.MapperId),
-            MergeWithOriginal(entity.ReceiverProperties, model.ReceiverProperties, oldReceiver, model.ReceiverId),
             model.DocumentFilter?.ToDictionary() ?? new Dictionary<string, string>(),
             MergeWithOriginal(entity.ValidatorProperties, model.ValidatorProperties, oldValidator, model.ValidatorId)
         );
+        job?.SetReceiverProperties(
+            MergeWithOriginal(job.ReceiverProperties, model.ReceiverProperties, oldReceiver, model.ReceiverId));
         // The merged settings, so a kept secret is checked too: what runs is what's saved.
         await Services.Connections.ConnectionReferences.EnsureExist(dbContext,
-            entity.HandlerProperties, entity.MapperProperties, entity.ReceiverProperties, entity.ValidatorProperties);
+            entity.HandlerProperties, entity.MapperProperties, job?.ReceiverProperties, entity.ValidatorProperties);
         entity.SetMatchExpression(model.MatchExpression);
 
         if (model.CustomRetryPolicy == null && model.RetryPolicyId != null &&

@@ -92,8 +92,15 @@ export function ExchangesPage() {
   const { partner } = source;
   const [searchParams, setSearchParams] = useSearchParams();
   const query = useMemo(() => readQuery(searchParams), [searchParams]);
-  /** One row per arrival rather than per exchange. Ours only: a partner's list has no arrivals. */
-  const grouped = !partner && searchParams.get("group") === "arrival";
+  /**
+   * One row per arrival rather than per exchange. The default, unless the link names exchanges
+   * (`ids`, or one arrival's `arrivalId`): those show as they are. `group` says otherwise either way.
+   * Ours only: a partner's list has no arrivals.
+   */
+  const groupParam = searchParams.get("group");
+  const wantGrouped =
+    !partner &&
+    (groupParam === "arrival" || (groupParam !== "flat" && !searchParams.has("ids") && !searchParams.has("arrivalId")));
   const [refreshMs, setRefreshMs] = useState(15_000);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   /**
@@ -121,6 +128,24 @@ export function ExchangesPage() {
   // keeps showing the last hour rather than the hour before the page was opened.
   // The rows alone, so they show as soon as they're found: how many match comes with the status
   // counts below, which can take far longer to work out on a busy instance.
+  // The same filters, as arrivals. Refreshed like the flat list: a failure with nothing to show
+  // isn't asked again until Try again.
+  const arrivals = useQuery({
+    queryKey: keys.exchanges.arrivals(viewSearch(searchParams) + `&offset=${query.offset}`),
+    queryFn: () => api.searchArrivals(readQuery(searchParams)),
+    enabled: wantGrouped,
+    refetchInterval: (q) =>
+      // Not ready yet is asked again each minute, so grouping comes on by itself once the index is built.
+      (q.state.error as ApiRequestError | null)?.code === "ARRIVALS_NOT_READY"
+        ? 60_000
+        : q.state.status === "error" && q.state.data === undefined
+          ? false
+          : refreshMs || false,
+    placeholderData: keepPreviousData,
+  });
+  // Refused for a few minutes after an upgrade, while its index is built: the flat list stands in.
+  const arrivalsNotReady = (arrivals.error as ApiRequestError | null)?.code === "ARRIVALS_NOT_READY";
+  const grouped = wantGrouped && !arrivalsNotReady;
   const { data, isLoading, isFetching, isPlaceholderData, isError, error, dataUpdatedAt, refetch } = useQuery({
     queryKey: keys.exchanges.search(viewSearch(searchParams) + `&offset=${query.offset}`),
     queryFn: () => source.searchExchanges(readQuery(searchParams), { count: false }),
@@ -130,17 +155,11 @@ export function ExchangesPage() {
     placeholderData: keepPreviousData,
     enabled: !grouped,
   });
-  // The same filters, as arrivals. Refreshed like the flat list: a failure with nothing to show, such
-  // as the refusal while the index is still being built, isn't asked again until Try again.
-  const arrivals = useQuery({
-    queryKey: keys.exchanges.arrivals(viewSearch(searchParams) + `&offset=${query.offset}`),
-    queryFn: () => api.searchArrivals(readQuery(searchParams)),
-    enabled: grouped,
-    refetchInterval: (q) => (q.state.status === "error" && q.state.data === undefined ? false : refreshMs || false),
-    placeholderData: keepPreviousData,
+  // A link to one arrival - Send in lands on one - opens it, so what it led to shows at once.
+  const [expandedArrivals, setExpandedArrivals] = useState<Set<string>>(() => {
+    const one = searchParams.get("arrivalId");
+    return new Set(one ? [one] : []);
   });
-  const arrivalsNotReady = (arrivals.error as ApiRequestError | null)?.code === "ARRIVALS_NOT_READY";
-  const [expandedArrivals, setExpandedArrivals] = useState<Set<string>>(new Set());
   const toggleArrival = (id: string) =>
     setExpandedArrivals((prev) => {
       const next = new Set(prev);
@@ -194,9 +213,16 @@ export function ExchangesPage() {
   const refresh = () => {
     setRefreshing(true);
     // The list on screen: the flat one's query is off while grouped, but refetch would run it anyway.
-    void Promise.all([grouped ? arrivals.refetch() : refetch(), breakdown.refetch(), chartParams ? chartBreakdown.refetch() : null]).finally(() =>
-      setRefreshing(false),
-    );
+    // Grouped, the rows also read their deliveries (and an opened arrival its exchanges) by arrival id.
+    const deliveries = () =>
+      queryClient.refetchQueries({
+        predicate: (q) => q.queryKey[0] === "exchanges" && q.queryKey[1] === "search" && String(q.queryKey[2]).startsWith("arrivalId"),
+      });
+    void Promise.all([
+      grouped ? Promise.all([arrivals.refetch(), deliveries()]) : refetch(),
+      breakdown.refetch(),
+      chartParams ? chartBreakdown.refetch() : null,
+    ]).finally(() => setRefreshing(false));
   };
   const rangeEndsNow = !searchParams.get("to") && searchParams.get("range") !== "yesterday";
 
@@ -302,7 +328,8 @@ export function ExchangesPage() {
   const openElsewhere = useQuery({
     queryKey: keys.exchanges.search(`open=${openId}`),
     queryFn: () => source.searchExchanges({ ids: openId!, offset: 0, limit: 10 }),
-    enabled: !!openId && !openOnPage && !isLoading,
+    // Grouped, the flat list never loads: waiting for it left the panel empty.
+    enabled: !!openId && !openOnPage && (grouped || !isLoading),
   });
   const openRow = openOnPage ?? openElsewhere.data?.result.find((r) => r.id === openId) ?? null;
   const openIndex = openOnPage ? rows.indexOf(openOnPage) : -1;
@@ -495,10 +522,10 @@ export function ExchangesPage() {
               fetching={grouped ? arrivals.isFetching : isFetching}
             />
             <Can permission="exchanges.operate">
-              <Link to="/exchanges/new">
+              <Link to="/exchanges/new" title="Send a document into Bitween by hand, as if it had arrived.">
                 <Button variant="primary">
                   <Plus className="size-4" aria-hidden />
-                  New exchange
+                  Send in
                 </Button>
               </Link>
             </Can>
@@ -515,13 +542,14 @@ export function ExchangesPage() {
           onToggleLatest={() => apply({ latest: query.latest ? null : "1" })}
           grouped={grouped}
           onToggleGrouped={
-            partner
+            // Not while the server can't group yet: the note under the tabs says so instead.
+            partner || arrivalsNotReady
               ? undefined
               : () => {
                   // "All matching" is a filter over exchanges, and an opened arrival shows ones
                   // outside it: carried across, they read as selected.
                   clearSelection();
-                  apply({ group: grouped ? null : "arrival" });
+                  apply({ group: grouped ? "flat" : "arrival" });
                 }
           }
         />
@@ -565,10 +593,18 @@ export function ExchangesPage() {
 
         <div className="flex items-start gap-4">
           <div className="flex min-w-0 flex-1 flex-col gap-3">
+            {arrivalsNotReady && (
+              <p
+                className="rounded-lg border border-ink-100 bg-ink-50 px-3 py-2 text-[13px] text-ink-600"
+                title="Grouping needs an index that Bitween builds in the background after an upgrade."
+              >
+                Showing every exchange on its own for now. Grouping by arrival starts in a few minutes, once Bitween has
+                finished getting it ready.
+              </p>
+            )}
             {grouped ? (
               <GroupedList
                 arrivals={arrivals}
-                notReady={arrivalsNotReady}
                 offset={query.offset}
                 filtered={filterCount > 0}
                 expanded={expandedArrivals}
@@ -584,7 +620,7 @@ export function ExchangesPage() {
                 }}
                 onFlat={() => {
                   clearSelection();
-                  apply({ group: null });
+                  apply({ group: "flat" });
                 }}
                 refreshMs={refreshMs}
                 onPage={(offset) => apply({ offset: String(offset) }, { resetOffset: false })}
@@ -616,7 +652,12 @@ export function ExchangesPage() {
                           Any status
                         </Button>
                       )}
-                      <Button size="sm" variant="ghost" onClick={() => setSearchParams(new URLSearchParams(), { replace: true })}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        // The filters only: a flat list stays flat.
+                        onClick={() => setSearchParams(withParams(new URLSearchParams(), { group: searchParams.get("group") }), { replace: true })}
+                      >
                         Clear all filters
                       </Button>
                     </span>
@@ -945,7 +986,6 @@ function LiveControl({
 /** The list grouped by arrival, with its own paging: the exchange counts don't say how many arrivals there are. */
 function GroupedList({
   arrivals,
-  notReady,
   offset,
   filtered,
   expanded,
@@ -958,7 +998,6 @@ function GroupedList({
   refreshMs,
 }: {
   arrivals: { data?: Paged<ArrivalRow>; isLoading: boolean; isError: boolean; error: Error | null; isPlaceholderData: boolean; refetch: () => unknown };
-  notReady: boolean;
   offset: number;
   filtered: boolean;
   expanded: ReadonlySet<string>;
@@ -973,18 +1012,12 @@ function GroupedList({
 }) {
   if (arrivals.isLoading) return <LoadingBlock />;
   if (arrivals.isError && !arrivals.data)
-    return notReady ? (
-      <EmptyState title="Grouping by arrival isn't ready yet" action={<Button onClick={onFlat}>Show the flat list</Button>}>
-        Bitween is still building what it finds arrivals by. That takes a few minutes after an upgrade.
-      </EmptyState>
-    ) : (
-      <LoadError error={arrivals.error} what="the arrivals" onRetry={() => void arrivals.refetch()} />
-    );
+    return <LoadError error={arrivals.error} what="the arrivals" onRetry={() => void arrivals.refetch()} />;
   const rows = arrivals.data?.result ?? [];
   if (rows.length === 0)
     return (
       <EmptyState
-        title={offset > 0 ? "Nothing on this page" : "No arrivals match"}
+        title={offset > 0 ? "Nothing on this page" : "Nothing matches"}
         action={
           offset > 0 ? (
             <Button onClick={() => onPage(Math.max(0, offset - PAGE_SIZE))}>Back a page</Button>
@@ -993,19 +1026,26 @@ function GroupedList({
           )
         }
       >
-        {offset > 0
-          ? "The list ends before this page."
-          : `${filtered ? "Try removing some filters. " : ""}Exchanges from before arrivals were recorded only show on the flat list.`}
+        {offset > 0 ? "The list ends before this page." : filtered ? "Try removing some filters." : "Nothing has come in yet."}
       </EmptyState>
     );
   return (
     <div className="relative rounded-xl border border-ink-200 bg-white" aria-busy={arrivals.isPlaceholderData}>
       {arrivals.isPlaceholderData && <div className="absolute inset-x-0 top-0 z-10 h-0.5 animate-pulse bg-crimson-500" title="Loading…" />}
       <div className={`transition-opacity ${arrivals.isPlaceholderData ? "opacity-50" : ""}`}>
-        <ArrivalList rows={rows} expanded={expanded} onToggle={onToggle} openId={openId} onOpen={onOpen} selection={selection} refreshMs={refreshMs} />
+        <ArrivalList
+          rows={rows}
+          expanded={expanded}
+          onToggle={onToggle}
+          openId={openId}
+          onOpen={onOpen}
+          selection={selection}
+          refreshMs={refreshMs}
+          compact={!!openId}
+        />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-100 px-4 py-2.5 text-[13px] text-ink-500">
-        <span title="Exchanges from before arrivals were recorded aren't here: switch grouping off to see them.">
+        <span title="One row per thing that came in. Exchanges from before arrivals were recorded are listed on their own.">
           Arrivals {offset + 1}-{offset + rows.length}
         </span>
         <span className="flex gap-1.5">

@@ -1,6 +1,6 @@
 import { expect, request, type APIRequestContext, type Locator, type Page } from "@playwright/test";
-import { ADMIN_EMAIL, ADMIN_PASSWORD, API, pickOption, SUBSCRIPTION_PAGE } from "./helpers";
-import { SEED } from "./seed-data";
+import { ADMIN_EMAIL, ADMIN_PASSWORD, API } from "./helpers";
+import { createJobWithRoute } from "./jobs";
 
 /**
  * Driving the new mapping editor.
@@ -29,22 +29,14 @@ export const SAMPLE = JSON.stringify(
 export async function createSubscription(page: Page): Promise<string> {
   const name = `Playwright Mapper ${Date.now()}`;
 
-  await page.goto("scheduled-jobs/new");
-  await page.fill("#nj-name", name);
-  await pickOption(page, "Information type", SEED.informationType);
-
-  await pickOption(page, "receiver adapter", "NativeHttpReceiver");
-  await page.locator("#prop-Url").fill("https://example.com/feed");
-  await page.getByRole("button", { name: "Close this step" }).click();
-
-  await page.getByRole("button", { name: /^Delivery/ }).click();
-  await pickOption(page, "handler adapter", "NativeHttpHandler");
-  await page.locator("#prop-Url").fill("https://example.com/post");
-
-  await page.getByRole("button", { name: /^(Create|Save)/ }).last().click();
-  await page.waitForURL(SUBSCRIPTION_PAGE, { timeout: 15000 });
-
-  return page.url().match(/\/(\d+)$/)![1];
+  await createJobWithRoute(page, name, {
+    source: (p) => p.locator("#prop-Url").fill("https://example.com/feed"),
+    delivery: (p) => p.locator("#prop-Url").fill("https://example.com/post"),
+  });
+  // The subscription is the job's first route's.
+  await page.getByRole("button", { name: /^Route: / }).first().click();
+  const view = await page.getByRole("link", { name: "View", exact: true }).first().getAttribute("href");
+  return view!.match(/\/subscriptions\/(\d+)/)![1];
 }
 
 export async function openMapper(page: Page, subscriptionId: string) {

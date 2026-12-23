@@ -29,9 +29,27 @@ async function unretriedFailures(page: Page, count: number): Promise<string[]> {
   return ids;
 }
 
+test("the list is grouped by arrival unless asked for flat", async ({ page }) => {
+  await page.goto("exchanges");
+  const arrivals = page.locator("tr[data-arrival-id]").first();
+  // A fresh database may still be building the index grouping needs: the flat list stands in, and says so.
+  const notReady = page.getByText(/Grouping by arrival starts in a few minutes/);
+  // Wait for what the list answered, not the switch, which shows while it is still loading.
+  await expect(arrivals.or(notReady)).toBeVisible({ timeout: 15000 });
+  if (await notReady.isVisible()) {
+    await expect(page.getByRole("button", { name: "Group by arrival" })).toHaveCount(0);
+    return;
+  }
+  await expect(page.getByRole("button", { name: "Group by arrival", pressed: true })).toBeVisible();
+  await page.getByRole("button", { name: "Group by arrival" }).click();
+  await expect(page).toHaveURL(/group=flat/);
+  await expect(page.getByRole("button", { name: "Group by arrival", pressed: false })).toBeVisible();
+});
+
 test("exchanges list, filter, retry, bulk retry, create", async ({ page }) => {
   test.setTimeout(45000);
-  await page.goto("exchanges");
+  // The flat list: what selecting and retrying rows work on.
+  await page.goto("exchanges?group=flat");
   // Whatever the database holds: this used to pin to particular exchange ids and subscription
   // names from a seed that no longer exists, which made it a test of the fixtures, not the page.
   await expect(page.getByRole("row").nth(1)).toBeVisible({ timeout: 15000 });
@@ -82,12 +100,24 @@ test("exchanges list, filter, retry, bulk retry, create", async ({ page }) => {
   // Dismiss the dropdown panel via an outside click (it sits above the panel's
   // anchor point, so it can't itself be covered) rather than Escape, which
   // doesn't close this Headless UI combobox instance.
-  await page.getByRole("heading", { name: "New exchange" }).click();
+  await page.getByRole("heading", { name: "Send in" }).click();
   await expect(page.getByRole("listbox")).toHaveCount(0);
   await page.locator("textarea").fill('{"test": true}');
-  await page.getByRole("button", { name: "Create exchange" }).click();
-  await expect(page).toHaveURL(/\/exchanges\?ids=/);
-  await expect(page.getByRole("row")).toHaveCount(2, { timeout: 10000 }); // header + the one new row
+  await page.getByRole("button", { name: "Send in" }).click();
+  // To the arrival it made, opened: its row, and the exchange under it.
+  await expect(page).toHaveURL(/\/exchanges\?group=arrival&arrivalId=/);
+  const arrivalId = new URL(page.url()).searchParams.get("arrivalId")!;
+  const row = page.locator(`tr[data-arrival-id="${arrivalId}"]`);
+  const notReady = page.getByText(/Grouping by arrival starts in a few minutes/);
+  await expect(row.or(notReady)).toBeVisible({ timeout: 10000 });
+  if (await notReady.isVisible()) {
+    // The index is still being built: the flat list shows the arrival's exchange instead.
+    await expect(page.locator("tbody tr").first()).toBeVisible({ timeout: 10000 });
+    return;
+  }
+  await expect(row).toHaveAttribute("aria-expanded", "true");
+  // Its deliveries, listed in the row under it.
+  await expect(row.locator("xpath=following-sibling::tr[1]").locator("tr").first()).toBeVisible({ timeout: 10000 });
 });
 
 test("scheduled retries page loads", async ({ page }) => {
@@ -120,7 +150,7 @@ test("queue health page loads with live consumer data", async ({ page }) => {
  */
 test("a retried exchange shows its chain and sends you to the newest attempt", async ({ page }) => {
   test.setTimeout(60000);
-  await page.goto("exchanges?status=failed");
+  await page.goto("exchanges?group=flat&status=failed");
   await expect(page.getByRole("row").nth(1)).toBeVisible({ timeout: 15000 });
   await page.getByLabel("Refresh interval").selectOption("0");
 

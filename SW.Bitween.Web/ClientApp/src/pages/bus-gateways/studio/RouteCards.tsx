@@ -1,5 +1,6 @@
 import { Link } from "react-router";
-import type { BusGatewayRoute, SubscriptionRow } from "../../../api";
+import type { SubscriptionRow } from "../../../api";
+import type { StudioRoute } from "./kind";
 import { HealthBadge, SubscriptionStatusBadges } from "../../../components/config/shared";
 import { ExceptionLine } from "../../../components/ui/Exception";
 import { CardList } from "../../../components/ui/RowCard";
@@ -19,7 +20,7 @@ export function RouteCards({
   routes,
   rowsById,
 }: {
-  routes: BusGatewayRoute[];
+  routes: StudioRoute[];
   rowsById: Map<number, SubscriptionRow>;
 }) {
   return (

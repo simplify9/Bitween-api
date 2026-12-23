@@ -32,7 +32,7 @@ namespace SW.Bitween.Resources.ApiGateways
                                 ErrorDetail = gateway.ErrorDetail,
                                 LongestWaitSeconds = gateway.LongestSyncWaitSeconds,
                             },
-                            PartnersCount = gateway.Partners.Count
+                            PartnersCount = gateway.Callers.Count
                         };
 
             query = query.AsNoTracking();
@@ -52,23 +52,39 @@ namespace SW.Bitween.Resources.ApiGateways
             // count), so hydrate it with one grouped query instead of Get.cs's
             // per-row Include (gateways are few, so this stays a single round trip).
             var ids = result.Select(r => r.Id).ToList();
-            var partnersByGateway = (await dbContext.Set<ApiGatewayPartner>()
-                .AsNoTracking()
-                .Where(p => ids.Contains(p.ApiGatewayId))
-                .Include(p => p.Partner)
-                .Include(p => p.Subscription)
-                .ToListAsync())
-                .ToLookup(p => p.ApiGatewayId);
+            var gateways = (await dbContext.Set<ApiGateway>().AsNoTracking()
+                    .Where(g => ids.Contains(g.Id))
+                    .Include(g => g.Callers).ThenInclude(c => c.Partner)
+                    .Include(g => g.Routes).ThenInclude(r => r.Callers)
+                    .Include(g => g.Routes).ThenInclude(r => r.Subscription)
+                    .AsSplitQuery()
+                    .ToListAsync())
+                .ToDictionary(g => g.Id);
             foreach (var row in result)
-            {
-                row.Partners = partnersByGateway[row.Id].Select(p => new ApiGatewayPartnerDto
+                if (gateways.TryGetValue(row.Id, out var gateway))
                 {
-                    PartnerId = p.PartnerId,
-                    SubscriptionId = p.SubscriptionId,
-                    PartnerName = p.Partner.Name,
-                    SubscriptionName = p.Subscription.Name
-                }).ToList();
-            }
+                    row.Partners = GatewayRouting.Attachments(gateway, null);
+                    // What the list and the flow map draw: who calls it and where calls go, without
+                    // each route's steps, which only the gateway's own page needs.
+                    row.Callers = gateway.Callers.OrderBy(c => c.Partner.Name).Select(c => new ApiGatewayCallerDto
+                    {
+                        PartnerId = c.PartnerId,
+                        PartnerName = c.Partner.Name,
+                        DocumentId = c.DocumentId,
+                    }).ToList();
+                    row.Routes = gateway.Routes.OrderBy(r => r.Id).Select(r => new ApiGatewayRouteDto
+                    {
+                        Id = r.Id,
+                        Name = r.Name,
+                        SubscriptionId = r.SubscriptionId,
+                        SubscriptionName = r.Subscription?.Name,
+                        Callers = r.Callers.Select(c => c.PartnerId).OrderBy(id => id).ToList(),
+                        AnswersCaller = r.AnswersCaller,
+                        Inactive = r.Inactive,
+                        Fallback = r.Fallback,
+                        DocumentId = r.Subscription?.DocumentId ?? 0,
+                    }).ToList();
+                }
 
             return new SearchyResponse<ApiGatewayRow>
             {

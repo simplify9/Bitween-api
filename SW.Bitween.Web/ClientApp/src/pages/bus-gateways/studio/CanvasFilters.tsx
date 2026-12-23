@@ -6,7 +6,7 @@ import { NO_FILTERS, type RouteFilters, type RouteStateFilter } from "./model";
 const STATES: { value: RouteStateFilter; label: string; title: string }[] = [
   { value: "all", label: "All", title: "Every route" },
   { value: "failing", label: "Failing", title: "Routes whose subscription's recent runs ended in errors" },
-  { value: "held", label: "Paused or off", title: "Routes whose subscription is paused or turned off" },
+  { value: "held", label: "Paused or off", title: "Routes that are off, or whose subscription is paused or off" },
 ];
 
 /**
@@ -17,22 +17,33 @@ export function CanvasFilters({
   value,
   onChange,
   partners,
+  partnerLabel = "Runs as",
+  partnerNone,
   shown,
   total,
   onJump,
   panelsHidden,
   onShowPanels,
+  view,
+  onView,
 }: {
   value: RouteFilters;
   onChange: (next: RouteFilters) => void;
-  /** The partners this gateway's routes run as. */
-  partners: { id: number; name: string }[];
+  /** The partners this gateway's routes run as, or are for. */
+  partners: { id: number; name: string; hint?: string }[];
+  /** What the picker filters by, e.g. "Runs as" or "Caller". */
+  partnerLabel?: string;
+  /** An option for routes with no partner, when that means something. */
+  partnerNone?: string;
   shown: number;
   total: number;
   /** Enter in the search: go to the first route it matches. */
   onJump: () => void;
   panelsHidden: boolean;
   onShowPanels: () => void;
+  /** Routes drawn on the canvas, or listed as table rows. */
+  view?: "canvas" | "table";
+  onView?: (view: "canvas" | "table") => void;
 }) {
   const filtering = value.query.trim() !== "" || value.partner !== "" || value.state !== "all";
   return (
@@ -52,17 +63,23 @@ export function CanvasFilters({
           className="w-full rounded-lg border border-ink-200 bg-white py-1.5 pr-2 pl-8 text-[13px] text-ink-800 placeholder:text-ink-400 focus:border-focus-400 focus:ring-2 focus:ring-focus-100 focus:outline-none"
         />
       </div>
-      <div className="w-52" title="Only the routes that run as this partner">
+      <div className="w-52" title={
+          partnerLabel === "Runs as"
+            ? "Only the routes that run as this partner"
+            : partnerLabel === "Partner"
+              ? "Only the routes this partner's calls run, or that run as it"
+              : `Only the routes this ${partnerLabel.toLowerCase()} runs`
+        }>
         <SearchSelect
           size="sm"
-          aria-label="Runs as"
+          aria-label={partnerLabel}
           value={value.partner}
-          placeholder="Runs as: any partner"
-          clearLabel="Runs as: any partner"
+          placeholder={`${partnerLabel}: any partner`}
+          clearLabel={`${partnerLabel}: any partner`}
           onChange={(partner) => onChange({ ...value, partner })}
           options={[
-            { value: "none", label: "No partner" },
-            ...partners.map((p) => ({ value: String(p.id), label: p.name })),
+            ...(partnerNone ? [{ value: "none", label: partnerNone }] : []),
+            ...partners.map((p) => ({ value: String(p.id), label: p.name, hint: p.hint })),
           ]}
         />
       </div>
@@ -82,6 +99,29 @@ export function CanvasFilters({
           </button>
         ))}
       </div>
+      {onView && (
+        <div className="flex rounded-lg border border-ink-200 bg-white p-0.5" role="group" aria-label="Show routes as">
+          {(
+            [
+              { value: "canvas", label: "Canvas", title: "Every route drawn on the canvas, with its pipeline" },
+              { value: "table", label: "Table", title: "Every route as a row: sortable, for many routes" },
+            ] as const
+          ).map((v) => (
+            <button
+              key={v.value}
+              type="button"
+              onClick={() => onView(v.value)}
+              aria-pressed={(view ?? "canvas") === v.value}
+              title={v.title}
+              className={`rounded-md px-2 py-1 text-[12px] font-medium ${
+                (view ?? "canvas") === v.value ? "bg-ink-800 text-white" : "text-ink-600 hover:bg-ink-100"
+              }`}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
+      )}
       <span className="px-1 text-[12px] text-ink-500 tabular-nums" title="Routes matching the search and filters">
         {`${filtering ? `${shown} of ${total}` : total} route${total === 1 ? "" : "s"}`}
       </span>

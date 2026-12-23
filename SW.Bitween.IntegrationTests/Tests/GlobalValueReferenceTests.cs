@@ -124,10 +124,14 @@ public class GlobalValueReferenceTests(BitweenFixture fixture)
         sub.SetDictionaries(
             handler: handler ?? new Dictionary<string, string>(),
             mapper: mapper ?? new Dictionary<string, string>(),
-            receiver: receiver ?? new Dictionary<string, string>(),
             document: new Dictionary<string, string>(),
             validator: new Dictionary<string, string>());
         db.Set<Subscription>().Add(sub);
+        // A receiver's settings are its scheduled job's, which this subscription is the first route of.
+        var job = new Domain.ScheduledJobs.ScheduledJob(sub.Name, sub.DocumentId);
+        job.SetReceiverProperties(receiver ?? new Dictionary<string, string>());
+        job.Routes.Add(new Domain.Gateway.Route { Subscription = sub });
+        db.Add(job);
         await db.SaveChangesAsync();
         return sub.Id;
     }

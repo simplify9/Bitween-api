@@ -258,8 +258,8 @@ export interface SubscriptionInfo {
   adapterUses: AdapterUse[];
   /** The bus message its delivery response is published as, if any. */
   responseMessageTypeName: string | null;
-  /** The subscription its delivery response is handed straight to, if any. */
-  responseSubscriptionId: number | null;
+  /** What runs after it delivers: each step's response subscription and what it hands on. */
+  then: Pick<ThenStep, "subscriptionId" | "passOn">[];
   /**
    * Reference tokens found in its adapter properties. Both are matched
    * case-insensitively, as the backend resolver does - compare them with
@@ -352,7 +352,27 @@ export interface PartnerDetail extends Partner {
   apiCredentials: ApiCredentialRef[];
   apiGateways: ApiGatewayAttachmentRef[];
   busGatewayRoutes: BusGatewayRouteRef[];
-  recentExchanges: ExchangeRef[];
+  /** Every route it goes through, on any gateway or job. Empty when those can't be read. */
+  routes: PartnerRouteUse[];
+}
+/**
+ * A route a partner goes through: on an API gateway it calls, one for it as a caller - named, or for
+ * every caller of the type it sends - and on any gateway or job, one that runs as it.
+ */
+export interface PartnerRouteUse {
+  entryKind: "apiGateway" | "busGateway" | "scheduledJob";
+  entryId: number;
+  entryName: string;
+  routeId: number;
+  /** The route's own name, when it has one. */
+  name: string | null;
+  subscriptionName: string;
+  matchExpression: MatchGroup | null;
+  /** For it as a caller, or running as it. */
+  as: "caller" | "runsAs";
+  answers: boolean;
+  fallback: boolean;
+  off: boolean;
 }
 
 export type InformationTypeFormat = "Json" | "Xml" | "Csv" | "Other";
@@ -700,15 +720,10 @@ export interface InlineSubscriptionDraft {
   dataSourceId?: number | null;
   matchExpression: MatchGroup | null;
   schedules: Schedule[];
-  responseSubscriptionId: number | null;
+  then: ThenStep[];
   responseMessageTypeName: string | null;
   /** Response type only. */
   runOnBadResponses?: boolean;
-  /**
-   * A response subscription to create in the same save and hand the response to - instead
-   * of `responseSubscriptionId`, never with it.
-   */
-  newResponseSubscription?: NewResponseSubscriptionDraft | null;
 }
 
 /** A response subscription being defined alongside the subscription that feeds it. */
@@ -716,6 +731,30 @@ export interface NewResponseSubscriptionDraft extends InlineSubscriptionDraft {
   /** What the responses it runs on are - nothing imposes it, unlike a bus gateway's own. */
   informationTypeId: number;
   runOnBadResponses: boolean;
+}
+
+/** What a Then step hands on: the delivery's reply, or the file the delivery was given. */
+export type ThenPassOn = "Reply" | "Original";
+
+/** One step that runs after a subscription delivers: a response subscription, and what it gets. */
+export interface ThenStep {
+  /** A saved step's id; null for one added since. */
+  id: number | null;
+  /** Optional label, shown instead of the response subscription's name. */
+  name: string | null;
+  /**
+   * The response subscription it runs. Negative while that one is still being defined on the
+   * bus canvas - `newSubscription` then carries it, and the save creates it.
+   */
+  subscriptionId: number;
+  passOn: ThenPassOn;
+  /** Read from the file it hands on. null runs it every time. */
+  matchExpression: MatchGroup | null;
+  /** Whose {{partner.…}} values it runs with. null: the partner that fed it. */
+  partnerId: number | null;
+  /** Runs only when none of the delivery's other steps ran. Has no condition of its own. */
+  fallback: boolean;
+  newSubscription?: NewResponseSubscriptionDraft | null;
 }
 
 export type SubscriptionType =
@@ -949,10 +988,10 @@ export interface Subscription {
   /** Receiving (and Aggregation) only. */
   schedules: Schedule[];
   /**
-   * The response subscription the handler's response is handed to. Only a Response-type
-   * subscription can be chosen; a legacy Internal/ApiCall one already saved is kept.
+   * What runs after it delivers. Only Response-type subscriptions can be added; a legacy
+   * Internal/ApiCall one already saved is kept.
    */
-  responseSubscriptionId: number | null;
+  then: ThenStep[];
   responseMessageTypeName: string | null;
   /** Response type only: also run when the delivery that fed it came back bad. */
   runOnBadResponses: boolean;
@@ -986,6 +1025,8 @@ export interface SubscriptionRow {
   paused: boolean;
   isRunning: boolean;
   consecutiveFailures: number;
+  /** Its deliveries' run of failures; differs only for a scheduled job's subscription, where consecutiveFailures is the job's runs. */
+  deliveryFailures?: number;
   lastException: string | null;
   scheduleSummary?: string;
   /**
@@ -1019,6 +1060,8 @@ export interface SubscriptionRun {
 
 export interface SubscriptionLastRun extends SubscriptionRun {
   subscriptionId: number;
+  /** The scheduled job it is about; null for an aggregation. */
+  scheduledJobId?: number | null;
   /** Finished runs in the recent window; in-progress runs count as neither pass nor fail. */
   recentTotal: number;
   recentSucceeded: number;
@@ -1033,6 +1076,8 @@ export interface ReceiveAttemptExchange {
   id: string;
   status: ExchangeStatus;
   promotedProperties: Record<string, string | null> | null;
+  /** The subscription it ran: on a scheduled job with routes, the route it went to. */
+  subscriptionName?: string | null;
 }
 
 /**
@@ -1055,6 +1100,74 @@ export interface ReceiveAttemptRow {
   outcome: ReceiveOutcome;
   errorMessage: string | null;
   exchanges: ReceiveAttemptExchange[];
+  /** A scheduled job's items no route took, by name. */
+  unrouted: string[];
+}
+
+/** What a scheduled job does with an item no route takes, when it has no fallback route. */
+export type NoRouteAction = "Leave" | "Drop" | "Fail";
+
+/** A scheduled job's route: which items it takes, and the subscription it runs them through. */
+export interface ScheduledJobRoute {
+  id: number;
+  name: string | null;
+  subscriptionId: number;
+  subscriptionName: string;
+  /** The item names it takes, e.g. returns_*: a file name or an email subject. null takes every name. */
+  namePattern: string | null;
+  matchExpression: MatchGroup | null;
+  partnerId: number | null;
+  partnerName: string | null;
+  fallback: boolean;
+  /** Kept, but takes nothing. */
+  inactive: boolean;
+  ownMapping: boolean;
+  mapperId: string | null;
+  handlerId: string | null;
+  /** Where its subscription delivers, in a few words: a host and path, a folder, a bucket. */
+  deliveryTarget: string | null;
+  then: (ThenStep & { subscriptionName: string })[];
+  responseMessageTypeName: string | null;
+}
+
+/** A receiver run on a schedule, and the routes what it picks up goes to. */
+export interface ScheduledJob {
+  id: number;
+  name: string;
+  /** The information type every item it picks up is read as. */
+  informationTypeId: number;
+  receiverId: string | null;
+  receiverVersion: string | null;
+  receiverProperties: Record<string, string>;
+  dataSourceId: number | null;
+  schedules: Schedule[];
+  /** Off: never scheduled. A job has no pause. */
+  inactive: boolean;
+  whenNoRoute: NoRouteAction;
+  checks: EntryChecks;
+  nextReceiveOn: string | null;
+  isRunning: boolean;
+  consecutiveFailures: number;
+  lastException: string | null;
+  routes: ScheduledJobRoute[];
+}
+
+/** A job's own settings, as its create and update endpoints take them. */
+export type ScheduledJobInput = Pick<
+  ScheduledJob,
+  "name" | "informationTypeId" | "receiverId" | "receiverVersion" | "receiverProperties" | "dataSourceId" | "schedules" | "inactive" | "whenNoRoute"
+>;
+
+/** A job's route as its add and update endpoints take it. */
+export interface ScheduledJobRouteInput {
+  name: string | null;
+  subscriptionId?: number;
+  newSubscription?: InlineSubscriptionDraft;
+  namePattern: string | null;
+  matchExpression: MatchGroup | null;
+  partnerId: number | null;
+  fallback: boolean;
+  inactive: boolean;
 }
 
 /**
@@ -1064,6 +1177,8 @@ export interface ReceiveAttemptRow {
  */
 export interface ScheduleHealth {
   subscriptionId: number;
+  /** The scheduled job it is about; null for an aggregation. */
+  scheduledJobId?: number | null;
   scheduleCount: number;
   /** Fewer than `scheduleCount` means a schedule exists that nothing will ever fire. */
   triggerCount: number;
@@ -1175,9 +1290,141 @@ export interface ApiGateway {
 export interface ApiGatewayRow extends ApiGateway {
   partnerCount: number;
   attachments: ApiGatewayAttachment[];
+  /** Who may call it. The list has their names only; the gateway's own page has the rest. */
+  callers: { partnerId: number; partnerName: string; informationTypeId: number }[];
+  /** Where calls go. The list leaves out each route's steps. */
+  routes: ApiGatewayRoute[];
+}
+/** A status and an optional body an API gateway answers a call with. */
+export interface GatewayAnswer {
+  status: number;
+  body: string | null;
+}
+/** What an API gateway answers when a call runs no route, or none that answers its caller. null: the level above. */
+export interface GatewayAnswerSettings {
+  noRoute: GatewayAnswer | null;
+  unanswered: GatewayAnswer | null;
+}
+/** A partner allowed to call an API gateway, and the information type its calls carry. */
+/** A rule a document must meet to get in, and what the sender is told when it doesn't. */
+export interface CheckRule {
+  expression: MatchGroup | null;
+  message: string;
+}
+/** What an entry point checks everything arriving at it against, before any route runs. */
+export interface EntryChecks {
+  /** The information type's schema. On unless switched off. */
+  schemaCheck: boolean;
+  rules: CheckRule[];
+}
+/** How a caller's rules sit with its gateway's: the gateway's, both, its own instead, or none. */
+export type CheckRulesMode = "Same" | "Add" | "Replace" | "None";
+/** A caller's checks over its gateway's. */
+export interface CallerChecks {
+  /** Null does as the gateway does. */
+  schemaCheck: boolean | null;
+  rulesMode: CheckRulesMode;
+  rules: CheckRule[];
+}
+export type EntryKind = "apiGateway" | "busGateway" | "scheduledJob";
+export interface EntryCheckOutcome {
+  /** "Information type", or the entry point's or caller's name. */
+  from: string;
+  /** "Schema", or the rule's message. */
+  check: string;
+  isSchema: boolean;
+  passed: boolean;
+  errors: string[];
+}
+/** One save in an entry point's history: who, when, and which parts it changed. */
+export interface EntryPointRevision {
+  number: number;
+  savedOn: string;
+  savedBy: string | null;
+  /** Setting names as the API calls them, "callers", and "a route added" and the like. */
+  changed: string[];
+}
+/** A revision beside the entry point as it is now, and what restoring it would change. */
+export interface EntryPointRevisionDetail {
+  number: number;
+  savedOn: string;
+  snapshot: { settings: Record<string, unknown>; callers: Record<string, unknown>[]; routes: Record<string, unknown>[] };
+  current: { settings: Record<string, unknown>; callers: Record<string, unknown>[]; routes: Record<string, unknown>[] };
+  restoring: string[];
+}
+export interface EntryChecksTestResult {
+  passed: boolean;
+  outcomes: EntryCheckOutcome[];
+}
+
+export interface ApiGatewayCaller {
+  partnerId: number;
+  partnerName: string;
+  partnerLoginIdentity: string | null;
+  informationTypeId: number;
+  informationTypeName: string;
+  syncAnswers: SyncAnswerSettings;
+  answers: GatewayAnswerSettings;
+  checks: CallerChecks;
+}
+/** A route on an API gateway, with what the canvas draws of its subscription. */
+export interface ApiGatewayRoute {
+  id: number;
+  name: string | null;
+  subscriptionId: number;
+  subscriptionName: string;
+  /** The partners it is for; empty is every caller of its subscription's type. */
+  callers: number[];
+  /** Its result answers a /sync call from its callers. */
+  answersCaller: boolean;
+  /** Kept, but runs nothing. */
+  inactive: boolean;
+  /** Takes a call no other route of its callers took. Has no condition of its own. */
+  fallback: boolean;
+  /** Who it runs as; null is the caller. */
+  partnerId: number | null;
+  partnerName: string | null;
+  matchExpression: MatchGroup | null;
+  informationTypeId: number;
+  ownMapping: boolean;
+  validatorId: string | null;
+  mapperId: string | null;
+  handlerId: string | null;
+  /** Where its subscription delivers, in a few words: a host and path, a folder, a bucket. */
+  deliveryTarget: string | null;
+  then: (ThenStep & { subscriptionName: string })[];
+  responseMessageTypeName: string | null;
+}
+/** A caller as the add and update endpoints take it. */
+export interface ApiGatewayCallerInput {
+  partnerId: number;
+  informationTypeId: number;
+  syncAnswers: SyncAnswerSettings;
+  answers: GatewayAnswerSettings;
+  /** Left out keeps what the caller has. */
+  checks?: CallerChecks;
+}
+/** A route as the add and update endpoints take it: an existing subscription or one defined inline. */
+export interface ApiGatewayRouteInput {
+  name: string | null;
+  subscriptionId?: number;
+  newSubscription?: InlineSubscriptionDraft & { informationTypeId: number };
+  callers: number[];
+  answersCaller: boolean;
+  /** Other routes answering any of its callers stop answering, in the same save. */
+  takeAnswer?: boolean;
+  inactive: boolean;
+  fallback: boolean;
+  partnerId: number | null;
+  matchExpression: MatchGroup | null;
 }
 export interface ApiGatewayDetail extends ApiGateway {
+  checks: EntryChecks;
   attachments: ApiGatewayAttachment[];
+  callers: ApiGatewayCaller[];
+  routes: ApiGatewayRoute[];
+  /** This gateway's own no-route and unanswered answers; empty answers the default. */
+  answers: GatewayAnswerSettings;
   authentication: GatewayAuthentication;
   /** The system-wide key header (Settings → API behavior), used while `keyHeader` is empty. */
   defaultKeyHeader: string;
@@ -1202,13 +1449,17 @@ export interface BusGatewayRoute {
   partnerName: string | null;
   /** null = route matches every message of the gateway's type. */
   matchExpression: MatchGroup | null;
+  /** Takes a message no other route took. Has no condition of its own. */
+  fallback: boolean;
   /** The route's partner maps its subscription their own way, made in the partner portal. */
   ownMapping: boolean;
   /** The subscription's steps, so every route can be drawn without loading each one. */
   mapperId: string | null;
   handlerId: string | null;
-  responseSubscriptionId: number | null;
-  responseSubscriptionName: string | null;
+  /** Where its subscription delivers, in a few words: a host and path, a folder, a bucket. */
+  deliveryTarget: string | null;
+  /** Its subscription's Then steps, each with the name of the response subscription it runs. */
+  then: (ThenStep & { subscriptionName: string })[];
   responseMessageTypeName: string | null;
 }
 export interface BusGateway {
@@ -1400,6 +1651,7 @@ export interface BusGatewayRow extends BusGateway {
   routes: BusGatewayRoute[];
 }
 export interface BusGatewayDetail extends BusGateway {
+  checks: EntryChecks;
   informationTypeCode: string;
   informationTypeName: string;
   routes: BusGatewayRoute[];
@@ -1721,7 +1973,9 @@ export type ArrivalKind =
   | "ScheduledJob"
   | "PartnerEndpoint"
   | "ByHand"
-  | "Rehearsal";
+  | "Rehearsal"
+  /** An exchange from before arrivals were recorded, listed on its own. */
+  | "Exchange";
 
 /** The worst of an arrival's deliveries; `NoRoute` when nothing matched it. */
 export type ArrivalStatus = "Failed" | "BadResponse" | "OnHold" | "Processing" | "Success" | "NoRoute";
@@ -1730,6 +1984,8 @@ export type ArrivalStatus = "Failed" | "BadResponse" | "OnHold" | "Processing" |
 export interface ArrivalRow {
   id: string;
   kind: ArrivalKind;
+  /** Set on an `Exchange` row only: the exchange it is. */
+  xchangeId: string | null;
   entryId: number | null;
   entryName: string | null;
   informationTypeId: number;
@@ -1772,6 +2028,8 @@ export interface ExchangeQuery {
   correlationId?: string;
   /** The exchanges of one arrival: every delivery, retry and response one call, message or file led to. */
   arrivalId?: string;
+  /** The exchanges of any of these arrivals: the deliveries of a page of the grouped list. */
+  arrivalIds?: string[];
   /**
    * Only the newest attempt of each retry chain. A chain is one piece of work however many
    * attempts it took, so this turns a list of failures into a list of things still to deal with.

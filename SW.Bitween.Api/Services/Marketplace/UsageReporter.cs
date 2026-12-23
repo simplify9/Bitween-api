@@ -39,8 +39,12 @@ public class UsageReporter(BitweenDbContext dbContext, RegistryClient registry, 
 
         // How many subscriptions name each adapter, in any role, by its catalog id.
         var subscriptions = await dbContext.Set<Subscription>().AsNoTracking()
-            .Select(s => new { s.HandlerId, s.MapperId, s.ValidatorId, s.ReceiverId })
+            .Select(s => new { s.HandlerId, s.MapperId, s.ValidatorId, ReceiverId = (string)null })
             .ToListAsync();
+        // A receiver is named by a scheduled job, counted the same.
+        subscriptions.AddRange(await dbContext.Set<Domain.ScheduledJobs.ScheduledJob>().AsNoTracking()
+            .Select(j => new { HandlerId = (string)null, MapperId = (string)null, ValidatorId = (string)null, j.ReceiverId })
+            .ToListAsync());
         int UsedBy(string id) => subscriptions.Count(s => new[] { s.HandlerId, s.MapperId, s.ValidatorId, s.ReceiverId }
             .Any(r => r != null && string.Equals(AdapterCatalogPaths.Split(r).AdapterId, id, StringComparison.OrdinalIgnoreCase)));
 

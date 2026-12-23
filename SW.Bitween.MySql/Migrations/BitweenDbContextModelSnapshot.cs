@@ -1258,6 +1258,9 @@ namespace SW.Bitween.MySql.Migrations
                     b.Property<int>("AuthMethod")
                         .HasColumnType("int");
 
+                    b.Property<string>("CheckRules")
+                        .HasColumnType("longtext");
+
                     b.Property<string>("CreatedBy")
                         .HasColumnType("longtext");
 
@@ -1299,9 +1302,19 @@ namespace SW.Bitween.MySql.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("varchar(200)");
 
+                    b.Property<string>("NoRouteBody")
+                        .HasMaxLength(4000)
+                        .HasColumnType("varchar(4000)");
+
+                    b.Property<int?>("NoRouteStatus")
+                        .HasColumnType("int");
+
                     b.Property<string>("PartnerKeyHeader")
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)");
+
+                    b.Property<bool>("SchemaCheck")
+                        .HasColumnType("tinyint(1)");
 
                     b.Property<string>("SignatureHeader")
                         .HasMaxLength(100)
@@ -1317,6 +1330,13 @@ namespace SW.Bitween.MySql.Migrations
                     b.Property<int?>("SignatureToleranceSeconds")
                         .HasColumnType("int");
 
+                    b.Property<string>("UnansweredBody")
+                        .HasMaxLength(4000)
+                        .HasColumnType("varchar(4000)");
+
+                    b.Property<int?>("UnansweredStatus")
+                        .HasColumnType("int");
+
                     b.Property<string>("UrlName")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -1330,7 +1350,7 @@ namespace SW.Bitween.MySql.Migrations
                     b.ToTable("ApiGateways", (string)null);
                 });
 
-            modelBuilder.Entity("SW.Bitween.Domain.Gateway.ApiGatewayPartner", b =>
+            modelBuilder.Entity("SW.Bitween.Domain.Gateway.ApiGatewayCaller", b =>
                 {
                     b.Property<int>("ApiGatewayId")
                         .HasColumnType("int");
@@ -1338,14 +1358,17 @@ namespace SW.Bitween.MySql.Migrations
                     b.Property<int>("PartnerId")
                         .HasColumnType("int");
 
-                    b.Property<int>("SubscriptionId")
-                        .HasColumnType("int");
+                    b.Property<string>("CheckRules")
+                        .HasColumnType("longtext");
 
                     b.Property<string>("CreatedBy")
                         .HasColumnType("longtext");
 
                     b.Property<DateTime>("CreatedOn")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<int>("DocumentId")
+                        .HasColumnType("int");
 
                     b.Property<int?>("ErrorDetail")
                         .HasColumnType("int");
@@ -1359,13 +1382,33 @@ namespace SW.Bitween.MySql.Migrations
                     b.Property<DateTime?>("ModifiedOn")
                         .HasColumnType("datetime(6)");
 
-                    b.HasKey("ApiGatewayId", "PartnerId", "SubscriptionId");
+                    b.Property<string>("NoRouteBody")
+                        .HasMaxLength(4000)
+                        .HasColumnType("varchar(4000)");
+
+                    b.Property<int?>("NoRouteStatus")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("RulesMode")
+                        .HasColumnType("tinyint unsigned");
+
+                    b.Property<bool?>("SchemaCheck")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("UnansweredBody")
+                        .HasMaxLength(4000)
+                        .HasColumnType("varchar(4000)");
+
+                    b.Property<int?>("UnansweredStatus")
+                        .HasColumnType("int");
+
+                    b.HasKey("ApiGatewayId", "PartnerId");
+
+                    b.HasIndex("DocumentId");
 
                     b.HasIndex("PartnerId");
 
-                    b.HasIndex("SubscriptionId");
-
-                    b.ToTable("ApiGatewayPartners", (string)null);
+                    b.ToTable("ApiGatewayCallers", (string)null);
                 });
 
             modelBuilder.Entity("SW.Bitween.Domain.Gateway.BusGateway", b =>
@@ -1375,6 +1418,9 @@ namespace SW.Bitween.MySql.Migrations
                         .HasColumnType("int");
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CheckRules")
+                        .HasColumnType("longtext");
 
                     b.Property<string>("CreatedBy")
                         .HasColumnType("longtext");
@@ -1410,6 +1456,9 @@ namespace SW.Bitween.MySql.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("varchar(200)");
 
+                    b.Property<bool>("SchemaCheck")
+                        .HasColumnType("tinyint(1)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("DataSourceId");
@@ -1419,7 +1468,43 @@ namespace SW.Bitween.MySql.Migrations
                     b.ToTable("BusGateways", (string)null);
                 });
 
-            modelBuilder.Entity("SW.Bitween.Domain.Gateway.BusGatewayRoute", b =>
+            modelBuilder.Entity("SW.Bitween.Domain.Gateway.EntryPointRevision", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("EntryId")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("Kind")
+                        .HasColumnType("tinyint unsigned");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SavedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<DateTime>("SavedOn")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Snapshot")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Kind", "EntryId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("EntryPointRevisions", (string)null);
+                });
+
+            modelBuilder.Entity("SW.Bitween.Domain.Gateway.Route", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -1427,7 +1512,16 @@ namespace SW.Bitween.MySql.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<int>("BusGatewayId")
+                    b.Property<int?>("AfterSubscriptionId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("AnswersCaller")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int?>("ApiGatewayId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("BusGatewayId")
                         .HasColumnType("int");
 
                     b.Property<string>("CreatedBy")
@@ -1435,6 +1529,12 @@ namespace SW.Bitween.MySql.Migrations
 
                     b.Property<DateTime>("CreatedOn")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("Fallback")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("Inactive")
+                        .HasColumnType("tinyint(1)");
 
                     b.Property<string>("MatchExpression")
                         .HasColumnType("longtext");
@@ -1449,7 +1549,17 @@ namespace SW.Bitween.MySql.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("varchar(200)");
 
+                    b.Property<string>("NamePattern")
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
                     b.Property<int?>("PartnerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PassOn")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("ScheduledJobId")
                         .HasColumnType("int");
 
                     b.Property<int>("SubscriptionId")
@@ -1457,13 +1567,34 @@ namespace SW.Bitween.MySql.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AfterSubscriptionId");
+
+                    b.HasIndex("ApiGatewayId");
+
                     b.HasIndex("BusGatewayId");
 
                     b.HasIndex("PartnerId");
 
+                    b.HasIndex("ScheduledJobId");
+
                     b.HasIndex("SubscriptionId");
 
-                    b.ToTable("BusGatewayRoutes", (string)null);
+                    b.ToTable("Routes", (string)null);
+                });
+
+            modelBuilder.Entity("SW.Bitween.Domain.Gateway.RouteCaller", b =>
+                {
+                    b.Property<int>("RouteId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PartnerId")
+                        .HasColumnType("int");
+
+                    b.HasKey("RouteId", "PartnerId");
+
+                    b.HasIndex("PartnerId");
+
+                    b.ToTable("RouteCallers", (string)null);
                 });
 
             modelBuilder.Entity("SW.Bitween.Domain.GlobalAdapterValuesSet", b =>
@@ -1892,6 +2023,9 @@ namespace SW.Bitween.MySql.Migrations
                         .HasMaxLength(1024)
                         .HasColumnType("varchar(1024)");
 
+                    b.Property<int?>("RouteId")
+                        .HasColumnType("int");
+
                     b.Property<string>("SourceValues")
                         .HasColumnType("longtext");
 
@@ -2199,13 +2333,21 @@ namespace SW.Bitween.MySql.Migrations
                     b.Property<int>("Outcome")
                         .HasColumnType("int");
 
+                    b.Property<int?>("ScheduledJobId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("StartedOn")
                         .HasColumnType("datetime(6)");
 
-                    b.Property<int>("SubscriptionId")
+                    b.Property<int?>("SubscriptionId")
                         .HasColumnType("int");
 
+                    b.Property<string>("Unrouted")
+                        .HasColumnType("longtext");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("ScheduledJobId", "StartedOn");
 
                     b.HasIndex("SubscriptionId", "StartedOn");
 
@@ -2303,6 +2445,86 @@ namespace SW.Bitween.MySql.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("RetryPolicies", (string)null);
+                });
+
+            modelBuilder.Entity("SW.Bitween.Domain.ScheduledJobs.ScheduledJob", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CheckRules")
+                        .HasColumnType("longtext");
+
+                    b.Property<int>("ConsecutiveFailures")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime>("CreatedOn")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("DataSourceId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DocumentId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("Inactive")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("IsRunning")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("LastException")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime?>("ModifiedOn")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<DateTime?>("ReceiveOn")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("ReceiverId")
+                        .HasMaxLength(200)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<string>("ReceiverProperties")
+                        .HasColumnType("longtext");
+
+                    b.Property<string>("ReceiverVersion")
+                        .HasMaxLength(50)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<DateTime?>("RunningSince")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<bool>("SchemaCheck")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<byte>("WhenNoRoute")
+                        .HasColumnType("tinyint unsigned");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DataSourceId");
+
+                    b.HasIndex("DocumentId");
+
+                    b.ToTable("ScheduledJobs", (string)null);
                 });
 
             modelBuilder.Entity("SW.Bitween.Domain.Setting", b =>
@@ -2431,29 +2653,10 @@ namespace SW.Bitween.MySql.Migrations
                     b.Property<DateTime?>("QuietSince")
                         .HasColumnType("datetime(6)");
 
-                    b.Property<DateTime?>("ReceiveOn")
-                        .HasColumnType("datetime(6)");
-
-                    b.Property<string>("ReceiverId")
-                        .HasMaxLength(200)
-                        .IsUnicode(false)
-                        .HasColumnType("varchar(200)");
-
-                    b.Property<string>("ReceiverProperties")
-                        .HasColumnType("longtext");
-
-                    b.Property<string>("ReceiverVersion")
-                        .HasMaxLength(50)
-                        .IsUnicode(false)
-                        .HasColumnType("varchar(50)");
-
                     b.Property<string>("ResponseMessageTypeName")
                         .HasMaxLength(500)
                         .IsUnicode(false)
                         .HasColumnType("varchar(500)");
-
-                    b.Property<int?>("ResponseSubscriptionId")
-                        .HasColumnType("int");
 
                     b.Property<int?>("RetryPolicyId")
                         .HasColumnType("int");
@@ -2497,8 +2700,6 @@ namespace SW.Bitween.MySql.Migrations
                     b.HasIndex("DocumentId");
 
                     b.HasIndex("PartnerId");
-
-                    b.HasIndex("ResponseSubscriptionId");
 
                     b.HasIndex("RetryPolicyId");
 
@@ -2680,6 +2881,9 @@ namespace SW.Bitween.MySql.Migrations
                         .HasMaxLength(50)
                         .IsUnicode(false)
                         .HasColumnType("varchar(50)");
+
+                    b.Property<int?>("RouteId")
+                        .HasColumnType("int");
 
                     b.Property<string>("SourceValues")
                         .HasColumnType("longtext");
@@ -3575,11 +3779,17 @@ namespace SW.Bitween.MySql.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("SW.Bitween.Domain.Gateway.ApiGatewayPartner", b =>
+            modelBuilder.Entity("SW.Bitween.Domain.Gateway.ApiGatewayCaller", b =>
                 {
                     b.HasOne("SW.Bitween.Domain.Gateway.ApiGateway", "ApiGateway")
-                        .WithMany("Partners")
+                        .WithMany("Callers")
                         .HasForeignKey("ApiGatewayId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SW.Bitween.Domain.Document", "Document")
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -3589,17 +3799,11 @@ namespace SW.Bitween.MySql.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("SW.Bitween.Domain.Subscription", "Subscription")
-                        .WithMany()
-                        .HasForeignKey("SubscriptionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.Navigation("ApiGateway");
 
-                    b.Navigation("Partner");
+                    b.Navigation("Document");
 
-                    b.Navigation("Subscription");
+                    b.Navigation("Partner");
                 });
 
             modelBuilder.Entity("SW.Bitween.Domain.Gateway.BusGateway", b =>
@@ -3618,17 +3822,31 @@ namespace SW.Bitween.MySql.Migrations
                     b.Navigation("DataSource");
                 });
 
-            modelBuilder.Entity("SW.Bitween.Domain.Gateway.BusGatewayRoute", b =>
+            modelBuilder.Entity("SW.Bitween.Domain.Gateway.Route", b =>
                 {
+                    b.HasOne("SW.Bitween.Domain.Subscription", "AfterSubscription")
+                        .WithMany()
+                        .HasForeignKey("AfterSubscriptionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SW.Bitween.Domain.Gateway.ApiGateway", "ApiGateway")
+                        .WithMany("Routes")
+                        .HasForeignKey("ApiGatewayId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("SW.Bitween.Domain.Gateway.BusGateway", "BusGateway")
                         .WithMany("Routes")
                         .HasForeignKey("BusGatewayId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("SW.Bitween.Domain.Partner", "Partner")
                         .WithMany()
                         .HasForeignKey("PartnerId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SW.Bitween.Domain.ScheduledJobs.ScheduledJob", "ScheduledJob")
+                        .WithMany("Routes")
+                        .HasForeignKey("ScheduledJobId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("SW.Bitween.Domain.Subscription", "Subscription")
@@ -3637,11 +3855,36 @@ namespace SW.Bitween.MySql.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.Navigation("AfterSubscription");
+
+                    b.Navigation("ApiGateway");
+
                     b.Navigation("BusGateway");
 
                     b.Navigation("Partner");
 
+                    b.Navigation("ScheduledJob");
+
                     b.Navigation("Subscription");
+                });
+
+            modelBuilder.Entity("SW.Bitween.Domain.Gateway.RouteCaller", b =>
+                {
+                    b.HasOne("SW.Bitween.Domain.Partner", "Partner")
+                        .WithMany()
+                        .HasForeignKey("PartnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SW.Bitween.Domain.Gateway.Route", "Route")
+                        .WithMany("Callers")
+                        .HasForeignKey("RouteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Partner");
+
+                    b.Navigation("Route");
                 });
 
             modelBuilder.Entity("SW.Bitween.Domain.Partner", b =>
@@ -3734,6 +3977,50 @@ namespace SW.Bitween.MySql.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("SW.Bitween.Domain.ScheduledJobs.ScheduledJob", b =>
+                {
+                    b.HasOne("SW.Bitween.Domain.DataSources.DataSource", null)
+                        .WithMany()
+                        .HasForeignKey("DataSourceId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SW.Bitween.Domain.Document", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.OwnsMany("SW.Bitween.Domain.Schedule", "Schedules", b1 =>
+                        {
+                            b1.Property<int>("ScheduledJobId")
+                                .HasColumnType("int");
+
+                            b1.Property<int>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("int");
+
+                            MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b1.Property<int>("Id"));
+
+                            b1.Property<bool>("Backwards")
+                                .HasColumnType("tinyint(1)");
+
+                            b1.Property<long>("On")
+                                .HasColumnType("bigint");
+
+                            b1.Property<byte>("Recurrence")
+                                .HasColumnType("tinyint unsigned");
+
+                            b1.HasKey("ScheduledJobId", "Id");
+
+                            b1.ToTable("ScheduledJobSchedules", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("ScheduledJobId");
+                        });
+
+                    b.Navigation("Schedules");
+                });
+
             modelBuilder.Entity("SW.Bitween.Domain.Subscription", b =>
                 {
                     b.HasOne("SW.Bitween.Domain.Subscription", null)
@@ -3761,12 +4048,6 @@ namespace SW.Bitween.MySql.Migrations
                         .WithMany("Subscriptions")
                         .HasForeignKey("PartnerId")
                         .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("SW.Bitween.Domain.Subscription", "ResponseSubscription")
-                        .WithMany()
-                        .HasForeignKey("ResponseSubscriptionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("FK_Subscriptions_RespSub");
 
                     b.HasOne("SW.Bitween.Domain.RetryPolicy", "RetryPolicy")
                         .WithMany()
@@ -3806,8 +4087,6 @@ namespace SW.Bitween.MySql.Migrations
                         });
 
                     b.Navigation("Category");
-
-                    b.Navigation("ResponseSubscription");
 
                     b.Navigation("RetryPolicy");
 
@@ -3927,7 +4206,9 @@ namespace SW.Bitween.MySql.Migrations
 
             modelBuilder.Entity("SW.Bitween.Domain.Gateway.ApiGateway", b =>
                 {
-                    b.Navigation("Partners");
+                    b.Navigation("Callers");
+
+                    b.Navigation("Routes");
                 });
 
             modelBuilder.Entity("SW.Bitween.Domain.Gateway.BusGateway", b =>
@@ -3935,9 +4216,19 @@ namespace SW.Bitween.MySql.Migrations
                     b.Navigation("Routes");
                 });
 
+            modelBuilder.Entity("SW.Bitween.Domain.Gateway.Route", b =>
+                {
+                    b.Navigation("Callers");
+                });
+
             modelBuilder.Entity("SW.Bitween.Domain.Partner", b =>
                 {
                     b.Navigation("Subscriptions");
+                });
+
+            modelBuilder.Entity("SW.Bitween.Domain.ScheduledJobs.ScheduledJob", b =>
+                {
+                    b.Navigation("Routes");
                 });
 
             modelBuilder.Entity("SW.Scheduler.QuartzJobDetail", b =>

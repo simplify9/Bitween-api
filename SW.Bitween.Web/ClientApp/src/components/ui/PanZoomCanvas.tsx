@@ -1,4 +1,5 @@
 import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { CanvasZoom } from "./canvasZoom";
 import { Maximize2, Minus, Plus } from "lucide-react";
 
 /**
@@ -208,7 +209,7 @@ export function PanZoomCanvas({
             shrinks under the overlay and the top of the diagram ends up behind it. */}
         {overlay && <div className="h-16" aria-hidden />}
         <div ref={content} className={contentClassName} style={{ ...contentStyle, zoom }}>
-          {children}
+          <CanvasZoom.Provider value={zoom}>{children}</CanvasZoom.Provider>
         </div>
       </div>
 

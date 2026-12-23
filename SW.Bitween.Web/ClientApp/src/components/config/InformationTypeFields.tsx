@@ -315,7 +315,7 @@ export function InformationTypeFields({
           title="Schema"
           description={`${
             draft.format === "Json" ? "A JSON Schema" : "An XSD"
-          } every payload of this type must match. A call to an API gateway that doesn't is refused with what's wrong; any other exchange whose input doesn't fails, and says why. Leave it empty to accept anything. It can't refer to other files or URLs.`}
+          } every payload of this type must match. A call to an API gateway that doesn't is refused with what's wrong; any other exchange whose input doesn't fails, and says why. An entry point or a caller can switch it off in its Checks. Leave it empty to accept anything. It can't refer to other files or URLs.`}
         >
           <textarea
             aria-label="Schema"

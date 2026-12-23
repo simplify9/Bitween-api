@@ -57,8 +57,7 @@ public class PartnerMappingTests(BitweenFixture fixture)
         {
             MapperId = PartnerMappingRules.MapperId
         };
-        subscription.SetDictionaries(new Dictionary<string, string>(), Props(baseRules),
-            new Dictionary<string, string>(), null, new Dictionary<string, string>());
+        subscription.SetDictionaries(new Dictionary<string, string>(), Props(baseRules), null, new Dictionary<string, string>());
         db.Add(subscription);
 
         var role = new Role(Unique("Mapping editors"), null,
@@ -251,17 +250,13 @@ public class PartnerMappingTests(BitweenFixture fixture)
         var api = new ApiGateway
         {
             Name = Unique("Own gw"), UrlName = Guid.NewGuid().ToString("N")[..12],
-            Partners =
-            [
-                new ApiGatewayPartner { PartnerId = world.Mine.Id, SubscriptionId = world.Subscription.Id },
-                new ApiGatewayPartner { PartnerId = world.Other.Id, SubscriptionId = world.Subscription.Id }
-            ]
+            Callers = GatewayLinks.Callers((world.Mine.Id, world.Subscription), (world.Other.Id, world.Subscription)), Routes = GatewayLinks.Routes((world.Mine.Id, world.Subscription), (world.Other.Id, world.Subscription))
         };
         var bus = new BusGateway { Name = Unique("Own bus"), DocumentId = world.Subscription.DocumentId };
         db.AddRange(api, bus);
         await db.SaveChangesAsync();
-        db.AddRange(new BusGatewayRoute { BusGatewayId = bus.Id, SubscriptionId = world.Subscription.Id, PartnerId = world.Mine.Id },
-            new BusGatewayRoute { BusGatewayId = bus.Id, SubscriptionId = world.Subscription.Id, PartnerId = world.Other.Id });
+        db.AddRange(new Route { BusGatewayId = bus.Id, SubscriptionId = world.Subscription.Id, PartnerId = world.Mine.Id },
+            new Route { BusGatewayId = bus.Id, SubscriptionId = world.Subscription.Id, PartnerId = world.Other.Id });
         await db.SaveChangesAsync();
 
         await using var read = fixture.CreateScope();
@@ -327,7 +322,7 @@ public class PartnerMappingTests(BitweenFixture fixture)
         {
             ["MappingRules"] = Rules(("id", "orderId")),
             ["SourceSample"] = "{{globals.company.apiKey}}"
-        }, new Dictionary<string, string>(), null, new Dictionary<string, string>());
+        }, null, new Dictionary<string, string>());
         await db.SaveChangesAsync();
 
         await Assert.ThrowsAsync<SWValidationException>(() =>
@@ -348,8 +343,7 @@ public class PartnerMappingTests(BitweenFixture fixture)
         // Ours stops reading it.
         var ours = Rules(("id", "orderId"));
         var subscription = await db.Set<Subscription>().SingleAsync(s => s.Id == world.Subscription.Id);
-        subscription.SetDictionaries(new Dictionary<string, string>(), Props(ours),
-            new Dictionary<string, string>(), null, new Dictionary<string, string>());
+        subscription.SetDictionaries(new Dictionary<string, string>(), Props(ours), null, new Dictionary<string, string>());
         await db.SaveChangesAsync();
 
         Assert.Equal(ours, await RulesOfNewExchange(subscription, world.Mine));
@@ -483,8 +477,7 @@ public class PartnerMappingTests(BitweenFixture fixture)
 
         // Ours stops sending the value while their change waits.
         var subscription = await db.Set<Subscription>().SingleAsync(s => s.Id == world.Subscription.Id);
-        subscription.SetDictionaries(new Dictionary<string, string>(), Props(Rules(("id", "orderId"))),
-            new Dictionary<string, string>(), null, new Dictionary<string, string>());
+        subscription.SetDictionaries(new Dictionary<string, string>(), Props(Rules(("id", "orderId"))), null, new Dictionary<string, string>());
         await db.SaveChangesAsync();
 
         var waiting = await WaitingOf(world);

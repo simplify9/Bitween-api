@@ -119,19 +119,37 @@ namespace SW.Bitween
                 ag.Property(p => p.SignatureHeader).HasMaxLength(100);
                 ag.Property(p => p.SignatureSecretProperty).HasMaxLength(200);
                 ag.Property(p => p.PartnerKeyHeader).HasMaxLength(100);
-                ag.HasMany(p => p.Partners).WithOne(p => p.ApiGateway).HasForeignKey(p => p.ApiGatewayId)
+                ag.Property(p => p.NoRouteBody).HasMaxLength(GatewayAnswers.BodyMaxLength);
+                ag.Property(p => p.UnansweredBody).HasMaxLength(GatewayAnswers.BodyMaxLength);
+                ag.Property(p => p.CheckRules).HasCheckRulesConversion();
+                ag.HasMany(p => p.Callers).WithOne(p => p.ApiGateway).HasForeignKey(p => p.ApiGatewayId)
                     .OnDelete(DeleteBehavior.Restrict);
             });
 
-            modelBuilder.Entity<ApiGatewayPartner>(agp =>
+            modelBuilder.Entity<ApiGatewayCaller>(agc =>
             {
-                agp.ToTable("ApiGatewayPartners");
-                agp.HasKey(p => new { p.ApiGatewayId, p.PartnerId, p.SubscriptionId });
-                agp.HasOne(p => p.ApiGateway).WithMany(p => p.Partners).HasForeignKey(p => p.ApiGatewayId)
+                agc.ToTable("ApiGatewayCallers");
+                agc.HasKey(p => new { p.ApiGatewayId, p.PartnerId });
+                agc.HasOne(p => p.ApiGateway).WithMany(p => p.Callers).HasForeignKey(p => p.ApiGatewayId)
                     .OnDelete(DeleteBehavior.Restrict);
-                agp.HasOne(p => p.Partner).WithMany().HasForeignKey(p => p.PartnerId)
+                agc.HasOne(p => p.Partner).WithMany().HasForeignKey(p => p.PartnerId)
                     .OnDelete(DeleteBehavior.Restrict);
-                agp.HasOne(p => p.Subscription).WithMany().HasForeignKey(p => p.SubscriptionId)
+                agc.HasOne(p => p.Document).WithMany().HasForeignKey(p => p.DocumentId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                agc.Property(p => p.NoRouteBody).HasMaxLength(GatewayAnswers.BodyMaxLength);
+                agc.Property(p => p.UnansweredBody).HasMaxLength(GatewayAnswers.BodyMaxLength);
+                agc.Property(p => p.RulesMode).HasConversion<byte>();
+                agc.Property(p => p.CheckRules).HasCheckRulesConversion();
+            });
+
+            modelBuilder.Entity<RouteCaller>(rc =>
+            {
+                rc.ToTable("RouteCallers");
+                rc.HasKey(p => new { p.RouteId, p.PartnerId });
+                // Removed with its route; a partner can't be deleted while a route names it.
+                rc.HasOne(p => p.Route).WithMany(p => p.Callers).HasForeignKey(p => p.RouteId)
+                    .OnDelete(DeleteBehavior.Cascade);
+                rc.HasOne(p => p.Partner).WithMany().HasForeignKey(p => p.PartnerId)
                     .OnDelete(DeleteBehavior.Restrict);
             });
 
@@ -152,6 +170,7 @@ namespace SW.Bitween
                     .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
                 bg.Property(p => p.Endpoint).HasMaxLength(500).IsUnicode(false);
                 bg.Property(p => p.EndpointProperties).StoreAsJson();
+                bg.Property(p => p.CheckRules).HasCheckRulesConversion();
             });
 
             modelBuilder.Entity<DataSource>(ds =>
@@ -238,14 +257,22 @@ namespace SW.Bitween
                     .OnDelete(DeleteBehavior.Cascade);
             });
 
-            modelBuilder.Entity<BusGatewayRoute>(bgr =>
+            modelBuilder.Entity<Route>(bgr =>
             {
-                bgr.ToTable("BusGatewayRoutes");
+                bgr.ToTable("Routes");
                 bgr.HasKey(i => i.Id);
                 bgr.Property(i => i.Id).ValueGeneratedOnAdd();
                 bgr.Property(i => i.Name).HasMaxLength(SW.Bitween.Model.BusGatewayRouteCreate.NameMaxLength);
                 bgr.HasOne(p => p.BusGateway).WithMany(p => p.Routes).HasForeignKey(p => p.BusGatewayId)
-                    .OnDelete(DeleteBehavior.Restrict);
+                    .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+                bgr.HasOne(p => p.ApiGateway).WithMany(p => p.Routes).HasForeignKey(p => p.ApiGatewayId)
+                    .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+                bgr.HasOne(p => p.ScheduledJob).WithMany(p => p.Routes).HasForeignKey(p => p.ScheduledJobId)
+                    .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+                bgr.Property(p => p.NamePattern).HasMaxLength(SW.Bitween.Model.ScheduledJobRouteCreate.NamePatternMaxLength);
+                // A subscription's Then steps. Restrict: deleting it removes them first, by hand.
+                bgr.HasOne(p => p.AfterSubscription).WithMany().HasForeignKey(p => p.AfterSubscriptionId)
+                    .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
                 bgr.HasOne(p => p.Subscription).WithMany().HasForeignKey(p => p.SubscriptionId)
                     .OnDelete(DeleteBehavior.Restrict);
                 bgr.HasOne(p => p.Partner).WithMany().HasForeignKey(p => p.PartnerId)
@@ -314,7 +341,6 @@ namespace SW.Bitween
 
                 b.Property(p => p.HandlerProperties).StoreAsJson().Encrypted();
                 b.Property(p => p.MapperProperties).StoreAsJson().Encrypted();
-                b.Property(p => p.ReceiverProperties).StoreAsJson().Encrypted();
                 b.Property(p => p.ValidatorProperties).StoreAsJson().Encrypted();
                 b.Property(p => p.DocumentFilter).StoreAsJson();
 
@@ -323,11 +349,9 @@ namespace SW.Bitween
                 b.Property(p => p.MapperId).HasMaxLength(200).IsUnicode(false);
                 b.Property(p => p.HandlerId).HasMaxLength(200).IsUnicode(false);
                 // Pinned versions, null to follow whatever is current. See SubscriptionConfiguration.HandlerVersion.
-                b.Property(p => p.ReceiverVersion).HasMaxLength(50).IsUnicode(false);
                 b.Property(p => p.ValidatorVersion).HasMaxLength(50).IsUnicode(false);
                 b.Property(p => p.MapperVersion).HasMaxLength(50).IsUnicode(false);
                 b.Property(p => p.HandlerVersion).HasMaxLength(50).IsUnicode(false);
-                b.Property(p => p.ReceiverId).HasMaxLength(200).IsUnicode(false);
                 b.Property(p => p.ValidatorId).HasMaxLength(200).IsUnicode(false);
 
                 b.Property(p => p.Type).HasConversion<byte>();
@@ -338,8 +362,6 @@ namespace SW.Bitween
                 b.HasOne<DataSource>().WithMany().HasForeignKey(p => p.DataSourceId).IsRequired(false)
                     .OnDelete(DeleteBehavior.Restrict);
 
-                b.HasOne(p => p.ResponseSubscription).WithMany().HasForeignKey(p => p.ResponseSubscriptionId).IsRequired(false)
-                    .HasConstraintName("FK_Subscriptions_RespSub").OnDelete(DeleteBehavior.Restrict);
                 b.HasOne<Subscription>().WithMany().HasForeignKey(p => p.AggregationForId).IsRequired(false)
                     .HasConstraintName("FK_Subscriptions_AggFor").OnDelete(DeleteBehavior.Restrict);
                 b.HasOne(i => i.Category).WithMany().HasForeignKey(i => i.CategoryId);
@@ -518,6 +540,16 @@ namespace SW.Bitween
                 b.HasIndex(p => new { p.AdapterId, p.OccurredOn });
             });
 
+            modelBuilder.Entity<Domain.Gateway.EntryPointRevision>(b =>
+            {
+                b.ToTable("EntryPointRevisions");
+                b.Property(p => p.Id).ValueGeneratedOnAdd();
+                b.Property(p => p.Kind).HasConversion<byte>();
+                b.Property(p => p.Snapshot).IsRequired();
+                b.Property(p => p.SavedBy).HasMaxLength(200);
+                b.HasIndex(p => new { p.Kind, p.EntryId, p.Number }).IsUnique();
+            });
+
             modelBuilder.Entity<SubscriptionRevision>(b =>
             {
                 b.ToTable("SubscriptionRevisions");
@@ -543,7 +575,33 @@ namespace SW.Bitween
                 b.Property(p => p.Id).ValueGeneratedOnAdd();
                 b.Property(p => p.ErrorMessage).HasMaxLength(4000);
                 b.Property(p => p.ExchangeIds).IsSeparatorDelimited();
+                // JSON, not delimited: a file name may hold any separator.
+                b.Property(p => p.Unrouted).StoreAsJson();
                 b.HasIndex(p => new { p.SubscriptionId, p.StartedOn });
+                b.HasIndex(p => new { p.ScheduledJobId, p.StartedOn });
+            });
+
+            modelBuilder.Entity<Domain.ScheduledJobs.ScheduledJob>(b =>
+            {
+                b.ToTable("ScheduledJobs");
+                b.Property(p => p.Id).ValueGeneratedOnAdd();
+                b.Property(p => p.Name).HasMaxLength(100).IsRequired();
+                b.OwnsMany(p => p.Schedules, schedules =>
+                {
+                    schedules.ToTable("ScheduledJobSchedules");
+                    schedules.Property(p => p.On).HasConversion<long>();
+                    schedules.Property(p => p.Recurrence).HasConversion<byte>();
+                });
+                b.Property(p => p.ReceiverId).HasMaxLength(200).IsUnicode(false);
+                b.Property(p => p.ReceiverVersion).HasMaxLength(50).IsUnicode(false);
+                b.Property(p => p.ReceiverProperties).StoreAsJson().Encrypted();
+                b.Property(p => p.WhenNoRoute).HasConversion<byte>();
+                b.Property(p => p.CheckRules).HasCheckRulesConversion();
+                b.Property(p => p.LastException);
+                b.HasOne<Document>().WithMany().HasForeignKey(p => p.DocumentId).OnDelete(DeleteBehavior.Restrict);
+                // Restrict, as for subscriptions: a data source a job still reads can't just vanish.
+                b.HasOne<DataSource>().WithMany().HasForeignKey(p => p.DataSourceId).IsRequired(false)
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
             modelBuilder.Entity<RetryGroupUsage>(b =>
@@ -1019,7 +1077,8 @@ namespace SW.Bitween
 
             var revokesCache = cache != null && ChangeTracker.Entries().Any(e =>
                 e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted &&
-                e.Entity is Partner or ApiCredential or ApiGateway or ApiGatewayPartner or RetryPolicy or PartnerMapping);
+                e.Entity is Partner or ApiCredential or ApiGateway or ApiGatewayCaller or Route or RouteCaller or RetryPolicy
+                    or PartnerMapping);
 
             // Plus any a caller queued itself, such as a delivery's response.
             var outgoing = ChangeTracker.Entries<OutboxMessage>()

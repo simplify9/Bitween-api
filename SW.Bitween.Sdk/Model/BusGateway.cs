@@ -31,6 +31,9 @@ namespace SW.Bitween.Model
         /// adapter - see BusGateway.EndpointProperties on the entity.
         /// </summary>
         public Dictionary<string, string> EndpointProperties { get; set; } = new();
+
+        /// <summary>What every message is checked against before its routes run. Left out on update, kept.</summary>
+        public EntryChecks? Checks { get; set; }
     }
 
     public class BusGatewayUpdate : BusGatewayCreate
@@ -68,15 +71,24 @@ namespace SW.Bitween.Model
         /// <summary>Null routes everything on the gateway to this integration.</summary>
         public IPropertyMatchSpecification? MatchExpression { get; set; }
 
+        /// <summary>Runs only when no other route took it. One per gateway; no condition of its own.</summary>
+        public bool Fallback { get; set; }
+
         /// <summary>The route's partner maps its subscription their own way, made in the partner portal.</summary>
         public bool OwnMapping { get; set; }
 
         /// <summary>The subscription's steps, so every route can be drawn without loading each subscription.</summary>
         public string? MapperId { get; set; }
         public string? HandlerId { get; set; }
+        /// <summary>Where its subscription delivers, in a few words: a host and path, a folder, a bucket. Null when it can't be said.</summary>
+        public string? DeliveryTarget { get; set; }
+        /// <summary>Set only when the subscription's one Then step plainly hands on the reply. See <see cref="Then"/>.</summary>
         public int? ResponseSubscriptionId { get; set; }
         public string? ResponseSubscriptionName { get; set; }
         public string? ResponseMessageTypeName { get; set; }
+
+        /// <summary>Every Then step of the subscription, oldest first, with the names of the response subscriptions they run.</summary>
+        public List<ThenStep> Then { get; set; } = new();
     }
 
     public class BusGatewayRouteCreate
@@ -97,6 +109,9 @@ namespace SW.Bitween.Model
 
         public int? PartnerId { get; set; }
         public IPropertyMatchSpecification? MatchExpression { get; set; }
+
+        /// <summary>Runs only when no other route took it. One per gateway; no condition of its own.</summary>
+        public bool Fallback { get; set; }
     }
 
     public class BusGatewayRouteUpdate : BusGatewayRouteCreate

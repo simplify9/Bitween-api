@@ -75,7 +75,12 @@ public class SubscriptionRevisions(BitweenDbContext dbContext, AdapterStartupVal
     /// JSON however the subscription's own columns are protected. Restoring the sentinel keeps the
     /// value the subscription has, so all a revision loses by it is showing that value's history.
     /// </summary>
-    async Task<ICollection<KeyAndValue>> OnlyWhatIsNotSecret(string adapterId, ICollection<KeyAndValue> properties)
+    Task<ICollection<KeyAndValue>> OnlyWhatIsNotSecret(string adapterId, ICollection<KeyAndValue> properties) =>
+        OnlyWhatIsNotSecret(startupValues, adapterId, properties);
+
+    /// <inheritdoc cref="OnlyWhatIsNotSecret(string, ICollection{KeyAndValue})"/>
+    public static async Task<ICollection<KeyAndValue>> OnlyWhatIsNotSecret(AdapterStartupValues startupValues,
+        string adapterId, ICollection<KeyAndValue> properties)
     {
         if (properties == null || properties.Count == 0) return properties;
 
@@ -108,6 +113,9 @@ public class SubscriptionRevisions(BitweenDbContext dbContext, AdapterStartupVal
         var configuration = JObject.FromObject(current, Json);
         foreach (var name in configuration.Properties().Select(p => p.Name).Where(NotConfiguration.Contains).ToList())
             configuration.Remove(name);
+        // A step's target name is read along, not saved: renaming that subscription isn't a change to this one.
+        foreach (var step in (configuration["then"] as JArray ?? []).OfType<JObject>())
+            step.Remove("subscriptionName");
         var snapshot = configuration.ToString(Formatting.None);
 
         var last = await dbContext.Set<SubscriptionRevision>().AsNoTracking()

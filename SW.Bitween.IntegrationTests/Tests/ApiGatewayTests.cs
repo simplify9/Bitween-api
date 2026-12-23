@@ -94,7 +94,7 @@ public class ApiGatewayTests(BitweenFixture fixture)
         {
             Name = Unique("Keyed gateway"),
             UrlName = urlName,
-            Partners = [new ApiGatewayPartner { PartnerId = partner.Id, SubscriptionId = subscription.Id }],
+            Callers = GatewayLinks.Callers((partner.Id, subscription)), Routes = GatewayLinks.Routes((partner.Id, subscription)),
         });
         await db.SaveChangesAsync();
         return (urlName, key);
@@ -297,7 +297,7 @@ public class ApiGatewayTests(BitweenFixture fixture)
             AuthMethod = GatewayAuthMethod.Jwt,
             JwtIssuer = TestLoginServer.Issuer,
             JwtAudience = "bitween",
-            Partners = [new ApiGatewayPartner { PartnerId = partner.Id, SubscriptionId = subscription.Id }],
+            Callers = GatewayLinks.Callers((partner.Id, subscription)), Routes = GatewayLinks.Routes((partner.Id, subscription)),
         });
         await db.SaveChangesAsync();
         return (urlName, identity, strangerIdentity);
@@ -574,7 +574,8 @@ public class ApiGatewayTests(BitweenFixture fixture)
         await using var check = fixture.CreateScope();
         var db = check.ServiceProvider.GetRequiredService<BitweenDbContext>();
         Assert.False(await db.Set<ApiGateway>().AnyAsync(g => g.Id == gatewayId));
-        Assert.False(await db.Set<ApiGatewayPartner>().AnyAsync(p => p.ApiGatewayId == gatewayId));
+        Assert.False(await db.Set<ApiGatewayCaller>().AnyAsync(p => p.ApiGatewayId == gatewayId));
+        Assert.False(await db.Set<Route>().AnyAsync(r => r.ApiGatewayId == gatewayId));
 
         // The integration itself is configuration in its own right and outlives the gateway -
         // cascading into it would delete work the attachment merely referenced.
@@ -623,8 +624,8 @@ public class ApiGatewayTests(BitweenFixture fixture)
         // Live the moment it exists, unlike an ordinary create: it has no trigger of its own, so
         // the attachment made in the same transaction is the only thing that can ever run it.
         Assert.False(created.Inactive);
-        Assert.True(await db.Set<ApiGatewayPartner>()
-            .AnyAsync(p => p.ApiGatewayId == gatewayId && p.SubscriptionId == created.Id));
+        Assert.True(await db.Set<Route>()
+            .AnyAsync(r => r.ApiGatewayId == gatewayId && r.SubscriptionId == created.Id && r.AnswersCaller));
     }
 
     [Fact]
@@ -655,7 +656,8 @@ public class ApiGatewayTests(BitweenFixture fixture)
         // Both rows go in on one save, so a refusal cannot leave a half-made integration that
         // nothing points at and nobody goes looking for.
         Assert.False(await db.Set<Subscription>().AnyAsync(s => s.Name == integrationName));
-        Assert.False(await db.Set<ApiGatewayPartner>().AnyAsync(p => p.ApiGatewayId == gatewayId));
+        Assert.False(await db.Set<ApiGatewayCaller>().AnyAsync(p => p.ApiGatewayId == gatewayId));
+        Assert.False(await db.Set<Route>().AnyAsync(r => r.ApiGatewayId == gatewayId));
     }
 
     [Fact]

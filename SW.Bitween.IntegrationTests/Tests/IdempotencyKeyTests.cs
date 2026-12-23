@@ -56,11 +56,7 @@ public class IdempotencyKeyTests(BitweenFixture fixture)
         {
             Name = Unique("Idem gateway"),
             UrlName = urlName,
-            Partners =
-            [
-                new ApiGatewayPartner { PartnerId = partner.Id, SubscriptionId = subscription.Id },
-                new ApiGatewayPartner { PartnerId = other.Id, SubscriptionId = subscription.Id },
-            ],
+            Callers = GatewayLinks.Callers((partner.Id, subscription), (other.Id, subscription)), Routes = GatewayLinks.Routes((partner.Id, subscription), (other.Id, subscription)),
         });
         await db.SaveChangesAsync();
         return (urlName, key, otherKey);

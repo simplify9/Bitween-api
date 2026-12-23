@@ -1,15 +1,15 @@
-import { Filter, Workflow, type LucideIcon } from "lucide-react";
+import { Filter, ShieldCheck, Workflow, type LucideIcon } from "lucide-react";
 import type {
-  BusGatewayRoute,
   BusGatewayRow,
   InformationTypeRow,
   SubscriptionRow,
   MatchGroup,
   MatchNode,
 } from "../../../api";
-import { matchSummary } from "../../../lib/match";
+import { conditionLines, matchSummary } from "../../../lib/match";
 import { STAGES, type StageId } from "../../subscriptions/studio/stages";
 import { stageDirty, type Draft as SubscriptionDraft } from "../../subscriptions/studio/model";
+import type { StudioRoute } from "./kind";
 
 export type { SubscriptionDraft };
 
@@ -19,26 +19,35 @@ export type { SubscriptionDraft };
  * - a route that opened "Delivery" and a subscription page that opened
  * "Delivery" have to be editing the same field.
  *
- * `validation` is absent on purpose: `RunValidator` is only reached from the
- * partner-key API path, so a validator on a bus-gateway subscription is stored
- * and never run. See the note in the subscription studio's `stages.ts`.
+ * A route's validator runs in each delivery the route starts, on every kind of
+ * entry point; an API gateway's answering route also runs it at the door.
  */
 export type BusNodeId =
+  | "checks"
   | "route"
   | "subscription"
-  | Extract<StageId, "transformation" | "delivery" | "response">;
+  | Extract<StageId, "validation" | "transformation" | "delivery" | "response">;
+
+/** The steps of a route's subscription the canvas draws, in order. */
+export type PipelineNode = Extract<BusNodeId, "validation" | "transformation" | "delivery" | "response">;
 
 export const BUS_NODES: Record<BusNodeId, { label: string; description: string; icon: LucideIcon }> = {
   route: {
-    label: "Matches when",
+    label: "Route",
     description: "Which of those messages this route picks up, and whose values it runs with.",
     icon: Filter,
+  },
+  checks: {
+    label: "Checks",
+    description: "What everything arriving here is checked against, before any route runs.",
+    icon: ShieldCheck,
   },
   subscription: {
     label: "Subscription",
     description: "Its name, running state, health, versions, history, notifications, lane and retry policy.",
     icon: Workflow,
   },
+  validation: STAGES.validation,
   transformation: STAGES.transformation,
   delivery: STAGES.delivery,
   // "Then" here: it is what happens after the delivery, which may be a response subscription
@@ -47,9 +56,11 @@ export const BUS_NODES: Record<BusNodeId, { label: string; description: string; 
 };
 
 /** Which record a node writes to - the studio saves the two separately. */
-export const OWNER: Record<BusNodeId, "route" | "subscription"> = {
+export const OWNER: Record<BusNodeId, "gateway" | "route" | "subscription"> = {
+  checks: "gateway",
   route: "route",
   subscription: "subscription",
+  validation: "subscription",
   transformation: "subscription",
   delivery: "subscription",
   response: "subscription",
@@ -82,7 +93,7 @@ export const nodeDirty = (
 ): boolean => {
   const own = SUBSCRIPTION_NODE_FIELDS[node];
   if (own) return own.some((f) => JSON.stringify(draft[f]) !== JSON.stringify(saved[f]));
-  if (node === "transformation" || node === "delivery" || node === "response")
+  if (node === "validation" || node === "transformation" || node === "delivery" || node === "response")
     return stageDirty(node, draft, saved);
   return false;
 };
@@ -94,13 +105,33 @@ export interface RouteDraft {
   matchExpression: MatchGroup | null;
   partner: number | "none";
   subscriptionId: number | null;
+  /** API gateway only: the partners it is for; empty is every caller. */
+  callers: number[];
+  /** API gateway only: its result answers a /sync call from its callers. */
+  answersCaller: boolean;
+  /** API gateway only: kept, but runs nothing. */
+  inactive: boolean;
+  /** API gateway only: what its subscription carries - what a new one is made for, and its filter reads. */
+  informationTypeId: number | null;
+  /** Takes what no other route took; its filter is then empty. */
+  fallback: boolean;
+  /** Scheduled job only: the item names it takes, e.g. returns_*. "" takes every name. */
+  namePattern: string;
+  /** API gateway only: on save, routes answering any of its callers stop answering. */
+  takeAnswer?: boolean;
 }
 
-export const routeDraftOf = (r: BusGatewayRoute): RouteDraft => ({
+export const routeDraftOf = (r: StudioRoute): RouteDraft => ({
   name: r.name ?? "",
   matchExpression: structuredClone(r.matchExpression),
   partner: r.partnerId ?? "none",
   subscriptionId: r.subscriptionId,
+  callers: [...(r.callers ?? [])],
+  answersCaller: r.answersCaller ?? false,
+  inactive: r.inactive ?? false,
+  informationTypeId: r.informationTypeId ?? null,
+  fallback: r.fallback,
+  namePattern: r.namePattern ?? "",
 });
 
 /**
@@ -108,7 +139,18 @@ export const routeDraftOf = (r: BusGatewayRoute): RouteDraft => ({
  * what lets the canvas draw it exactly like a real one - a modal asking the same
  * three questions would have hidden the diagram the answers are about.
  */
-export const NEW_ROUTE: RouteDraft = { name: "", matchExpression: null, partner: "none", subscriptionId: null };
+export const NEW_ROUTE: RouteDraft = {
+  name: "",
+  matchExpression: null,
+  partner: "none",
+  subscriptionId: null,
+  callers: [],
+  answersCaller: false,
+  inactive: false,
+  informationTypeId: null,
+  fallback: false,
+  namePattern: "",
+};
 
 export const routeDirty = (draft: RouteDraft, saved: RouteDraft): boolean =>
   JSON.stringify(draft) !== JSON.stringify(saved);
@@ -125,8 +167,9 @@ export const routeDirty = (draft: RouteDraft, saved: RouteDraft): boolean =>
 export const conditionText = (
   expr: MatchGroup | null,
   properties: { key: string; path: string }[] = [],
+  every = "Every message",
 ): string => {
-  if (!expr || expr.children.length === 0) return "Every message";
+  if (!expr || expr.children.length === 0) return every;
   const named = new Map(properties.map((p) => [p.path, p.key]));
   const rename = (node: MatchNode): MatchNode =>
     "path" in node
@@ -135,11 +178,46 @@ export const conditionText = (
   return matchSummary(rename(expr) as MatchGroup);
 };
 
+/** A route's filter as card lines, paths read as their property names where there is one. */
+export const conditionLinesOf = (expr: MatchGroup | null, properties: { key: string; path: string }[] = []) => {
+  const named = new Map(properties.map((p) => [p.path, p.key]));
+  return conditionLines(expr, (path) => named.get(path) ?? path.replace(/^\$\.?/, ""));
+};
+
+/** What a fallback route says instead of a filter: it has none of its own. */
+export const OTHERWISE = "Otherwise";
+
 /** What a route card leads with: its name, or its filter when it has none. */
 export const routeTitle = (
-  route: { name: string | null; matchExpression: MatchGroup | null },
+  route: { name: string | null; matchExpression: MatchGroup | null; fallback?: boolean },
   properties: { key: string; path: string }[] = [],
-): string => route.name?.trim() || conditionText(route.matchExpression, properties);
+  every = "Every message",
+): string =>
+  route.name?.trim() || (route.fallback ? OTHERWISE : conditionText(route.matchExpression, properties, every));
+
+/**
+ * The route that is already the fallback for any of the same callers - only one may be. Routes with
+ * no callers list (every caller, or a kind without callers) share their scope with every route. On
+ * an API gateway, "every caller" is every caller of the route's information type, so routes of two
+ * types never share one.
+ */
+export const otherFallback = <
+  R extends { id: number; fallback: boolean; callers?: number[]; informationTypeId?: number | null; name: string | null; matchExpression: MatchGroup | null },
+>(
+  routes: R[],
+  routeId: number | "new",
+  callers: number[],
+  informationTypeId: number | null = null,
+): R | undefined => {
+  const mine = new Set(callers);
+  return routes.find(
+    (r) =>
+      r.id !== routeId &&
+      r.fallback &&
+      (informationTypeId == null || r.informationTypeId == null || r.informationTypeId === informationTypeId) &&
+      ((r.callers ?? []).length === 0 || mine.size === 0 || r.callers!.some((c) => mine.has(c))),
+  );
+};
 
 /**
  * Who picks up a response published on the bus.

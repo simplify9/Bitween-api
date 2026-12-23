@@ -96,7 +96,7 @@ export const PAGES = definePages({
     nav: { group: "operate", icon: ArrowLeftRight },
     keywords: ["documents", "messages", "traffic"],
   },
-  exchangeNew: { path: "exchanges/new", title: "New exchange", permission: "exchanges.operate", parent: "exchanges" },
+  exchangeNew: { path: "exchanges/new", title: "Send in", permission: "exchanges.operate", parent: "exchanges" },
   scheduledRetries: {
     path: "scheduled-retries",
     title: "Scheduled retries",
@@ -138,15 +138,19 @@ export const PAGES = definePages({
     title: "New API gateway",
     permission: "api-gateways.create",
     parent: "apiGateways",
+    // Its canvas before it exists: the same full-width page it becomes once made.
+    layout: "full",
   },
   apiGateway: {
     path: "api-gateways/:id",
     title: "API gateway",
     permission: "api-gateways.view",
     parent: "apiGateways",
+    layout: "full",
   },
   attachPartner: {
     path: "api-gateways/:id/attach",
+    // Retired: lands on the gateway's canvas, where callers and routes are edited now.
     title: "Attach a partner",
     permission: "api-gateways.edit",
     parent: "apiGateway",
@@ -175,6 +179,8 @@ export const PAGES = definePages({
     title: "New bus gateway",
     permission: "bus-gateways.create",
     parent: "busGateways",
+    // Its canvas before it exists: the same full-width page it becomes once made.
+    layout: "full",
   },
   busGateway: {
     path: "bus-gateways/:id",
@@ -195,12 +201,16 @@ export const PAGES = definePages({
     title: "New scheduled job",
     permission: "subscriptions.create",
     parent: "scheduledJobs",
+    // Its canvas before it exists: the same full-width page it becomes once made.
+    layout: "full",
   },
   scheduledJob: {
     path: "scheduled-jobs/:id",
     title: "Scheduled job",
     permission: "subscriptions.view",
     parent: "scheduledJobs",
+    // The route studio, as a gateway's page is: the canvas and its panels scroll on their own.
+    layout: "full",
   },
   // Directly under scheduled jobs: it is the other thing that runs on a schedule, and it collects
   // what one of these produced.
@@ -215,12 +225,16 @@ export const PAGES = definePages({
     title: "New aggregation",
     permission: "subscriptions.create",
     parent: "aggregations",
+    // On the canvas the gateways and jobs have: one pipeline, from what it rolls up.
+    layout: "full",
   },
   aggregation: {
     path: "aggregations/:id",
     title: "Aggregation",
     permission: "subscriptions.view",
     parent: "aggregations",
+    // On the canvas the gateways and jobs have: one pipeline, from what it rolls up.
+    layout: "full",
   },
   // Last of the pipelines, because it runs on what one of the others delivered.
   responseSubscriptions: {
@@ -234,12 +248,16 @@ export const PAGES = definePages({
     title: "New response subscription",
     permission: "subscriptions.create",
     parent: "responseSubscriptions",
+    // On the canvas the gateways and jobs have: one pipeline, from where its responses come from.
+    layout: "full",
   },
   responseSubscription: {
     path: "response-subscriptions/:id",
     title: "Response subscription",
     permission: "subscriptions.view",
     parent: "responseSubscriptions",
+    // On the canvas the gateways and jobs have: one pipeline, from where its responses come from.
+    layout: "full",
   },
   subscriptions: {
     path: "subscriptions",

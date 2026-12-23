@@ -21,7 +21,7 @@ In the API a schedule looks like this.
 
 The `backwards` flag, shown as *count from the end*, is stored and is part of the job key, but the cron conversion ignores it.
 
-Saving a subscription replaces its Quartz triggers, and deactivating it removes them. The UI gives new scheduled jobs a daily schedule at 00:00 UTC.
+Saving a scheduled job or an aggregation replaces its Quartz triggers, and switching it off removes them. A scheduled job's triggers are keyed by its id, which for a job made before jobs were their own is the id its subscription had, so triggers registered before still run it. The UI gives new scheduled jobs a daily schedule at 00:00 UTC.
 
 ## Jobs
 
@@ -36,11 +36,11 @@ Saving a subscription replaces its Quartz triggers, and deactivating it removes 
 
 A job never runs concurrently with itself on one scheduler, and missed fires are skipped rather than caught up.
 
-At startup, a background service registers the retry, cleanup and retention jobs, then the triggers of every active scheduled subscription. Registration is idempotent.
+At startup, a background service registers the retry, cleanup and retention jobs, then the triggers of every scheduled job that is on and every active aggregation. Registration is idempotent.
 
 ### Running flag
 
-Before a scheduled job runs, it sets a running flag on the subscription with a conditional database update, and it clears the flag when it ends. If the flag is already set, the run is skipped. This stops two instances receiving for the same job at once.
+Before a scheduled job runs, it sets a running flag on the job with a conditional database update, and it clears the flag when it ends. If the flag is already set, the run is skipped. This stops two instances receiving for the same job at once.
 
 If a run is killed before it finishes, the flag stays set and every later run is skipped. Schedule health reports this as **Stuck**. No API clears the flag, so it has to be reset in the database. Aggregations do not use the flag.
 

@@ -2,6 +2,7 @@ import type { AdapterInfo, SubscriptionType } from "../../../api";
 import { AGGREGATION_TARGET_DETAIL } from "../../../components/config/aggregationTargets";
 import { schedulesSummary } from "../../../lib/schedules";
 import { formatDateTime } from "../../../lib/dates";
+import { thenStepWhen } from "../../../lib/match";
 import type { StageFace } from "./StageRail";
 import type { StageId } from "./stages";
 import { locationHint, stageDirty, type Draft, type EntryPoint } from "./model";
@@ -157,15 +158,27 @@ export function faceOf(stageId: StageId, input: FaceInput): StageFace {
       };
     case "response":
       if (!d.handlerId) return { id: stageId, dirty, title: "Nothing delivered", state: "none" };
-      if (d.responseSubscriptionId !== null)
+      if (d.then.length > 0) {
+        const nameOf = (s: (typeof d.then)[number]) =>
+          s.name || subscriptionNames?.find((x) => x.id === s.subscriptionId)?.name || "Not picked yet";
+
+        // Each step on a line of its own, with when it runs: what an operator reads the card for.
+        const lines = d.then.map(
+          // The reply is the usual thing handed on, so only the original file is said.
+          (s) => `${nameOf(s)} · ${s.passOn === "Original" ? "original file, " : ""}${thenStepWhen(s)}`,
+        );
+        if (d.responseMessageTypeName) lines.push(`On the bus as ${d.responseMessageTypeName}`);
         return {
           id: stageId,
           dirty,
           title:
-            subscriptionNames?.find((x) => x.id === d.responseSubscriptionId)?.name ?? "Fed onward",
-          detail: "chained to another subscription",
+            d.then.length === 1
+              ? `${nameOf(d.then[0])}${d.responseMessageTypeName ? " + the bus" : ""}`
+              : `${d.then.length} steps${d.responseMessageTypeName ? " + the bus" : ""}`,
+          lines,
           state: "set",
         };
+      }
       if (d.responseMessageTypeName)
         return {
           id: stageId,

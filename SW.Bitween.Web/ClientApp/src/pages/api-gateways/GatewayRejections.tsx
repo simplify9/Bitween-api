@@ -16,9 +16,22 @@ const REASON: Record<string, { label: string; meaning: string }> = {
     meaning: "A valid key, but its partner isn't attached to this gateway.",
   },
   "gateway-off": { label: "Gateway switched off", meaning: "The gateway is inactive; callers got 503." },
+  schema: {
+    label: "Didn't match the schema",
+    meaning: "The call didn't match its information type's schema; the caller got 400 with what is wrong.",
+  },
+  checks: {
+    label: "Refused by the checks",
+    meaning: "The call didn't meet the gateway's or its caller's rules; the caller got 400 with each rule's message.",
+  },
+  "no-route": {
+    label: "No route",
+    meaning: "No route ran for the call, and the gateway answers that with an error. The call is still in Exchanges.",
+  },
+  // Counted before routes, in metrics kept from then.
   "no-subscription": {
     label: "Nothing behind it",
-    meaning: "The partner's subscription for this gateway is gone.",
+    meaning: "The partner's subscription for this gateway was gone.",
   },
   "rate-limited": {
     label: "Too many calls",

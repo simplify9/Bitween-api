@@ -121,7 +121,9 @@ public class WorkGroupRoutingTests(BitweenFixture fixture)
         var runDb = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
         var queues = RecordQueues(runDb, subscriptionId);
 
-        await new Create(scope.ServiceProvider.GetRequiredService<XchangeService>(), runDb).Handle(new CreateXchange
+        scope.Superuser();
+        await new Create(scope.ServiceProvider.GetRequiredService<XchangeService>(), runDb,
+            scope.ServiceProvider.GetRequiredService<RequestContext>()).Handle(new CreateXchange
         {
             Option = CreateXchangeOption.SubscriberId,
             SubscriberId = subscriptionId,

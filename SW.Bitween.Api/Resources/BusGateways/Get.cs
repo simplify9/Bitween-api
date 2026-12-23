@@ -45,11 +45,12 @@ namespace SW.Bitween.Resources.BusGateways
                     .Select(m => new { m.SubscriptionId, m.PartnerId }).ToListAsync())
                 .Select(m => (m.SubscriptionId, (int?)m.PartnerId)).ToHashSet();
 
-            var responseIds = gateway.Routes.Select(r => r.Subscription?.ResponseSubscriptionId)
-                .OfType<int>().Distinct().ToList();
-            var responseNames = await dbContext.Set<Subscription>().AsNoTracking()
-                .Where(s => responseIds.Contains(s.Id))
-                .ToDictionaryAsync(s => s.Id, s => s.Name);
+            // What each route's subscription runs after it delivers.
+            var then = await Subscriptions.ThenSteps.OfAsync(dbContext, subscriptionIds);
+            Route ResponseStep(int subscriptionId) =>
+                then.GetValueOrDefault(subscriptionId) is { } steps && Subscriptions.ThenSteps.PlainReplyTarget(steps) != null
+                    ? steps[0]
+                    : null;
 
             return new BusGatewayRow
             {
@@ -65,6 +66,7 @@ namespace SW.Bitween.Resources.BusGateways
                 // Masked as the data source's own properties are: what it declares secret, and any
                 // well-known credential name. Saving the sentinel back keeps the stored value.
                 EndpointProperties = DataSources.Secrets.Mask(gateway.EndpointProperties, dataSource?.SecretProperties),
+                Checks = Services.EntryCheck.Read(gateway),
                 RoutesCount = gateway.Routes.Count,
                 Routes = gateway.Routes.Select(r => new BusGatewayRouteDto
                 {
@@ -75,13 +77,15 @@ namespace SW.Bitween.Resources.BusGateways
                     PartnerId = r.PartnerId,
                     PartnerName = r.Partner != null ? r.Partner.Name : null,
                     MatchExpression = r.MatchExpression,
+                    Fallback = r.Fallback,
                     OwnMapping = r.PartnerId != null && own.Contains((r.SubscriptionId, r.PartnerId)),
                     MapperId = r.Subscription?.MapperId,
                     HandlerId = r.Subscription?.HandlerId,
-                    ResponseSubscriptionId = r.Subscription?.ResponseSubscriptionId,
-                    ResponseSubscriptionName = r.Subscription?.ResponseSubscriptionId is { } next
-                        ? responseNames.GetValueOrDefault(next) : null,
+                    DeliveryTarget = r.Subscription == null ? null : Services.DeliveryTarget.Of(r.Subscription.HandlerId, r.Subscription.HandlerProperties),
+                    ResponseSubscriptionId = ResponseStep(r.SubscriptionId)?.SubscriptionId,
+                    ResponseSubscriptionName = ResponseStep(r.SubscriptionId)?.Subscription?.Name,
                     ResponseMessageTypeName = r.Subscription?.ResponseMessageTypeName,
+                    Then = (then.GetValueOrDefault(r.SubscriptionId) ?? []).Select(Subscriptions.ThenSteps.ToModel).ToList(),
                 }).ToList()
             };
         }

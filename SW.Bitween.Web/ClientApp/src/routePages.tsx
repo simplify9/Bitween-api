@@ -32,9 +32,7 @@ export const ScheduledRetriesPage = lazy(() => import("./pages/scheduled-retries
 export const ApiGatewayNewPage = lazy(() => import("./pages/api-gateways/ApiGatewayNewPage").then((m) => ({ default: m.ApiGatewayNewPage })));
 export const ApiGatewaysPage = lazy(() => import("./pages/api-gateways/ApiGatewaysPage").then((m) => ({ default: m.ApiGatewaysPage })));
 export const ApiGatewayPage = lazy(() => import("./pages/api-gateways/ApiGatewayPage").then((m) => ({ default: m.ApiGatewayPage })));
-export const AttachPartnerPage = lazy(() => import("./pages/api-gateways/AttachPartnerPage").then((m) => ({ default: m.AttachPartnerPage })));
-export const NewGatewaySubscriptionPage = lazy(() => import("./pages/api-gateways/NewGatewaySubscriptionPage").then((m) => ({ default: m.NewGatewaySubscriptionPage })));
-export const EditAttachmentPage = lazy(() => import("./pages/api-gateways/EditAttachmentPage").then((m) => ({ default: m.EditAttachmentPage })));
+export const RetiredGatewayPage = lazy(() => import("./pages/api-gateways/RetiredGatewayPage").then((m) => ({ default: m.RetiredGatewayPage })));
 export const BusGatewayNewPage = lazy(() => import("./pages/bus-gateways/BusGatewayNewPage").then((m) => ({ default: m.BusGatewayNewPage })));
 export const BusGatewayPage = lazy(() => import("./pages/bus-gateways/BusGatewayPage").then((m) => ({ default: m.BusGatewayPage })));
 export const BusGatewaysPage = lazy(() => import("./pages/bus-gateways/BusGatewaysPage").then((m) => ({ default: m.BusGatewaysPage })));
@@ -59,11 +57,14 @@ export const PartnerChangesPage = lazy(() =>
   import("./pages/partner-changes/PartnerChangesPage").then((m) => ({ default: m.PartnerChangesPage })),
 );
 export const NewScheduledJobPage = lazy(() => import("./pages/scheduled-jobs/NewScheduledJobPage").then((m) => ({ default: m.NewScheduledJobPage })));
+export const ScheduledJobPage = lazy(() => import("./pages/scheduled-jobs/ScheduledJobPage").then((m) => ({ default: m.ScheduledJobPage })));
 export const ScheduledJobsPage = lazy(() => import("./pages/scheduled-jobs/ScheduledJobsPage").then((m) => ({ default: m.ScheduledJobsPage })));
 export const AggregationsPage = lazy(() => import("./pages/aggregations/AggregationsPage").then((m) => ({ default: m.AggregationsPage })));
-export const NewAggregationPage = lazy(() => import("./pages/aggregations/NewAggregationPage").then((m) => ({ default: m.NewAggregationPage })));
+export const NewAggregationPage = lazy(() => import("./pages/aggregations/AggregationPage").then((m) => ({ default: m.NewAggregationPage })));
+export const AggregationPage = lazy(() => import("./pages/aggregations/AggregationPage").then((m) => ({ default: m.AggregationPage })));
 export const ResponseSubscriptionsPage = lazy(() => import("./pages/response-subscriptions/ResponseSubscriptionsPage").then((m) => ({ default: m.ResponseSubscriptionsPage })));
-export const NewResponseSubscriptionPage = lazy(() => import("./pages/response-subscriptions/NewResponseSubscriptionPage").then((m) => ({ default: m.NewResponseSubscriptionPage })));
+export const NewResponseSubscriptionPage = lazy(() => import("./pages/response-subscriptions/ResponseSubscriptionPage").then((m) => ({ default: m.NewResponseSubscriptionPage })));
+export const ResponseSubscriptionPage = lazy(() => import("./pages/response-subscriptions/ResponseSubscriptionPage").then((m) => ({ default: m.ResponseSubscriptionPage })));
 export const RetryPoliciesPage = lazy(() => import("./pages/retry-policies/RetryPoliciesPage").then((m) => ({ default: m.RetryPoliciesPage })));
 export const RetryPolicyPage = lazy(() => import("./pages/retry-policies/RetryPolicyPage").then((m) => ({ default: m.RetryPolicyPage })));
 export const RetryGroupPage = lazy(() => import("./pages/retry-policies/RetryGroupPage").then((m) => ({ default: m.RetryGroupPage })));

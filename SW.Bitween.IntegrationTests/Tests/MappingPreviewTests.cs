@@ -373,7 +373,6 @@ public class MappingPreviewTests
             new Dictionary<string, string>(),
             new Dictionary<string, string> { ["MappingRules"] = JsonConvert.SerializeObject(rules) },
             new Dictionary<string, string>(),
-            new Dictionary<string, string>(),
             new Dictionary<string, string>());
         db.Set<Subscription>().Add(subscription);
         await db.SaveChangesAsync();

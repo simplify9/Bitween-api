@@ -103,8 +103,8 @@ public class Insights(BitweenDbContext db, RequestContext requestContext, IMemor
                 unusedGroups.Count, unusedGroups.Take(Listed).Select(g => new Item(g.Name, $"/work-groups/{g.Id}"))));
 
         var linked = subscriptions.Where(s => s.PartnerId != null).Select(s => s.PartnerId.Value)
-            .Concat(await db.Set<ApiGatewayPartner>().AsNoTracking().Select(a => a.PartnerId).ToListAsync())
-            .Concat(await db.Set<BusGatewayRoute>().AsNoTracking().Where(r => r.PartnerId != null).Select(r => r.PartnerId.Value).ToListAsync())
+            .Concat(await db.Set<ApiGatewayCaller>().AsNoTracking().Select(a => a.PartnerId).ToListAsync())
+            .Concat(await db.Set<Route>().AsNoTracking().Where(r => r.PartnerId != null).Select(r => r.PartnerId.Value).ToListAsync())
             .ToHashSet();
         var partners = await db.Set<Partner>().AsNoTracking().Where(p => p.Id != Partner.SystemId)
             .Select(p => new { p.Id, p.Name }).ToListAsync();

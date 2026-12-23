@@ -59,13 +59,14 @@ public class ExchangeParseCountTests(BitweenFixture fixture, ITestOutputHelper o
     /// <remarks>
     /// <para>
     /// Before, by stage: the gateway's schema check (with a schema) and its promoted-property read;
-    /// then the worker's schema check (with a schema), the enrichment, the mapper's read of its input,
-    /// the Scriban mapper's read of its own output, and the HTTP handler's URL model.
+    /// then the enrichment, the mapper's read of its input, the Scriban mapper's read of its own output,
+    /// and the HTTP handler's URL model. The worker doesn't check the schema again: the gateway checked
+    /// the call at the door.
     /// </para>
     /// <para>
     /// Shared: one parse per profile in each scope. The gateway's schema check and promoted-property
-    /// read share one. In the worker, the schema check, the enrichment and the Scriban model share the
-    /// defaults tree; the rules mapper reads the exact one, so the rules path keeps one parse of each.
+    /// read share one. In the worker, the enrichment and the Scriban model share the defaults tree; the
+    /// rules mapper reads the exact one.
     /// A payload the enrichment writes into is new text, parsed again for the Scriban model: its
     /// partner and global values are parsed there (a date-like value becomes a date), which a copy of
     /// the tree would not do. The Scriban output and the URL model are other text, or another reader,
@@ -75,11 +76,11 @@ public class ExchangeParseCountTests(BitweenFixture fixture, ITestOutputHelper o
     public static readonly TheoryData<Route, bool, int, int> Parses = new()
     {
         { Route.RulesPlainUrl, false, 2, 2 },
-        { Route.RulesPlainUrl, true, 4, 3 },
+        { Route.RulesPlainUrl, true, 3, 2 },
         { Route.ScribanTemplatedUrl, false, 5, 5 },
-        { Route.ScribanTemplatedUrl, true, 7, 5 },
+        { Route.ScribanTemplatedUrl, true, 6, 5 },
         { Route.ScribanRootArray, false, 4, 3 },
-        { Route.ScribanRootArray, true, 6, 3 },
+        { Route.ScribanRootArray, true, 5, 3 },
     };
 
     [Theory]
@@ -237,7 +238,7 @@ public class ExchangeParseCountTests(BitweenFixture fixture, ITestOutputHelper o
                 ? "https://partner.test/orders/{{ orderId }}?price={{ price }}"
                 : "https://partner.test/orders",
         };
-        subscription.SetDictionaries(handler, mapper, new Dictionary<string, string>(),
+        subscription.SetDictionaries(handler, mapper,
             new Dictionary<string, string>(), new Dictionary<string, string>());
         db.Add(subscription);
         await db.SaveChangesAsync();
@@ -246,7 +247,7 @@ public class ExchangeParseCountTests(BitweenFixture fixture, ITestOutputHelper o
         {
             Name = $"Parses gateway {Guid.NewGuid():N}",
             UrlName = urlName,
-            Partners = [new ApiGatewayPartner { PartnerId = partner.Id, SubscriptionId = subscription.Id }],
+            Callers = GatewayLinks.Callers((partner.Id, subscription)), Routes = GatewayLinks.Routes((partner.Id, subscription)),
         });
         await db.SaveChangesAsync();
         scope.ServiceProvider.GetRequiredService<IInfolinkCache>().Revoke();

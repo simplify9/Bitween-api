@@ -405,8 +405,7 @@ public class SharedBrokerTests(BitweenFixture fixture)
                 Inactive = false,
             };
             subscription.SetDictionaries(
-                new Dictionary<string, string>(), new Dictionary<string, string>(),
-                new Dictionary<string, string>(), new Dictionary<string, string>(),
+                new Dictionary<string, string>(), new Dictionary<string, string>(), new Dictionary<string, string>(),
                 new Dictionary<string, string>());
 
             db.Add(subscription);
@@ -426,7 +425,7 @@ public class SharedBrokerTests(BitweenFixture fixture)
 
         if (withSubscription)
         {
-            db.Add(new BusGatewayRoute { BusGatewayId = gateway.Id, SubscriptionId = subscriptionId });
+            db.Add(new Route { BusGatewayId = gateway.Id, SubscriptionId = subscriptionId });
             await db.SaveChangesAsync();
         }
 

@@ -7,14 +7,14 @@ using System.Threading.Tasks;
 namespace SW.Bitween.Resources.BusGateways
 {
     [HandlerName(nameof(RemoveRoute))]
-public class RemoveRoute(BitweenDbContext dbContext, RequestContext requestContext, IInfolinkCache cache)
+public class RemoveRoute(BitweenDbContext dbContext, RequestContext requestContext, IInfolinkCache cache, EntryPointRevisions revisions = null)
         : ICommandHandler<int, RemoveRouteRequest, object>
     {
         public async Task<object> Handle(int gatewayId, RemoveRouteRequest request)
         {
             await requestContext.EnsurePermission(dbContext, Model.Permissions.BusGateways.Edit);
 
-            var route = await dbContext.Set<BusGatewayRoute>()
+            var route = await dbContext.Set<Route>()
                 .FirstOrDefaultAsync(r => r.Id == request.RouteId && r.BusGatewayId == gatewayId);
 
             if (route == null)
@@ -23,6 +23,7 @@ public class RemoveRoute(BitweenDbContext dbContext, RequestContext requestConte
             dbContext.Remove(route);
             await dbContext.SaveChangesAsync();
             await cache.BroadcastRevoke();
+            await (revisions?.RecordAsync(EntryPointKind.BusGateway, gatewayId) ?? System.Threading.Tasks.Task.CompletedTask);
             return null;
         }
     }

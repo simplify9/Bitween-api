@@ -38,8 +38,14 @@ Invoke-Step "Bitween $Version for Windows" {
 Invoke-Step 'Setup window' {
     dotnet build "$PSScriptRoot\Bitween.Setup\Bitween.Setup.csproj" -c Release "-p:Version=$numeric" -o "$work\ui"
 }
+Invoke-Step "Bitween CLI $Version" {
+    dotnet publish "$root\SW.Bitween.Cli\SW.Bitween.Cli.csproj" -c Release -r win-x64 --self-contained `
+        -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none `
+        "-p:Version=$Version" -o "$work\cli"
+}
 Invoke-Step "Files package $fileVersion" {
-    dotnet build "$PSScriptRoot\files\Bitween.Files.wixproj" -c Release "-p:BitweenVersion=$fileVersion" "-p:AppDir=$work\app" -o "$work\msi"
+    dotnet build "$PSScriptRoot\files\Bitween.Files.wixproj" -c Release "-p:BitweenVersion=$fileVersion" "-p:AppDir=$work\app" `
+        "-p:CliDir=$work\cli" -o "$work\msi"
 }
 Invoke-Step "Bitween Setup $setupVersion" {
     dotnet build "$PSScriptRoot\bundle\Bitween.Bundle.wixproj" -c Release "-p:BitweenVersion=$setupVersion" `

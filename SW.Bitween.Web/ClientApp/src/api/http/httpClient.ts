@@ -4,6 +4,8 @@ import { adapterDraftMethods } from "./adapterDrafts";
 import { marketplaceMethods } from "./marketplace";
 import { auditMethods } from "./audit";
 import { categoryMethods } from "./categories";
+import { entryCheckMethods } from "./entryChecks";
+import { entryVersionMethods } from "./entryVersions";
 import { dashboardMethods } from "./dashboard";
 import { metricsMethods } from "./metrics";
 import { dataSourceMethods } from "./dataSources";
@@ -13,6 +15,7 @@ import { exchangeMethods } from "./exchanges";
 import { gatewayMethods } from "./gateways";
 import { globalValuesMethods } from "./globalValues";
 import { subscriptionMethods } from "./subscriptions";
+import { scheduledJobMethods } from "./scheduledJobs";
 import { mapperMethods } from "./mappers";
 import { notifierMethods } from "./notifiers";
 import { connectionMethods } from "./connections";
@@ -41,7 +44,10 @@ export const httpClient: ApiClient = {
   ...workGroupMethods,
   ...retryPolicyMethods,
   ...subscriptionMethods,
+  ...scheduledJobMethods,
   ...categoryMethods,
+  ...entryCheckMethods,
+  ...entryVersionMethods,
   ...adapterMethods,
   ...adapterDraftMethods,
   ...marketplaceMethods,

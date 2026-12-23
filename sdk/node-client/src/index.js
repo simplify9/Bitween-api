@@ -385,6 +385,24 @@ class ApiGateways extends Area {
   }
 
   async detachPartner(id, partnerId) { await this[POST](`${encodeURIComponent(id)}/removepartner`, { partnerId }); }
+
+  /** Lets a partner call the gateway: `{ partnerId, documentId, syncAnswers?, answers? }`. */
+  async addCaller(id, caller) { await this[POST](`${encodeURIComponent(id)}/addcaller`, caller); }
+
+  async updateCaller(id, caller) { await this[POST](`${encodeURIComponent(id)}/updatecaller`, caller); }
+
+  /** Stops a partner calling the gateway, and takes it off the routes that name it. */
+  async removeCaller(id, partnerId) { await this[POST](`${encodeURIComponent(id)}/removecaller`, { partnerId }); }
+
+  /**
+   * Adds a route: `{ subscriptionId | newIntegration, callers: [partnerId…] (empty: every caller),
+   * answersCaller, inactive, partnerId (runs as), matchExpression, name }`. Returns its id.
+   */
+  async addRoute(id, route) { return (await this[POST](`${encodeURIComponent(id)}/addroute`, route)).json(); }
+
+  async updateRoute(id, route) { await this[POST](`${encodeURIComponent(id)}/updateroute`, route); }
+
+  async removeRoute(id, routeId) { await this[POST](`${encodeURIComponent(id)}/removeroute`, { routeId }); }
 }
 
 /**
@@ -399,6 +417,28 @@ class BusGateways extends Area {
   async addRoute(id, route) { return (await this[POST](`${encodeURIComponent(id)}/addroute`, route)).json(); }
 
   /** Replaces route `routeId`'s subscription, partner and expression. */
+  async updateRoute(id, route) { await this[POST](`${encodeURIComponent(id)}/updateroute`, route); }
+
+  async removeRoute(id, routeId) { await this[POST](`${encodeURIComponent(id)}/removeroute`, { routeId }); }
+}
+
+/**
+ * Scheduled jobs: a receiver run on a schedule, and the routes what it picks up goes to. An item goes to
+ * every route whose `namePattern` (`returns_*`) and `matchExpression` it meets; one no route takes goes
+ * to the `fallback` route, or is left, dropped or fails the run, as the job's `whenNoRoute` says.
+ */
+class ScheduledJobs extends Area {
+  constructor(request) { super(request, "scheduledjobs"); }
+
+  /** Every job with its routes; receiver settings are left out. */
+  async list() { return (await this[REQUEST]("GET", "api/scheduledjobs")).json(); }
+
+  /** Runs the job now, outside its schedule. */
+  async receiveNow(id) { await this[POST](`${encodeURIComponent(id)}/receivenow`, {}); }
+
+  /** Adds a route, `{ subscriptionId or newIntegration, namePattern, matchExpression, partnerId, fallback }`, and resolves to its id. */
+  async addRoute(id, route) { return (await this[POST](`${encodeURIComponent(id)}/addroute`, route)).json(); }
+
   async updateRoute(id, route) { await this[POST](`${encodeURIComponent(id)}/updateroute`, route); }
 
   async removeRoute(id, routeId) { await this[POST](`${encodeURIComponent(id)}/removeroute`, { routeId }); }
@@ -631,6 +671,8 @@ class BitweenClient {
     this.apiGateways = new ApiGateways(request, this.#url);
     /** Bus gateways, and the routes that send their messages to subscriptions. */
     this.busGateways = new BusGateways(request);
+    /** Scheduled jobs, and the routes what they pick up goes to. */
+    this.scheduledJobs = new ScheduledJobs(request);
     /** Notification channels: where results and alerts are sent. */
     this.notificationChannels = new NotificationChannels(request);
     /** Connections: the OAuth clients adapters sign in with, their status, and approving one for a person of yours. */

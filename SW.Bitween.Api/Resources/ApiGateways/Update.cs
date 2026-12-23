@@ -8,7 +8,7 @@ using System.Linq;
 
 namespace SW.Bitween.Resources.ApiGateways
 {
-public class Update(BitweenDbContext dbContext, RequestContext requestContext)
+public class Update(BitweenDbContext dbContext, RequestContext requestContext, EntryPointRevisions revisions = null)
         : ICommandHandler<int, ApiGatewayUpdate, object>
     {
         public async Task<object> Handle(int key, ApiGatewayUpdate model)
@@ -16,7 +16,6 @@ public class Update(BitweenDbContext dbContext, RequestContext requestContext)
             await requestContext.EnsurePermission(dbContext, Model.Permissions.ApiGateways.Edit);
 
             var entity = await dbContext.Set<ApiGateway>()
-                .Include(ag => ag.Partners)
                 .FirstOrDefaultAsync(ag => ag.Id == key);
 
             if (entity == null)
@@ -30,10 +29,13 @@ public class Update(BitweenDbContext dbContext, RequestContext requestContext)
             entity.Inactive = model.Inactive;
             if (model.FailureAnswer != null) entity.FailureAnswer = model.FailureAnswer.Value;
             SyncAnswerLevels.Apply(entity, model.SyncAnswers);
+            GatewayAnswers.Apply(entity, model.Answers);
+            Services.EntryCheck.Apply(entity, model.Checks);
             if (model.Authentication != null)
                 GatewayAuthentication.Apply(entity, model.Authentication);
 
             await dbContext.SaveChangesAsync();
+            await (revisions?.RecordAsync(EntryPointKind.ApiGateway, key) ?? System.Threading.Tasks.Task.CompletedTask);
             return null;
         }
     }

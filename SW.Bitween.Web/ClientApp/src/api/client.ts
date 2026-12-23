@@ -1,5 +1,13 @@
 import type { AddBusRouteInput, AttachPartnerInput } from "./http/gateways";
 import type {
+  CallerChecks,
+  EntryChecks,
+  EntryChecksTestResult,
+  EntryKind,
+  EntryPointRevision,
+  EntryPointRevisionDetail,
+} from "./types";
+import type {
   MappingCheckResult,
   SyncAnswerSettings,
   SubscriptionPartnerMapping,
@@ -42,6 +50,9 @@ import type {
   ApiGatewayAttachment,
   AuditQuery,
   ApiGatewayDetail,
+  ApiGatewayCallerInput,
+  ApiGatewayRouteInput,
+  GatewayAnswerSettings,
   ApiGatewayRow,
   BusGateway,
   BusGatewayDetail,
@@ -76,12 +87,15 @@ import type {
   SubscriptionDetail,
   SubscriptionInfo,
   SubscriptionLastRun,
+  ScheduledJob,
+  ScheduledJobInput,
+  ScheduledJobRouteInput,
   SubscriptionNotification,
   SubscriptionRow,
   SubscriptionRun,
   SubscriptionType,
   MatchGroup,
-  NewResponseSubscriptionDraft,
+  ThenStep,
   Notifier,
   NotifierDetail,
   NotificationChannelDetail,
@@ -374,7 +388,7 @@ export interface ApiClient {
     /** The connection its adapters go through, when one of them needs a data source. */
     dataSourceId?: number | null;
     retryPolicyId?: number | null;
-    responseSubscriptionId?: number | null;
+    then?: ThenStep[];
     responseMessageTypeName?: string | null;
     /** Response type only: also run when the delivery that fed it came back bad. */
     runOnBadResponses?: boolean;
@@ -401,7 +415,7 @@ export interface ApiClient {
         | "handlerProperties"
         | "matchExpression"
         | "schedules"
-        | "responseSubscriptionId"
+        | "then"
         | "responseMessageTypeName"
         | "runOnBadResponses"
         | "notifications"
@@ -413,10 +427,7 @@ export interface ApiClient {
         | "mapperVersion"
         | "handlerVersion"
       >
-    > & {
-      /** Create this response subscription in the same save and hand the response to it. */
-      newResponseSubscription?: NewResponseSubscriptionDraft | null;
-    },
+    >,
   ): Promise<Subscription>;
   deleteSubscription(id: number): Promise<void>;
   /** Toggles paused: paused subscriptions accept work but hold it. */
@@ -435,12 +446,24 @@ export interface ApiClient {
   /** Saves a version's configuration as the subscription. Needs subscriptions.edit. */
   restoreSubscriptionRevision(id: number, number: number): Promise<void>;
   /** Where the subscription's receiver last got to, when it keeps a bookmark. */
-  getBookmark(subscriptionId: number): Promise<{ value: string | null; updatedOn: string | null }>;
+  getBookmark(subscriptionId: number, scheduledJobId?: number): Promise<{ value: string | null; updatedOn: string | null }>;
   /** Forgets it, so the receiver's next run starts from the beginning. */
-  forgetBookmark(subscriptionId: number): Promise<void>;
+  forgetBookmark(subscriptionId: number, scheduledJobId?: number): Promise<void>;
+  // --- Scheduled jobs ---
+  listScheduledJobs(): Promise<ScheduledJob[]>;
+  getScheduledJob(id: number): Promise<ScheduledJob>;
+  createScheduledJob(input: ScheduledJobInput): Promise<number>;
+  updateScheduledJob(id: number, input: ScheduledJobInput): Promise<void>;
+  deleteScheduledJob(id: number): Promise<void>;
+  receiveScheduledJobNow(id: number): Promise<void>;
+  clearScheduledJobRunning(id: number): Promise<void>;
+  addScheduledJobRoute(id: number, input: ScheduledJobRouteInput): Promise<void>;
+  updateScheduledJobRoute(id: number, routeId: number, input: ScheduledJobRouteInput): Promise<void>;
+  removeScheduledJobRoute(id: number, routeId: number): Promise<void>;
+
   searchReceiveAttempts(
     subscriptionId: number,
-    query: { outcome: ReceiveOutcome | null; offset: number; limit: number },
+    query: { outcome: ReceiveOutcome | null; offset: number; limit: number; scheduledJobId?: number },
   ): Promise<Paged<ReceiveAttemptRow>>;
   /** The paths in the last document a subscription received. Needs exchanges.view. */
   getSourcePaths(subscriptionId: number): Promise<SourcePaths>;
@@ -553,6 +576,8 @@ export interface ApiClient {
       failureAnswer?: GatewayFailureAnswer;
       /** Left out, the gateway keeps its own. */
       syncAnswers?: SyncAnswerSettings;
+      /** Left out, the gateway keeps its own. */
+      answers?: GatewayAnswerSettings;
     },
   ): Promise<ApiGateway>;
   deleteApiGateway(id: number): Promise<void>;
@@ -564,6 +589,13 @@ export interface ApiClient {
     input: { partnerId: number; subscriptionId: number; from: number; syncAnswers?: SyncAnswerSettings },
   ): Promise<void>;
   removeGatewayAttachment(id: number, partnerId: number): Promise<void>;
+  /** Adds the caller, or changes it when it isn't new. */
+  saveApiGatewayCaller(id: number, caller: ApiGatewayCallerInput, isNew: boolean): Promise<void>;
+  /** Also takes it off every route; a route left for no one goes. */
+  removeApiGatewayCaller(id: number, partnerId: number): Promise<void>;
+  addApiGatewayRoute(id: number, route: ApiGatewayRouteInput): Promise<void>;
+  updateApiGatewayRoute(id: number, routeId: number, route: ApiGatewayRouteInput): Promise<void>;
+  removeApiGatewayRoute(id: number, routeId: number): Promise<void>;
 
   // - bus gateways -
   listBusGateways(): Promise<BusGatewayRow[]>;
@@ -754,6 +786,22 @@ export interface ApiClient {
 
   // - subscription categories -
   listCategories(): Promise<SubscriptionCategory[]>;
+  /** How a sample fares against an entry point's checks, unsaved edits included. Nothing is saved. */
+  testEntryChecks(input: {
+    entryKind: EntryKind;
+    entryId: number;
+    partnerId: number | null;
+    data: string;
+    checks: EntryChecks | null;
+    callerChecks: CallerChecks | null;
+  }): Promise<EntryChecksTestResult>;
+  /** Saves an entry point's checks on their own. */
+  saveEntryChecks(entryKind: EntryKind, entryId: number, checks: EntryChecks): Promise<void>;
+  /** An entry point's versions, newest first. */
+  listEntryPointRevisions(entryKind: EntryKind, entryId: number): Promise<EntryPointRevision[]>;
+  getEntryPointRevision(entryKind: EntryKind, entryId: number, number: number): Promise<EntryPointRevisionDetail>;
+  /** Puts the entry point back as the version had it - settings, checks, callers, routes - as one more version. */
+  restoreEntryPointRevision(entryKind: EntryKind, entryId: number, number: number): Promise<void>;
   createCategory(input: { code: string; description: string }): Promise<number>;
   updateCategory(id: number, input: { code: string; description: string }): Promise<void>;
   /** Refused while any subscription is filed under it. */
@@ -810,7 +858,7 @@ export interface ApiClient {
 
   // - exchanges -
   /** With `portal`, the signed-in partner's own, through the partner portal's API. */
-  searchExchanges(query: ExchangeQuery, opts?: { count?: boolean; portal?: boolean }): Promise<Paged<ExchangeRow>>;
+  searchExchanges(query: ExchangeQuery, opts?: { count?: boolean; portal?: boolean; partnerNames?: boolean }): Promise<Paged<ExchangeRow>>;
   getExchangeBreakdown(query: ExchangeQuery, opts?: { portal?: boolean }): Promise<ExchangeBreakdown>;
   /** The list grouped by arrival. Our team's only. */
   searchArrivals(query: ExchangeQuery, opts?: { count?: boolean }): Promise<Paged<ArrivalRow>>;
@@ -869,7 +917,7 @@ export interface ApiClient {
     subscriptionId?: number;
     informationTypeId?: number;
     data: string;
-  }): Promise<{ id: string }>;
+  }): Promise<{ arrivalId: string }>;
 
   // - scheduled retries -
   searchScheduledRetries(query: ScheduledRetryQuery): Promise<Paged<ScheduledRetryRow>>;

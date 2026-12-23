@@ -5,23 +5,36 @@ Every exchange starts at one of these entry points, and all of them lead into th
 | Entry point | Subscription type | Runs the validator | Honours pause |
 |---|---|---|---|
 | API gateway | `GatewayApiCall` | Yes | No |
-| Bus gateway route | `BusGateway` | No | Yes |
+| Bus gateway route | `BusGateway` | Yes, in its delivery | Yes |
 | Bus message to an internal subscription | `Internal` | No | Yes |
-| Scheduled job | `Receiving` | No | No |
+| Scheduled job | `Receiving` | Yes, in its delivery | No |
 | Aggregation | `Aggregation` | No | No |
 | Legacy API call | `ApiCall` | Yes | No |
 | Exchange created by hand | Any | No | No |
 
 ## API gateways
 
-An API gateway gives partners one HTTP endpoint. Each attached partner is paired with the API gateway subscription that runs when that partner calls, so two partners can call the same URL and run different pipelines.
+An API gateway gives partners one HTTP endpoint. It has **callers**, the partners allowed to call it, and **routes**, which say what a call runs.
+
+- **A caller** is a partner and the information type its calls carry. The type decides how a call is read: its schema check, [duplicate](concepts.md#duplicates) detection, file extension and route conditions.
+- **A route** runs one API gateway subscription of its callers' type. It has:
+  - **callers**: the partners it is for, or none for every caller of its subscription's type;
+  - a **condition** over the call's promoted properties, optional;
+  - **answers the caller**: its result is what a `/sync` call from its callers gets back. At most one route answers each caller; a route can take the answer from another in one save;
+  - **runs as**: whose `{{partner.…}}` values it runs with. Empty runs as the caller;
+  - **off**: kept, but runs nothing.
+
+One call runs every route for its caller whose condition it meets, side by side, under one [arrival](concepts.md). So one call can reach several systems, each with its own mapping.
 
 ### Setting one up
 
 1. Create the gateway with a name and a URL name. The URL name must be lowercase letters and digits, optionally separated by single `-` or `_` characters.
-2. Attach a partner, and pick or create an API gateway subscription for it.
-3. Give the partner a way to prove who it is: an API key on its partner page, or its login server identity if the gateway takes tokens. See [Authentication](#authentication).
-4. Activate the subscription.
+2. On the gateway's page, under **Callers**, add each partner allowed to call it, with the information type it sends.
+3. On the canvas, **Add route**: pick or create the API gateway subscription it runs, which callers it is for, whether it answers them, and an optional condition. Add more routes to run beside it.
+4. Give the partner a way to prove who it is: an API key on its partner page, or its login server identity if the gateway takes tokens. See [Authentication](#authentication).
+5. Activate the subscription.
+
+The older attach-partner endpoints still work: attaching a partner adds it as a caller with a route of its own that answers it.
 
 ### Calling a gateway
 
@@ -40,15 +53,50 @@ Bitween checks each call in this order.
 |---|---|
 | A gateway with this URL name exists | 404 |
 | The caller proves who it is the way the gateway asks. See [Authentication](#authentication) | 401 |
-| That partner is attached to this gateway | 401 |
+| That partner is a caller of this gateway | 401 |
 | The gateway is active | 503, saying the gateway is deactivated |
-| The attached subscription is active | 404 |
-| The subscription's validator accepts the body | Validation error |
+| The body matches its information type's schema, unless the gateway or the caller switched it off. See [Checks](#checks) | 400 `SCHEMA_MISMATCH` |
+| The body meets the gateway's rules, as the caller has them | 400 `CHECKS_FAILED`, with each rule's message |
+| Some route runs: active, for this caller, of its type, its condition met, or else the caller's fallback route | The gateway's no-route answer, 422 `{"error":"NO_ROUTE"}` by default |
+| The validator of the route that answers the caller accepts the body | Validation error |
+
+Every route's validator also runs in its own delivery, the answering route's included: one that refuses the body fails that delivery only, and the rest still deliver.
+
+A **fallback route** takes only the calls no other route of their caller took. A caller has at most one, and it has no condition of its own; it can be the route that answers the caller. To make one, tick **Fallback** in the route's panel on the gateway's canvas.
+
+A call no route takes is still kept as an arrival, with nothing under it, so it shows in Exchanges. It counts as turned away (`no-route`) only when the answer is an error code.
+
+A `/sync` call whose routes ran but none answers its caller is answered at once with the gateway's unanswered answer, 202 with the exchange id by default; its routes still run. Both answers are a status and an optional body, set on the gateway and overridden per caller, for example 200 `{"accepted":false}`.
+
+An inactive route's subscription is skipped, and pausing a subscription doesn't hold gateway calls.
 
 A payload its information type drops as a [duplicate](concepts.md#duplicates) is answered with the
 exchange it repeats, and the header `Bitween-Duplicate-Of`.
 
-Deactivation is checked after authorization on purpose, so only attached partners learn that the gateway exists.
+Deactivation is checked after authorization on purpose, so only callers learn that the gateway exists.
+
+## Checks
+
+What arrives is checked in layers, before any route runs:
+
+| Level | What it checks | Set on |
+|---|---|---|
+| Information type | Its schema: JSON Schema or XSD | The information type |
+| Entry point | Rules everything arriving at it must meet; the schema on or off | The API gateway, bus gateway or scheduled job |
+| Caller | Its own rules over the gateway's: the gateway's (**Same**), the gateway's and its own (**Add**), its own instead (**Replace**), or none (**None**); the schema on or off for its calls | The caller, on an API gateway |
+| Route | Its subscription's validator | The subscription |
+
+A **rule** is a condition built like a route's filter, and the message the sender is told when a document doesn't meet it, for example "currency is one of USD", "Only USD is accepted". A rule a document can't be read for doesn't pass.
+
+Where a refusal shows:
+
+- **API gateway:** at the door, while the caller waits: 400 `SCHEMA_MISMATCH` or `CHECKS_FAILED`, counted under the gateway's turned-away calls (`schema`, `checks`). Nothing is delivered. The validator of the route that answers the caller also runs at the door, as before. A body that can't be read meets no rule.
+- **Bus gateway and scheduled job:** nobody is on the line, so each delivery the message or item started fails, with `Refused by checks:` and every rule it didn't meet. It can be retried once the rule or the data is fixed.
+- **Route:** its subscription's validator fails that delivery only.
+
+The schema is on for every entry point unless switched off. Switching it off, for an entry point or a caller, lets in documents the schema refuses, so other partners on the same type are still checked; the change is kept in History. A routing exchange isn't checked itself: each gateway it reaches checks the deliveries it starts. What no route started - internal subscriptions run by type, exchanges made by hand, and any made before this version - is checked against the schema, as before.
+
+`POST /api/entrychecks` tries a sample document against an entry point's checks, unsaved edits included, and says how each check went and where it comes from. See the [API reference](api-reference.md).
 
 ### Authentication
 
@@ -88,11 +136,11 @@ The claim named in the gateway's partner claim, `sub` unless set, must equal a p
   - `HmacSha256`: the header is HMAC-SHA256 of the body, in hex or base64, optionally after `sha256=`.
 - the **secret property**: the partner property holding the secret the sender signs with. Mark it secret on the partner page.
 
-The caller is the attached partner whose secret makes the signature, so each sender gets a partner of its own with its own secret. The signature is checked over the exact bytes received, and the exchange's input is that body.
+The caller is the partner whose secret makes the signature, so each sender gets a partner of its own with its own secret. The signature is checked over the exact bytes received, and the exchange's input is that body.
 
 - A signed gateway refuses keys and tokens, and key and token gateways ignore signatures.
 - A missing, wrong or stale signature gets 401. Some senders switch their webhook off after a 401, so check a new setup with one test call before relying on it.
-- Two attached partners holding the same secret can't be told apart, so their calls are refused and the log says so.
+- Two callers holding the same secret can't be told apart, so their calls are refused and the log says so.
 
 ### Async and sync
 
@@ -157,7 +205,16 @@ A bus gateway receives documents published to Bitween's internal RabbitMQ bus, o
    - an optional **partner**, whose properties fill `{{partner.KEY}}` tokens;
    - a **bus gateway subscription** of the same information type to run.
 
+   To make a route the gateway's fallback, tick **Fallback** in its panel. Its match expression goes, and the canvas draws it last, as **Otherwise**.
+
 Every matching route runs, so one message can start several pipelines. Deactivating a gateway stops its routes from matching without deleting them.
+
+A message reaches only the routes set up on the source it came from:
+
+- **From a customer's broker:** the routes of the gateway reading that endpoint, and nothing else.
+- **On the internal bus:** the routes of every gateway of the type that reads the internal bus, and the internal (legacy) subscriptions of the type.
+
+So two gateways for one information type, one on the internal bus and one on a broker, never run each other's routes.
 
 ### Publishing a message
 
@@ -165,7 +222,7 @@ Publish the raw document as the message body under the bus message type name thr
 
 ### What happens to the message
 
-The message becomes an [arrival](concepts.md#arrivals) and a document-level exchange. The filter then creates one exchange per matching route and per matching internal subscription, all under the same arrival. When the information type has **Disregard unfiltered messages** on, the filter runs straight away instead, and only the matching exchanges are stored.
+The message becomes an [arrival](concepts.md#arrivals) and a document-level exchange. The filter then creates one exchange per matching route and per matching internal subscription, all under the same arrival. A gateway's **fallback route** takes the message only when none of the gateway's other routes did; a gateway has at most one, with no filter of its own. When the information type has **Disregard unfiltered messages** on, the filter runs straight away instead, and only the matching exchanges are stored.
 
 ### Chaining
 
@@ -175,20 +232,43 @@ The route's subscription can read values from the original document, the input o
 
 ## Scheduled jobs
 
-A scheduled job, a `Receiving` subscription, pulls data with a receiver adapter on a schedule. To poll a database, see [Databases](databases.md#receiving-rows). Each run does the following.
+A scheduled job pulls data with a receiver adapter on a schedule, and sends each item it picks up to its **routes**. To poll a database, see [Databases](databases.md#receiving-rows). Each run does the following.
 
-1. Skips the run if the job is already running on any instance.
+1. Skips the run if the job is off, or already running on any instance.
 2. Moves the next run time forward, whatever happens next.
-3. Starts the receiver with its properties, after resolving `{{globals...}}` tokens. Partner tokens are not resolved in the receiver's own properties, even when the job has a partner.
-4. Lists the available items. For each item it reads the item, creates an exchange, then deletes or moves the item at the source.
-5. Records a receive attempt: *Received*, *No new data* or *Failed*, with the ids of the exchanges created.
-6. Resets or increments the subscription's consecutive failure count.
+3. Starts the receiver with its properties, after resolving `{{globals...}}` tokens. Partner tokens are not resolved in the receiver's own properties.
+4. Lists the available items. For each item, it finds the routes that take it, records one arrival, creates one exchange per route, and only then deletes or moves the item at the source.
+5. Records a receive attempt: *Received*, *No new data* or *Failed*, with the ids of the exchanges created and the names of items no route took.
+6. Resets or increments the job's consecutive failure count.
 
-A scheduled job can have a partner. It is optional, set when the job is created (`partnerId`, or `partner:` in a `bitween apply` file) and fixed after. The job's exchanges then run as that partner, as an API gateway partner's do: each exchange belongs to the partner, `{{partner.KEY}}` tokens in the mapper's and handler's properties are filled from its properties, and a mapping's `partner` rules read them. Without one, the exchanges have no partner.
+A job reads one information type. Each route runs a scheduled job's (`Receiving`) subscription of that type, and takes an item when it meets both of these:
 
-If one item fails, the run stops and is recorded as failed, together with the exchanges it had already created. An item is deleted only after its exchange exists, so a failure never loses an item. An item can be received twice if deleting it at the source fails.
+| Condition | Reads | Example |
+|---|---|---|
+| **Name pattern** | The item's name: the file name for SFTP, FTP, S3 and Azure Blob, the subject for email. `*` is any run of characters, `?` one; case is ignored. HTTP and database items have no useful name. | `returns_*` |
+| **Condition** | The item's promoted properties. CSV information types have none. | `status = DELIVERED` |
 
-**Receive now** runs the job once, immediately, without changing its schedule. See [Scheduling](scheduling.md) for schedules, run history and schedule health.
+An item goes to every route it meets, side by side. A route can run as a partner (**Runs as**): its exchanges then belong to that partner, `{{partner.KEY}}` tokens in the mapper's and handler's properties are filled from its properties, and the partner's own mapping is used.
+
+**Fallback route.** A route marked as the fallback takes only the items no other route took. A job has at most one, and it has no conditions of its own.
+
+**When no route matches.** Without a fallback, the job's setting decides what happens to an item no route takes:
+
+| Setting | Files | Database, HTTP, email |
+|---|---|---|
+| **Leave** (default) | Stays at the source; the run shows it | Skipped; the run shows it |
+| **Drop** | Deleted at the source, recorded as an arrival with no route | Skipped, recorded the same |
+| **Fail the run** | Stays at the source; the run fails | Skipped; the run fails |
+
+Receivers that read forward, such as database cursors and email bookmarks, can't leave an item behind: they move past it either way.
+
+If one item can't be read or submitted, it is left at the source and the run is recorded as failed, while the other items go through. An item is deleted only after its exchanges exist, so a failure never loses an item. An item can be received twice if deleting it at the source fails.
+
+**On screen.** A job's page is a canvas, like a gateway's: the source on the left, every route branching off it, the fallback last as **Otherwise**. A route's panel has its name pattern, labelled **File name** or **Email subject** after the receiver, its filter, **Runs as**, **Fallback** and **Runs**. With nothing selected, the job's panels are **Source**, **Schedule**, **When no route matches**, **Runs**, where each item shows the route it went to and items no route took are listed, and **History**. The subscriptions its routes run open on the subscription page.
+
+A job has no pause: it is on or off. **Receive now** runs it once, immediately, without changing its schedule. See [Scheduling](scheduling.md) for schedules, run history and schedule health.
+
+**Jobs made before routes.** Each was a `Receiving` subscription. It became a job under the same id, with that subscription as its first route and its partner, if it had one, as that route's Runs as. The subscription endpoints still create, read, update and delete a job through its subscription: its receiver, data source and schedules go to and come from the job. Deleting the subscription deletes a job that runs only it. The jobs' own endpoints are under `/api/scheduledjobs`; see [API reference](api-reference.md).
 
 ## Aggregations
 
@@ -196,7 +276,7 @@ An aggregation rolls finished exchanges of one subscription into a single exchan
 
 ## Internal subscriptions (legacy)
 
-An internal subscription runs for every document of its information type whose payload passes its match expression. Documents reach it from the bus, from the SYSTEM partner posting to the legacy endpoint, or from an exchange created by hand for an information type. The UI marks this type as legacy. Bus gateways do the same job and add routes, partners and deactivation.
+An internal subscription runs for every document of its information type whose payload passes its match expression. Documents reach it from the internal bus (never from a customer's broker), from the SYSTEM partner posting to the legacy endpoint, or from an exchange created by hand for an information type. The UI marks this type as legacy. Bus gateways do the same job and add routes, partners and deactivation.
 
 ## API call subscriptions (legacy)
 

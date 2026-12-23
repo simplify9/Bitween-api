@@ -122,7 +122,7 @@ public class GatewayErrorDetailTests(BitweenFixture fixture)
         {
             var db = check.ServiceProvider.GetRequiredService<BitweenDbContext>();
             Assert.Equal(Full, (await db.Set<Partner>().AsNoTracking().SingleAsync(p => p.Id == partnerId)).ErrorDetail);
-            Assert.Equal(Not, (await db.Set<ApiGatewayPartner>().AsNoTracking()
+            Assert.Equal(Not, (await db.Set<ApiGatewayCaller>().AsNoTracking()
                 .SingleAsync(a => a.ApiGatewayId == gatewayId && a.PartnerId == partnerId)).ErrorDetail);
         }
 
@@ -239,8 +239,7 @@ public class GatewayErrorDetailTests(BitweenFixture fixture)
         };
         // A host of its own: a 500 counts against the destination's circuit, which other tests' hosts don't share.
         subscription.SetDictionaries(new Dictionary<string, string> { ["Url"] = "https://failing.test/orders" },
-            template == null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["ScribanTemplate"] = template },
-            new Dictionary<string, string>(), new Dictionary<string, string>(), new Dictionary<string, string>());
+            template == null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["ScribanTemplate"] = template }, new Dictionary<string, string>(), new Dictionary<string, string>());
         db.Add(subscription);
         await db.SaveChangesAsync();
 
@@ -250,14 +249,10 @@ public class GatewayErrorDetailTests(BitweenFixture fixture)
             UrlName = urlName,
             FailureAnswer = GatewayFailureAnswer.Accurate,
             ErrorDetail = gatewayDetail,
-            Partners =
-            [
-                new ApiGatewayPartner
-                {
-                    PartnerId = partner.Id, SubscriptionId = subscription.Id, ErrorDetail = attachmentDetail,
-                },
-            ],
+            Callers = GatewayLinks.Callers((partner.Id, subscription)),
+            Routes = GatewayLinks.Routes((partner.Id, subscription)),
         };
+        gateway.Callers.Single().ErrorDetail = attachmentDetail;
         db.Add(gateway);
         await db.SaveChangesAsync();
         scope.ServiceProvider.GetRequiredService<IInfolinkCache>().Revoke();

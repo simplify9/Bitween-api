@@ -85,10 +85,12 @@ interface RawArrivalRow {
   badResponse: number;
   processing: number;
   onHold: number;
+  xchangeId?: string | null;
 }
 
-const toArrivalRow = ({ documentId, documentName, ...raw }: RawArrivalRow): ArrivalRow => ({
+const toArrivalRow = ({ documentId, documentName, xchangeId, ...raw }: RawArrivalRow): ArrivalRow => ({
   ...raw,
+  xchangeId: xchangeId ?? null,
   informationTypeId: documentId,
   informationTypeCode: documentName,
 });
@@ -252,6 +254,12 @@ function buildExchangeFilters(query: ExchangeQuery): URLSearchParams {
     params.append("filter", `ReceiveAttemptId:1:${query.receiveAttemptId}`);
   if (query.correlationId?.trim()) params.append("filter", `CorrelationId:1:${query.correlationId.trim()}`);
   if (query.arrivalId?.trim()) params.append("filter", `ArrivalId:1:${query.arrivalId.trim()}`);
+  // The deliveries of every arrival on a page of the grouped list, in one read.
+  if (query.arrivalIds?.length)
+    params.append(
+      "filter",
+      query.arrivalIds.length === 1 ? `ArrivalId:1:${query.arrivalIds[0]}` : `ArrivalId:9:text|${query.arrivalIds.join("|")}`,
+    );
   if (query.latest) params.append("filter", "LatestOnly:1:true");
   // Each named property carries its own key and text, so the server looks for the text inside that
   // key's value, and every one has to hold. Text to find in any property has no key to pair with.
@@ -364,13 +372,22 @@ export const exchangeMethods = {
    */
   async searchExchanges(
     query: ExchangeQuery,
-    { count = true, portal = false }: { count?: boolean; portal?: boolean } = {},
+    {
+      count = true,
+      portal = false,
+      partnerNames = true,
+    }: {
+      count?: boolean;
+      portal?: boolean;
+      /** Off for a list that shows no partner, so reading it doesn't take the right to list partners. */
+      partnerNames?: boolean;
+    } = {},
   ): Promise<Paged<ExchangeRow>> {
     const path = portal ? "/portal/xchangesearch" : "/xchanges";
     const [res, partnerNameById] = await Promise.all([
       get<SearchyResponse<RawXchangeRow>>(`${path}?${buildExchangeQuery(query)}${count ? "" : "&count=false"}`),
       // A partner's people see only their own, and may not list partners.
-      portal ? Promise.resolve(new Map<number, string>()) : partnerNameMap(),
+      portal || !partnerNames ? Promise.resolve(new Map<number, string>()) : partnerNameMap(),
     ]);
     return { result: res.result.map((r) => toExchangeRow(r, partnerNameById, portal)), total: res.totalCount };
   },
@@ -505,24 +522,15 @@ export const exchangeMethods = {
     subscriptionId?: number;
     informationTypeId?: number;
     data: string;
-  }): Promise<{ id: string }> {
-    const filter =
-      input.target === "subscription"
-        ? `SubscriptionId:1:${input.subscriptionId}`
-        : `DocumentId:1:${input.informationTypeId}`;
-    await post("/xchanges", {
+  }): Promise<{ arrivalId: string }> {
+    const res = await post<{ arrivalId: string }>("/xchanges", {
       option: input.target === "subscription" ? "SubscriberId" : "DocumentId",
       subscriberId: input.target === "subscription" ? input.subscriptionId : null,
       documentId: input.target === "informationType" ? input.informationTypeId : null,
       data: input.data,
     });
-    // Create.cs returns null too - look up the exchange it just created. When
-    // addressed at an information type, every matching subscription gets its
-    // own exchange; we can only link to one, so take the newest.
-    const res = await get<SearchyResponse<RawXchangeRow>>(
-      `/xchanges?filter=${encodeURIComponent(filter)}&sort=StartedOn:2&size=1`,
-    );
-    return { id: res.result[0]?.id ?? "" };
+    // One arrival, however many exchanges it led to.
+    return { arrivalId: res.arrivalId };
   },
 
   async searchScheduledRetries(query: ScheduledRetryQuery): Promise<Paged<ScheduledRetryRow>> {

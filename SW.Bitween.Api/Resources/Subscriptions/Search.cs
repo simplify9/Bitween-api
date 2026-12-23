@@ -59,14 +59,11 @@ namespace SW.Bitween.Resources.Subscriptions
                     Inactive = subscriber.Inactive,
                     MapperId = subscriber.MapperId,
                     ValidatorId = subscriber.ValidatorId,
-                    ReceiverId = subscriber.ReceiverId,
                     HandlerVersion = subscriber.HandlerVersion,
                     MapperVersion = subscriber.MapperVersion,
-                    ReceiverVersion = subscriber.ReceiverVersion,
                     ValidatorVersion = subscriber.ValidatorVersion,
                     AggregationForId = subscriber.AggregationForId,
                     Temporary = subscriber.Temporary,
-                    ReceiveOn = subscriber.ReceiveOn,
                     // The next-fire time of the other scheduled type. Left out, an aggregation
                     // row had no next run to show at all - ReceiveOn is only ever set for
                     // Receiving, and the list page reads one field for both.
@@ -92,7 +89,6 @@ namespace SW.Bitween.Resources.Subscriptions
                     RetryPolicyId = subscriber.RetryPolicyId,
                     MapperProperties = subscriber.MapperProperties.ToKeyAndValueCollection(),
                     HandlerProperties = subscriber.HandlerProperties.ToKeyAndValueCollection(),
-                    ReceiverProperties = subscriber.ReceiverProperties.ToKeyAndValueCollection(),
                     ValidatorProperties = subscriber.ValidatorProperties.ToKeyAndValueCollection(),
                     DocumentFilter = subscriber.DocumentFilter.ToKeyAndValueCollection(),
                     MatchExpression = subscriber.MatchExpression,
@@ -102,7 +98,6 @@ namespace SW.Bitween.Resources.Subscriptions
                     CategoryDescription = subscriber.Category.Description,
                     CategoryCode = subscriber.Category.Code,
                     CustomRetryPolicy = subscriber.CustomRetryPolicy,
-                    ResponseSubscriptionId = subscriber.ResponseSubscriptionId,
                     ResponseMessageTypeName = subscriber.ResponseMessageTypeName,
                     RunOnBadResponses = subscriber.RunOnBadResponses,
                 };
@@ -193,6 +188,15 @@ namespace SW.Bitween.Resources.Subscriptions
         /// </remarks>
         private async Task AttachSchedules(List<SubscriptionSearch> rows)
         {
+            // Then steps, and the one response link they read as for clients made before them.
+            var then = await ThenSteps.OfAsync(_dbContext, rows.Select(r => r.Id).ToList());
+            foreach (var row in rows)
+            {
+                var steps = then.GetValueOrDefault(row.Id) ?? [];
+                row.Then = steps.Select(ThenSteps.ToModel).ToList();
+                row.ResponseSubscriptionId = ThenSteps.PlainReplyTarget(steps);
+            }
+
             // Only the two scheduled types have any; asking for the rest is a wasted round trip.
             var ids = rows
                 .Where(r => r.Type is SubscriptionType.Receiving or SubscriptionType.Aggregation)
@@ -201,6 +205,39 @@ namespace SW.Bitween.Resources.Subscriptions
 
             if (ids.Count == 0) return;
 
+            // A scheduled job's subscription reads as its job, as it did when the job's receiver,
+            // schedules and run were its own. Filled before the properties are stripped, so the
+            // references they make still count.
+            var jobs = (await _dbContext.Set<Domain.Gateway.Route>().AsNoTracking()
+                    .Where(r => r.ScheduledJobId != null && ids.Contains(r.SubscriptionId))
+                    .OrderBy(r => r.ScheduledJobId)
+                    .Select(r => new { r.SubscriptionId, Job = r.ScheduledJob })
+                    .ToListAsync())
+                .GroupBy(r => r.SubscriptionId)
+                .ToDictionary(g => g.Key, g => g.First().Job);
+            foreach (var row in rows)
+            {
+                row.DeliveryFailures = row.ConsecutiveFailures;
+                if (row.Type != SubscriptionType.Receiving || !jobs.TryGetValue(row.Id, out var job)) continue;
+                row.ReceiverId = job.ReceiverId;
+                row.ReceiverVersion = job.ReceiverVersion;
+                row.ReceiverProperties = job.ReceiverProperties.ToKeyAndValueCollection();
+                row.DataSourceId = job.DataSourceId;
+                row.ReceiveOn = job.ReceiveOn;
+                row.IsRunning = job.IsRunning;
+                row.Inactive = job.Inactive;
+                row.ConsecutiveFailures = job.ConsecutiveFailures;
+                row.LastException = job.LastException;
+                row.Schedules = job.Schedules.Select(x => new ScheduleView
+                {
+                    Backwards = x.Backwards,
+                    Recurrence = x.Recurrence,
+                    Days = x.On.Days,
+                    Hours = x.On.Hours,
+                    Minutes = x.On.Minutes
+                }).ToList();
+            }
+
             var byId = await _dbContext.Set<Subscription>().AsNoTracking()
                 .Where(s => ids.Contains(s.Id))
                 .Select(s => new { s.Id, Schedules = s.Schedules.ToList() })
@@ -208,6 +245,7 @@ namespace SW.Bitween.Resources.Subscriptions
 
             foreach (var row in rows)
             {
+                if (row.Type == SubscriptionType.Receiving && jobs.ContainsKey(row.Id)) continue;
                 if (!byId.TryGetValue(row.Id, out var schedules)) continue;
 
                 row.Schedules = schedules.Select(s => new ScheduleView

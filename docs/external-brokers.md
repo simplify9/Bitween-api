@@ -34,7 +34,7 @@ sequenceDiagram
   A->>B: Acknowledge
 ```
 
-- The message body becomes the input of a document of the gateway's information type. From there it runs through the filter and routes like any bus message. See [Entry points](entry-points.md#bus-gateways).
+- The message body becomes the input of a document of the gateway's information type. From there it runs through the filter like any bus message, but reaches only this gateway's routes: not those of a gateway on the internal bus, nor internal subscriptions. See [Entry points](entry-points.md#bus-gateways).
 - **The adapter acknowledges the broker only after Bitween has stored the exchange.** If Bitween refuses or is down, the message is requeued rather than lost.
 - A message on an endpoint no gateway claims is acknowledged and discarded, with a warning in the log.
 

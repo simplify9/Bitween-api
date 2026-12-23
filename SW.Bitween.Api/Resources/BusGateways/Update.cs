@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 
 namespace SW.Bitween.Resources.BusGateways
 {
-public class Update(BitweenDbContext dbContext, RequestContext requestContext, IInfolinkCache cache)
+public class Update(BitweenDbContext dbContext, RequestContext requestContext, IInfolinkCache cache, EntryPointRevisions revisions = null)
         : ICommandHandler<int, BusGatewayUpdate, object>
     {
         private readonly BitweenDbContext _dbContext = dbContext;
@@ -33,9 +33,13 @@ public class Update(BitweenDbContext dbContext, RequestContext requestContext, I
             entity.Endpoint = model.DataSourceId == null ? null : model.Endpoint;
             // A secret the form sent back masked keeps what is stored; one never stored is dropped.
             entity.EndpointProperties = DataSources.Secrets.Merge(entity.EndpointProperties, model.EndpointProperties ?? new());
+            Services.EntryCheck.Apply(entity, model.Checks);
 
             await _dbContext.SaveChangesAsync();
+            // This node's cache now, even if the broadcast to the others fails.
+            cache.Revoke();
             await cache.BroadcastRevoke();
+            await (revisions?.RecordAsync(EntryPointKind.BusGateway, key) ?? System.Threading.Tasks.Task.CompletedTask);
             return null;
         }
 

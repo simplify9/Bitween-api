@@ -1,11 +1,18 @@
 using System;
 using System.Collections.Generic;
+using SW.Bitween.Model;
 using SW.PrimitiveTypes;
 
 namespace SW.Bitween.Domain.Gateway;
 
-public class BusGateway : BaseEntity, IAudited
+public class BusGateway : BaseEntity, IAudited, IEntryChecks
 {
+    /// <summary>Whether the information type's schema is checked on what arrives here.</summary>
+    public bool SchemaCheck { get; set; } = true;
+
+    /// <summary>Rules everything arriving here must meet, besides the schema.</summary>
+    public List<CheckRule> CheckRules { get; set; } = new();
+
     public string Name { get; set; }
     public int DocumentId { get; set; }
 
@@ -43,7 +50,7 @@ public class BusGateway : BaseEntity, IAudited
     /// </summary>
     public Dictionary<string, string> EndpointProperties { get; set; } = new();
 
-    public ICollection<BusGatewayRoute> Routes { get; set; }
+    public ICollection<Route> Routes { get; set; }
     public DateTime CreatedOn { get; set; }
     public string CreatedBy { get; set; }
     public DateTime? ModifiedOn { get; set; }

@@ -18,6 +18,7 @@ import { MiniTable } from "../../components/ui/Table";
 import { ExchangesList, SetupList } from "../../components/config/shared";
 import { usePartnerSubscriptions } from "../../components/config/lookups";
 import { BackLink } from "../../components/ui/BackLink";
+import { PartnerRoutes } from "./PartnerRoutes";
 import { keys } from "../../api/queryKeys";
 import { useLeaveGuard } from "../../lib/useLeaveGuard";
 import { PartnerFields, type PartnerDraft } from "../../components/config/PartnerFields";
@@ -114,22 +115,6 @@ function OurPartnerPage() {
 
   // Both gateway kinds in one table - a partner is reached through gateways,
   // and which mechanism it is belongs in a column, not in a separate list.
-  const gatewayUses = [
-    ...p.apiGateways.map((g) => ({
-      key: `ag-${g.urlName}`,
-      name: g.gatewayName,
-      href: `/api-gateways/${g.gatewayId}`,
-      detail: `/${g.urlName}`,
-      kind: "API gateway",
-    })),
-    ...p.busGatewayRoutes.map((r, i) => ({
-      key: `bg-${r.gatewayId}-${i}`,
-      name: r.gatewayName,
-      href: `/bus-gateways/${r.gatewayId}`,
-      detail: r.matchExpression,
-      kind: "Bus route",
-    })),
-  ];
 
   return (
     <div className="pb-24">
@@ -187,38 +172,7 @@ function OurPartnerPage() {
                   own subscriptions, so a partner reached through a gateway read
                   "Not used by any subscription" while the row below listed the route. */}
               <SetupList items={partnerSubscriptions.get(partnerId) ?? []} />
-              {gatewayUses.length > 0 && (
-                <div className="border-t border-ink-100 pt-3">
-                  <MiniTable
-                    rows={gatewayUses}
-                    rowKey={(g) => g.key}
-                    search={{ text: (g) => g.name, noun: "gateways" }}
-                    empty=""
-                    columns={[
-                      {
-                        header: "Gateway",
-                        wrap: true,
-                        cell: (g) => (
-                          <Link
-                            to={g.href}
-                            className="block font-medium text-ink-800 hover:link"
-                          >
-                            {g.name}
-                          </Link>
-                        ),
-                      },
-                      {
-                        header: "Match",
-                        truncate: true,
-                        cell: (g) => (
-                          <code className="block truncate font-mono text-xs text-ink-500">{g.detail}</code>
-                        ),
-                      },
-                      { header: "Kind", align: "right", cell: (g) => <Badge>{g.kind}</Badge> },
-                    ]}
-                  />
-                </div>
-              )}
+              <PartnerRoutes partner={p} />
             </div>
           </Panel>
 
@@ -309,9 +263,7 @@ function OurPartnerPage() {
           {!p.isSystem && <OwnMappingsPanel partnerId={partnerId} />}
 
           <Can permission="exchanges.view">
-            <Panel title="Recent exchanges" description="Latest traffic involving this partner.">
-              <ExchangesList items={p.recentExchanges} hide={["partner"]} />
-            </Panel>
+            <RecentExchangesPanel partnerId={partnerId} />
           </Can>
 
           <HistoryCard entityName="Partner" entityKey={id} />
@@ -354,6 +306,43 @@ function OurPartnerPage() {
         />
       )}
     </div>
+  );
+}
+
+/**
+ * The partner's latest exchanges, read apart from the partner: on a large database the search can
+ * run out of time, and the rest of the page must open without it.
+ */
+function RecentExchangesPanel({ partnerId }: { partnerId: number }) {
+  const recent = useQuery({
+    queryKey: keys.exchanges.search(`recentPartner=${partnerId}`),
+    queryFn: () => api.searchExchanges({ partnerIds: [partnerId], offset: 0, limit: 8 }, { count: false, partnerNames: false }),
+    retry: false,
+  });
+  return (
+    <Panel title="Recent exchanges" description="Latest traffic involving this partner.">
+      {recent.isFetching && !recent.data ? (
+        <p className="text-[13px] text-ink-500">Loading recent exchanges…</p>
+      ) : !recent.data ? (
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-[13px] text-ink-500">Recent exchanges couldn&apos;t be loaded.</p>
+          <Button size="sm" onClick={() => void recent.refetch()}>
+            Try again
+          </Button>
+        </div>
+      ) : (
+        <ExchangesList
+          items={recent.data.result.map(({ id, informationTypeCode, status, startedOn, promotedProperties }) => ({
+            id,
+            informationTypeCode,
+            status,
+            on: startedOn,
+            promotedProperties,
+          }))}
+          hide={["partner"]}
+        />
+      )}
+    </Panel>
   );
 }
 

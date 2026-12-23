@@ -1,3 +1,4 @@
+using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using SW.Bitween.Domain.Gateway;
 using SW.Bitween.Model;
@@ -7,7 +8,7 @@ using System.Threading.Tasks;
 namespace SW.Bitween.Resources.BusGateways
 {
     [HandlerName(nameof(UpdateRoute))]
-public class UpdateRoute(BitweenDbContext dbContext, RequestContext requestContext, IInfolinkCache cache)
+public class UpdateRoute(BitweenDbContext dbContext, RequestContext requestContext, IInfolinkCache cache, EntryPointRevisions revisions = null)
         : ICommandHandler<int, BusGatewayRouteUpdate, object>
     {
         public async Task<object> Handle(int gatewayId, BusGatewayRouteUpdate model)
@@ -20,7 +21,7 @@ public class UpdateRoute(BitweenDbContext dbContext, RequestContext requestConte
             if (gateway == null)
                 throw new SWNotFoundException($"BusGateway with Id {gatewayId} not found");
 
-            var route = await dbContext.Set<BusGatewayRoute>()
+            var route = await dbContext.Set<Route>()
                 .FirstOrDefaultAsync(r => r.Id == model.RouteId && r.BusGatewayId == gatewayId);
 
             if (route == null)
@@ -38,11 +39,15 @@ public class UpdateRoute(BitweenDbContext dbContext, RequestContext requestConte
             route.SubscriptionId = model.SubscriptionId.Value;
             route.PartnerId = model.PartnerId;
             route.MatchExpression = model.MatchExpression;
+            route.Fallback = model.Fallback;
+            RouteFallbacks.Check(route,
+                await dbContext.Set<Route>().Where(r => r.BusGatewayId == gatewayId).ToListAsync(), "This gateway");
             // Null keeps the name: callers made before route names existed never send one.
             if (model.Name != null) route.Name = AddRoute.RouteName(model.Name);
 
             await dbContext.SaveChangesAsync();
             await cache.BroadcastRevoke();
+            await (revisions?.RecordAsync(EntryPointKind.BusGateway, gatewayId) ?? System.Threading.Tasks.Task.CompletedTask);
             return null;
         }
     }

@@ -255,8 +255,7 @@ public class PipelineEndToEndTests(BitweenFixture fixture)
         };
         subscription.SetDictionaries(
             (IReadOnlyDictionary<string, string>)(handlerProperties ?? new Dictionary<string, string>()),
-            (IReadOnlyDictionary<string, string>)(mapperProperties ?? new Dictionary<string, string>()),
-            new Dictionary<string, string>(), new Dictionary<string, string>(),
+            (IReadOnlyDictionary<string, string>)(mapperProperties ?? new Dictionary<string, string>()), new Dictionary<string, string>(),
             new Dictionary<string, string>());
 
         db.Add(subscription);
@@ -288,7 +287,7 @@ public class PipelineEndToEndTests(BitweenFixture fixture)
         db.Add(gateway);
         await db.SaveChangesAsync();
 
-        db.Add(new BusGatewayRoute
+        db.Add(new Route
         {
             BusGatewayId = gateway.Id,
             SubscriptionId = subscription.Id,
@@ -317,7 +316,7 @@ public class PipelineEndToEndTests(BitweenFixture fixture)
         db.Add(subscription);
         await db.SaveChangesAsync();
 
-        db.Add(new BusGatewayRoute
+        db.Add(new Route
         {
             BusGatewayId = gatewayId,
             SubscriptionId = subscription.Id,

@@ -127,7 +127,7 @@ function GroupCard({
       </div>
 
       {group.children.length === 0 && (
-        <p className="text-[13px] text-ink-500">Empty group - matches every message.</p>
+        <p className="text-[13px] text-ink-500">Empty group - matches everything.</p>
       )}
       {group.children.map((child, i) =>
         "path" in child ? (
@@ -187,6 +187,8 @@ export function MatchExpressionEditor({
   disabled,
   informationTypeId,
   format,
+  wording,
+  item = "message",
 }: {
   value: MatchGroup | null;
   onChange: (value: MatchGroup | null) => void;
@@ -200,7 +202,18 @@ export function MatchExpressionEditor({
   informationTypeId?: number | null;
   /** The type's format. CSV and Other are never read, so no filter on them can pass. */
   format?: InformationTypeFormat;
+  /** What it says with no condition, and its add button, where it isn't a route's filter - a check's rule. */
+  wording?: { empty: string; add: string };
+  /** What it filters, in the singular: "message", "call", "item". */
+  item?: string;
 }) {
+  // The summary reads as the cards on the canvas do: a property's name where it has one, not its path.
+  const summary = (group: MatchGroup) => {
+    const named = new Map(properties.map((p) => [p.path, p.key]));
+    const rename = (node: MatchNode): MatchNode =>
+      "path" in node ? { ...node, path: named.get(node.path) ?? node.path } : { ...node, children: node.children.map(rename) };
+    return matchSummary(rename(group) as MatchGroup);
+  };
   // Not `disabled`: that says whether this filter can be edited, which is a different
   // grant from the one that would let you go and add the properties it needs.
   const canEditTypes = useSessionCan("documents.edit");
@@ -210,20 +223,20 @@ export function MatchExpressionEditor({
       <div className="space-y-2.5">
         {value === null ? (
           <p className="text-sm text-ink-600">
-            No filter - <strong className="font-medium">every message</strong> is picked up.
+            No filter - <strong className="font-medium">every {item}</strong> is picked up.
           </p>
         ) : (
           // Left over from before the type was switched: the server skips it on every message.
           <>
             <p role="alert">
               <ProblemText>
-                This filter never passes - nothing reads {formatLabel(format)} content, so no message is picked up.
+                This filter never passes - nothing reads {formatLabel(format)} content, so no {item} is picked up.
               </ProblemText>
             </p>
-            <p className="rounded-lg bg-ink-50 px-3 py-2 font-mono text-xs text-ink-600">{matchSummary(value)}</p>
+            <p className="rounded-lg bg-ink-50 px-3 py-2 font-mono text-xs text-ink-600">{summary(value)}</p>
             {!disabled && (
               <Button size="sm" onClick={() => onChange(null)}>
-                Clear filter - match every message
+                Clear filter - match every {item}
               </Button>
             )}
           </>
@@ -239,7 +252,13 @@ export function MatchExpressionEditor({
     return (
       <div className="space-y-2.5">
         <p className="text-sm text-ink-600">
-          No filter - <strong className="font-medium">every message</strong> is picked up.
+          {wording ? (
+            wording.empty
+          ) : (
+            <>
+              No filter - <strong className="font-medium">every {item}</strong> is picked up.
+            </>
+          )}
         </p>
         {!disabled && (
           <Button
@@ -249,7 +268,7 @@ export function MatchExpressionEditor({
               onChange({ op: "and", children: properties.length ? [emptyCondition(properties[0].path)] : [] })
             }
           >
-            <Plus className="size-3.5" /> Add a filter
+            <Plus className="size-3.5" /> {wording?.add ?? "Add a filter"}
           </Button>
         )}
         {properties.length === 0 && (
@@ -271,11 +290,11 @@ export function MatchExpressionEditor({
 
   return (
     <div className="space-y-2.5">
-      <p className="rounded-lg bg-ink-50 px-3 py-2 font-mono text-xs text-ink-600">{matchSummary(value)}</p>
+      <p className="rounded-lg bg-ink-50 px-3 py-2 font-mono text-xs text-ink-600">{summary(value)}</p>
       <GroupCard group={value} properties={properties} disabled={disabled} depth={0} onChange={onChange} />
       {!disabled && (
         <Button size="sm" variant="ghost" onClick={() => onChange(null)}>
-          Clear filter - match every message
+          Clear filter - match every {item}
         </Button>
       )}
     </div>

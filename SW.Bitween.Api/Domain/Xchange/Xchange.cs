@@ -58,7 +58,6 @@ namespace SW.Bitween.Domain
             // The pinned version travels with the exchange, so a retry runs the same package.
             MapperId = MapperRefFor(subscription, partnerMapping);
             HandlerId = subscription.HandlerRef;
-            ResponseSubscriptionId = subscription.ResponseSubscriptionId;
             ResponseMessageTypeName = subscription.ResponseMessageTypeName;
             PartnerId = gatewayPartner?.Id ?? subscription.PartnerId;
             MapperProperties = MapperPropertiesFor(subscription, partnerMapping)
@@ -99,6 +98,7 @@ namespace SW.Bitween.Domain
             RetryFor = xchange.Id;
             CorrelationId = xchange.CorrelationId;
             ArrivalId = xchange.ArrivalId;
+            RouteId = xchange.RouteId;
         }
 
         //retry with reset subscription properties
@@ -120,11 +120,11 @@ namespace SW.Bitween.Domain
                 .WithDataSource(subscription.DataSourceId);
             SourceXchangeId = xchange.SourceXchangeId;
             SourceValues = xchange.SourceValues;
-            ResponseSubscriptionId = subscription.ResponseSubscriptionId;
             ResponseMessageTypeName = subscription.ResponseMessageTypeName;
             RetryFor = xchange.Id;
             CorrelationId = xchange.CorrelationId;
             ArrivalId = xchange.ArrivalId;
+            RouteId = xchange.RouteId;
         }
 
         public int? SubscriptionId { get; private set; }
@@ -140,6 +140,10 @@ namespace SW.Bitween.Domain
         public int InputSize { get; private set; }
         public string InputHash { get; private set; }
         public string InputContentType { get; private set; }
+        /// <summary>
+        /// Where the response went, on exchanges made before Then steps. No longer set or read to
+        /// hand anything on: a delivery now runs its subscription's Then steps as they are.
+        /// </summary>
         public int? ResponseSubscriptionId { get; private set; }
         public string ResponseMessageTypeName { get; private set; }
 
@@ -172,6 +176,17 @@ namespace SW.Bitween.Domain
 
         /// <summary>Puts this exchange under an arrival. Set once, when it is created.</summary>
         public void JoinArrival(string arrivalId) => ArrivalId ??= arrivalId;
+
+        /// <summary>
+        /// The route that started it: an API gateway's, a bus gateway's, a scheduled job's, or a Then
+        /// step. Its retries carry it too. Null for what no route started - by-type subscriptions,
+        /// exchanges made by hand, routing exchanges - and for any made before routes were recorded.
+        /// Set once, at creation, never updated. Its entry point's checks are what the delivery is
+        /// checked against.
+        /// </summary>
+        public int? RouteId { get; private set; }
+
+        public void FromRoute(int? routeId) => RouteId ??= routeId;
 
         /// <summary>
         /// The outcome, copied from the result so the Exchanges page and dashboard can find the

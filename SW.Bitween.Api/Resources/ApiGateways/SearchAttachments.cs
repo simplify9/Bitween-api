@@ -25,35 +25,28 @@ public class SearchAttachments(BitweenDbContext dbContext, RequestContext reques
             var limit = request.Limit ?? 25;
             var term = request.Search?.Trim();
 
-            var query = dbContext.Set<ApiGatewayPartner>()
-                .AsNoTracking()
-                .Where(p => p.ApiGatewayId == request.ApiGatewayId);
+            // Built from the gateway's callers and routes, as Get builds it: a gateway has tens of
+            // them, not thousands, so they are paged here rather than in the database.
+            var gateway = await dbContext.Set<ApiGateway>().AsNoTracking()
+                .Include(g => g.Callers).ThenInclude(c => c.Partner)
+                .Include(g => g.Routes).ThenInclude(r => r.Callers)
+                .Include(g => g.Routes).ThenInclude(r => r.Subscription)
+                .AsSplitQuery()
+                .FirstOrDefaultAsync(g => g.Id == request.ApiGatewayId);
+            var subscriptionIds = gateway?.Routes.Select(r => r.SubscriptionId).Distinct().ToList() ?? [];
+            var own = (await dbContext.Set<PartnerMapping>().AsNoTracking()
+                    .Where(m => subscriptionIds.Contains(m.SubscriptionId))
+                    .Select(m => new { m.SubscriptionId, m.PartnerId }).ToListAsync())
+                .Select(m => (m.SubscriptionId, m.PartnerId)).ToHashSet();
 
-            if (!string.IsNullOrEmpty(term))
-                query = query.Where(p => p.Partner.Name.Contains(term) || p.Subscription.Name.Contains(term));
-
-            var totalCount = await query.CountAsync();
-
-            var result = await query
-                .OrderBy(p => p.Partner.Name)
-                .Skip(offset)
-                .Take(limit)
-                .Select(p => new ApiGatewayPartnerDto
-                {
-                    PartnerId = p.PartnerId,
-                    SubscriptionId = p.SubscriptionId,
-                    PartnerName = p.Partner.Name,
-                    SubscriptionName = p.Subscription.Name,
-                    PartnerLoginIdentity = p.Partner.LoginIdentity,
-                    OwnMapping = dbContext.Set<PartnerMapping>()
-                        .Any(m => m.SubscriptionId == p.SubscriptionId && m.PartnerId == p.PartnerId),
-                    SyncAnswers = new SyncAnswerSettings
-                    {
-                        ErrorDetail = p.ErrorDetail,
-                        LongestWaitSeconds = p.LongestSyncWaitSeconds,
-                    },
-                })
-                .ToListAsync();
+            var rows = gateway == null ? [] : GatewayRouting.Attachments(gateway, own)
+                .Where(p => string.IsNullOrEmpty(term)
+                            || (p.PartnerName ?? "").Contains(term, System.StringComparison.OrdinalIgnoreCase)
+                            || (p.SubscriptionName ?? "").Contains(term, System.StringComparison.OrdinalIgnoreCase))
+                .OrderBy(p => p.PartnerName)
+                .ToList();
+            var totalCount = rows.Count;
+            var result = rows.Skip(offset).Take(limit).ToList();
 
             return new
             {

@@ -46,7 +46,7 @@ Because properties are copied onto the exchange, later edits to the subscription
 
 ## 2. Validation
 
-The validator runs only at two entry points: API gateways and the legacy `POST /api/xchanges/{informationType}` endpoint. It runs synchronously, before the exchange is created. A failed validation returns a validation error to the caller and stores nothing.
+The validator runs only at two entry points: API gateways and the legacy `POST /api/xchanges/{informationType}` endpoint. It runs synchronously, before the exchange is created. On an API gateway, the validator of every route a call runs checks it before any of them starts. A failed validation returns a validation error to the caller and stores nothing.
 
 Scheduled jobs, bus messages, aggregations and exchanges created by hand never run a validator.
 
@@ -110,8 +110,15 @@ A handler bound to a data source can publish to a customer's broker or run SQL a
 
 After the handler returns a response:
 
-- When the subscription has a **response message type name**, the response is published to RabbitMQ under that name, unless it was flagged bad. Any bus-enabled information type with that message type name receives it as a new document, so the flow can continue through a bus gateway. The id of the exchange that delivered travels beside the body, in the `request-context-values` header, so a bus gateway route can read that exchange's input. The body itself is unchanged.
-- When the subscription hands its response to a **response subscription**, a new exchange is created on that subscription with the response as its input and the same correlation id. It runs as the partner of the exchange that fed it, and only gets a bad response if *also run on a bad response* is on. Subscriptions saved before the Response type existed may still hand theirs to an Internal or API call subscription. Those get every response, run as their own partner, and get no source values.
+- The subscription's **Then steps** run first, then, when it has a **response message type name**, the response is published to RabbitMQ under that name, unless it was flagged bad. Any bus-enabled information type with that message type name receives it as a new document, so the flow can continue through a bus gateway. The id of the exchange that delivered travels beside the body, in the `request-context-values` header, so a bus gateway route can read that exchange's input. The body itself is unchanged.
+- The **Then steps** run side by side. Each step runs a **response subscription**: a new exchange is created on it with the same correlation id and arrival, and the first one started is linked from the result.
+  - **What it passes on.** The reply (the default), or the **original file**: the input the delivery was given, as it arrived, before any mapping. A reply step runs only when there was a reply. An original-file step runs whether or not there was one, so a file upload that answers nothing can still hand its file on. An original-file step runs a subscription of the same information type.
+  - **Condition.** Optional, read from what the step passes on, the way a route's match expression is. With none, the step always runs. A condition that can't be read skips its step, with a warning in the log.
+  - **Runs as.** The step's partner, or, when it names none, the partner of the exchange that delivered.
+  - **Fallback.** A step marked as the fallback runs only when none of the other steps took the delivery: each had nothing to pass on, or its condition wasn't met. A delivery has at most one, with no condition of its own. On screen, tick **Fallback** on the step.
+  - After a bad response, a step runs only if its response subscription has *also run on a bad response* on. That holds for both kinds of step, original file included.
+  - Steps are read when the delivery finishes, so a retry runs the steps the subscription has then.
+  - Subscriptions saved before the Response type existed may still hand theirs to an Internal or API call subscription. Those get every response, run as their own partner, and get no source values.
 
 A response subscription can also read **source values**: values from the **original document**, by path. The original document is the input of the exchange whose delivery got the response. For example, a carrier's reply has a tracking number but not the order number, and `{{source.order.number}}` reads it from the order. So can a bus gateway route's subscription, when its message was published as a delivery's response.
 
@@ -123,7 +130,7 @@ A response subscription can also read **source values**: values from the **origi
 
 Any path can be saved. The editor offers the paths in the last document each feeding subscription received, with the value it had as an example, and warns about a path that document didn't have. It doesn't refuse it: documents vary, and the next one may have it. A response subscription is fed by every subscription that hands it its response. A bus gateway subscription is fed by every subscription whose response message type name is its information type's bus message type name, ignoring case.
 
-A subscription cannot route its response into itself, into anything but a response subscription, or round a loop of them.
+A Then step cannot run the subscription it follows, anything but a response subscription, or anything that leads back round to it through other steps.
 
 ## 7. Result
 

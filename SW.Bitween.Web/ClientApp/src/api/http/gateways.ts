@@ -4,6 +4,7 @@ import type {
   ApiGatewayAttachment,
   ApiGatewayDetail,
   ApiGatewayRow,
+  ApiGatewayRoute,
   BusGateway,
   BusGatewayDetail,
   BusGatewayRoute,
@@ -12,6 +13,9 @@ import type {
   GatewayFailureAnswer,
   GatewayAuthMethod,
   GatewaySignatureScheme,
+  ApiGatewayCallerInput,
+  ApiGatewayRouteInput,
+  GatewayAnswerSettings,
   InlineSubscriptionDraft,
   MatchGroup,
   MirrorListFilter,
@@ -20,8 +24,9 @@ import type {
   SyncAnswerSettings,
   SyncErrorDetail,
 } from "../types";
+import { callerChecksBody, toCallerChecks, toEntryChecks, type RawCallerChecks, type RawEntryChecks } from "./entryChecks";
 import { toMatchGroup, toRawMatchExpression, type RawMatchSpec } from "./matchExpression";
-import { inlineSubscriptionBody } from "./subscriptionBody";
+import { inlineSubscriptionBody, toThenSteps, type RawThenStep } from "./subscriptionBody";
 import { get, post, request } from "./request";
 import { buildListQuery, SEARCHY_RULE } from "./searchQuery";
 
@@ -65,7 +70,38 @@ interface RawApiGateway {
   failureAnswer?: GatewayFailureAnswer | null;
   syncAnswers?: RawSyncAnswers | null;
   defaultSyncAnswers?: RawSyncAnswers | null;
+  answers?: RawGatewayAnswers | null;
+  checks?: RawEntryChecks | null;
+  callers?: {
+    partnerId: number;
+    partnerName: string;
+    partnerLoginIdentity?: string | null;
+    documentId: number;
+    documentName: string;
+    syncAnswers?: RawSyncAnswers | null;
+    answers?: RawGatewayAnswers | null;
+    checks?: RawCallerChecks | null;
+  }[] | null;
+  routes?: (Omit<RawBusGatewayRoute, "ownMapping"> & {
+    callers?: number[] | null;
+    answersCaller?: boolean;
+    inactive?: boolean;
+    documentId: number;
+    ownMapping?: boolean;
+  })[] | null;
 }
+interface RawGatewayAnswers {
+  noRoute?: { status: number; body?: string | null } | null;
+  unanswered?: { status: number; body?: string | null } | null;
+}
+const toGatewayAnswers = (raw: RawGatewayAnswers | null | undefined): GatewayAnswerSettings => ({
+  noRoute: raw?.noRoute ? { status: raw.noRoute.status, body: raw.noRoute.body ?? null } : null,
+  unanswered: raw?.unanswered ? { status: raw.unanswered.status, body: raw.unanswered.body ?? null } : null,
+});
+const answersBody = (a: GatewayAnswerSettings) => ({
+  noRoute: a.noRoute && { status: a.noRoute.status, body: a.noRoute.body?.trim() || null },
+  unanswered: a.unanswered && { status: a.unanswered.status, body: a.unanswered.body?.trim() || null },
+});
 interface RawSyncAnswers {
   errorDetail?: SyncErrorDetail | null;
   longestWaitSeconds?: number | null;
@@ -82,11 +118,14 @@ interface RawBusGatewayRoute {
   partnerId: number | null;
   partnerName: string | null;
   matchExpression: RawMatchSpec | null;
+  fallback?: boolean | null;
   ownMapping?: boolean;
+  validatorId?: string | null;
   mapperId?: string | null;
   handlerId?: string | null;
-  responseSubscriptionId?: number | null;
-  responseSubscriptionName?: string | null;
+  /** Where its subscription delivers, in a few words. */
+  deliveryTarget?: string | null;
+  then?: RawThenStep[] | null;
   responseMessageTypeName?: string | null;
 }
 interface RawBusGateway {
@@ -104,7 +143,22 @@ interface RawBusGateway {
   dataSourceState?: string | null;
   endpoint?: string | null;
   endpointProperties?: Record<string, string> | null;
+  checks?: RawEntryChecks | null;
 }
+
+const apiRouteBody = (r: ApiGatewayRouteInput) => ({
+  name: r.name,
+  ...(r.newSubscription
+    ? { newIntegration: { ...inlineSubscriptionBody(r.newSubscription), documentId: r.newSubscription.informationTypeId } }
+    : { subscriptionId: r.subscriptionId }),
+  callers: r.callers,
+  answersCaller: r.answersCaller,
+  takeAnswer: r.takeAnswer ?? false,
+  inactive: r.inactive,
+  fallback: r.fallback,
+  partnerId: r.partnerId,
+  matchExpression: toRawMatchExpression(r.matchExpression),
+});
 
 const toApiGatewayAttachment = (p: RawApiGatewayPartner): ApiGatewayAttachment => ({
   partnerId: p.partnerId,
@@ -116,6 +170,29 @@ const toApiGatewayAttachment = (p: RawApiGatewayPartner): ApiGatewayAttachment =
   syncAnswers: toSyncAnswers(p.syncAnswers),
 });
 
+type RawApiRoute = NonNullable<RawApiGateway["routes"]>[number];
+const toApiGatewayRoute = (r: RawApiRoute): ApiGatewayRoute => ({
+  id: r.id,
+  name: r.name ?? null,
+  subscriptionId: r.subscriptionId,
+  subscriptionName: r.subscriptionName ?? "",
+  callers: r.callers ?? [],
+  answersCaller: r.answersCaller ?? false,
+  inactive: r.inactive ?? false,
+  fallback: r.fallback ?? false,
+  partnerId: r.partnerId,
+  partnerName: r.partnerName,
+  matchExpression: toMatchGroup(r.matchExpression),
+  informationTypeId: r.documentId,
+  ownMapping: r.ownMapping ?? false,
+  validatorId: r.validatorId ?? null,
+  mapperId: r.mapperId ?? null,
+  handlerId: r.handlerId ?? null,
+  deliveryTarget: r.deliveryTarget ?? null,
+  then: toThenSteps(r.then).map((t, i) => ({ ...t, subscriptionName: r.then![i].subscriptionName ?? `Subscription ${t.subscriptionId}` })),
+  responseMessageTypeName: r.responseMessageTypeName ?? null,
+});
+
 const toApiGatewayRow = (raw: RawApiGateway): ApiGatewayRow => ({
   id: raw.id,
   name: raw.name,
@@ -124,6 +201,8 @@ const toApiGatewayRow = (raw: RawApiGateway): ApiGatewayRow => ({
   createdOn: "",
   partnerCount: raw.partnersCount ?? raw.partners?.length ?? 0,
   attachments: (raw.partners ?? []).map(toApiGatewayAttachment),
+  callers: (raw.callers ?? []).map((c) => ({ partnerId: c.partnerId, partnerName: c.partnerName, informationTypeId: c.documentId })),
+  routes: (raw.routes ?? []).map(toApiGatewayRoute),
 });
 
 const toApiGatewayDetail = (raw: RawApiGateway): ApiGatewayDetail => ({
@@ -133,6 +212,19 @@ const toApiGatewayDetail = (raw: RawApiGateway): ApiGatewayDetail => ({
   inactive: raw.inactive ?? false,
   createdOn: "",
   attachments: (raw.partners ?? []).map(toApiGatewayAttachment),
+  answers: toGatewayAnswers(raw.answers),
+  checks: toEntryChecks(raw.checks),
+  callers: (raw.callers ?? []).map((c) => ({
+    partnerId: c.partnerId,
+    partnerName: c.partnerName,
+    partnerLoginIdentity: c.partnerLoginIdentity ?? null,
+    informationTypeId: c.documentId,
+    informationTypeName: c.documentName,
+    syncAnswers: toSyncAnswers(c.syncAnswers),
+    answers: toGatewayAnswers(c.answers),
+    checks: toCallerChecks(c.checks),
+  })),
+  routes: (raw.routes ?? []).map(toApiGatewayRoute),
   authentication: {
     method: raw.authentication?.method ?? "PartnerKey",
     keyHeader: raw.authentication?.keyHeader ?? "",
@@ -162,11 +254,12 @@ const toBusGatewayRoute = (r: RawBusGatewayRoute): BusGatewayRoute => ({
   partnerId: r.partnerId,
   partnerName: r.partnerName,
   matchExpression: toMatchGroup(r.matchExpression),
+  fallback: r.fallback ?? false,
   ownMapping: r.ownMapping ?? false,
   mapperId: r.mapperId ?? null,
   handlerId: r.handlerId ?? null,
-  responseSubscriptionId: r.responseSubscriptionId ?? null,
-  responseSubscriptionName: r.responseSubscriptionName ?? null,
+  deliveryTarget: r.deliveryTarget ?? null,
+  then: toThenSteps(r.then).map((t, i) => ({ ...t, subscriptionName: r.then![i].subscriptionName ?? `Subscription ${t.subscriptionId}` })),
   responseMessageTypeName: r.responseMessageTypeName ?? null,
 });
 
@@ -198,6 +291,7 @@ const toBusGatewayDetail = (raw: RawBusGateway): BusGatewayDetail => ({
   createdOn: "",
   informationTypeCode: raw.documentName ?? "UNKNOWN",
   informationTypeName: raw.documentName ?? "Unknown",
+  checks: toEntryChecks(raw.checks),
   routes: (raw.routes ?? []).map(toBusGatewayRoute),
   ...toSource(raw),
 });
@@ -216,6 +310,7 @@ export type AddBusRouteInput = {
   name: string | null;
   partnerId: number | null;
   matchExpression: MatchGroup | null;
+  fallback: boolean;
 } & ({ subscriptionId: number } | { newSubscription: InlineSubscriptionDraft });
 
 export const gatewayMethods = {
@@ -286,6 +381,7 @@ export const gatewayMethods = {
       authentication?: GatewayAuthentication;
       failureAnswer?: GatewayFailureAnswer;
       syncAnswers?: SyncAnswerSettings;
+      answers?: GatewayAnswerSettings;
     },
   ): Promise<ApiGateway> {
     // Update replaces the record, so every field it accepts has to be sent back -
@@ -299,6 +395,7 @@ export const gatewayMethods = {
       // Left out, like authentication, the gateway keeps what it has.
       ...(changes.failureAnswer && { failureAnswer: changes.failureAnswer }),
       ...(changes.syncAnswers && { syncAnswers: changes.syncAnswers }),
+      ...(changes.answers && { answers: answersBody(changes.answers) }),
     });
     return { id, name: changes.name, urlName: changes.urlName, inactive: changes.inactive, createdOn: "" };
   },
@@ -335,6 +432,32 @@ export const gatewayMethods = {
 
   async removeGatewayAttachment(id: number, partnerId: number): Promise<void> {
     await post(`/apigateways/${id}/removepartner`, { partnerId });
+  },
+
+  async saveApiGatewayCaller(id: number, caller: ApiGatewayCallerInput, isNew: boolean): Promise<void> {
+    await post(`/apigateways/${id}/${isNew ? "addcaller" : "updatecaller"}`, {
+      partnerId: caller.partnerId,
+      documentId: caller.informationTypeId,
+      syncAnswers: caller.syncAnswers,
+      answers: answersBody(caller.answers),
+      ...(caller.checks ? { checks: callerChecksBody(caller.checks) } : {}),
+    });
+  },
+
+  async removeApiGatewayCaller(id: number, partnerId: number): Promise<void> {
+    await post(`/apigateways/${id}/removecaller`, { partnerId });
+  },
+
+  async addApiGatewayRoute(id: number, route: ApiGatewayRouteInput): Promise<void> {
+    await post(`/apigateways/${id}/addroute`, apiRouteBody(route));
+  },
+
+  async updateApiGatewayRoute(id: number, routeId: number, route: ApiGatewayRouteInput): Promise<void> {
+    await post(`/apigateways/${id}/updateroute`, { routeId, ...apiRouteBody(route) });
+  },
+
+  async removeApiGatewayRoute(id: number, routeId: number): Promise<void> {
+    await post(`/apigateways/${id}/removeroute`, { routeId });
   },
 
   // --- bus gateways ---
@@ -454,13 +577,14 @@ export const gatewayMethods = {
       name: input.name,
       partnerId: input.partnerId,
       matchExpression: toRawMatchExpression(input.matchExpression),
+      fallback: input.fallback,
     });
   },
 
   async updateBusRoute(
     id: number,
     routeId: number,
-    input: { name: string | null; subscriptionId: number; partnerId: number | null; matchExpression: MatchGroup | null },
+    input: { name: string | null; subscriptionId: number; partnerId: number | null; matchExpression: MatchGroup | null; fallback: boolean },
   ): Promise<void> {
     await post(`/busgateways/${id}/updateroute`, {
       routeId,
@@ -469,6 +593,7 @@ export const gatewayMethods = {
       subscriptionId: input.subscriptionId,
       partnerId: input.partnerId,
       matchExpression: toRawMatchExpression(input.matchExpression),
+      fallback: input.fallback,
     });
   },
 

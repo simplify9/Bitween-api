@@ -12,8 +12,9 @@ export interface ExceptionSummary {
   hasDetail: boolean;
 }
 
-// "System.Net.Http.HttpRequestException: message" or "AdapterInvocationException: message".
-const TYPED = /^\s*(?:---> )?((?:[A-Za-z_][\w`]*\.)*([A-Za-z_][\w`]*(?:Exception|Error)))(?::\s*(.*))?$/;
+// "System.Net.Http.HttpRequestException: message" or "AdapterInvocationException: message", and the
+// plain "System.Exception: message" an adapter throws when it has no type of its own.
+const TYPED = /^\s*(?:---> )?((?:[A-Za-z_][\w`]*\.)*((?:[A-Za-z_][\w`]*)?(?:Exception|Error)))(?::\s*(.*))?$/;
 
 // Wrappers whose own message says nothing: their inner exception is the story.
 const WRAPPERS = new Set(["AggregateException", "TargetInvocationException", "TypeInitializationException"]);
@@ -24,18 +25,35 @@ export function summarizeException(text: string | null | undefined): ExceptionSu
 
   const lines = all.split("\n");
   const typed = lines
-    .map((line) => TYPED.exec(line))
-    .filter((m): m is RegExpExecArray => m !== null && !!m[3]?.trim());
+    .map((line, at) => Object.assign(TYPED.exec(line) ?? [], { at }) as RegExpExecArray & { at: number })
+    .filter((m) => m.length > 0 && !!m[3]?.trim());
   const pick = typed.find((m) => !WRAPPERS.has(m[2])) ?? typed[0];
 
   if (!pick) {
     // Not a .NET exception: an adapter's own message, or a refusal written as a sentence.
-    const first = lines[0].trim();
+    const first = withReasons(lines[0].trim(), lines, 0);
     return { summary: first, kind: null, hasDetail: lines.length > 1 };
   }
   return {
-    summary: pick[3].trim().replace(/\s*See the inner exception for details\.?$/i, ""),
+    summary: withReasons(pick[3].trim().replace(/\s*See the inner exception for details\.?$/i, ""), lines, pick.at),
     kind: pick[2],
     hasDetail: lines.length > 1 || all !== pick[3].trim(),
   };
+}
+
+/**
+ * A message that ends in a colon lists its reasons on the lines after it, each "- …": "Refused by
+ * checks:" or a schema's "does not match the schema of 'Shipment':". Alone it says nothing, so the
+ * first reason comes along, with how many more there are.
+ */
+function withReasons(summary: string, lines: string[], at: number): string {
+  if (!summary.endsWith(":")) return summary;
+  const reasons: string[] = [];
+  for (const line of lines.slice(at + 1)) {
+    const m = /^\s*- (.+)$/.exec(line);
+    if (!m) break;
+    reasons.push(m[1].trim());
+  }
+  if (reasons.length === 0) return summary;
+  return `${summary} ${reasons[0]}${reasons.length > 1 ? ` (and ${reasons.length - 1} more)` : ""}`;
 }

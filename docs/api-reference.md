@@ -112,9 +112,9 @@ All need the global values permissions: `global-values.view` to read, `.create`,
 | `POST /api/xchangequeries` | `exchanges.view` | Turn a question into an Exchanges page filter with AI: `{ question, timeZone }` returns `{ query, answer, notes, model, sent }`. See [Asking your exchanges](configuration.md#asking-your-exchanges). |
 | `GET /api/xchanges/statuslist` | `exchanges.view` | Status values for filters |
 | `GET /api/xchanges/retrytree?id=` | `exchanges.view` | The retry chain any attempt belongs to |
-| `POST /api/xchanges` | signed in, no permission checked | Create an exchange by hand |
+| `POST /api/xchanges` | `exchanges.operate` | Send a document in by hand: `{ option: DocumentId or SubscriberId, documentId, subscriberId, data }`. Answers `{ arrivalId }`: its exchanges are the exchange search with `ArrivalId:1:{arrivalId}`. |
 | `POST /api/xchanges/{id}/retry` | `exchanges.operate` | `{ reason, reset }` |
-| `GET /api/arrivals` | `exchanges.view` | Searchy, with the exchange search's filters: the [arrivals](concepts.md#arrivals) any of whose exchanges match, newest first, each with `kind`, `entryId`, `entryName`, `documentId`, `partnerId`, `receivedOn`, `inputName`, `status` (`Failed`, `BadResponse`, `OnHold`, `Processing`, `Success`, `NoRoute`) and counts of `deliveries`, `failed`, `badResponse`, `processing` and `onHold`. `StatusFilter:1:1` lists arrivals whose every delivery succeeded. Refused with `ARRIVALS_NOT_READY` until its index is built, a few minutes after an upgrade. |
+| `GET /api/arrivals` | `exchanges.view` | Searchy, with the exchange search's filters: the [arrivals](concepts.md#arrivals) any of whose exchanges match, newest first, each with `kind`, `entryId`, `entryName`, `documentId`, `partnerId`, `receivedOn`, `inputName`, `status` (`Failed`, `BadResponse`, `OnHold`, `Processing`, `Success`, `NoRoute`) and counts of `deliveries`, `failed`, `badResponse`, `processing` and `onHold`. `StatusFilter:1:1` lists arrivals whose every delivery succeeded. An exchange from before arrivals is a row of its own, in its place by date: `kind` `Exchange`, with `xchangeId` set to its id and its subscription as the entry. Refused with `ARRIVALS_NOT_READY` until its index is built, a few minutes after an upgrade. |
 | `GET /api/arrivals/{id}` | `exchanges.view` | One arrival, the same way. Its exchanges are the exchange search with `ArrivalId:1:{id}`. |
 | `POST /api/xchangeexplanations` | `exchanges.view` | Explain a failed exchange with AI: `{ xchangeId }`, replying with `summary`, `cause`, `fix`, `model`, and `sent` (exactly what went to the provider, masked). Recorded as an `explain-failure` operator action. See [Explaining a failure](configuration.md#explaining-a-failure). |
 | `POST /api/xchanges/bulkretrypreview` | `exchanges.operate` | Plan a bulk retry without running it |
@@ -154,8 +154,8 @@ The retry tree returns `{ rootId, nodes, truncated }`. Each node has its id, `re
 | `GET /api/subscriptions` | `subscriptions.view`. Searchy. Adapter properties come back empty, since they hold credentials; read them from `GET /api/subscriptions/{id}`. Each row's `references` names what they referenced instead: `{ globals: [{ setId, keys }], partnerProperties }`, as written in the tokens. On a mirror, `filter=Mirror:1:<fromProd, untested, same, check, different or noTraffic>` keeps the rows prod has too, or those whose test says so; the API and bus gateway lists take it too (see `GET /api/mirror/listed`). |
 | `GET /api/subscriptions/{id}` | `subscriptions.view` |
 | `POST /api/subscriptions` | `subscriptions.create` |
-| `POST /api/subscriptions/{id}` | `subscriptions.edit`. Replaces the whole configuration. |
-| `DELETE /api/subscriptions/{id}` | `subscriptions.delete`. Refused while a gateway, route, response link or aggregation points at it. |
+| `POST /api/subscriptions/{id}` | `subscriptions.edit`. Replaces the whole configuration. See [Then steps](#then-steps). |
+| `DELETE /api/subscriptions/{id}` | `subscriptions.delete`. Refused while a gateway, route, Then step or aggregation points at it. Its own Then steps go with it. |
 | `POST /api/subscriptions/{id}/pause` | `subscriptions.operate`. Toggles pause, or sets it with `{ "paused": true }` or `false`. |
 | `POST /api/subscriptions/{id}/receivenow` | `subscriptions.operate` |
 | `POST /api/subscriptions/{id}/clearrunning` | `subscriptions.operate`. Clears a running flag a dead run left behind, so the next scheduled run starts. Refused with `STILL_RUNNING` while the job is running on the node that answers. Audited. Returns `{ id, cleared }`. |
@@ -170,14 +170,23 @@ The retry tree returns `{ rootId, nodes, truncated }`. Each node has its id, `re
 | `GET /api/subscriptions/bookmark?subscriptionId=` | `subscriptions.view`. `{ value, updatedOn }`: where a receiver that [keeps a bookmark](adapter-contract.md#receivers-that-keep-a-bookmark) last got to; `value` is null when there is none. |
 | `POST /api/subscriptions/{id}/forgetbookmark` | `subscriptions.operate`. Forgets it, so the next run starts from the beginning. In the audit trail. |
 | `GET /api/subscriptions/sourcepaths?subscriptionId=` | `exchanges.view`. The paths in the last document it received, with their values: what a response or bus gateway subscription it feeds can read. |
-| `GET /api/subscriptions/lastruns` | `subscriptions.view` |
-| `GET /api/subscriptions/schedulehealth` | `subscriptions.view` |
+| `GET /api/subscriptions/lastruns` | `subscriptions.view`. A scheduled job's row also has its `scheduledJobId`. |
+| `GET /api/subscriptions/schedulehealth` | `subscriptions.view`. A scheduled job's row also has its `scheduledJobId`. |
 | `GET /api/subscriptioncategories` | `subscriptions.view` |
 | `POST /api/subscriptioncategories` | `subscriptions.create` |
 | `POST /api/subscriptioncategories/{id}` | `subscriptions.edit` |
 | `POST /api/subscriptioncategories/{id}/delete` | `subscriptions.delete` |
 
-A scheduled job that pulls files from S3:
+### Then steps
+
+A subscription's `then` is the list of what runs after it delivers: `[{ id, name, subscriptionId, subscriptionName, passOn, matchExpression, partnerId, fallback }]`, with `passOn` either `Reply` or `Original`. At most one step is the `fallback`, and it has no `matchExpression`. On a save:
+
+- Left out or `null`, `then` changes nothing, and `responseSubscriptionId` is read the older way: it is the one plain step, so `null` removes it. A list, even empty, replaces the steps. A step whose `id` is one of the subscription's keeps that row and its history; two steps with the same `id` are still two steps.
+- A step can define the response subscription it runs as `newSubscription`, created in the same save; that needs `subscriptions.create`.
+- `responseSubscriptionId` still works, for clients made before Then steps. It reads as the target of the subscription's only step, when that step passes on the reply, every time, as the delivery's partner; otherwise as `null`. Saving a different one replaces that step. Saving one on a subscription with any other kind of step is refused: change `then` instead.
+- Beside a `then` that changes the steps, `responseSubscriptionId` is ignored: a client that edits the steps posts back the link it read. Beside an unchanged `then`, a different `responseSubscriptionId` replaces the plain step: a client that reads a subscription, changes the link and posts it all back. Left out or `null` there, it changes nothing. So send one or the other: a `then` and a link that disagree are read by which of the two differs from what is saved.
+
+A scheduled job that pulls files from S3, created the old way as its subscription; the receiver, data source and schedules go onto the job it becomes the first route of:
 
 ```json
 {
@@ -259,6 +268,10 @@ A value that breaks a rule is refused with a validation error whose message says
 | `POST /api/adapterdrafts/{id}/publish` | `adapter-source.operate` | Publish a version, not made current: `{ version, releaseNotes, settings }`. `version` is `major`, `minor`, `patch` (the default) or an exact version. |
 | `POST /api/mappingpreviews` | signed in, no permission checked | Preview rules-based mapping |
 | `POST /api/mappingchecks` | (`subscriptions.create` or `subscriptions.edit`) and `exchanges.view` | Run unsaved rules on up to 20 of a subscription's exchanges and compare with what each sent: `{ mappingRules, subscriptionId, xchangeIds }`. See [Check against exchanges](mapping.md#check-against-exchanges). |
+| `POST /api/entrychecks` | `api-gateways.view`, `bus-gateways.view` or `subscriptions.view`, by kind | Try a sample against an entry point's checks: `{ entryKind: "apiGateway" \| "busGateway" \| "scheduledJob", entryId, partnerId?, data, checks?, callerChecks? }`. `checks` and `callerChecks` test edits not yet saved. Returns `{ passed, outcomes: [{ from, check, isSchema, passed, errors }] }`. Nothing is saved. See [Checks](entry-points.md#checks). |
+| `GET /api/entrypointversions/history?entryKind=…&entryId=…` | `api-gateways.view`, `bus-gateways.view` or `subscriptions.view`, by kind | An entry point's versions, newest first: `[{ number, savedOn, savedBy, changed }]`. A version is recorded after each save that changes its settings, checks, callers or routes; 50 are kept. `changed` names the settings, `callers`, and how many routes were added, removed or changed. |
+| `GET /api/entrypointversions/revision?entryKind=…&entryId=…&number=…` | The same | `{ number, savedOn, snapshot, current, restoring }`: the version and the entry point now, each `{ settings, callers, routes }`, and what restoring would change. Secrets are `__private__`. |
+| `POST /api/entrypointversions/restore` | `api-gateways.edit`, `bus-gateways.edit` or `subscriptions.edit`, by kind | `{ entryKind, entryId, number }`. Puts the settings, checks, callers and routes back as the version had them, in one transaction, through the ordinary checks, and records it as a new version. Running or off and secrets are kept; a route gone since comes back with a new id. Refused, changing nothing, when something it needs is gone, such as a subscription a route ran. |
 | `POST /api/mappingsuggestions` | `subscriptions.create` or `subscriptions.edit` | Generate rules-based mapping rules with AI: `{ mappingRules, sourceDocument, targetDocument, partnerId, refine, instructions }`. See [Generate with AI](mapping.md#generate-with-ai). |
 | `POST /api/mappers` | `subscriptions.edit` | Preview a legacy Scriban template |
 
@@ -271,21 +284,34 @@ Publishing a package, promoting, withdrawing, and publishing from a draft are re
 | Method and path | Permission |
 |---|---|
 | `GET /api/apigateways`, `GET /api/apigateways/{id}` | `api-gateways.view` |
-| `GET /api/apigateways/{id}/rejections` | `api-gateways.view`. Calls to the gateway turned away since the answering node started, counted by reason (`not-authenticated`, `not-attached`, `gateway-off`, `no-subscription`, `rate-limited`, `unknown-gateway`), with the most recent: when, status and caller address. Kept in memory per node. |
-| `GET /api/apigateways/attachments?apiGatewayId=&search=&offset=&limit=` | `api-gateways.view` |
-| `POST /api/apigateways` | `api-gateways.create`. `{ name, urlName, inactive, authentication?, failureAnswer?, syncAnswers? }`. `authentication` is `{ method: "PartnerKey" \| "Jwt" \| "Signature", keyHeader, issuer, audience, partnerClaim, signatureHeader, signatureScheme, signatureSecretProperty, signatureToleranceSeconds }`, and defaults to partner keys. A `Signature` gateway needs `signatureHeader`, `signatureScheme` (`"TimestampedHmacSha256"` or `"HmacSha256"`) and `signatureSecretProperty`; see [Entry points](entry-points.md#authentication). An empty `keyHeader` uses the one in Settings. `failureAnswer` is `"Accurate"` (the default for a new gateway) or `"Legacy"`. `syncAnswers` is `{ errorDetail, longestWaitSeconds }`, with `errorDetail` `"None"`, `"DestinationAnswer"` or `"FullMessage"`, each `null` to follow Settings; see [Entry points](entry-points.md#async-and-sync). |
-| `POST /api/apigateways/{id}` | `api-gateways.edit`. Same body. Leaving `authentication`, `failureAnswer` or `syncAnswers` out keeps what the gateway has. |
+| `GET /api/apigateways/{id}/rejections` | `api-gateways.view`. Calls to the gateway turned away since the answering node started, counted by reason (`not-authenticated`, `not-attached`, `gateway-off`, `no-route`, `rate-limited`, `unknown-gateway`), with the most recent: when, status and caller address. Kept in memory per node. |
+| `GET /api/apigateways/attachments?apiGatewayId=&search=&offset=&limit=` | `api-gateways.view`. One row per caller that has a route: the subscription of its answering route, else of its first route that runs, else of its first route. A caller with no route isn't listed. |
+| `POST /api/apigateways` | `api-gateways.create`. `{ name, urlName, inactive, authentication?, failureAnswer?, syncAnswers? }`. `authentication` is `{ method: "PartnerKey" \| "Jwt" \| "Signature", keyHeader, issuer, audience, partnerClaim, signatureHeader, signatureScheme, signatureSecretProperty, signatureToleranceSeconds }`, and defaults to partner keys. A `Signature` gateway needs `signatureHeader`, `signatureScheme` (`"TimestampedHmacSha256"` or `"HmacSha256"`) and `signatureSecretProperty`; see [Entry points](entry-points.md#authentication). An empty `keyHeader` uses the one in Settings. `failureAnswer` is `"Accurate"` (the default for a new gateway) or `"Legacy"`. `syncAnswers` is `{ errorDetail, longestWaitSeconds }`, with `errorDetail` `"None"`, `"DestinationAnswer"` or `"FullMessage"`, each `null` to follow Settings; see [Entry points](entry-points.md#async-and-sync). `answers` is `{ noRoute, unanswered }`, each `{ status, body }` or `null` for the default; see [Entry points](entry-points.md#calling-a-gateway). |
+| `POST /api/apigateways/{id}` | `api-gateways.edit`. Same body. Leaving `authentication`, `failureAnswer`, `syncAnswers`, `answers` or `checks` out keeps what the gateway has. `checks` is `{ schemaCheck, rules: [{ expression, message }] }`; see [Checks](entry-points.md#checks). The detail (`GET /api/apigateways/{id}`) also lists `callers` and `routes`, each route with its `deliveryTarget` as a job's has it. |
 | `DELETE /api/apigateways/{id}` | `api-gateways.delete` |
-| `POST /api/apigateways/{id}/addpartner` | `api-gateways.edit`. `{ partnerId, subscriptionId }` or `{ partnerId, newIntegration }`, with optional `syncAnswers` for this partner on this gateway |
-| `POST /api/apigateways/{id}/updatepartner` | `api-gateways.edit`. `{ partnerId, subscriptionId, syncAnswers? }`. Leaving `syncAnswers` out keeps what the attachment has. |
-| `POST /api/apigateways/{id}/removepartner` | `api-gateways.edit` |
+| `POST /api/apigateways/{id}/addpartner` | `api-gateways.edit`. `{ partnerId, subscriptionId }` or `{ partnerId, newIntegration }`, with optional `syncAnswers` for this partner on this gateway. Makes the partner a caller sending the subscription's type, and adds a route for it alone; its first route answers it. |
+| `POST /api/apigateways/{id}/updatepartner` | `api-gateways.edit`. `{ partnerId, subscriptionId, syncAnswers? }`. The route that answers the partner, for it alone, runs this subscription instead. Leaving `syncAnswers` out keeps what the caller has. |
+| `POST /api/apigateways/{id}/removepartner` | `api-gateways.edit`. The same as `removecaller`. |
+| `POST /api/apigateways/{id}/addcaller`, `/updatecaller` | `api-gateways.edit`. `{ partnerId, documentId, syncAnswers?, answers?, checks? }`. `checks` is `{ schemaCheck: true \| false \| null, rulesMode: "Same" \| "Add" \| "Replace" \| "None", rules }`; null `schemaCheck` does as the gateway does, and left out the caller keeps what it has. A caller's type can't change while a route names it. |
+| `POST /api/apigateways/{id}/removecaller` | `api-gateways.edit`. `{ partnerId }`. Takes it off every route; a route left naming no one is removed. |
+| `POST /api/apigateways/{id}/addroute` | `api-gateways.edit`. `{ name?, subscriptionId or newIntegration, callers: [partnerId…], answersCaller, inactive, partnerId, matchExpression, fallback }`. A `fallback` route has no `matchExpression`, and a caller has at most one. Empty `callers` is every caller of the subscription's type; `partnerId` is who it runs as, empty for the caller. Returns its id. Refused when a named partner isn't a caller, sends another type, or already has a route answering it, unless `takeAnswer: true`: the other routes answering any of its callers then stop answering, in the same save. |
+| `POST /api/apigateways/{id}/updateroute` | `api-gateways.edit`. The same, with `routeId`, except that it needs an existing `subscriptionId`: a new one is made only by `addroute`. A `null` name keeps the current one. |
+| `POST /api/apigateways/{id}/removeroute` | `api-gateways.edit`. `{ routeId }` |
 | `GET /api/busgateways`, `GET /api/busgateways/{id}` | `bus-gateways.view` |
-| `POST /api/busgateways` | `bus-gateways.create`. `{ name, documentId, dataSourceId, endpoint }` |
-| `POST /api/busgateways/{id}` | `bus-gateways.edit` |
+| `POST /api/busgateways` | `bus-gateways.create`. `{ name, documentId, dataSourceId, endpoint, checks? }`, with `checks` as on an API gateway. |
+| `POST /api/busgateways/{id}` | `bus-gateways.edit`. Same body; leaving `checks` out keeps them. |
 | `DELETE /api/busgateways/{id}` | `bus-gateways.delete` |
-| `POST /api/busgateways/{id}/addroute` | `bus-gateways.edit`. `{ name?, subscriptionId or newIntegration, partnerId, matchExpression }` |
-| `POST /api/busgateways/{id}/updateroute` | `bus-gateways.edit`. `{ routeId, name?, subscriptionId, partnerId, matchExpression }`. Leaving `name` out keeps it; `""` clears it. |
+| `POST /api/busgateways/{id}/addroute` | `bus-gateways.edit`. `{ name?, subscriptionId or newIntegration, partnerId, matchExpression, fallback }`. A `fallback` route has no `matchExpression`, and a gateway has at most one. |
+| `POST /api/busgateways/{id}/updateroute` | `bus-gateways.edit`. `{ routeId, name?, subscriptionId, partnerId, matchExpression, fallback }`. Leaving `name` out keeps it; `""` clears it. |
 | `POST /api/busgateways/{id}/removeroute` | `bus-gateways.edit` |
+| `GET /api/scheduledjobs`, `GET /api/scheduledjobs/{id}` | `subscriptions.view`. Every job with its routes, receiver settings left out; one job with its receiver settings, secrets as `__private__`, and each route with its subscription's `mapperId`, `handlerId`, `deliveryTarget`, `responseMessageTypeName`, `then` and `ownMapping`. `deliveryTarget` is where a built-in handler delivers, in a few words (an HTTP host and path, an upload's host and folder, a bucket, a mailbox), never a credential, query string or webhook address; null for a custom handler. |
+| `POST /api/scheduledjobs` | `subscriptions.create`. `{ name, documentId, receiverId, receiverVersion?, receiverProperties, dataSourceId?, schedules, inactive, whenNoRoute }`, with `whenNoRoute` `Leave`, `Drop` or `Fail`. A job that is on needs a schedule. Returns its id. |
+| `POST /api/scheduledjobs/{id}` | `subscriptions.edit`. Same body; `documentId` can't change. Both take `checks` as an API gateway does; left out, they are kept. |
+| `DELETE /api/scheduledjobs/{id}` | `subscriptions.delete`. The job and its routes; their subscriptions stay. |
+| `POST /api/scheduledjobs/{id}/receivenow`, `/clearrunning` | `subscriptions.operate` |
+| `POST /api/scheduledjobs/{id}/addroute` | `subscriptions.edit`. `{ name?, subscriptionId or newIntegration, namePattern, matchExpression, partnerId, fallback, inactive }`. The subscription is a `Receiving` one of the job's information type. A `fallback` route has no conditions, and a job has at most one. Returns its id. |
+| `POST /api/scheduledjobs/{id}/updateroute` | `subscriptions.edit`. The same, with `routeId`. A `null` name keeps the current one. |
+| `POST /api/scheduledjobs/{id}/removeroute` | `subscriptions.edit`. `{ routeId }` |
 
 ## Data sources
 

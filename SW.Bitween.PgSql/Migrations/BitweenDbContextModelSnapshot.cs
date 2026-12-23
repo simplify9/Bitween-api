@@ -1524,6 +1524,10 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("auth_method");
 
+                    b.Property<string>("CheckRules")
+                        .HasColumnType("text")
+                        .HasColumnName("check_rules");
+
                     b.Property<string>("CreatedBy")
                         .HasColumnType("text")
                         .HasColumnName("created_by");
@@ -1577,10 +1581,23 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("name");
 
+                    b.Property<string>("NoRouteBody")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("no_route_body");
+
+                    b.Property<int?>("NoRouteStatus")
+                        .HasColumnType("integer")
+                        .HasColumnName("no_route_status");
+
                     b.Property<string>("PartnerKeyHeader")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("partner_key_header");
+
+                    b.Property<bool>("SchemaCheck")
+                        .HasColumnType("boolean")
+                        .HasColumnName("schema_check");
 
                     b.Property<string>("SignatureHeader")
                         .HasMaxLength(100)
@@ -1600,6 +1617,15 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("signature_tolerance_seconds");
 
+                    b.Property<string>("UnansweredBody")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("unanswered_body");
+
+                    b.Property<int?>("UnansweredStatus")
+                        .HasColumnType("integer")
+                        .HasColumnName("unanswered_status");
+
                     b.Property<string>("UrlName")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -1616,7 +1642,7 @@ namespace SW.Bitween.PgSql.Migrations
                     b.ToTable("api_gateway", "infolink");
                 });
 
-            modelBuilder.Entity("SW.Bitween.Domain.Gateway.ApiGatewayPartner", b =>
+            modelBuilder.Entity("SW.Bitween.Domain.Gateway.ApiGatewayCaller", b =>
                 {
                     b.Property<int>("ApiGatewayId")
                         .HasColumnType("integer")
@@ -1626,9 +1652,9 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("partner_id");
 
-                    b.Property<int>("SubscriptionId")
-                        .HasColumnType("integer")
-                        .HasColumnName("subscription_id");
+                    b.Property<string>("CheckRules")
+                        .HasColumnType("text")
+                        .HasColumnName("check_rules");
 
                     b.Property<string>("CreatedBy")
                         .HasColumnType("text")
@@ -1637,6 +1663,10 @@ namespace SW.Bitween.PgSql.Migrations
                     b.Property<DateTime>("CreatedOn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_on");
+
+                    b.Property<int>("DocumentId")
+                        .HasColumnType("integer")
+                        .HasColumnName("document_id");
 
                     b.Property<int?>("ErrorDetail")
                         .HasColumnType("integer")
@@ -1654,16 +1684,42 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("modified_on");
 
-                    b.HasKey("ApiGatewayId", "PartnerId", "SubscriptionId")
-                        .HasName("pk_api_gateway_partner");
+                    b.Property<string>("NoRouteBody")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("no_route_body");
+
+                    b.Property<int?>("NoRouteStatus")
+                        .HasColumnType("integer")
+                        .HasColumnName("no_route_status");
+
+                    b.Property<byte>("RulesMode")
+                        .HasColumnType("smallint")
+                        .HasColumnName("rules_mode");
+
+                    b.Property<bool?>("SchemaCheck")
+                        .HasColumnType("boolean")
+                        .HasColumnName("schema_check");
+
+                    b.Property<string>("UnansweredBody")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("unanswered_body");
+
+                    b.Property<int?>("UnansweredStatus")
+                        .HasColumnType("integer")
+                        .HasColumnName("unanswered_status");
+
+                    b.HasKey("ApiGatewayId", "PartnerId")
+                        .HasName("pk_api_gateway_caller");
+
+                    b.HasIndex("DocumentId")
+                        .HasDatabaseName("ix_api_gateway_caller_document_id");
 
                     b.HasIndex("PartnerId")
-                        .HasDatabaseName("ix_api_gateway_partner_partner_id");
+                        .HasDatabaseName("ix_api_gateway_caller_partner_id");
 
-                    b.HasIndex("SubscriptionId")
-                        .HasDatabaseName("ix_api_gateway_partner_subscription_id");
-
-                    b.ToTable("api_gateway_partner", "infolink");
+                    b.ToTable("api_gateway_caller", "infolink");
                 });
 
             modelBuilder.Entity("SW.Bitween.Domain.Gateway.BusGateway", b =>
@@ -1674,6 +1730,10 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnName("id");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CheckRules")
+                        .HasColumnType("text")
+                        .HasColumnName("check_rules");
 
                     b.Property<string>("CreatedBy")
                         .HasColumnType("text")
@@ -1717,6 +1777,10 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("name");
 
+                    b.Property<bool>("SchemaCheck")
+                        .HasColumnType("boolean")
+                        .HasColumnName("schema_check");
+
                     b.HasKey("Id")
                         .HasName("pk_bus_gateway");
 
@@ -1729,7 +1793,52 @@ namespace SW.Bitween.PgSql.Migrations
                     b.ToTable("bus_gateway", "infolink");
                 });
 
-            modelBuilder.Entity("SW.Bitween.Domain.Gateway.BusGatewayRoute", b =>
+            modelBuilder.Entity("SW.Bitween.Domain.Gateway.EntryPointRevision", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("EntryId")
+                        .HasColumnType("integer")
+                        .HasColumnName("entry_id");
+
+                    b.Property<byte>("Kind")
+                        .HasColumnType("smallint")
+                        .HasColumnName("kind");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer")
+                        .HasColumnName("number");
+
+                    b.Property<string>("SavedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("saved_by");
+
+                    b.Property<DateTime>("SavedOn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("saved_on");
+
+                    b.Property<string>("Snapshot")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("snapshot");
+
+                    b.HasKey("Id")
+                        .HasName("pk_entry_point_revision");
+
+                    b.HasIndex("Kind", "EntryId", "Number")
+                        .IsUnique()
+                        .HasDatabaseName("ix_entry_point_revision_kind_entry_id_number");
+
+                    b.ToTable("entry_point_revision", "infolink");
+                });
+
+            modelBuilder.Entity("SW.Bitween.Domain.Gateway.Route", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -1738,7 +1847,19 @@ namespace SW.Bitween.PgSql.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
-                    b.Property<int>("BusGatewayId")
+                    b.Property<int?>("AfterSubscriptionId")
+                        .HasColumnType("integer")
+                        .HasColumnName("after_subscription_id");
+
+                    b.Property<bool>("AnswersCaller")
+                        .HasColumnType("boolean")
+                        .HasColumnName("answers_caller");
+
+                    b.Property<int?>("ApiGatewayId")
+                        .HasColumnType("integer")
+                        .HasColumnName("api_gateway_id");
+
+                    b.Property<int?>("BusGatewayId")
                         .HasColumnType("integer")
                         .HasColumnName("bus_gateway_id");
 
@@ -1749,6 +1870,14 @@ namespace SW.Bitween.PgSql.Migrations
                     b.Property<DateTime>("CreatedOn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_on");
+
+                    b.Property<bool>("Fallback")
+                        .HasColumnType("boolean")
+                        .HasColumnName("fallback");
+
+                    b.Property<bool>("Inactive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("inactive");
 
                     b.Property<string>("MatchExpression")
                         .HasColumnType("text")
@@ -1767,27 +1896,68 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("name");
 
+                    b.Property<string>("NamePattern")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name_pattern");
+
                     b.Property<int?>("PartnerId")
                         .HasColumnType("integer")
                         .HasColumnName("partner_id");
+
+                    b.Property<int>("PassOn")
+                        .HasColumnType("integer")
+                        .HasColumnName("pass_on");
+
+                    b.Property<int?>("ScheduledJobId")
+                        .HasColumnType("integer")
+                        .HasColumnName("scheduled_job_id");
 
                     b.Property<int>("SubscriptionId")
                         .HasColumnType("integer")
                         .HasColumnName("subscription_id");
 
                     b.HasKey("Id")
-                        .HasName("pk_bus_gateway_route");
+                        .HasName("pk_route");
+
+                    b.HasIndex("AfterSubscriptionId")
+                        .HasDatabaseName("ix_route_after_subscription_id");
+
+                    b.HasIndex("ApiGatewayId")
+                        .HasDatabaseName("ix_route_api_gateway_id");
 
                     b.HasIndex("BusGatewayId")
-                        .HasDatabaseName("ix_bus_gateway_route_bus_gateway_id");
+                        .HasDatabaseName("ix_route_bus_gateway_id");
 
                     b.HasIndex("PartnerId")
-                        .HasDatabaseName("ix_bus_gateway_route_partner_id");
+                        .HasDatabaseName("ix_route_partner_id");
+
+                    b.HasIndex("ScheduledJobId")
+                        .HasDatabaseName("ix_route_scheduled_job_id");
 
                     b.HasIndex("SubscriptionId")
-                        .HasDatabaseName("ix_bus_gateway_route_subscription_id");
+                        .HasDatabaseName("ix_route_subscription_id");
 
-                    b.ToTable("bus_gateway_route", "infolink");
+                    b.ToTable("route", "infolink");
+                });
+
+            modelBuilder.Entity("SW.Bitween.Domain.Gateway.RouteCaller", b =>
+                {
+                    b.Property<int>("RouteId")
+                        .HasColumnType("integer")
+                        .HasColumnName("route_id");
+
+                    b.Property<int>("PartnerId")
+                        .HasColumnType("integer")
+                        .HasColumnName("partner_id");
+
+                    b.HasKey("RouteId", "PartnerId")
+                        .HasName("pk_route_caller");
+
+                    b.HasIndex("PartnerId")
+                        .HasDatabaseName("ix_route_caller_partner_id");
+
+                    b.ToTable("route_caller", "infolink");
                 });
 
             modelBuilder.Entity("SW.Bitween.Domain.GlobalAdapterValuesSet", b =>
@@ -2315,6 +2485,10 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("text[]")
                         .HasColumnName("references");
 
+                    b.Property<int?>("RouteId")
+                        .HasColumnType("integer")
+                        .HasColumnName("route_id");
+
                     b.Property<IReadOnlyDictionary<string, string>>("SourceValues")
                         .HasColumnType("jsonb")
                         .HasColumnName("source_values");
@@ -2695,16 +2869,27 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("outcome");
 
+                    b.Property<int?>("ScheduledJobId")
+                        .HasColumnType("integer")
+                        .HasColumnName("scheduled_job_id");
+
                     b.Property<DateTime>("StartedOn")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("started_on");
 
-                    b.Property<int>("SubscriptionId")
+                    b.Property<int?>("SubscriptionId")
                         .HasColumnType("integer")
                         .HasColumnName("subscription_id");
 
+                    b.PrimitiveCollection<string[]>("Unrouted")
+                        .HasColumnType("text[]")
+                        .HasColumnName("unrouted");
+
                     b.HasKey("Id")
                         .HasName("pk_receive_attempt");
+
+                    b.HasIndex("ScheduledJobId", "StartedOn")
+                        .HasDatabaseName("ix_receive_attempt_scheduled_job_id_started_on");
 
                     b.HasIndex("SubscriptionId", "StartedOn")
                         .HasDatabaseName("ix_receive_attempt_subscription_id_started_on");
@@ -2825,6 +3010,107 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasName("pk_retry_policy");
 
                     b.ToTable("retry_policy", "infolink");
+                });
+
+            modelBuilder.Entity("SW.Bitween.Domain.ScheduledJobs.ScheduledJob", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CheckRules")
+                        .HasColumnType("text")
+                        .HasColumnName("check_rules");
+
+                    b.Property<int>("ConsecutiveFailures")
+                        .HasColumnType("integer")
+                        .HasColumnName("consecutive_failures");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTime>("CreatedOn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_on");
+
+                    b.Property<int?>("DataSourceId")
+                        .HasColumnType("integer")
+                        .HasColumnName("data_source_id");
+
+                    b.Property<int>("DocumentId")
+                        .HasColumnType("integer")
+                        .HasColumnName("document_id");
+
+                    b.Property<bool>("Inactive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("inactive");
+
+                    b.Property<bool>("IsRunning")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_running");
+
+                    b.Property<string>("LastException")
+                        .HasColumnType("text")
+                        .HasColumnName("last_exception");
+
+                    b.Property<string>("ModifiedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("modified_by");
+
+                    b.Property<DateTime?>("ModifiedOn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("modified_on");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTime?>("ReceiveOn")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("receive_on");
+
+                    b.Property<string>("ReceiverId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("receiver_id");
+
+                    b.Property<string>("ReceiverProperties")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("receiver_properties");
+
+                    b.Property<string>("ReceiverVersion")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("receiver_version");
+
+                    b.Property<DateTime?>("RunningSince")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("running_since");
+
+                    b.Property<bool>("SchemaCheck")
+                        .HasColumnType("boolean")
+                        .HasColumnName("schema_check");
+
+                    b.Property<byte>("WhenNoRoute")
+                        .HasColumnType("smallint")
+                        .HasColumnName("when_no_route");
+
+                    b.HasKey("Id")
+                        .HasName("pk_scheduled_job");
+
+                    b.HasIndex("DataSourceId")
+                        .HasDatabaseName("ix_scheduled_job_data_source_id");
+
+                    b.HasIndex("DocumentId")
+                        .HasDatabaseName("ix_scheduled_job_document_id");
+
+                    b.ToTable("scheduled_job", "infolink");
                 });
 
             modelBuilder.Entity("SW.Bitween.Domain.Setting", b =>
@@ -2984,32 +3270,10 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("quiet_since");
 
-                    b.Property<DateTime?>("ReceiveOn")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("receive_on");
-
-                    b.Property<string>("ReceiverId")
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)")
-                        .HasColumnName("receiver_id");
-
-                    b.Property<string>("ReceiverProperties")
-                        .HasColumnType("jsonb")
-                        .HasColumnName("receiver_properties");
-
-                    b.Property<string>("ReceiverVersion")
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)")
-                        .HasColumnName("receiver_version");
-
                     b.Property<string>("ResponseMessageTypeName")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("response_message_type_name");
-
-                    b.Property<int?>("ResponseSubscriptionId")
-                        .HasColumnType("integer")
-                        .HasColumnName("response_subscription_id");
 
                     b.Property<int?>("RetryPolicyId")
                         .HasColumnType("integer")
@@ -3066,9 +3330,6 @@ namespace SW.Bitween.PgSql.Migrations
 
                     b.HasIndex("PartnerId")
                         .HasDatabaseName("ix_subscription_partner_id");
-
-                    b.HasIndex("ResponseSubscriptionId")
-                        .HasDatabaseName("ix_subscription_response_subscription_id");
 
                     b.HasIndex("RetryPolicyId")
                         .HasDatabaseName("ix_subscription_retry_policy_id");
@@ -3285,6 +3546,10 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)")
                         .HasColumnName("retry_for");
+
+                    b.Property<int?>("RouteId")
+                        .HasColumnType("integer")
+                        .HasColumnName("route_id");
 
                     b.Property<IReadOnlyDictionary<string, string>>("SourceValues")
                         .HasColumnType("jsonb")
@@ -4274,34 +4539,34 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasConstraintName("fk_inbound_message_data_source_data_source_id");
                 });
 
-            modelBuilder.Entity("SW.Bitween.Domain.Gateway.ApiGatewayPartner", b =>
+            modelBuilder.Entity("SW.Bitween.Domain.Gateway.ApiGatewayCaller", b =>
                 {
                     b.HasOne("SW.Bitween.Domain.Gateway.ApiGateway", "ApiGateway")
-                        .WithMany("Partners")
+                        .WithMany("Callers")
                         .HasForeignKey("ApiGatewayId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
-                        .HasConstraintName("fk_api_gateway_partner_api_gateway_api_gateway_id");
+                        .HasConstraintName("fk_api_gateway_caller_api_gateway_api_gateway_id");
+
+                    b.HasOne("SW.Bitween.Domain.Document", "Document")
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_api_gateway_caller_document_document_id");
 
                     b.HasOne("SW.Bitween.Domain.Partner", "Partner")
                         .WithMany()
                         .HasForeignKey("PartnerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
-                        .HasConstraintName("fk_api_gateway_partner_partner_partner_id");
-
-                    b.HasOne("SW.Bitween.Domain.Subscription", "Subscription")
-                        .WithMany()
-                        .HasForeignKey("SubscriptionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_api_gateway_partner_subscription_subscription_id");
+                        .HasConstraintName("fk_api_gateway_caller_partner_partner_id");
 
                     b.Navigation("ApiGateway");
 
-                    b.Navigation("Partner");
+                    b.Navigation("Document");
 
-                    b.Navigation("Subscription");
+                    b.Navigation("Partner");
                 });
 
             modelBuilder.Entity("SW.Bitween.Domain.Gateway.BusGateway", b =>
@@ -4321,33 +4586,77 @@ namespace SW.Bitween.PgSql.Migrations
                     b.Navigation("DataSource");
                 });
 
-            modelBuilder.Entity("SW.Bitween.Domain.Gateway.BusGatewayRoute", b =>
+            modelBuilder.Entity("SW.Bitween.Domain.Gateway.Route", b =>
                 {
+                    b.HasOne("SW.Bitween.Domain.Subscription", "AfterSubscription")
+                        .WithMany()
+                        .HasForeignKey("AfterSubscriptionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_route_subscription_after_subscription_id");
+
+                    b.HasOne("SW.Bitween.Domain.Gateway.ApiGateway", "ApiGateway")
+                        .WithMany("Routes")
+                        .HasForeignKey("ApiGatewayId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_route_api_gateway_api_gateway_id");
+
                     b.HasOne("SW.Bitween.Domain.Gateway.BusGateway", "BusGateway")
                         .WithMany("Routes")
                         .HasForeignKey("BusGatewayId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_bus_gateway_route_bus_gateway_bus_gateway_id");
+                        .HasConstraintName("fk_route_bus_gateway_bus_gateway_id");
 
                     b.HasOne("SW.Bitween.Domain.Partner", "Partner")
                         .WithMany()
                         .HasForeignKey("PartnerId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("fk_bus_gateway_route_partner_partner_id");
+                        .HasConstraintName("fk_route_partner_partner_id");
+
+                    b.HasOne("SW.Bitween.Domain.ScheduledJobs.ScheduledJob", "ScheduledJob")
+                        .WithMany("Routes")
+                        .HasForeignKey("ScheduledJobId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_route_scheduled_job_scheduled_job_id");
 
                     b.HasOne("SW.Bitween.Domain.Subscription", "Subscription")
                         .WithMany()
                         .HasForeignKey("SubscriptionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
-                        .HasConstraintName("fk_bus_gateway_route_subscription_subscription_id");
+                        .HasConstraintName("fk_route_subscription_subscription_id");
+
+                    b.Navigation("AfterSubscription");
+
+                    b.Navigation("ApiGateway");
 
                     b.Navigation("BusGateway");
 
                     b.Navigation("Partner");
 
+                    b.Navigation("ScheduledJob");
+
                     b.Navigation("Subscription");
+                });
+
+            modelBuilder.Entity("SW.Bitween.Domain.Gateway.RouteCaller", b =>
+                {
+                    b.HasOne("SW.Bitween.Domain.Partner", "Partner")
+                        .WithMany()
+                        .HasForeignKey("PartnerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_route_caller_partner_partner_id");
+
+                    b.HasOne("SW.Bitween.Domain.Gateway.Route", "Route")
+                        .WithMany("Callers")
+                        .HasForeignKey("RouteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_route_caller_route_route_id");
+
+                    b.Navigation("Partner");
+
+                    b.Navigation("Route");
                 });
 
             modelBuilder.Entity("SW.Bitween.Domain.Partner", b =>
@@ -4452,6 +4761,59 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasConstraintName("fk_partner_property_change_partner_partner_id");
                 });
 
+            modelBuilder.Entity("SW.Bitween.Domain.ScheduledJobs.ScheduledJob", b =>
+                {
+                    b.HasOne("SW.Bitween.Domain.DataSources.DataSource", null)
+                        .WithMany()
+                        .HasForeignKey("DataSourceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_scheduled_job_data_source_data_source_id");
+
+                    b.HasOne("SW.Bitween.Domain.Document", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_scheduled_job_document_document_id");
+
+                    b.OwnsMany("SW.Bitween.Domain.Schedule", "Schedules", b1 =>
+                        {
+                            b1.Property<int>("ScheduledJobId")
+                                .HasColumnType("integer")
+                                .HasColumnName("scheduled_job_id");
+
+                            b1.Property<int>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("integer")
+                                .HasColumnName("id");
+
+                            NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b1.Property<int>("Id"));
+
+                            b1.Property<bool>("Backwards")
+                                .HasColumnType("boolean")
+                                .HasColumnName("backwards");
+
+                            b1.Property<long>("On")
+                                .HasColumnType("bigint")
+                                .HasColumnName("on");
+
+                            b1.Property<byte>("Recurrence")
+                                .HasColumnType("smallint")
+                                .HasColumnName("recurrence");
+
+                            b1.HasKey("ScheduledJobId", "Id")
+                                .HasName("pk_scheduled_job_schedule");
+
+                            b1.ToTable("scheduled_job_schedule", "infolink");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ScheduledJobId")
+                                .HasConstraintName("fk_scheduled_job_schedule_scheduled_job_scheduled_job_id");
+                        });
+
+                    b.Navigation("Schedules");
+                });
+
             modelBuilder.Entity("SW.Bitween.Domain.Subscription", b =>
                 {
                     b.HasOne("SW.Bitween.Domain.Subscription", null)
@@ -4483,12 +4845,6 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasForeignKey("PartnerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_subscription_partner_partner_id");
-
-                    b.HasOne("SW.Bitween.Domain.Subscription", "ResponseSubscription")
-                        .WithMany()
-                        .HasForeignKey("ResponseSubscriptionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("fk_subscription_response_subscriber");
 
                     b.HasOne("SW.Bitween.Domain.RetryPolicy", "RetryPolicy")
                         .WithMany()
@@ -4537,8 +4893,6 @@ namespace SW.Bitween.PgSql.Migrations
                         });
 
                     b.Navigation("Category");
-
-                    b.Navigation("ResponseSubscription");
 
                     b.Navigation("RetryPolicy");
 
@@ -4669,7 +5023,9 @@ namespace SW.Bitween.PgSql.Migrations
 
             modelBuilder.Entity("SW.Bitween.Domain.Gateway.ApiGateway", b =>
                 {
-                    b.Navigation("Partners");
+                    b.Navigation("Callers");
+
+                    b.Navigation("Routes");
                 });
 
             modelBuilder.Entity("SW.Bitween.Domain.Gateway.BusGateway", b =>
@@ -4677,9 +5033,19 @@ namespace SW.Bitween.PgSql.Migrations
                     b.Navigation("Routes");
                 });
 
+            modelBuilder.Entity("SW.Bitween.Domain.Gateway.Route", b =>
+                {
+                    b.Navigation("Callers");
+                });
+
             modelBuilder.Entity("SW.Bitween.Domain.Partner", b =>
                 {
                     b.Navigation("Subscriptions");
+                });
+
+            modelBuilder.Entity("SW.Bitween.Domain.ScheduledJobs.ScheduledJob", b =>
+                {
+                    b.Navigation("Routes");
                 });
 
             modelBuilder.Entity("SW.Scheduler.QuartzJobDetail", b =>

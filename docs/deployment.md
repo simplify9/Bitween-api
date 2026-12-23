@@ -88,7 +88,8 @@ RabbitMQ as another service and files in a folder on the server instead of an ob
 **Install with Bitween Setup.** Download `Bitween-Setup-<version>.exe` from the `windows-v<version>`
 GitHub release and run it on the server: it checks what the server has, asks where the data goes and
 a few settings, and does everything below. Run a newer one to upgrade; remove Bitween in Settings ›
-Apps. See [installer/windows](../installer/windows/README.md), also for silent installs.
+Apps. See [installer/windows](../installer/windows/README.md), also for silent installs. For a step-by-step guide, from preparing the server to installing an integration, see
+[Install Bitween on a Windows server](install-windows.md).
 
 **Install with the script.** [`installer/windows/Install-Bitween.ps1`](../installer/windows/README.md),
 which Bitween Setup runs, does every step below by itself: it installs what's missing (the .NET runtime, RabbitMQ, and

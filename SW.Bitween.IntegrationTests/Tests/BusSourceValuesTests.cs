@@ -114,14 +114,14 @@ public class BusSourceValuesTests(BitweenFixture fixture)
 
         var subscription = new Subscription(Unique("Route runs"), doc.Id, SubscriptionType.BusGateway)
             { Inactive = false, HandlerId = Responder };
-        subscription.SetDictionaries(Props(("Url", url)), Props(), Props(), Props(), Props());
+        subscription.SetDictionaries(Props(("Url", url)), Props(), Props(), Props());
         db.Add(subscription);
         await db.SaveChangesAsync();
 
         var gateway = new BusGateway { Name = Unique("Acks"), DocumentId = doc.Id };
         db.Add(gateway);
         await db.SaveChangesAsync();
-        db.Add(new BusGatewayRoute { BusGatewayId = gateway.Id, SubscriptionId = subscription.Id });
+        db.Add(new Route { BusGatewayId = gateway.Id, SubscriptionId = subscription.Id });
         await db.SaveChangesAsync();
 
         scope.ServiceProvider.GetRequiredService<IInfolinkCache>().Revoke();
@@ -195,7 +195,7 @@ public class BusSourceValuesTests(BitweenFixture fixture)
         {
             Inactive = false, HandlerId = Responder, ResponseMessageTypeName = message,
         };
-        source.SetDictionaries(Props(("Body", "{\"ack\":true}")), Props(), Props(), Props(), Props());
+        source.SetDictionaries(Props(("Body", "{\"ack\":true}")), Props(), Props(), Props());
         db.Add(source);
         await db.SaveChangesAsync();
         return source.Id;

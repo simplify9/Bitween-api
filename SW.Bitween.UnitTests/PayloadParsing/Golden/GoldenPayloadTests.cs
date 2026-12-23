@@ -487,7 +487,7 @@ public class GoldenCache : DispatchProxy
 {
     private readonly Dictionary<int, Document> documents = new();
     private readonly Dictionary<int, Subscription[]> subscriptions = new();
-    private readonly Dictionary<int, BusGatewayRoute[]> routes = new();
+    private readonly Dictionary<int, Route[]> routes = new();
 
     internal static IInfolinkCache Create()
     {
@@ -525,8 +525,8 @@ public class GoldenCache : DispatchProxy
         ];
         routes[json.Id] =
         [
-            new BusGatewayRoute { SubscriptionId = 501, PartnerId = 7, MatchExpression = new OneOfSpec("id", ["A-1", "R-1", "T-1"]) },
-            new BusGatewayRoute { SubscriptionId = 502, PartnerId = null, MatchExpression = null },
+            new Route { SubscriptionId = 501, PartnerId = 7, MatchExpression = new OneOfSpec("id", ["A-1", "R-1", "T-1"]) },
+            new Route { SubscriptionId = 502, PartnerId = null, MatchExpression = null },
         ];
 
         var big = new Document(GoldenConsumers.BigDocumentId, "Golden big", DocumentFormat.Json);
@@ -553,7 +553,7 @@ public class GoldenCache : DispatchProxy
         ];
         routes[xml.Id] =
         [
-            new BusGatewayRoute { SubscriptionId = 601, PartnerId = 8, MatchExpression = new OneOfSpec("/order/name", ["Acme Retail", "Acme"]) },
+            new Route { SubscriptionId = 601, PartnerId = 8, MatchExpression = new OneOfSpec("/order/name", ["Acme Retail", "Acme"]) },
         ];
     }
 
@@ -591,6 +591,10 @@ public class GoldenCache : DispatchProxy
         nameof(IInfolinkCache.DocumentByIdAsync) => Task.FromResult(documents[(int)args![0]!]),
         nameof(IInfolinkCache.ListSubscriptionsByDocumentAsync) => Task.FromResult(subscriptions[(int)args![0]!]),
         nameof(IInfolinkCache.ListBusGatewayRoutesByDocumentAsync) => Task.FromResult(routes[(int)args![0]!]),
+        // Every route the corpus has, wherever the message came from.
+        nameof(IInfolinkCache.BusGatewaysFedByAsync) => Task.FromResult<IReadOnlySet<int>>(null!),
+        // A route's subscription, which has to be running for the route to take anything: every one is.
+        nameof(IInfolinkCache.SubscriptionByIdAsync) => Task.FromResult(Internal((int)args![0]!, null)),
         _ => throw new NotSupportedException($"The golden cache does not answer {method?.Name}."),
     };
 }

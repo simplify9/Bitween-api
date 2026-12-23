@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 
 namespace SW.Bitween.Resources.ApiGateways
 {
-public class Create(BitweenDbContext dbContext, RequestContext requestContext)
+public class Create(BitweenDbContext dbContext, RequestContext requestContext, EntryPointRevisions revisions = null)
         : ICommandHandler<ApiGatewayCreate, object>
     {
         public async Task<object> Handle(ApiGatewayCreate model)
@@ -25,9 +25,12 @@ public class Create(BitweenDbContext dbContext, RequestContext requestContext)
             if (model.Authentication != null)
                 GatewayAuthentication.Apply(entity, model.Authentication);
             SyncAnswerLevels.Apply(entity, model.SyncAnswers);
+            GatewayAnswers.Apply(entity, model.Answers);
+            Services.EntryCheck.Apply(entity, model.Checks);
 
             dbContext.Add(entity);
             await dbContext.SaveChangesAsync();
+            await (revisions?.RecordAsync(EntryPointKind.ApiGateway, entity.Id) ?? System.Threading.Tasks.Task.CompletedTask);
             return entity.Id;
         }
     }

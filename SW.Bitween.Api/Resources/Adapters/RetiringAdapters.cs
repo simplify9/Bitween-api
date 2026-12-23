@@ -78,7 +78,7 @@ internal static class RetiringAdapters
     }
 
     private static Task<bool> ReceiverInUse(BitweenDbContext db, string id) =>
-        db.Set<Subscription>().AnyAsync(s => s.ReceiverId != null && s.ReceiverId.ToLower() == id);
+        db.Set<Domain.ScheduledJobs.ScheduledJob>().AnyAsync(j => j.ReceiverId != null && j.ReceiverId.ToLower() == id);
 
     private static async Task<bool> HandlerInUse(BitweenDbContext db, string id) =>
         await db.Set<Subscription>().AnyAsync(s => s.HandlerId != null && s.HandlerId.ToLower() == id)

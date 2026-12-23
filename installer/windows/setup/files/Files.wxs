@@ -2,6 +2,8 @@
   The files of one Bitween release, in C:\Program Files\Bitween Setup\bitween. Install-Bitween.ps1
   copies them into C:\Program Files\Bitween, where the service runs them; a newer package replaces
   these without touching the running service.
+  The bitween CLI, at the same version, goes in C:\Program Files\Bitween CLI, on the system PATH.
+  Removing Bitween removes both.
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="Bitween Setup files" Manufacturer="Simplify9" Version="$(var.Version)"
@@ -14,10 +16,15 @@
       <Directory Id="SetupFolder" Name="Bitween Setup">
         <Directory Id="AppFolder" Name="bitween" />
       </Directory>
+      <Directory Id="CliFolder" Name="Bitween CLI" />
     </StandardDirectory>
 
     <Feature Id="Files">
       <Files Include="$(var.AppDir)\**" Directory="AppFolder" />
+      <Files Include="$(var.CliDir)\**" Directory="CliFolder" />
+      <Component Id="CliOnPath" Directory="CliFolder" Guid="1401349D-1218-4D1B-AF99-D21CFD359DA9">
+        <Environment Id="CliPath" Name="PATH" Value="[CliFolder]" Part="last" Action="set" System="yes" />
+      </Component>
     </Feature>
   </Package>
 </Wix>
