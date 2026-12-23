@@ -378,6 +378,79 @@ describe("grouping by arrival", () => {
       expect(previews[0]).toMatchObject({ filters: ["StatusFilter:1:3"], excludeIds: ["x-3"] });
     });
 
+    it("waits for the new filter's matches before an arrival can be ticked", async () => {
+      const previews: unknown[] = [];
+      let answer = () => {};
+      const waiting = new Promise<void>((resolve) => (answer = resolve));
+      const { user, router } = renderApp("/exchanges?status=failed", {
+        handlers: [
+          http.get(/\/api\/xchanges(\?|$)/, async ({ request }) => {
+            if (!new URL(request.url).searchParams.getAll("filter").includes("StatusFilter:1:1")) return;
+            await waiting;
+            return HttpResponse.json({ result: [latest[1]], totalCount: 0 });
+          }),
+          ...handlers(previews),
+        ],
+      });
+      const box = () => screen.queryByRole("checkbox", { name: "Select the deliveries of orders.json" });
+      await waitFor(() => expect(box()).toBeVisible());
+
+      await router.navigate("/exchanges?status=success");
+      // x-1 is all that is known to match, and it matched the filter before this one.
+      await waitFor(() => expect(box()).toBeNull());
+
+      answer();
+      await waitFor(() => expect(box()).toBeVisible());
+      await user.click(box()!);
+      await user.click(screen.getByRole("button", { name: "Retry selected…" }));
+      await vi.waitFor(() => expect(previews).toHaveLength(1));
+      expect((previews[0] as { ids: string[] }).ids).toEqual(["x-2"]);
+    });
+
+    it("keeps an arrival's box while the matches of one that just came in are read", async () => {
+      let arrived = false;
+      const { user } = renderApp("/exchanges?status=failed", {
+        handlers: [
+          http.get(apiPath("/arrivals"), () =>
+            HttpResponse.json({ result: arrived ? [arrival("a-0", { inputName: "new.json" }), ...page] : page, totalCount: 0 }),
+          ),
+          http.get(/\/api\/xchanges(\?|$)/, ({ request }) =>
+            new URL(request.url).searchParams.getAll("filter").some((f) => f.startsWith("ArrivalId:") && f.includes("a-0"))
+              ? new Promise<never>(() => {})
+              : undefined,
+          ),
+          ...handlers(),
+        ],
+      });
+      const box = await screen.findByRole("checkbox", { name: "Select the deliveries of orders.json" });
+      arrived = true;
+      await user.click(screen.getByRole("button", { name: "Refresh" }));
+
+      expect(await screen.findByText("new.json")).toBeVisible();
+      expect(box).toBeVisible();
+    });
+
+    it("ticks a delivery that matches even when older attempts fill the read of what matches", async () => {
+      const previews: unknown[] = [];
+      const older = Array.from({ length: 250 }, (_, i) => one("a-1", `older-${i}`, false));
+      const { user } = renderApp("/exchanges?status=failed", {
+        handlers: [
+          http.get(/\/api\/xchanges(\?|$)/, ({ request }) => {
+            const filters = new URL(request.url).searchParams.getAll("filter");
+            if (!filters.includes("StatusFilter:1:3") || filters.includes("LatestOnly:1:true")) return;
+            return HttpResponse.json({ result: older, totalCount: 0 });
+          }),
+          ...handlers(previews),
+        ],
+      });
+
+      await selectPage(user);
+      expect(screen.getByText("Only the 3 exchanges on this page.", { exact: false })).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "Retry selected…" }));
+      await vi.waitFor(() => expect(previews).toHaveLength(1));
+      expect((previews[0] as { ids: string[] }).ids.toSorted()).toEqual(["x-1", "x-3", "x-old"]);
+    });
+
     it("ticks an arrival's deliveries together, with a dash when only some are", async () => {
       const { user } = renderApp("/exchanges", { handlers: handlers([], 1) });
 
