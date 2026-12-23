@@ -46,6 +46,7 @@ namespace SW.Bitween.Model
     public interface IXchangeSelection
     {
         List<string>? Ids { get; }
+        List<string>? Filters { get; }
         string? Filter { get; }
         List<string>? ExcludeIds { get; }
     }
@@ -53,33 +54,43 @@ namespace SW.Bitween.Model
     public class XchangeBulkRetry : XchangeRetry, IXchangeSelection
     {
         /// <summary>
-        /// The exchanges the caller picked by hand. Ignored when <see cref="Filter"/> is set.
+        /// The exchanges the caller picked by hand. Ignored when <see cref="Filters"/> or
+        /// <see cref="Filter"/> is set.
         /// </summary>
         public List<string> Ids { get; set; }
 
         /// <summary>
-        /// A whole filter's worth of exchanges instead of a hand-picked list, as the same
-        /// query-string fragment the exchange search takes (<c>filter=StatusFilter:1:3&amp;filter=PartnerId:1:7</c>).
-        /// Sent when someone chose "select all matching", so the selection is not limited to
-        /// the rows one page happened to show.
+        /// A whole filter's worth of exchanges instead of a hand-picked list: the exchange search's
+        /// filters, each as <c>Field:Rule:Value</c> (<c>StatusFilter:1:3</c>). Sent when someone chose
+        /// "select all matching", so the selection is not limited to the rows one page happened to show.
+        /// </summary>
+        public List<string> Filters { get; set; }
+
+        /// <summary>
+        /// <see cref="Filters"/> as one query-string fragment (<c>filter=StatusFilter:1:3&amp;filter=PartnerId:1:7</c>),
+        /// used when that is empty. Prefer the list: a web application firewall can take <c>filter=</c>
+        /// in a body for the HTML attribute of that name, and refuse the request as cross-site scripting.
         /// </summary>
         public string Filter { get; set; }
 
         /// <summary>
-        /// Exchanges to leave out of a <see cref="Filter"/> selection - the rows unticked after
-        /// selecting everything.
+        /// Exchanges to leave out of a filter's selection - the rows unticked after selecting
+        /// everything.
         /// </summary>
         public List<string> ExcludeIds { get; set; }
     }
 
     /// <summary>
     /// The exchanges whose files go into one zip, chosen the same way as a bulk retry's. Nullable, unlike
-    /// the bulk retry's: this one is bound by MVC, which would otherwise require all three.
+    /// the bulk retry's: this one is bound by MVC, which would otherwise require them all.
     /// </summary>
     public class XchangeFilesExport : IXchangeSelection
     {
         /// <inheritdoc cref="XchangeBulkRetry.Ids"/>
         public List<string>? Ids { get; set; }
+
+        /// <inheritdoc cref="XchangeBulkRetry.Filters"/>
+        public List<string>? Filters { get; set; }
 
         /// <inheritdoc cref="XchangeBulkRetry.Filter"/>
         public string? Filter { get; set; }

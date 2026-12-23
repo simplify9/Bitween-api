@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -110,6 +111,21 @@ public class PortalRetryTests(BitweenFixture fixture)
         Assert.Equal(1, plan.WillRetry);
         Assert.True(await HasRetry(matched.MyFailed));
         Assert.False(await HasRetry(matched.TheirFailed));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Bulk_retry_refuses_a_filter_on_what_they_may_not_read(bool asList)
+    {
+        var w = await SetUpAsync();
+        var refused = await Assert.ThrowsAsync<SWValidationException>(() => BulkRetryAs(w.Retrier, new XchangeBulkRetry
+        {
+            Filters = asList ? ["ErrorContains:4:boom"] : null,
+            Filter = asList ? null : "filter=ErrorContains:4:boom"
+        }));
+        Assert.Contains("FILTER_NOT_ALLOWED", refused.Validations.Select(v => v.Key));
+        Assert.False(await HasRetry(w.MyFailed));
     }
 
     [Fact]

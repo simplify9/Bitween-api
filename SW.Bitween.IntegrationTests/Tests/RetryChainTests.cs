@@ -264,8 +264,10 @@ public class RetryChainTests
         Assert.False(await db.Set<Xchange>().AnyAsync(x => x.RetryFor == second.Id));
     }
 
-    [Fact]
-    public async Task BulkRetry_selects_every_exchange_a_filter_matches_minus_the_exclusions()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BulkRetry_selects_every_exchange_a_filter_matches_minus_the_exclusions(bool asList)
     {
         await using var scope = _fixture.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
@@ -273,7 +275,7 @@ public class RetryChainTests
         var ctx = scope.Superuser();
 
         // Three failures on one subscription - more than a page would show, in miniature.
-        var (sub, first) = await FailedXchange(db, xs, "Bulk Filter Doc");
+        var (sub, first) = await FailedXchange(db, xs, $"Bulk Filter Doc {asList}");
         var second = await xs.CreateXchange(sub, new XchangeFile("{}"));
         var third = await xs.CreateXchange(sub, new XchangeFile("{}"));
         await db.SaveChangesAsync();
@@ -284,9 +286,10 @@ public class RetryChainTests
         var plan = (XchangeBulkRetryPlan)await new Resources.Xchanges.BulkRetry(db, ctx, xs)
             .Handle(new XchangeBulkRetry
             {
-                // The same filter string the exchange list builds, so "select all matching" means
-                // the set that was on screen.
-                Filter = $"filter=SubscriptionId:1:{sub.Id}&filter=StatusFilter:1:3",
+                // The same filters the exchange list builds, so "select all matching" means the
+                // set that was on screen: as the list it sends, or the older query string.
+                Filters = asList ? [$"SubscriptionId:1:{sub.Id}", "StatusFilter:1:3"] : null,
+                Filter = asList ? null : $"filter=SubscriptionId:1:{sub.Id}&filter=StatusFilter:1:3",
                 ExcludeIds = [third.Id]
             });
         await db.SaveChangesAsync();

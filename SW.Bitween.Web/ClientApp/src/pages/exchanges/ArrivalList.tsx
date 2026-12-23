@@ -9,12 +9,11 @@ import { PromotedProps } from "../../components/config/shared";
 import { formatDateTime, timeAgo } from "../../lib/dates";
 import { ExchangeList, PipelineCell, type ListSelection } from "./ExchangeList";
 import { OurPageLink } from "./exchangeSource";
+import type { ArrivalDeliveries } from "./arrivalDeliveries";
 import { routeName } from "./routing";
 import { STATUS_LABELS } from "./journey";
 import { StatusBadge } from "./shared";
 
-/** Most exchanges read for one page of arrivals: enough for every delivery of 25 arrivals, mostly. */
-const PAGE_DELIVERIES = 250;
 /** Delivery chips one row shows before "and N more". */
 const CHIPS = 4;
 
@@ -94,6 +93,39 @@ export function DeliveryCounts({ a }: { a: ArrivalRow }) {
   );
 }
 
+/** A tick over several exchanges: a dash when only some of them are ticked. */
+function TickAll({
+  ids,
+  selection,
+  onChange,
+  label,
+  title,
+  disabled,
+}: {
+  ids: string[];
+  selection: ListSelection;
+  onChange: () => void;
+  label: string;
+  title: string;
+  disabled?: boolean;
+}) {
+  const ticked = ids.filter(selection.isSelected).length;
+  return (
+    <input
+      type="checkbox"
+      aria-label={label}
+      title={title}
+      disabled={disabled}
+      className="size-3.5 cursor-pointer accent-crimson-600"
+      ref={(el) => {
+        if (el) el.indeterminate = ticked > 0 && ticked < ids.length;
+      }}
+      checked={ids.length > 0 && ticked === ids.length}
+      onChange={onChange}
+    />
+  );
+}
+
 /**
  * The list grouped by arrival: one row per call, message or file that came in, opening to the
  * exchanges it led to. Those are the ordinary exchange rows, so opening, ticking and retrying them
@@ -101,6 +133,7 @@ export function DeliveryCounts({ a }: { a: ArrivalRow }) {
  */
 export function ArrivalList({
   rows,
+  deliveries,
   expanded,
   onToggle,
   openId,
@@ -110,6 +143,7 @@ export function ArrivalList({
   compact = false,
 }: {
   rows: ArrivalRow[];
+  deliveries: ArrivalDeliveries;
   expanded: ReadonlySet<string>;
   onToggle: (id: string) => void;
   openId: string | null;
@@ -125,28 +159,23 @@ export function ArrivalList({
 }) {
   const head = "px-3 py-2 font-medium";
   const cell = "px-3 py-2.5 align-top";
-  // Every delivery of the arrivals on this page, in one read, so each row says what it led to - its
-  // values, its routes, the error that failed it - without being opened.
-  const ids = rows.filter((r) => !r.xchangeId && r.status !== "NoRoute").map((r) => r.id);
-  const deliveries = useQuery({
-    queryKey: keys.exchanges.search(`arrivalIds=${ids.join(",")}`),
-    queryFn: () => api.searchExchanges({ arrivalIds: ids, latest: true, offset: 0, limit: PAGE_DELIVERIES }, { count: false }),
-    enabled: ids.length > 0,
-    refetchInterval: (q) => (q.state.status === "error" && q.state.data === undefined ? false : refreshMs || false),
-  });
-  // The read is capped for the whole page: when it is full, an arrival may be missing some deliveries.
-  const capped = (deliveries.data?.result.length ?? 0) >= PAGE_DELIVERIES;
-  const byArrival = new Map<string, ExchangeRow[]>();
-  for (const x of deliveries.data?.result ?? []) {
-    if (!x.arrivalId) continue;
-    byArrival.set(x.arrivalId, [...(byArrival.get(x.arrivalId) ?? []), x]);
-  }
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
         <thead>
           <tr className="border-b border-ink-100 text-[11px] font-medium tracking-wide text-ink-500 uppercase">
-            <th className="w-10 py-2.5 pl-4" aria-label="Open" />
+            <th className="w-16 py-2.5 pl-4">
+              {selection.enabled && (
+                <TickAll
+                  ids={deliveries.pageIds}
+                  selection={selection}
+                  onChange={selection.toggleAllOnPage}
+                  label="Select all on this page"
+                  title="Select every exchange on this page that matches the filter, to retry them or export their files."
+                  disabled={!deliveries.ready || deliveries.pageIds.length === 0}
+                />
+              )}
+            </th>
             <th className={head} title="What came in: the file's name, or its information type, and how it arrived.">
               Arrival
             </th>
@@ -179,8 +208,9 @@ export function ArrivalList({
               <ArrivalRowView
                 key={a.id}
                 a={a}
-                exchanges={byArrival.get(a.id)}
-                capped={capped}
+                exchanges={deliveries.byArrival.get(a.id)}
+                capped={deliveries.capped}
+                tickable={deliveries.tickable(a)}
                 isOpen={isOpen}
                 onToggle={() => onToggle(a.id)}
                 cell={cell}
@@ -203,6 +233,7 @@ function ArrivalRowView({
   a,
   exchanges,
   capped,
+  tickable,
   isOpen,
   onToggle,
   cell,
@@ -218,6 +249,8 @@ function ArrivalRowView({
   exchanges: ExchangeRow[] | undefined;
   /** The page's read hit its cap, so this arrival's deliveries may not all be in `exchanges`. */
   capped: boolean;
+  /** What its checkbox ticks: its exchanges that match the filter. */
+  tickable: string[];
   isOpen: boolean;
   onToggle: () => void;
   cell: string;
@@ -240,6 +273,9 @@ function ArrivalRowView({
   // Some missing: the chips and the error line could leave out the worst one, so the counts stand in.
   const partial = capped && delivered.length < a.deliveries - a.onHold;
   const values = delivered.find((x) => Object.values(x.promotedProperties ?? {}).some((v) => !!v))?.promotedProperties;
+  // One delivery can be ticked by hand whether or not the filter matches it, as on the flat list -
+  // unless everything matching is selected, which it is then no part of.
+  const tickIds = !selection.enabled ? [] : only ? [only.id].filter((id) => selection.selectable?.(id) ?? true) : tickable;
   const problem = partial ? routingFailed : routingFailed ?? delivered.find((x) => x.exception && (x.status === "failed" || x.status === "badResponse"));
   return (
     <>
@@ -251,36 +287,44 @@ function ArrivalRowView({
         aria-label={single ? `Open exchange ${single}` : undefined}
         className={`cursor-pointer border-b border-ink-50 transition-colors ${single ? clickableRowClass : ""} ${isShown ? "bg-ink-50/70" : "hover:bg-ink-50/60"}`}
       >
-        <td className="py-2.5 pl-4 align-top" onClick={only ? (e) => e.stopPropagation() : undefined}>
-          {only ? (
-            selection.enabled && (
-              <input
-                type="checkbox"
-                aria-label={`Select ${only.id}`}
-                className="mt-1 size-3.5 cursor-pointer accent-crimson-600"
-                checked={selection.isSelected(only.id)}
-                onChange={() => selection.toggle(only.id)}
-              />
-            )
-          ) : single ? (
-            <span
-              className="mt-1.5 ml-1.5 block size-1.5 rounded-full bg-ink-300"
-              title="An exchange from before arrivals were recorded. Click the row to open it."
-            />
-          ) : (
-            <button
-              type="button"
-              aria-label={isOpen ? "Hide its deliveries" : "Show its deliveries"}
-              title={isOpen ? "Hide its deliveries" : "Show its deliveries"}
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggle();
-              }}
-              className="mt-0.5 rounded p-0.5 text-ink-500 hover:bg-ink-100 hover:text-ink-800"
-            >
-              {isOpen ? <ChevronDown className="size-4" aria-hidden /> : <ChevronRight className="size-4" aria-hidden />}
-            </button>
-          )}
+        <td className="py-2.5 pl-4 align-top" onClick={tickIds.length > 0 ? (e) => e.stopPropagation() : undefined}>
+          <span className="flex items-center gap-1">
+            {tickIds.length > 0 ? (
+              <span className="flex h-5 items-center">
+                <TickAll
+                  ids={tickIds}
+                  selection={selection}
+                  onChange={() => toggleTogether(selection, tickIds)}
+                  label={single ? `Select ${single}` : `Select the deliveries of ${a.inputName || a.id}`}
+                  title={
+                    single
+                      ? "Select this exchange"
+                      : partial
+                        ? `Select the ${tickIds.length} of its deliveries read for this page`
+                        : tickIds.length < delivered.length
+                          ? `Select its ${tickIds.length} ${tickIds.length === 1 ? "delivery" : "deliveries"} matching the filter`
+                          : `Select all ${tickIds.length} of its deliveries`
+                  }
+                />
+              </span>
+            ) : (
+              <span className="w-3.5" />
+            )}
+            {!single && (
+              <button
+                type="button"
+                aria-label={isOpen ? "Hide its deliveries" : "Show its deliveries"}
+                title={isOpen ? "Hide its deliveries" : "Show its deliveries"}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggle();
+                }}
+                className="rounded p-0.5 text-ink-500 hover:bg-ink-100 hover:text-ink-800"
+              >
+                {isOpen ? <ChevronDown className="size-4" aria-hidden /> : <ChevronRight className="size-4" aria-hidden />}
+              </button>
+            )}
+          </span>
         </td>
         <td className={`${cell} max-w-[24rem]`}>
           <span className="flex min-w-0 flex-col gap-0.5">
@@ -422,6 +466,12 @@ function DeliveryChips({ deliveries, onOpen }: { deliveries: ExchangeRow[]; onOp
   );
 }
 
+/** Ticks them all, or unticks them when every one already is. */
+function toggleTogether(selection: ListSelection, ids: string[]) {
+  const allTicked = ids.every(selection.isSelected);
+  ids.filter((id) => selection.isSelected(id) === allTicked).forEach(selection.toggle);
+}
+
 /** The exchanges one arrival led to, newest first, as ordinary exchange rows. */
 function Deliveries({
   arrival,
@@ -451,7 +501,7 @@ function Deliveries({
         {arrival.onHold > 0 ? "Its deliveries are on hold, waiting for a paused subscription." : "It led to no exchanges."}
       </p>
     );
-  const pageIds = rows.map((r) => r.id);
+  const pageIds = rows.map((r) => r.id).filter((id) => selection.selectable?.(id) ?? true);
   const allTicked = pageIds.every((id) => selection.isSelected(id));
   return (
     <div className="rounded-lg border border-ink-100 bg-white">
@@ -462,8 +512,9 @@ function Deliveries({
         compact
         selection={{
           ...selection,
+          enabled: selection.enabled && pageIds.length > 0,
           allOnPage: allTicked,
-          toggleAllOnPage: () => pageIds.filter((id) => selection.isSelected(id) === allTicked).forEach(selection.toggle),
+          toggleAllOnPage: () => toggleTogether(selection, pageIds),
         }}
       />
       {rows.length === DELIVERIES_SHOWN && (
