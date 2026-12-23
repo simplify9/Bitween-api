@@ -99,6 +99,11 @@ Sends the payload to an HTTP endpoint.
 | `DefaultRequest` | | Body to send when the payload is empty. |
 | `SuccessPath` | | For APIs that answer errors with 200 and say so in the body. The path in the reply that says whether the call worked, e.g. `success` or `data.ok`. When set, a 2xx reply whose value there isn't `SuccessValue`, or that isn't JSON, is a bad response, as a 4xx is. |
 | `SuccessValue` | `true` | The value at `SuccessPath` that means the call worked, compared as text ignoring case, e.g. `200` for `code`. |
+| `SigningSecret` | | Secret. Signs each request as [Standard Webhooks](https://www.standardwebhooks.com) do: `whsec_` followed by base64. Two separated by a space while one replaces the other. See [Sending webhooks](#sending-webhooks). |
+| `MessageIdPath` | | With `SigningSecret`: the path in the message of its own id, sent as `webhook-id`. Empty sends the exchange's id, which a retry changes. |
+| `FailUnlessSuccess` | `False` | Any answer but a 2xx fails the exchange, so retry policies see it as an `Error` and try again. |
+| `PauseOnGone` | `False` | A 410 pauses the subscription at once. |
+| `PublicHttpsOnly` | `False` | https only, no private, loopback or link-local address, and no redirects followed. |
 
 | `AuthType` | Behaviour |
 |---|---|
@@ -114,6 +119,18 @@ Sends the payload to an HTTP endpoint.
 | 4xx other than 408 and 429 | Bad response. The body is kept and flagged, and retry policies see it as a `BadResult`. |
 | 5xx, 408, 429, or below 200 | The exchange fails with the status and body, so retry policies see it as an `Error`. A `Retry-After` the partner sent is in the error text, and Bitween's next retry waits at least that long ([details](retries-and-alerts.md#when-an-adapter-says-when-to-try-again)). |
 | A redirect that turned the POST, PUT, PATCH or DELETE into a GET | The exchange fails, naming the page it landed on. A partner that answers a refused call by redirecting to a sign-in or error page answering 200 would otherwise look delivered. |
+
+With `FailUnlessSuccess`, every reply other than a 2xx fails the exchange with its status and body, a 4xx included. With `PauseOnGone`, a 410 pauses the subscription before any of the rows above apply. With `PublicHttpsOnly`, a 3xx fails the exchange instead of being followed.
+
+#### Sending webhooks
+
+The settings for posting messages to addresses your own partners register, as a webhook sender does:
+
+- **`SigningSecret`** adds three headers: `webhook-id`, `webhook-timestamp` (Unix seconds) and `webhook-signature`, which is `v1,` and the base64 HMAC-SHA256 of `{id}.{timestamp}.{body}`, keyed with the secret's base64 after `whsec_`. The body signed is the exact bytes sent. While a receiver moves to a new secret, give both secrets separated by a space: each signs, and the header carries both signatures separated by a space, so the receiver accepts either. A secret that isn't base64 fails the exchange without the secret appearing in the error.
+- **`MessageIdPath`** names where the message carries its own id, e.g. `id`. Every attempt at that message, retries included, then sends the same `webhook-id`, and the receiver can drop a repeat. Without it the exchange's id is sent, and a retry is a new exchange with a new id.
+- **`FailUnlessSuccess`**: receivers answer 2xx once they have the message, and anything else means *try again*. Pair it with a retry policy that retries `Error`.
+- **`PauseOnGone`**: a receiver answers 410 when it wants nothing more. The subscription pauses at once, without waiting for **Auto-pause**, and the auto-pause alert is sent. What arrives meanwhile waits on hold, and retries already scheduled wait too, until the subscription is resumed. See [Auto-pause alerts](retries-and-alerts.md#auto-pause-alerts).
+- **`PublicHttpsOnly`**: for an address someone outside gave you. The URL must start with `https://`, both as written and after its placeholders are filled, the connection is refused if the host resolves to a private, loopback, link-local or other non-public address, whatever `Bitween:BlockPrivateNetworkAddresses` says, and a redirect fails the exchange instead of being followed. The address is checked when the connection is made, so a name that resolves to an internal address later is refused too.
 
 #### Login settings
 

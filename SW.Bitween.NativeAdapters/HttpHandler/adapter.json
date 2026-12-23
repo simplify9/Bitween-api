@@ -142,6 +142,35 @@
       "name": "SuccessValue",
       "type": "text",
       "description": "The value at SuccessPath that means the call worked, compared as text ignoring case. Default true."
+    },
+    {
+      "name": "SigningSecret",
+      "type": "text",
+      "secret": true,
+      "description": "Signs each request as Standard Webhooks do, with webhook-id, webhook-timestamp and webhook-signature headers: the receiver\u0027s secret, whsec_ followed by base64. While a secret is being replaced, give both separated by a space and each signs. Empty sends no signature."
+    },
+    {
+      "name": "MessageIdPath",
+      "type": "text",
+      "description": "With SigningSecret: the path in the message of its own id (e.g. id), sent as webhook-id, so every attempt at one message carries the same id and the receiver can tell a retry from a new message. Empty sends the exchange\u0027s id, which a retry changes."
+    },
+    {
+      "name": "FailUnlessSuccess",
+      "type": "boolean",
+      "default": "False",
+      "description": "Every answer other than a 2xx fails the delivery, so the retry policy tries it again, as webhook receivers expect. Off, a 4xx is recorded as a bad response and is not retried."
+    },
+    {
+      "name": "PauseOnGone",
+      "type": "boolean",
+      "default": "False",
+      "description": "A 410 Gone pauses the subscription at once: the receiver asked for nothing more. What arrives meanwhile waits on hold until the subscription is resumed."
+    },
+    {
+      "name": "PublicHttpsOnly",
+      "type": "boolean",
+      "default": "False",
+      "description": "For addresses somebody else gives you: https only, never a private, loopback or link-local address whatever the installation allows, and a redirect fails the delivery instead of being followed."
     }
   ]
 }

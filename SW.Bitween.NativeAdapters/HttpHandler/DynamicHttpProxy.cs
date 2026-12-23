@@ -7,11 +7,20 @@ namespace SW.Bitween.NativeAdapters;
 public interface IDynamicHttpProxy
 {
     HttpClient GetClient(string fullUrl);
+
+    /// <summary>
+    /// With <paramref name="publicOnly"/>, a client that reaches only public addresses and follows no
+    /// redirect, whatever the installation allows: for addresses somebody else gave.
+    /// </summary>
+    HttpClient GetClient(string fullUrl, bool publicOnly) => GetClient(fullUrl);
 }
 public class DynamicHttpProxy(IHttpClientFactory httpClientFactory) : BackgroundService, IDynamicHttpProxy
 {
     /// <summary>The named client every adapter call goes through; it carries the address guard.</summary>
     public const string ClientName = "bitween-adapters";
+
+    /// <summary>The adapters' client for addresses somebody else gave: public addresses only, no redirects.</summary>
+    public const string PublicClientName = "bitween-adapters-public";
 
     private readonly ConcurrentDictionary<string, HttpClient> _cache = new();
     private readonly Channel<string> _usageChannel = Channel.CreateUnbounded<string>();
@@ -20,15 +29,18 @@ public class DynamicHttpProxy(IHttpClientFactory httpClientFactory) : Background
     private readonly LinkedList<string> _lruList = new();
     private const int MaxCapacity = 200;
 
-    public HttpClient GetClient(string fullUrl)
+    public HttpClient GetClient(string fullUrl) => GetClient(fullUrl, false);
+
+    public HttpClient GetClient(string fullUrl, bool publicOnly)
     {
         var uri = new Uri(fullUrl);
-        string origin = $"{uri.Scheme}://{uri.Authority}";
+        // The two kinds are cached apart: a public-only call must never get the other's client.
+        string origin = $"{(publicOnly ? "public:" : "")}{uri.Scheme}://{uri.Authority}";
 
         // Fast path: No lock, thread-safe read
         var client = _cache.GetOrAdd(origin, key => {
-            var newClient = httpClientFactory.CreateClient(ClientName);
-            newClient.BaseAddress = new Uri(key);
+            var newClient = httpClientFactory.CreateClient(publicOnly ? PublicClientName : ClientName);
+            newClient.BaseAddress = new Uri(publicOnly ? key["public:".Length..] : key);
             // Shared by every subscription calling this origin, so a timeout here would be one size
             // for all of them; each request sets its own instead (HttpHandlerInput.TimeoutSeconds).
             newClient.Timeout = Timeout.InfiniteTimeSpan;

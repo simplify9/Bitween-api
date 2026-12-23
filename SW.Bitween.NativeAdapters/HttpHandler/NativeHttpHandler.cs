@@ -32,11 +32,15 @@ public class NativeHttpHandler(IDynamicHttpProxy httpProxy, DestinationCircuits?
 
     private HttpHandlerInput _options = new();
 
+    /// <summary>The exchange being delivered, which Bitween puts in the settings as <c>xchangeid</c>.</summary>
+    private string? _xchangeId;
+
 
 
     public async Task<XchangeFile> Handle(XchangeFile xchangeFile)
     {
-        HttpClient client = httpProxy.GetClient(_options.Url);
+        if (_options.PublicHttpsOnly) EnsureHttps(_options.Url);
+        HttpClient client = httpProxy.GetClient(_options.Url, _options.PublicHttpsOnly);
 
         Uri uri;
         if (!string.IsNullOrEmpty(xchangeFile.Data) && _options.Url.Contains("{{"))
@@ -52,6 +56,7 @@ public class NativeHttpHandler(IDynamicHttpProxy httpProxy, DestinationCircuits?
         }
         else
             uri = new Uri(_options.Url);
+        if (_options.PublicHttpsOnly) EnsureHttps(uri.AbsoluteUri);
 
         // Before signing in, so a destination whose circuit is open costs no login call either.
         // Userinfo is left out of the key: it is a credential, and the key is logged.
@@ -92,6 +97,11 @@ public class NativeHttpHandler(IDynamicHttpProxy httpProxy, DestinationCircuits?
             requestBody = _options.DefaultRequest ?? string.Empty;
         var httpMethod = HttpMethodFromString(_options.Verb);
 
+        // Once for the message, so a second send after a refused sign-in carries the same id and time.
+        var signing = string.IsNullOrWhiteSpace(_options.SigningSecret)
+            ? ((string Id, long Timestamp)?)null
+            : (MessageId(requestBody), DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+
         // Built afresh for each send: a request, and its content, can only be sent once, and a
         // refused cached sign-in sends the message a second time.
         HttpContent Content()
@@ -113,7 +123,7 @@ public class NativeHttpHandler(IDynamicHttpProxy httpProxy, DestinationCircuits?
             }
         }
 
-        HttpRequestMessage Request((string Name, string Value)? login)
+        async Task<HttpRequestMessage> Request((string Name, string Value)? login)
         {
             var request = new HttpRequestMessage()
             {
@@ -121,6 +131,14 @@ public class NativeHttpHandler(IDynamicHttpProxy httpProxy, DestinationCircuits?
                 Method = httpMethod,
                 Content = httpMethod == HttpMethod.Get ? null : Content()
             };
+            // The bytes that go, as they go: a multipart body's boundary is new each time it is built.
+            if (signing is { } sign)
+            {
+                var body = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync();
+                request.Headers.Add(StandardWebhooks.IdHeader, sign.Id);
+                request.Headers.Add(StandardWebhooks.TimestampHeader, sign.Timestamp.ToString(CultureInfo.InvariantCulture));
+                request.Headers.Add(StandardWebhooks.SignatureHeader, StandardWebhooks.Sign(_options.SigningSecret!, sign.Id, sign.Timestamp, body));
+            }
             foreach (var (name, value) in HeaderList.Parse(_options.Headers))
                 request.Headers.Add(name, value);
 
@@ -143,7 +161,7 @@ public class NativeHttpHandler(IDynamicHttpProxy httpProxy, DestinationCircuits?
         {
             try
             {
-                var sent = await client.SendAsync(Request(login), timeout.Token);
+                var sent = await client.SendAsync(await Request(login), timeout.Token);
                 return (sent, await sent.Content.ReadAsStringAsync());
             }
             catch (OperationCanceledException) when (timeout.IsCancellationRequested)
@@ -176,6 +194,10 @@ public class NativeHttpHandler(IDynamicHttpProxy httpProxy, DestinationCircuits?
         else
             pass.Succeeded();
 
+        // The receiver asked for nothing more. Before the other checks, so it is never retried as a 4xx.
+        if (_options.PauseOnGone && response.StatusCode == HttpStatusCode.Gone)
+            throw new PauseSubscriptionException($"{(int)response.StatusCode}: {response.StatusCode}: {resp}");
+
         // 408 and 429 mean "not now", not "this message is wrong": they fail the delivery, so a retry
         // policy can try again, instead of being recorded as a bad response nobody retries.
         if (response.StatusCode < HttpStatusCode.OK || response.StatusCode >= HttpStatusCode.InternalServerError ||
@@ -202,10 +224,45 @@ public class NativeHttpHandler(IDynamicHttpProxy httpProxy, DestinationCircuits?
             throw new Exception(
                 $"Redirected: the {httpMethod.Method} to {Shown(uri)} was redirected to {Shown(landed.RequestUri)} and arrived there as a {landed.Method.Method}, so the message wasn't delivered.");
 
+        // Not followed for an address somebody else gave, so nothing was delivered.
+        if (_options.PublicHttpsOnly && (int)response.StatusCode is >= 300 and < 400)
+            throw new Exception(
+                $"{(int)response.StatusCode}: {response.StatusCode}: {Shown(uri)} answered with a redirect, which is not followed for this address, so the message wasn't delivered.");
+
+        // A receiver that didn't take the message is tried again, as webhook senders do; off, a 4xx is a bad response.
+        if (_options.FailUnlessSuccess && (int)response.StatusCode is < 200 or >= 300)
+            throw new Exception($"{(int)response.StatusCode}: {response.StatusCode}: {resp}");
+
         XchangeFile xchangeFile1 =response.StatusCode < HttpStatusCode.BadRequest && ReplySaysItWorked(resp)
             ? new XchangeFile(resp)
             : new XchangeFile(resp, badData: true);
         return xchangeFile1;
+    }
+
+    /// <summary>The id sent as webhook-id: the message's own, at MessageIdPath, else the exchange's.</summary>
+    private string MessageId(string body)
+    {
+        if (!string.IsNullOrWhiteSpace(_options.MessageIdPath))
+        {
+            try
+            {
+                if (JToken.Parse(body).SelectToken(_options.MessageIdPath) is JValue { Value: not null } value &&
+                    Convert.ToString(value.Value, CultureInfo.InvariantCulture) is { Length: > 0 } id)
+                    return id;
+            }
+            catch (JsonReaderException) { }
+        }
+        return _xchangeId ?? Guid.NewGuid().ToString("N");
+    }
+
+    /// <summary>
+    /// Refuses an address that isn't https, for PublicHttpsOnly. Read as text, as the template may hold
+    /// placeholders that are no address yet; the rendered address is checked again.
+    /// </summary>
+    private static void EnsureHttps(string url)
+    {
+        if (!url.TrimStart().StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            throw new SWException("Only https addresses are allowed for this delivery.");
     }
 
     /// <summary>
@@ -346,6 +403,7 @@ public class NativeHttpHandler(IDynamicHttpProxy httpProxy, DestinationCircuits?
     public void InitializeStartupValues(IDictionary<string, string> settings)
     {
         _options = settings.ConvertTo<HttpHandlerInput>();
+        _xchangeId = settings.TryGetValue("xchangeid", out var xchangeId) && !string.IsNullOrWhiteSpace(xchangeId) ? xchangeId : null;
     }
 
     public Type StartupValuesType => typeof(HttpHandlerInput);
