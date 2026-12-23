@@ -69,6 +69,7 @@ import type {
   DataSourceTestResult,
   LatestFailure,
   RetrySummary,
+  ExchangeCurl,
   ExchangeBreakdown,
   ArrivalRow,
   ExchangeQuery,
@@ -904,6 +905,8 @@ export interface ApiClient {
   /** How many of the selection's exchanges the export would come without files for. Changes nothing. */
   checkExchangeFilesExport(selection: BulkRetrySelection): Promise<ExportFilesCheck>;
   getRetryTree(id: string, opts?: { portal?: boolean }): Promise<RetryTree>;
+  /** The exchange's HTTP requests as curl commands. */
+  getExchangeCurl(id: string): Promise<ExchangeCurl>;
   /**
    * Turns a plain-English question into the Exchanges page's filter, through the AI provider under
    * Settings, AI. Only the question, the time and names (partners, subscriptions, information

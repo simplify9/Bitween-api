@@ -1768,6 +1768,22 @@ export interface RetentionNotice {
   message: string;
 }
 
+/** An HTTP request as a curl command, with a placeholder for every key and password. */
+export interface CurlCommand {
+  /** Null when there is none; `reason` then says why. */
+  command: string | null;
+  reason: string | null;
+  /** What to do before running it, when there is anything. */
+  notes: string[];
+}
+
+export interface ExchangeCurl {
+  /** The request Bitween made to deliver it. */
+  sent: CurlCommand;
+  /** The API gateway call that brought it in; null when it came in another way. */
+  received: CurlCommand | null;
+}
+
 /** What the retention settings do, now or as proposed. */
 export interface RetentionStatus {
   storage: { provider: string | null; bucket: string | null; problem: string | null; rules: StorageRule[] };

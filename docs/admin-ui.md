@@ -24,6 +24,8 @@ Four things can take long, and carry on in the background once they take more th
 | **Scheduled retries** | Automatic retries waiting to run, with the policy that scheduled each one. Run one now. |
 | **Queue health** | Live RabbitMQ lanes, backlogs, dead letters, alerts and orphaned queues. |
 
+In an exchange's panel, **Copy cURL** gives the exchange's HTTP request as a command for a terminal or Postman, with a placeholder for every key and password: the request Bitween made to the partner, when the built-in HTTP handler delivers it, and the call that came in, when it came through an API gateway.
+
 ## Subscriptions
 
 | Page | What it does |

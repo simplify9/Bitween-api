@@ -223,6 +223,7 @@ export const keys = {
      * safe to keep and to prefetch on hover.
      */
     retryTree: (id: string) => ["exchanges", "retryTree", id] as const,
+    curl: (id: string) => ["exchanges", "curl", id] as const,
     /** Keyed by the serialized selection, since that is the whole of what the plan depends on. */
     bulkRetryPreview: (selection: string) => ["exchanges", "bulkRetryPreview", selection] as const,
   },
