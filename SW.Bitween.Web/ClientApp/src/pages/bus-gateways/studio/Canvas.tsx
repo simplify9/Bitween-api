@@ -8,7 +8,7 @@ import { ArrowUpRight, ChevronLeft, ChevronRight, Filter, Plus, Radio, Radar, Sh
 import type { SubscriptionRow, ThenStep } from "../../../api";
 import { PanZoomCanvas } from "../../../components/ui/PanZoomCanvas";
 import { CanvasZoom, COMPACT_BELOW } from "../../../components/ui/canvasZoom";
-import { hourAgo } from "../../../lib/dates";
+import { formatDateTime, hourAgo } from "../../../lib/dates";
 import { Connector, StageNode, type StageFace } from "../../subscriptions/studio/StageRail";
 import { faceOf, type AdapterCatalogs } from "../../subscriptions/studio/faces";
 import {
@@ -135,7 +135,7 @@ export function StatsLine({ stats, className = "" }: { stats: RouteStats; classN
     <span
       className={`flex flex-wrap items-center gap-x-1.5 text-[12px] tabular-nums ${className}`}
       title={`Last 7 days: ${stats.total} exchanges, ${stats.failed} failed, ${stats.badResponse} with a bad response${
-        stats.lastExchangeHour ? `. Latest in the hour of ${new Date(stats.lastExchangeHour).toLocaleString()}` : ""
+        stats.lastExchangeHour ? `. Latest in the hour of ${formatDateTime(stats.lastExchangeHour)}` : ""
       }`}
     >
       {stats.total === 0 ? (

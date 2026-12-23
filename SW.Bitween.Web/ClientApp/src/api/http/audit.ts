@@ -40,6 +40,12 @@ const toEntry = (r: RawAuditEntry): TrailEntry => ({
   })),
 });
 
+/** A picked day's start or end on the viewer's own clock. Sent bare, the server took it for midnight UTC and left the last day out. */
+function instant(day: string, time: string): string {
+  const at = new Date(`${day}T${time}`);
+  return Number.isNaN(at.getTime()) ? day : at.toISOString();
+}
+
 function buildQuery(query: AuditQuery): string {
   const params = new URLSearchParams();
   params.set("offset", String(query.offset));
@@ -48,8 +54,8 @@ function buildQuery(query: AuditQuery): string {
   if (query.entityKey) params.set("entityKey", query.entityKey);
   if (query.userId) params.set("userId", query.userId);
   if (query.correlationId) params.set("correlationId", query.correlationId);
-  if (query.from) params.set("from", query.from);
-  if (query.to) params.set("to", query.to);
+  if (query.from) params.set("from", instant(query.from, "00:00:00.000"));
+  if (query.to) params.set("to", instant(query.to, "23:59:59.999"));
   return params.toString();
 }
 

@@ -44,6 +44,15 @@ describe("the audit trail page", () => {
     expect(router.state.location.search).toBe("");
   });
 
+  it("asks for whole days on the viewer's own clock", async () => {
+    const trail = auditTrail(ROWS);
+    renderApp("/audit?from=2026-12-22&to=2026-12-23", { handlers: [trail.handler, members] });
+    await screen.findByText("Work group");
+    // A bare date is midnight UTC to the server, which left the whole of the last day out.
+    expect(trail.asked.at(-1)?.get("from")).toBe(new Date(2026, 11, 22).toISOString());
+    expect(trail.asked.at(-1)?.get("to")).toBe(new Date(2026, 11, 23, 23, 59, 59, 999).toISOString());
+  });
+
   it("says what happened in people's words, and folds the scheduler's repeats", async () => {
     const nextRun = (i: number) =>
       auditRow({

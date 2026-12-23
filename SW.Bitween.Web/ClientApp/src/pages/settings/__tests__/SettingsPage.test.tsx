@@ -5,6 +5,7 @@ import type { RetentionStatus, SettingRow } from "../../../api";
 import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
 import { server } from "../../../__tests__/support/server";
 import { keys } from "../../../api/queryKeys";
+import { formatDate } from "../../../lib/dates";
 import { settingsDraft } from "../../../lib/settingsDraft";
 
 /**
@@ -302,7 +303,7 @@ describe("the settings page", () => {
     expect(await screen.findByText("What these settings do")).toBeVisible();
     expect(screen.getByText(/nothing removes them from the database/)).toBeVisible();
     const oldest = screen.getByText("Oldest exchange").parentElement!;
-    expect(within(oldest).getByText(new Date("2026-01-01T00:00:00Z").toLocaleDateString(undefined, { dateStyle: "medium" }))).toBeVisible();
+    expect(within(oldest).getByText(formatDate("2026-01-01T00:00:00Z"))).toBeVisible();
     const rules = within(screen.getByRole("table"));
     expect(rules.getByText("temp30/")).toBeVisible();
     expect(rules.getByText("Exchange files")).toBeVisible();

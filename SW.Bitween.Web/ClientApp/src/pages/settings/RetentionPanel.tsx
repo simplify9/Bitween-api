@@ -4,14 +4,11 @@ import { Info, RefreshCw, TriangleAlert } from "lucide-react";
 import { api, type RetentionNotice, type SettingRow } from "../../api";
 import { keys } from "../../api/queryKeys";
 import { Badge, Button } from "../../components/ui/basics";
-import { timeAgo } from "../../lib/dates";
+import { formatDate, formatDateTime, localTimes, timeAgo } from "../../lib/dates";
 import { useRetention } from "../../lib/retention";
 import type { SettingsDraft } from "../../lib/settingsDraft";
 
 const days = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
-
-const formatWhen = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "-";
 
 export function NoticeList({ notices }: { notices: RetentionNotice[] }) {
   return (
@@ -28,7 +25,7 @@ export function NoticeList({ notices }: { notices: RetentionNotice[] }) {
           ) : (
             <Info className="mt-0.5 size-3.5 shrink-0 text-ink-500" aria-label="Note" />
           )}
-          <span>{n.message}</span>
+          <span>{localTimes(n.message)}</span>
         </li>
       ))}
     </ul>
@@ -103,7 +100,7 @@ export function RetentionPanel({ rows, draft }: { rows: SettingRow[]; draft: Set
         />
         <Figure
           label="Next run"
-          value={running ? "Running now" : ex.retentionDays === 0 ? "Off" : formatWhen(ex.nextRun)}
+          value={running ? "Running now" : ex.retentionDays === 0 ? "Off" : formatDateTime(ex.nextRun ?? "")}
           title={
             running
               ? `The retention job is removing old exchanges${run?.lastRanOn ? `. It started ${timeAgo(run.lastRanOn)}` : ""}.`
@@ -112,7 +109,7 @@ export function RetentionPanel({ rows, draft }: { rows: SettingRow[]; draft: Set
         />
         <Figure
           label="Oldest exchange"
-          value={ex.oldest ? new Date(ex.oldest).toLocaleDateString(undefined, { dateStyle: "medium" }) : "None"}
+          value={ex.oldest ? formatDate(ex.oldest) : "None"}
           title="When the oldest exchange still listed started. Exchanges older than the bucket keeps files are listed without them: they can't be opened or retried."
         />
       </dl>

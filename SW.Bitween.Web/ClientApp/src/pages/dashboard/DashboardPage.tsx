@@ -10,7 +10,7 @@ import { Panel } from "../../components/ui/Panel";
 import { Lines } from "../../components/charts/Lines";
 import { TimeBars, type BarSeries } from "../../components/charts/TimeBars";
 import { useRabbitMqManagementConfigured } from "../../lib/appConfig";
-import { formatDate, formatDurationMs, timeAgo } from "../../lib/dates";
+import { formatDate, formatDateTime, formatDurationMs, localTimes, timeAgo } from "../../lib/dates";
 import { bytes, compact, percent, whole } from "../../lib/numbers";
 import { subscriptionPath } from "../../lib/subscriptionPaths";
 import { StatusBadge, XchangeId } from "../exchanges/shared";
@@ -22,9 +22,9 @@ import { GettingStarted } from "./GettingStarted";
 /** Single-line rows, so ten fill about the height of the six two-line "Latest failures" beside them. */
 const HEALTH_PAGE_SIZE = 10;
 
-const hourLabel = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const hourTick = new Intl.DateTimeFormat("en", { hour: "2-digit", minute: "2-digit" });
-const dayLabel = new Intl.DateTimeFormat("en", { day: "numeric", month: "short" });
+/** In UTC, as the server counts a day: a viewer west of it would otherwise see every column a day early. */
+const dayLabel = new Intl.DateTimeFormat("en", { day: "numeric", month: "short", timeZone: "UTC" });
 
 /** The three outcomes, in the status colors, always named in the legend and tooltip. */
 const OUTCOMES: BarSeries[] = [
@@ -319,7 +319,7 @@ export function DashboardPage() {
               points={perHour}
               series={OUTCOMES}
               compare={{ label: "A week ago", values: perHour.map((p) => p.weekAgo) }}
-              label={(at) => hourLabel.format(new Date(at))}
+              label={formatDateTime}
               tick={(at) => hourTick.format(new Date(at))}
               every={8}
             />
@@ -601,7 +601,7 @@ export function DashboardPage() {
           <Lines
             points={o.backlog.map(({ at, ...values }) => ({ at, values }))}
             series={BACKLOG}
-            label={(at) => hourLabel.format(new Date(at))}
+            label={formatDateTime}
             tick={(at) => hourTick.format(new Date(at))}
           />
         </Panel>
@@ -632,7 +632,7 @@ export function DashboardPage() {
                   <p className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[13px]">
                     {i.items.map((item) => (
                       <Link key={item.href + item.label} to={item.href} className="link">
-                        {item.label}
+                        {localTimes(item.label)}
                       </Link>
                     ))}
                     {/* Lists are cut at ten; one that wasn't cut (or is a single link to its page) says nothing more. */}
