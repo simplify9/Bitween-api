@@ -1,9 +1,10 @@
-import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Info, RefreshCw, TriangleAlert } from "lucide-react";
 import { api, type RetentionNotice, type SettingRow } from "../../api";
 import { keys } from "../../api/queryKeys";
 import { Badge, Button } from "../../components/ui/basics";
+import { timeAgo } from "../../lib/dates";
 import { useRetention } from "../../lib/retention";
 import type { SettingsDraft } from "../../lib/settingsDraft";
 
@@ -52,6 +53,19 @@ export function RetentionPanel({ rows, draft }: { rows: SettingRow[]; draft: Set
   const queryClient = useQueryClient();
   const { status, previewing, loading, error } = useRetention(rows, draft);
   const [refreshing, setRefreshing] = useState(false);
+  const { data: run } = useQuery({
+    queryKey: keys.settings.retentionRun,
+    queryFn: () => api.getRetentionRun(),
+    refetchInterval: 15_000,
+  });
+
+  // A run that ends leaves other figures behind it: what is due, and the oldest exchange.
+  const running = run?.runningNow ?? false;
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (wasRunning.current && !running) void queryClient.invalidateQueries({ queryKey: keys.settings.retention });
+    wasRunning.current = running;
+  }, [running, queryClient]);
 
   const refresh = async () => {
     setRefreshing(true);
@@ -89,8 +103,12 @@ export function RetentionPanel({ rows, draft }: { rows: SettingRow[]; draft: Set
         />
         <Figure
           label="Next run"
-          value={ex.retentionDays === 0 ? "Off" : formatWhen(ex.nextRun)}
-          title={`When the retention job next runs (${ex.cron}), in your time zone. It does nothing while exchanges are kept for ever.`}
+          value={running ? "Running now" : ex.retentionDays === 0 ? "Off" : formatWhen(ex.nextRun)}
+          title={
+            running
+              ? `The retention job is removing old exchanges${run?.lastRanOn ? `. It started ${timeAgo(run.lastRanOn)}` : ""}.`
+              : `When the retention job next runs, in your time zone. Its schedule, in UTC: ${ex.cron}. It does nothing while exchanges are kept for ever.`
+          }
         />
         <Figure
           label="Oldest exchange"

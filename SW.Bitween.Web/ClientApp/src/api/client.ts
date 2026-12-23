@@ -137,6 +137,7 @@ import type {
   AiCandidate,
   AiCheckResult,
   AiProvider,
+  RetentionRun,
   RetentionStatus,
   SettingRow,
   InstanceAbout,
@@ -810,7 +811,9 @@ export interface ApiClient {
   getClusterNodes(): Promise<ClusterNodes>;
   /** How long exchanges and their files are kept under the saved settings. `refresh` re-reads the bucket's rules. */
   getRetention(refresh?: boolean): Promise<RetentionStatus>;
-  /** The same, for settings not saved yet. Changes nothing. */
+  /** Whether the retention job is running. Cheap, unlike `getRetention`, which counts exchanges. */
+  getRetentionRun(): Promise<RetentionRun>;
+  /** The same as `getRetention`, for settings not saved yet. Changes nothing. */
   previewRetention(proposal: RetentionProposal): Promise<RetentionStatus>;
   /** The providers Settings, AI offers, and how each one's address is made. */
   listAiProviders(): Promise<AiProvider[]>;

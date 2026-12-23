@@ -281,6 +281,7 @@ export const keys = {
     /** Under settings, so saving a setting refreshes what retention it implies. */
     retention: ["settings", "retention"] as const,
     retentionPreview: (proposal: string) => ["settings", "retention", "preview", proposal] as const,
+    retentionRun: ["settings", "retentionRun"] as const,
     aggregationRetention: (schedules: string) => ["settings", "retention", "aggregation", schedules] as const,
     aiProviders: ["settings", "aiProviders"] as const,
     /** By provider, address and typed key: the list depends on all three. */

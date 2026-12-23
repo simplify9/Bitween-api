@@ -410,6 +410,7 @@ See [Data sources](data-sources.md) and [Databases](databases.md).
 | `POST /api/aichecks/models` | `settings.edit`. The chat models that provider lists, sorted: `{ models }`, null for a provider that doesn't list them (Azure OpenAI, Amazon Bedrock). Same body and key rule. |
 | `GET /api/aichecks/providers` | `settings.view`. The providers Settings, AI offers and how each address is made: `address`, `places`, or a `template` with the `part` to fill in. |
 | `GET /api/retention?refresh=` | `settings.view`. What the retention settings do; `refresh=true` reads the bucket's rules again. |
+| `GET /api/retention/run` | `settings.view`. Whether the retention job is running, on any server, with when it last started and runs next. Cheap enough to ask every few seconds. |
 | `POST /api/retention/preview` | `settings.view`. The same for proposed values, without saving them. |
 | `GET /api/audit?offset=&limit=&entityName=&entityKey=&userId=&correlationId=&from=&to=` | `audit.view` |
 | `GET /api/mirror` | `mirror.view`. Whether this Bitween is a mirror (`target`), prod's address and how it signs in, without calling prod. |
@@ -431,7 +432,7 @@ See [Data sources](data-sources.md) and [Databases](databases.md).
 | Method and path | Permission |
 |---|---|
 | `GET /api/ops/summary`, `consumers`, `queues`, `retries`, `deadletters`, `alerts`, `unattendedqueues` | `monitoring.view` or `dashboard.view` |
-| `GET /api/ops/background` | `monitoring.view` or `dashboard.view`. The system jobs (automatic retries, exchange retention, receive attempt clean-up, broker deduplication clean-up, exchange status fill): cron, whether scheduled, state, last and next run, running now on this node, and for the [exchange status fill](operations.md#exchange-status-fill) its `progress`: `phase` (`NotStarted`, `Filling`, `BuildingIndex`, `WaitingForQuietHour`, `Rechecking` or `Done`), `percent` of the exchanges' date range filled (100 only when done), `estimatedFinishOn` while filling or waiting to re-check, and `quietHourUtc`. And the outbox: messages waiting for the broker, the oldest, how many after a failed attempt with the last error, and how many sent in the last hour. |
+| `GET /api/ops/background` | `monitoring.view` or `dashboard.view`. The system jobs (automatic retries, exchange retention, receive attempt clean-up, broker deduplication clean-up, exchange status fill): cron, whether scheduled, state, last and next run, running now on any server, and for the [exchange status fill](operations.md#exchange-status-fill) its `progress`: `phase` (`NotStarted`, `Filling`, `BuildingIndex`, `WaitingForQuietHour`, `Rechecking` or `Done`), `percent` of the exchanges' date range filled (100 only when done), `estimatedFinishOn` while filling or waiting to re-check, and `quietHourUtc`. And the outbox: messages waiting for the broker, the oldest, how many after a failed attempt with the last error, and how many sent in the last hour. |
 | `GET /api/dashboard/MainInfo` | `dashboard.view` |
 | `GET /api/dashboard/ChartsDataPoints` | `dashboard.view` |
 | `GET /api/dashboard/XChangesAndSubscriptionsInfo` | `dashboard.view` |

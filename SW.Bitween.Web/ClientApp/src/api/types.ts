@@ -1789,6 +1789,14 @@ export interface RetentionStatus {
   notices: RetentionNotice[];
 }
 
+/** The retention job's own run, on any of the servers. */
+export interface RetentionRun {
+  runningNow: boolean;
+  /** When it last started: this run, while it's running. */
+  lastRanOn: string | null;
+  nextRunOn: string | null;
+}
+
 /** Whether retention removes exchanges before an aggregation with given schedules collects them. */
 export interface AggregationRetentionCheck {
   /** Null when it won't. */
