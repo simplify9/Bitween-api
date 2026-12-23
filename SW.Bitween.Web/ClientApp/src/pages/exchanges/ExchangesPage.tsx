@@ -28,6 +28,7 @@ import { RetryDialog } from "./shared";
 import { useExchangeSource } from "./exchangeSource";
 import { ExchangeList, type ListSelection } from "./ExchangeList";
 import { ArrivalList } from "./ArrivalList";
+import { useArrivalDeliveries, type ArrivalDeliveries } from "./arrivalDeliveries";
 import { ExchangeDetailPanel } from "./ExchangeDetailPanel";
 import { AskedLine, type AskedQuestion } from "./AskExchanges";
 import { QueryBar, type FilterOptions } from "./QueryBar";
@@ -170,7 +171,10 @@ export function ExchangesPage() {
   // Loads someone is waiting on: a changed filter or page (the old rows stay up meanwhile), or the
   // Refresh button. Not the background ticks of live refresh, which would dim the list every 15s.
   const [refreshing, setRefreshing] = useState(false);
-  const reloading = isPlaceholderData || refreshing;
+  // The rows on screen are still the last view's. Of the list on screen: the other one's query is off,
+  // and can be left holding another view's rows.
+  const lastViewsRows = grouped ? arrivals.isPlaceholderData : isPlaceholderData;
+  const reloading = lastViewsRows || refreshing;
 
   // --- counts and volume ---
   // With a time filter, one request answers both. Without one the list covers all time, which
@@ -306,7 +310,7 @@ export function ExchangesPage() {
   const rows = grouped ? [] : (data?.result ?? []);
   // How many match: the selected status's count, or every status's together - none while they're
   // still being counted, still the last filter's, or the rows on screen are still the last view's.
-  const counts = breakdown.isPlaceholderData || isPlaceholderData ? undefined : breakdown.data?.counts;
+  const counts = breakdown.isPlaceholderData || lastViewsRows ? undefined : breakdown.data?.counts;
   const total = counts && (query.status ? (counts[query.status] ?? undefined) : allCount(counts));
   const totalIsCapped = total !== undefined && total > COUNT_CAP;
 
@@ -353,8 +357,34 @@ export function ExchangesPage() {
     setExcluded(new Set());
     setAllMatching(false);
   };
-  const isSelected = (id: string) => (allMatching ? !excluded.has(id) : selected.has(id));
-  const allOnPageSelected = rows.length > 0 && rows.every((r) => isSelected(r.id));
+  const deliveries = useArrivalDeliveries(grouped ? (arrivals.data?.result ?? []) : [], searchParams, {
+    selectable: source.canSelect,
+    refreshMs,
+  });
+  // An opened arrival shows all its exchanges, some outside the filter that "all matching" stands for.
+  const selectable = (id: string) => !allMatching || !grouped || deliveries.matches(id);
+  const isSelected = (id: string) => (allMatching ? !excluded.has(id) && selectable(id) : selected.has(id));
+  /** The exchanges this page shows, or an arrival's on it that match the filter. */
+  const pageIds = grouped ? deliveries.pageIds : rows.map((r) => r.id);
+  const allOnPageSelected = pageIds.length > 0 && pageIds.every(isSelected);
+  const listSelection: ListSelection = {
+    enabled: source.canSelect,
+    isSelected,
+    toggle: toggleSelected,
+    selectable,
+    allOnPage: allOnPageSelected,
+    toggleAllOnPage: () => {
+      // In "all matching" mode the box stands for the whole filter, so clearing it drops the whole
+      // selection rather than excluding one page's rows.
+      if (allMatching) return clearSelection();
+      setSelected((prev) => {
+        const next = new Set(prev);
+        if (allOnPageSelected) pageIds.forEach((id) => next.delete(id));
+        else pageIds.forEach((id) => next.add(id));
+        return next;
+      });
+    },
+  };
   const selectedCount = allMatching ? Math.max(0, (total ?? 0) - excluded.size) : selected.size;
   // Everything matching, while how many that is isn't known: the selection stays up, and what acts on
   // it waits for the number.
@@ -546,8 +576,8 @@ export function ExchangesPage() {
             partner || arrivalsNotReady
               ? undefined
               : () => {
-                  // "All matching" is a filter over exchanges, and an opened arrival shows ones
-                  // outside it: carried across, they read as selected.
+                  // The two lists page differently, so a selection carried across would count
+                  // exchanges that aren't on screen.
                   clearSelection();
                   apply({ group: grouped ? "flat" : "arrival" });
                 }
@@ -611,13 +641,8 @@ export function ExchangesPage() {
                 onToggle={toggleArrival}
                 openId={openId}
                 onOpen={toggleOpen}
-                selection={{
-                  enabled: source.canSelect,
-                  isSelected,
-                  toggle: toggleSelected,
-                  allOnPage: false,
-                  toggleAllOnPage: () => undefined,
-                }}
+                deliveries={deliveries}
+                selection={listSelection}
                 onFlat={() => {
                   clearSelection();
                   apply({ group: "flat" });
@@ -681,23 +706,7 @@ export function ExchangesPage() {
                     openId={openId}
                     onOpen={toggleOpen}
                     compact={!!openRow}
-                    selection={{
-                      enabled: source.canSelect,
-                      isSelected,
-                      toggle: toggleSelected,
-                      allOnPage: allOnPageSelected,
-                      toggleAllOnPage: () => {
-                        // In "all matching" mode the box stands for the whole filter, so
-                        // clearing it drops the whole selection rather than excluding 25 rows.
-                        if (allMatching) return clearSelection();
-                        setSelected((prev) => {
-                          const next = new Set(prev);
-                          if (allOnPageSelected) rows.forEach((r) => next.delete(r.id));
-                          else rows.forEach((r) => next.add(r.id));
-                          return next;
-                        });
-                      },
-                    }}
+                    selection={listSelection}
                   />
                 </div>
 
@@ -825,9 +834,11 @@ export function ExchangesPage() {
                 {/* The whole page is ticked but there is more behind it - the one moment where
                     "select all matching" is what someone actually wants, so it is offered there
                     rather than living permanently in the toolbar. */}
-                {!allMatching && allOnPageSelected && total !== undefined && total > rows.length && (
+                {!allMatching && allOnPageSelected && total !== undefined && total > pageIds.length && (
                   <p className="text-[13px] text-ink-300">
-                    Only the {rows.length} rows on this page.{" "}
+                    {grouped
+                      ? `Only the ${deliveries.capped ? "first " : ""}${exchangesCount(pageIds.length)} on this page. `
+                      : `Only the ${rows.length} rows on this page. `}
                     <button
                       type="button"
                       onClick={() => {
@@ -988,6 +999,7 @@ function GroupedList({
   arrivals,
   offset,
   filtered,
+  deliveries,
   expanded,
   onToggle,
   openId,
@@ -1000,6 +1012,7 @@ function GroupedList({
   arrivals: { data?: Paged<ArrivalRow>; isLoading: boolean; isError: boolean; error: Error | null; isPlaceholderData: boolean; refetch: () => unknown };
   offset: number;
   filtered: boolean;
+  deliveries: ArrivalDeliveries;
   expanded: ReadonlySet<string>;
   onToggle: (id: string) => void;
   openId: string | null;
@@ -1035,6 +1048,7 @@ function GroupedList({
       <div className={`transition-opacity ${arrivals.isPlaceholderData ? "opacity-50" : ""}`}>
         <ArrivalList
           rows={rows}
+          deliveries={deliveries}
           expanded={expanded}
           onToggle={onToggle}
           openId={openId}
