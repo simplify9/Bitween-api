@@ -20,13 +20,22 @@ namespace SW.Bitween.Resources.Xchanges;
 internal sealed class XchangeSelection(BitweenDbContext dbContext, int? partnerId = null)
 {
     /// <summary>
+    /// The search a "select all matching" came from, or null for a hand-picked list. The one place
+    /// that reads it, so what a caller is checked against is always what is then selected.
+    /// </summary>
+    internal static SearchyRequest SearchOf(IXchangeSelection request) =>
+        request.Filters is { Count: > 0 } ? new SearchyRequest(request.Filters.ToArray())
+        : string.IsNullOrWhiteSpace(request.Filter) ? null
+        : new SearchyRequest(request.Filter);
+
+    /// <summary>
     /// The selected ids. For a filter, at most <paramref name="limit"/> + 1 of them: one past the limit
     /// is all it takes to know the selection is too big, and stops a "select all" over a wide filter
     /// from reading a million ids to refuse them.
     /// </summary>
     internal async Task<List<string>> Resolve(IXchangeSelection request, int limit)
     {
-        if (string.IsNullOrWhiteSpace(request.Filter))
+        if (SearchOf(request) is null)
         {
             var ids = (request.Ids ?? new List<string>()).Where(id => id != null).Distinct().ToList();
             if (partnerId is not { } partner) return ids;
@@ -71,5 +80,5 @@ internal sealed class XchangeSelection(BitweenDbContext dbContext, int? partnerI
     /// read its remarks before filtering on a new column.
     /// </remarks>
     private Task<IQueryable<XchangeRow>> Query(IXchangeSelection request) =>
-        XchangeFilters.FilteredRowsAsync(dbContext, new SearchyRequest(request.Filter), partnerId: partnerId);
+        XchangeFilters.FilteredRowsAsync(dbContext, SearchOf(request), partnerId: partnerId);
 }
