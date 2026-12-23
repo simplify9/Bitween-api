@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { api, type ArrivalRow, type ExchangeRow } from "../../api";
+import { api, type ArrivalRow, type ExchangeRow, type Paged } from "../../api";
 import { keys } from "../../api/queryKeys";
 import { activeFilterCount, readQuery, viewSearch } from "./exchangeFilters";
 
@@ -48,13 +48,25 @@ export function useArrivalDeliveries(
   });
   // The page's own filter over the same arrivals. With no filter they all match, so nothing is asked.
   const filtered = activeFilterCount(searchParams) > 0;
-  const matching = useQuery({
-    queryKey: keys.exchanges.search(`arrivalIds=${ids.join(",")}&matching=${viewSearch(searchParams)}`),
+  const filter = viewSearch(searchParams);
+  const readMatching = (latestOnly: boolean, enabled: boolean) => ({
+    queryKey: [...keys.exchanges.search(`arrivalIds=${ids.join(",")}`), latestOnly ? "matchingLatest" : "matching", filter],
     queryFn: () =>
-      api.searchExchanges({ ...readQuery(searchParams), arrivalIds: ids, offset: 0, limit: PAGE_DELIVERIES }, { count: false }),
-    enabled: selectable && filtered && ids.length > 0,
+      api.searchExchanges(
+        { ...readQuery(searchParams), ...(latestOnly && { latest: true }), arrivalIds: ids, offset: 0, limit: PAGE_DELIVERIES },
+        { count: false },
+      ),
+    enabled: enabled && selectable && filtered && ids.length > 0,
     ...read,
+    // Kept for a new arrival only: another filter's matches would tick exchanges this one leaves out.
+    placeholderData: (previous: Paged<ExchangeRow> | undefined, query: { queryKey: readonly unknown[] } | undefined) =>
+      query?.queryKey.at(-1) === filter ? previous : undefined,
   });
+  const matching = useQuery(readMatching(false, true));
+  // Earlier attempts match too, and enough of them fill that read before it reaches every delivery.
+  // The latest attempts, which are what an arrival ticks, are then read on their own.
+  const full = (matching.data?.result.length ?? 0) >= PAGE_DELIVERIES;
+  const matchingLatest = useQuery(readMatching(true, full));
 
   const byArrival = new Map<string, ExchangeRow[]>();
   for (const x of deliveries.data?.result ?? []) {
@@ -65,6 +77,7 @@ export function useArrivalDeliveries(
   const matched = new Set([
     ...rows.flatMap((r) => (r.xchangeId ? [r.xchangeId] : [])),
     ...(matching.data?.result ?? []).map((x) => x.id),
+    ...((full && matchingLatest.data?.result) || []).map((x) => x.id),
   ]);
   const matches = (id: string) => !filtered || matched.has(id);
   const tickable = (a: ArrivalRow) =>
@@ -81,6 +94,6 @@ export function useArrivalDeliveries(
     tickable,
     matches,
     pageIds: rows.flatMap(tickable),
-    ready: ids.length === 0 || (done(deliveries) && (!filtered || done(matching))),
+    ready: ids.length === 0 || (done(deliveries) && (!filtered || (done(matching) && (!full || done(matchingLatest))))),
   };
 }
