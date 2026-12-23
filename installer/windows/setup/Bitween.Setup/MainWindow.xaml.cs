@@ -468,6 +468,7 @@ namespace Bitween.Setup
             }
             if (result != null && result.TryGetValue("notes", out var extra) && extra is object[] lines)
                 notes.AddRange(lines.Select(Convert.ToString));
+            notes.Add($"The bitween CLI is installed too: in a new terminal, run bitween login {url}");
             DoneNote.Text = string.Join(" ", notes);
 
             SetFooter(logFile != null ? new[] { Ghost("Open log", (s, e) => Open("notepad.exe", logFile)) } : null,
