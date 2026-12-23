@@ -25,8 +25,9 @@ curl -fsSL https://raw.githubusercontent.com/simplify9/Bitween-api/releases/r10.
 That installs the latest release to `~/.local/bin`, after checking the download against `SHA256SUMS`;
 `INSTALL_DIR` changes where, and `BITWEEN_CLI_VERSION=10.0.60` picks a version. The script never
 picks a develop pre-release on its own, only when named: `BITWEEN_CLI_VERSION=10.0.61-dev.121`. It works on Linux and
-macOS, on x64 and arm64, glibc or musl (Alpine). On Windows, download
-`bitween-win-x64.zip` from the [releases](https://github.com/simplify9/Bitween-api/releases) and put
+macOS, on x64 and arm64, glibc or musl (Alpine). On a Windows server, [Bitween Setup](../installer/windows/README.md)
+installs it with Bitween, at the same version, in `C:\Program Files\Bitween CLI` on the `PATH`. On any other Windows
+machine, download `bitween-win-x64.zip` from the [releases](https://github.com/simplify9/Bitween-api/releases) and put
 `bitween.exe` on your `PATH`.
 
 From a clone: `dotnet run --project SW.Bitween.Cli -- <command>`.

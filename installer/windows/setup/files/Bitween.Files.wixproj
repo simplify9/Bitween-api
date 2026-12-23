@@ -1,9 +1,9 @@
 <Project Sdk="WixToolset.Sdk/5.0.2">
-  <!-- The bundle's one package: the published Bitween, put where the install script copies it from. -->
+  <!-- The bundle's one package: the published Bitween, put where the install script copies it from, and the CLI. -->
   <PropertyGroup>
     <OutputType>Package</OutputType>
     <OutputName>Bitween.Files</OutputName>
     <InstallerPlatform>x64</InstallerPlatform>
-    <DefineConstants>Version=$(BitweenVersion);AppDir=$(AppDir)</DefineConstants>
+    <DefineConstants>Version=$(BitweenVersion);AppDir=$(AppDir);CliDir=$(CliDir)</DefineConstants>
   </PropertyGroup>
 </Project>

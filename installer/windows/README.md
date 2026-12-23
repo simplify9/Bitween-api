@@ -3,7 +3,9 @@
 **Bitween Setup** (`Bitween-Setup-<version>.exe`, on the repository's GitHub releases tagged
 `windows-v<version>`) is the way to install: a window that checks the server, asks where the data
 goes and a few settings, and installs or upgrades Bitween with everything it needs. Remove it in
-Settings › Apps. For IT tools, it runs silently:
+Settings › Apps. It also installs the `bitween` CLI at the same version, in
+`C:\Program Files\Bitween CLI` on the system `PATH` (open a new terminal to use it); upgrading
+Bitween upgrades it, and removing Bitween removes it. For IT tools, it runs silently:
 
 ```powershell
 Bitween-Setup.exe /quiet                                  # install or upgrade, choosing by itself
@@ -112,3 +114,4 @@ its `Bitween:SettingsEncryptionKey` with `-SettingsEncryptionKey`.
   `C:\ProgramData\Bitween\installer`, administrators only. Passwords aren't written to the log.
 - When it installed PostgreSQL, the `postgres` password is in `postgres-superuser.txt` there.
 - Bitween's own logs: the Application event log, source `Bitween`.
+- The `bitween` CLI: `C:\Program Files\Bitween CLI\bitween.exe`, on the system `PATH`.
