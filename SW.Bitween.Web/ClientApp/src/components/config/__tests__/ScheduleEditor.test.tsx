@@ -34,6 +34,14 @@ describe("the schedule editor, three hours ahead of UTC", () => {
     expect(onChange).toHaveBeenCalledWith([{ ...kept, days: 1, hours: 6, minutes: 15 }]);
   });
 
+  it("gives an hourly schedule no hour, which the server refuses", async () => {
+    const { onChange, user } = await open([], "Add schedule");
+    await user.selectOptions(screen.getByLabelText("Runs"), "Every hour");
+    fireEvent.change(screen.getByLabelText("At minute"), { target: { value: "10" } });
+    await user.click(screen.getAllByRole("button", { name: "Add schedule" }).at(-1)!);
+    expect(onChange).toHaveBeenCalledWith([{ recurrence: "Hourly", days: 0, hours: 0, minutes: 10, backwards: false }]);
+  });
+
   it("changes nothing when a schedule is opened and saved as it was", async () => {
     const kept: Schedule = { recurrence: "Monthly", days: 27, hours: 23, minutes: 0, backwards: false };
     const { onChange, user } = await open([kept], "Edit schedule 1");

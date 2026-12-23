@@ -55,7 +55,8 @@ describe("schedules in the viewer's own time zone", () => {
       const { monthlyDays, toLocal, toUtc } = await viewIn(zone);
       for (const recurrence of ["Hourly", "Daily", "Weekly", "Monthly"] as const)
         for (const days of recurrence === "Weekly" ? [0, 3, 6] : recurrence === "Monthly" ? [1, 14, 27] : [0])
-          for (let hours = 0; hours < 24; hours++)
+          // An hourly one has no hour.
+          for (let hours = 0; hours < (recurrence === "Hourly" ? 1 : 24); hours++)
             for (const minutes of [0, 45]) {
               const kept: Schedule = { recurrence, days, hours, minutes, backwards: false };
               const local = toLocal(kept);

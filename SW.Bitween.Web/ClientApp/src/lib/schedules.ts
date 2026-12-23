@@ -12,7 +12,8 @@ const utcOffset = () => -new Date().getTimezoneOffset();
 function shift(s: Schedule, by: number): Schedule {
   const total = s.hours * 60 + s.minutes + by;
   const minutes = ((total % 60) + 60) % 60;
-  if (s.recurrence === "Hourly") return { ...s, minutes };
+  // Without an hour: the server refuses an hourly schedule that has one.
+  if (s.recurrence === "Hourly") return { ...s, hours: 0, minutes };
   const days = Math.floor(total / 1440);
   const time = { hours: Math.floor((total - days * 1440) / 60), minutes };
   if (s.recurrence === "Weekly") return { ...s, ...time, days: (((s.days + days) % 7) + 7) % 7 };
