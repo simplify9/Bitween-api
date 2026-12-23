@@ -6,6 +6,7 @@ import type {
   BulkRetryPlan,
   BulkRetrySelection,
   ExchangeBreakdown,
+  ExchangeCurl,
   ExchangeQuery,
   NegatableExchangeFilter,
   ExchangeRow,
@@ -443,6 +444,10 @@ export const exchangeMethods = {
       `/xchanges?filter=${encodeURIComponent(`RetryFor:1:${id}`)}&sort=StartedOn:2&size=1`,
     );
     return { id: res.result[0]?.id ?? id };
+  },
+
+  getExchangeCurl(id: string): Promise<ExchangeCurl> {
+    return get<ExchangeCurl>(`/xchanges/curl?id=${encodeURIComponent(id)}`);
   },
 
   /**

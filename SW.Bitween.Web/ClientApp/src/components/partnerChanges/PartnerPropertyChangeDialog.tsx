@@ -6,7 +6,7 @@ import { useSessionCan } from "../../auth/useSessionCan";
 import { Badge, Button, FormError, LoadError, LoadingBlock, ProblemText } from "../ui/basics";
 import { TextInput } from "../ui/forms";
 import { Dialog } from "../ui/overlays";
-import { timeAgo, formatDateTime } from "../../lib/dates";
+import { timeAgo, formatDateTime, localTimes } from "../../lib/dates";
 import { PartnerChangeBadge } from "./PartnerChangeDialog";
 
 /**
@@ -50,7 +50,7 @@ export function PartnerPropertyChangeDialog({ changeId, onClose }: { changeId: n
               </span>
             )}
           </div>
-          {c!.note && <p className="rounded-lg bg-ink-100 px-3 py-2 text-sm text-ink-700">{c!.note}</p>}
+          {c!.note && <p className="rounded-lg bg-ink-100 px-3 py-2 text-sm text-ink-700">{localTimes(c!.note)}</p>}
 
           <table className="w-full text-sm">
             <thead>

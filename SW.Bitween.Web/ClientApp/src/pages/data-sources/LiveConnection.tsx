@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../../api";
 import { Badge, LoadingBlock, ProblemText } from "../../components/ui/basics";
 import { keys } from "../../api/queryKeys";
+import { formatDateTime } from "../../lib/dates";
 
 /**
  * What the connection is doing, as opposed to how it is configured.
@@ -104,7 +105,7 @@ export function LiveConnection({
                 ))}
                 <Stat label="in flight" value={String(t.inFlight)} />
                 {t.lastMessageOn && (
-                  <Stat label="last message" value={new Date(t.lastMessageOn).toLocaleTimeString()} />
+                  <Stat label="last message" value={formatDateTime(t.lastMessageOn)} />
                 )}
               </div>
             </div>

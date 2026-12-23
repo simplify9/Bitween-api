@@ -4,11 +4,10 @@ import { keys } from "../../../api/queryKeys";
 import { TimeBars, type BarSeries } from "../../../components/charts/TimeBars";
 import { HealthStatusBadge } from "../../../components/metrics/HealthStatus";
 import { Panel } from "../../../components/ui/Panel";
-import { formatDurationMs, hourAgo, timeAgo } from "../../../lib/dates";
+import { formatDateTime, formatDurationMs, hourAgo, timeAgo } from "../../../lib/dates";
 import { bytes, compact, percent } from "../../../lib/numbers";
 
 const DAYS = 7;
-const hourLabel = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const hourTick = new Intl.DateTimeFormat("en", { hour: "2-digit", minute: "2-digit" });
 
 const OUTCOMES: BarSeries[] = [
@@ -109,7 +108,7 @@ export function HealthPanel({ subscriptionId }: { subscriptionId: number }) {
         points={hours}
         series={OUTCOMES}
         height={110}
-        label={(at) => hourLabel.format(new Date(at))}
+        label={formatDateTime}
         tick={(at) => hourTick.format(new Date(at))}
         every={8}
       />

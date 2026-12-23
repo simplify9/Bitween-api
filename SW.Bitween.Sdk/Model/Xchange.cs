@@ -234,6 +234,32 @@ namespace SW.Bitween.Model
         public string Reason { get; set; }
     }
 
+    public class XchangeCurlRequest
+    {
+        public string Id { get; set; }
+    }
+
+    /// <summary>An exchange's HTTP requests as curl commands, with a placeholder for every key and password.</summary>
+    public class XchangeCurl
+    {
+        /// <summary>The request Bitween made to deliver it.</summary>
+        public CurlCommand Sent { get; set; }
+
+        /// <summary>The call that brought it in. Null when it didn't come in through an API gateway.</summary>
+        public CurlCommand Received { get; set; }
+    }
+
+    public class CurlCommand
+    {
+        /// <summary>Null when there is none, and then <see cref="Reason"/> says why.</summary>
+        public string Command { get; set; }
+
+        public string Reason { get; set; }
+
+        /// <summary>What to do before running it, when there is anything.</summary>
+        public List<string> Notes { get; set; } = new();
+    }
+
     public class XchangeRetryTreeRequest
     {
         /// <summary>Any exchange in the chain - the answer is the same whichever one is asked about.</summary>

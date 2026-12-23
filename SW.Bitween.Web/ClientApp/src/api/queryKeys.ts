@@ -223,6 +223,7 @@ export const keys = {
      * safe to keep and to prefetch on hover.
      */
     retryTree: (id: string) => ["exchanges", "retryTree", id] as const,
+    curl: (id: string) => ["exchanges", "curl", id] as const,
     /** Keyed by the serialized selection, since that is the whole of what the plan depends on. */
     bulkRetryPreview: (selection: string) => ["exchanges", "bulkRetryPreview", selection] as const,
   },
@@ -281,6 +282,7 @@ export const keys = {
     /** Under settings, so saving a setting refreshes what retention it implies. */
     retention: ["settings", "retention"] as const,
     retentionPreview: (proposal: string) => ["settings", "retention", "preview", proposal] as const,
+    retentionRun: ["settings", "retentionRun"] as const,
     aggregationRetention: (schedules: string) => ["settings", "retention", "aggregation", schedules] as const,
     aiProviders: ["settings", "aiProviders"] as const,
     /** By provider, address and typed key: the list depends on all three. */
