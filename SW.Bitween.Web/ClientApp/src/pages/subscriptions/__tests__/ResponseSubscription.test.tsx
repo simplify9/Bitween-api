@@ -297,12 +297,16 @@ describe("following a response chain", () => {
     await user.click(await screen.findByRole("button", { name: "Open" }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe("/response-subscriptions/20"));
-    // A fresh page, not the one just left with its id swapped.
-    // The title and the first card's Name row both edit it.
-    expect((await screen.findAllByRole("textbox", { name: "Name" }))[0]).toHaveValue("Store shipment labels");
-    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
-    // And the way back up.
-    expect(screen.getByRole("link", { name: "Acme orders" })).toHaveAttribute("href", "/subscriptions/10");
+    // Checked together: Open goes through /subscriptions/20, whose page shows the same name for a
+    // moment before it moves on to this one.
+    await waitFor(() => {
+      // A fresh page, not the one just left with its id swapped.
+      // The title and the first card's Name row both edit it.
+      expect(screen.getAllByRole("textbox", { name: "Name" })[0]).toHaveValue("Store shipment labels");
+      expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+      // And the way back up.
+      expect(screen.getByRole("link", { name: "Acme orders" })).toHaveAttribute("href", "/subscriptions/10");
+    });
   });
 
   it("saves unsaved changes first when asked to open it", async () => {
