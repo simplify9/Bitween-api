@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using System.Web;
+using System.Xml;
 using System.Xml.Linq;
 using System.Xml.XPath;
 using SW.Bitween.NativeAdapters;
@@ -12,7 +13,7 @@ public class XmlExchangePayloadReader : IExchangePayloadReader
 
 
     /// <summary>
-    /// The payload as this reader parses it: entities decoded, stray ampersands escaped, characters
+    /// The payload as this reader parses it: entities decoded where that still parses, stray ampersands escaped, characters
     /// XML cannot hold removed. Not what the rules-based mapper loads, so a profile of its own.
     /// </summary>
     internal static readonly ParseProfile<XDocument> Cleaned = new("cleaned xml", Load);
@@ -33,8 +34,18 @@ public class XmlExchangePayloadReader : IExchangePayloadReader
 
     private static XDocument Load(string data)
     {
-        var decodedData = HttpUtility.HtmlDecode((data));
-        return XDocument.Parse(RemoveInvalidXmlChars(decodedData));
+        try
+        {
+            return XDocument.Parse(RemoveInvalidXmlChars(HttpUtility.HtmlDecode(data)));
+        }
+        catch (XmlException)
+        {
+            // Decoding turned an escaped < or quote in a value into markup. The text as it was sent
+            // is what counts then.
+            try { return XDocument.Parse(data); }
+            catch (XmlException) { }
+            throw;
+        }
     }
 
     private static string RemoveInvalidXmlChars(string input)
