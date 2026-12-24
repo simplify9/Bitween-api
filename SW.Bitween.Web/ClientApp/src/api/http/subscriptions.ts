@@ -11,11 +11,9 @@ import {
   type SubscriptionRow,
   type SubscriptionRun,
   type SubscriptionType,
-  type InformationTypeRow,
   type MirrorListFilter,
   type ThenStep,
   type Paged,
-  type PartnerRow,
   type ReceiveAttemptRow,
   type ReceiveOutcome,
   type Schedule,
@@ -25,12 +23,12 @@ import {
   type SubscriptionRevisionDetail,
 } from "../types";
 import { schedulesSummary } from "../../lib/schedules";
-import { documentMethods } from "./documents";
+import { documentMethods, informationTypeLabels } from "./documents";
 import { deriveStatus, exchangeMethods } from "./exchanges";
 import { gatewayMethods } from "./gateways";
-import { partnerMethods } from "./partners";
+import { partnerNameMap } from "./partners";
 import { referencesFrom, type RawReferences } from "./references";
-import { get, post, request } from "./request";
+import { enrichment, get, post, request } from "./request";
 import { buildListQuery, SEARCHY_RULE, SEARCHY_SORT } from "./searchQuery";
 import { toMatchGroup, toRawMatchExpression, type RawMatchSpec } from "./matchExpression";
 import {
@@ -345,21 +343,20 @@ async function applyChanges(id: number, current: RawSubscription, changes: Updat
 
 function toSubscriptionRow(
   raw: RawSubscription,
-  infoTypeById: Map<number, InformationTypeRow>,
-  partnerById: Map<number, PartnerRow>,
+  infoTypeLabels: Map<number, string>,
+  partnerNames: Map<number, string>,
 ): SubscriptionRow {
   const type = toSubscriptionType(raw.type);
-  const infoType = infoTypeById.get(raw.documentId);
-  const partner = raw.partnerId !== null ? partnerById.get(raw.partnerId) : undefined;
+  const partner = raw.partnerId !== null ? partnerNames.get(raw.partnerId) : undefined;
   const schedules = toSchedules(raw.schedules);
   return {
     id: raw.id!,
     name: raw.name,
     type,
     informationTypeId: raw.documentId,
-    informationTypeCode: infoType?.code ?? infoType?.name ?? "",
+    informationTypeCode: infoTypeLabels.get(raw.documentId) ?? "",
     // Gateway-derived partners (GatewayApiCall/BusGateway) land in Batch 3.
-    partners: partner ? [{ id: partner.id, name: partner.name }] : [],
+    partners: partner ? [{ id: raw.partnerId!, name: partner }] : [],
     enabled: !raw.inactive,
     paused: raw.pausedOn !== null,
     isRunning: raw.isRunning ?? false,
@@ -411,15 +408,13 @@ export const subscriptionMethods = {
   },
 
   async listSubscriptionRows(): Promise<SubscriptionRow[]> {
-    // Names only dress the rows up: without the permission to read them, the rows still come.
+    // Names only dress the rows up: without them, the rows still come.
     const [rows, infoTypes, partners] = await Promise.all([
       fetchAllRaw(),
-      documentMethods.listInformationTypes().catch(() => []),
-      partnerMethods.listPartners().catch(() => []),
+      informationTypeLabels().catch(() => new Map<number, string>()),
+      partnerNameMap().catch(() => new Map<number, string>()),
     ]);
-    const infoTypeById = new Map(infoTypes.map((t) => [t.id, t]));
-    const partnerById = new Map(partners.map((p) => [p.id, p]));
-    return rows.map((raw) => toSubscriptionRow(raw, infoTypeById, partnerById));
+    return rows.map((raw) => toSubscriptionRow(raw, infoTypes, partners));
   },
 
   async searchSubscriptionRows(query: {
@@ -450,23 +445,21 @@ export const subscriptionMethods = {
     });
     const [res, infoTypes, partners] = await Promise.all([
       get<SearchyResponse<RawSubscription>>(`/subscriptions?${qs}`),
-      documentMethods.listInformationTypes(),
-      partnerMethods.listPartners(),
+      informationTypeLabels(),
+      partnerNameMap(),
     ]);
-    const infoTypeById = new Map(infoTypes.map((t) => [t.id, t]));
-    const partnerById = new Map(partners.map((p) => [p.id, p]));
     return {
       total: res.totalCount,
-      result: (res.result ?? []).map((raw) => toSubscriptionRow(raw, infoTypeById, partnerById)),
+      result: (res.result ?? []).map((raw) => toSubscriptionRow(raw, infoTypes, partners)),
     };
   },
 
   async getSubscription(id: number): Promise<SubscriptionDetail> {
     const [raw, apiGateways, busGateways, recentExchanges] = await Promise.all([
       fetchRaw(id),
-      gatewayMethods.listApiGateways(),
-      gatewayMethods.listBusGateways(),
-      exchangeMethods.searchExchanges({ subscriptionIds: [id], offset: 0, limit: 8 }),
+      enrichment(gatewayMethods.listApiGateways(), []),
+      enrichment(gatewayMethods.listBusGateways(), []),
+      enrichment(exchangeMethods.searchExchanges({ subscriptionIds: [id], offset: 0, limit: 8 }), { result: [], total: 0 }),
     ]);
     const infoType = await documentMethods.getInformationType(raw.documentId).catch(() => null);
     return {

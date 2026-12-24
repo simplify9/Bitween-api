@@ -84,6 +84,7 @@ export function SubscriptionsPage() {
   const inactive = inactiveParam === "true" ? true : inactiveParam === "false" ? false : null;
   const offset = searchParams.get("offset") ? Number(searchParams.get("offset")) : 0;
   const canSeeInfoTypes = useSessionCan("documents.view");
+  const canSeePartners = useSessionCan("partners.view");
   const prod = useProdListing("subscriptions");
   const prodFilter = prod.ready ? (searchParams.get("prod") as MirrorListFilter | null) : null;
 
@@ -104,8 +105,8 @@ export function SubscriptionsPage() {
     placeholderData: keepPreviousData,
   });
   const gatewayPartners = useGatewayPartners();
-  const infoTypes = useQuery({ queryKey: keys.informationTypes.list, queryFn: () => api.listInformationTypes() }).data ?? [];
-  const partners = useQuery({ queryKey: keys.partners.list, queryFn: () => api.listPartners() }).data ?? [];
+  const infoTypes = useQuery({ queryKey: keys.informationTypes.list, queryFn: () => api.listInformationTypes(), enabled: canSeeInfoTypes }).data ?? [];
+  const partners = useQuery({ queryKey: keys.partners.list, queryFn: () => api.listPartners(), enabled: canSeePartners }).data ?? [];
 
   /** Its own partner (legacy types) plus any reached through a gateway. */
   const partnersFor = (r: SubscriptionRow) => {

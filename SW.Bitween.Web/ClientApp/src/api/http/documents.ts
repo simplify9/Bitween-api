@@ -142,6 +142,17 @@ const documentBody = (t: Omit<InformationType, "id" | "createdOn">) => ({
   validationSchema: t.validationSchema ?? "",
 });
 
+/**
+ * What to call each information type, by id: its code, or its name. The codes need `documents.view`;
+ * without it the names still come, so a list that only labels its rows never fails for the lack of it.
+ */
+export async function informationTypeLabels(): Promise<Map<number, string>> {
+  const types = await enrichment(documentMethods.listInformationTypes(), null);
+  if (types) return new Map(types.map((t) => [t.id, t.code ?? t.name]));
+  const names = await get<Record<string, string>>("/documents?lookup=true");
+  return new Map(Object.entries(names).map(([id, name]) => [Number(id), name]));
+}
+
 export const documentMethods = {
   async listInformationTypes(): Promise<InformationTypeRow[]> {
     const res = await get<SearchyResponse<RawDocument>>("/documents");
