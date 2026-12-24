@@ -291,6 +291,29 @@ describe("a route's Then steps on the canvas", () => {
     expect(new URLSearchParams(router.state.location.search).get("node")).toBe("response");
   });
 
+  it("drops the pinned version when another adapter is picked", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const { user } = renderApp("/bus-gateways/1?route=5&node=delivery", {
+      handlers: [
+        http.get(apiPath("/adapters/Catalog"), () =>
+          HttpResponse.json(["NativeHttpHandler", "NativeFtpHandler"].map((key) => ({ key, native: true, versions: [], startupValues: {} }))),
+        ),
+        http.get(apiPath("/subscriptions/9"), () => HttpResponse.json(sub(9, "Nozzle sync", "BusGateway", { handlerVersion: "1.2.0" }))),
+        http.post(apiPath("/subscriptions/9"), async ({ request }) => {
+          bodies.push((await request.json()) as Record<string, unknown>);
+          return new HttpResponse(null, { status: 204 });
+        }),
+        ...withSteps(),
+      ],
+    });
+    await user.click(await screen.findByRole("combobox", { name: "handler adapter" }));
+    await user.click(await screen.findByRole("option", { name: /Ftp/i }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    // 1.2.0 was the old adapter's: kept, the delivery would look for a version the new one never had.
+    expect(bodies[0]).toMatchObject({ handlerId: "NativeFtpHandler", handlerVersion: null });
+  });
+
   it("shows a response subscription defined in the Then panel where it is drawn", async () => {
     const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
     const user = userEvent.setup();

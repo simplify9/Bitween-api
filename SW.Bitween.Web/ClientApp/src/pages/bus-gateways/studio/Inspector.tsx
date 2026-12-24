@@ -477,7 +477,10 @@ export function ValidationBody({
       kind="validator"
       adapterId={draft.validatorId}
       properties={draft.validatorProperties}
-      onChange={(validatorId, validatorProperties) => onChange({ validatorId, validatorProperties })}
+      // A pinned version belongs to the adapter it was made on, so choosing another clears it.
+      onChange={(validatorId, validatorProperties) =>
+        onChange({ validatorId, validatorProperties, ...(validatorId !== draft.validatorId && { validatorVersion: null }) })
+      }
       disabled={disabled}
       noneLabel="None - every call goes through"
     />
@@ -500,7 +503,9 @@ export function TransformationBody({
       kind="mapper"
       adapterId={draft.mapperId}
       properties={draft.mapperProperties}
-      onChange={(mapperId, mapperProperties) => onChange({ mapperId, mapperProperties })}
+      onChange={(mapperId, mapperProperties) =>
+        onChange({ mapperId, mapperProperties, ...(mapperId !== draft.mapperId && { mapperVersion: null }) })
+      }
       disabled={disabled}
       noneLabel="None - the message passes through unchanged"
       mapperEditorHref={mapperEditorHref}
@@ -525,7 +530,9 @@ export function DeliveryBody({
       kind="handler"
       adapterId={draft.handlerId}
       properties={draft.handlerProperties}
-      onChange={(handlerId, handlerProperties) => onChange({ handlerId, handlerProperties })}
+      onChange={(handlerId, handlerProperties) =>
+        onChange({ handlerId, handlerProperties, ...(handlerId !== draft.handlerId && { handlerVersion: null }) })
+      }
       disabled={disabled}
       noneLabel="None - the message stops here"
       sourceValues={sourceValues}
