@@ -582,7 +582,7 @@ export function AppShell() {
         <button
           onClick={() => setMobileOpen(true)}
           aria-label="Open navigation"
-          className="inline-flex size-11 items-center justify-center rounded-md text-ink-600 hover:bg-ink-100"
+          className="inline-flex size-[44px] items-center justify-center rounded-md text-ink-600 hover:bg-ink-100"
         >
           <MenuIcon className="size-5" />
         </button>
@@ -605,7 +605,7 @@ export function AppShell() {
           <button
             onClick={() => setPaletteOpen(true)}
             aria-label="Search"
-            className="inline-flex size-11 items-center justify-center rounded-md text-ink-600 hover:bg-ink-100"
+            className="inline-flex size-[44px] items-center justify-center rounded-md text-ink-600 hover:bg-ink-100"
           >
             <SearchIcon className="size-5" />
           </button>
@@ -627,7 +627,7 @@ export function AppShell() {
             <button
               onClick={() => setMobileOpen(false)}
               aria-label="Close navigation"
-              className="absolute top-1.5 right-1 inline-flex size-11 items-center justify-center rounded-md text-ink-400 hover:text-white"
+              className="absolute top-1.5 right-1 inline-flex size-[44px] items-center justify-center rounded-md text-ink-400 hover:text-white"
             >
               <X className="size-5" />
             </button>
