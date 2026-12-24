@@ -192,7 +192,8 @@ export function ExchangeList({
                     />
                   )}
                 </td>
-                <td className={`${cell} max-w-[28rem]`}>
+                {/* Beside the open exchange it takes what the other columns leave, however long the error. */}
+                <td className={`${cell} ${compact ? "w-full max-w-0" : "max-w-[28rem]"}`}>
                   <div className="flex min-w-0 flex-col gap-1">
                     <PromotedProps properties={x.promotedProperties} fallbackId={x.id} />
                     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-ink-500">
