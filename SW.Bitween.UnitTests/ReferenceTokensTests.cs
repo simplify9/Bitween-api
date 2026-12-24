@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using System.Linq;
+using SW.Bitween.Domain;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace SW.Bitween.UnitTests;
@@ -23,6 +25,33 @@ public class ReferenceTokensTests
         CollectionAssert.AreEquivalent(new[] { "host", "bucket" }, refs.Globals.Single(g => g.SetId == "spaces").Keys);
         CollectionAssert.AreEqual(new[] { "apiKey" }, refs.PartnerProperties);
     }
+
+    /// <summary>
+    /// A mapping rule reads a global value or a partner property by name, with no token anywhere. Counting
+    /// tokens only called such a value unused, "safe to change or remove", and let its set be deleted.
+    /// </summary>
+    [TestMethod]
+    public void What_a_mapping_rule_reads_counts_as_much_as_a_token()
+    {
+        const string rules = """
+            {"version":1,
+             "fields":[{"to":"account","from":{"kind":"partner","key":"accountNumber"}}],
+             "lists":[{"to":"lines","from":"items","fields":[{"to":"region","from":{"kind":"global","setId":"defaults","key":"region"}}]}]}
+            """;
+
+        var refs = PartnerMappingRules.ReferencesIn(
+            new Dictionary<string, string> { ["MappingRules"] = rules },
+            new Dictionary<string, string> { ["Url"] = "{{globals.Defaults.url}}/{{partner.AccountNumber}}" },
+            null);
+
+        var set = refs.Globals.Single();
+        CollectionAssert.AreEquivalent(new[] { "region", "url" }, set.Keys);
+        Assert.AreEqual("accountnumber", refs.PartnerProperties.Single().ToLowerInvariant());
+    }
+
+    [TestMethod]
+    public void Rules_that_cannot_be_read_name_nothing() =>
+        Assert.AreEqual(0, PartnerMappingRules.ReferencesIn(new Dictionary<string, string> { ["MappingRules"] = "{oops" }).Globals.Count);
 
     [TestMethod]
     public void Spellings_that_differ_only_in_case_are_one_reference()

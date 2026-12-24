@@ -510,14 +510,14 @@ public sealed partial class MirrorService
             null, section, row.StagingId, row.Type);
     }
 
-    /// <summary>The global values sets a subscription's adapters name in {{globals.set.key}}, as the copy names them.</summary>
+    /// <summary>The global values sets a subscription's adapters name in {{globals.set.key}} or read by a mapping rule, as the copy names them.</summary>
     static IEnumerable<string> GlobalSetsIn(Setup setup, JsonObject subscription)
     {
         var values = new[] { "receiver", "validator", "mapper", "handler" }
             .SelectMany(role => subscription?[role]?["properties"] as JsonObject ?? [])
-            .Select(p => p.Value is JsonValue v && v.TryGetValue<string>(out var s) ? s : null);
+            .Select(p => KeyValuePair.Create(p.Key, p.Value is JsonValue v && v.TryGetValue<string>(out var s) ? s : null));
         var sets = (setup.Copy.Sections.GetValueOrDefault("globalValues") ?? []).Select(Kinds.Of("globalValues").KeyOf).Where(k => k != null).ToList();
-        return StartupValuesFiller.ReferencesIn(values).Globals
+        return PartnerMappingRules.ReferencesIn(values).Globals
             .Select(g => sets.FirstOrDefault(k => string.Equals(k, g.SetId, StringComparison.OrdinalIgnoreCase)))
             .Where(k => k != null).Distinct(StringComparer.Ordinal);
     }
