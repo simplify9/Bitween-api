@@ -425,3 +425,13 @@ describe("the editor action", () => {
     expect(state.rules.fields).toHaveLength(0);
   });
 });
+
+it("leaves a field alone when a list already writes it", () => {
+  const rules = emptyRules();
+  rules.lists.push({ ...emptyListRule(["color"]), item: emptyFieldRule() });
+
+  const { tally } = build('{ "color": "red" }', "", rules);
+
+  expect(tally.created).toBe(0);
+  expect(rules.fields).toEqual([]);
+});
