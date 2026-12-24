@@ -7,6 +7,7 @@ import { type Column } from "../ui/Table";
 import { keys } from "../../api/queryKeys";
 import { ExceptionLine } from "../../components/ui/Exception";
 import { SubscriptionStatusBadges, HealthBadge } from "./shared";
+import { routeCallers } from "../../api/http/gateways";
 import { NONE } from "../../lib/none";
 
 /**
@@ -75,7 +76,7 @@ export function usePartnerSubscriptions(): Map<number, SubscriptionInfo[]> {
     for (const s of subscriptions)
       for (const pid of s.partnerIds) add(pid, s.id);
     for (const g of apiGateways)
-      for (const a of g.attachments) add(a.partnerId, a.subscriptionId);
+      for (const a of routeCallers(g)) add(a.partnerId, a.subscriptionId);
     for (const g of busGateways)
       for (const r of g.routes) add(r.partnerId, r.subscriptionId);
     return out;
@@ -124,7 +125,7 @@ export function useGatewayPartners(): Map<
       }
     };
     for (const g of apiGateways)
-      for (const a of g.attachments)
+      for (const a of routeCallers(g))
         add(a.subscriptionId, a.partnerId, a.partnerName);
     for (const g of busGateways)
       for (const r of g.routes)

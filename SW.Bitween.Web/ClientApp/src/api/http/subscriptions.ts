@@ -25,7 +25,7 @@ import {
 import { schedulesSummary } from "../../lib/schedules";
 import { documentMethods, informationTypeLabels } from "./documents";
 import { deriveStatus, exchangeMethods } from "./exchanges";
-import { gatewayMethods } from "./gateways";
+import { gatewayMethods, routeCallers } from "./gateways";
 import { partnerNameMap } from "./partners";
 import { referencesFrom, type RawReferences } from "./references";
 import { enrichment, get, post, request } from "./request";
@@ -469,8 +469,8 @@ export const subscriptionMethods = {
       informationTypeCode: infoType?.code ?? infoType?.name ?? "",
       informationTypeName: infoType?.name ?? "",
       apiGatewayAttachments: apiGateways.flatMap((g) =>
-        g.attachments
-          .filter((a) => a.subscriptionId === id)
+        routeCallers(g)
+          .filter((a, i, all) => a.subscriptionId === id && all.findIndex((b) => b.subscriptionId === id && b.partnerId === a.partnerId) === i)
           .map((a) => ({
             gatewayId: g.id,
             gatewayName: g.name,
