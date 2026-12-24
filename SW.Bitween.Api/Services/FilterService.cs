@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Xml;
 using System.Xml.XPath;
 using Newtonsoft.Json;
 using SW.PrimitiveTypes;
@@ -21,6 +22,24 @@ namespace SW.Bitween
             DocumentFormat.Json => new JsonExchangePayloadReader(xchangeFile.Data, NativeAdapters.ParsedPayload.Of(xchangeFile)),
             _ => null,
         };
+
+        /// <summary>
+        /// Why a file of this information type is broken JSON or XML, or null when it isn't. A type that
+        /// is carried, never read, takes anything.
+        /// </summary>
+        public static string WhyUnreadable(Domain.Document doc, XchangeFile xchangeFile)
+        {
+            if (doc == null) return null;
+            try
+            {
+                ReaderFor(doc, xchangeFile);
+                return null;
+            }
+            catch (Exception ex) when (ex is JsonReaderException or XmlException)
+            {
+                return ex.Message;
+            }
+        }
 
         /// <summary>
         /// Whether a file of this information type meets a condition - a Then step's, read from what it
