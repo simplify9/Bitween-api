@@ -91,4 +91,21 @@ describe("a new scheduled job", () => {
     });
     await expect.poll(() => router.state.location.pathname).toBe("/scheduled-jobs/9");
   });
+
+  it("asks before leaving what was filled in", async () => {
+    const { user, router } = renderApp("/scheduled-jobs/new", {
+      handlers: [
+        ...["/adapters/Catalog", "/datasources/Providers"].map((p) => http.get(apiPath(p), () => HttpResponse.json([]))),
+        ...["/documents", "/partners", "/datasources", "/subscriptions"].map((p) =>
+          http.get(apiPath(p), () => HttpResponse.json(empty)),
+        ),
+      ],
+    });
+    await user.type(await screen.findByLabelText("Name", undefined, { timeout: 5000 }), "Acme pickup");
+
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(await screen.findByRole("dialog", { name: "Leave without saving?" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/scheduled-jobs/new");
+  });
 });

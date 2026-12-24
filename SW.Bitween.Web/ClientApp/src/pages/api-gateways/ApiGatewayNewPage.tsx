@@ -10,6 +10,7 @@ import { PanelSection } from "../bus-gateways/studio/PanelSection";
 import { keys } from "../../api/queryKeys";
 import { splitErrors } from "../../lib/fieldErrors";
 import { GATEWAY_ERRORS } from "./gatewayErrors";
+import { useLeaveGuard } from "../../lib/useLeaveGuard";
 
 /**
  * A new API gateway, on its canvas before it exists: its name and the URL partners call. Its callers,
@@ -22,11 +23,13 @@ export function ApiGatewayNewPage() {
   const [urlName, setUrlName] = useState("");
   const [urlTouched, setUrlTouched] = useState(false);
 
+  const { leave, dialog: leaveDialog } = useLeaveGuard(name !== "" || urlName !== "");
+
   const create = useMutation({
     mutationFn: (_then: { addRoute: boolean }) => api.createApiGateway({ name, urlName: finishUrlName(urlName) }),
     onSuccess: (gateway, then) => {
       void queryClient.invalidateQueries({ queryKey: keys.apiGateways.all });
-      navigate(`/api-gateways/${gateway.id}${then.addRoute ? "?route=new&node=route" : ""}`, { replace: true });
+      leave(() => navigate(`/api-gateways/${gateway.id}${then.addRoute ? "?route=new&node=route" : ""}`, { replace: true }));
     },
   });
 
@@ -71,6 +74,7 @@ export function ApiGatewayNewPage() {
       error={refused.rest}
       // Made, the page it moves to is still loading: another click would make a second one.
       busy={create.isPending || create.isSuccess}
+      leaveDialog={leaveDialog}
       onCreate={(then) => check.submit(() => create.mutate(then))}
     >
       <PanelSection title="The gateway" description="Its callers, checks and routes are added here once it is made.">
