@@ -23,7 +23,7 @@ namespace SW.Bitween;
 /// the end, so it becomes one revision of its own.
 /// </remarks>
 public class EntryPointRevisions(BitweenDbContext dbContext, AdapterStartupValues startupValues,
-    RequestContext requestContext, ILogger<EntryPointRevisions> logger)
+    RequestContext requestContext, SubscriptionRevisions subscriptionRevisions, ILogger<EntryPointRevisions> logger)
 {
     /// <summary>Revisions kept per entry point; older ones are removed as new ones are recorded.</summary>
     public const int Keep = 50;
@@ -44,8 +44,10 @@ public class EntryPointRevisions(BitweenDbContext dbContext, AdapterStartupValue
     /// Records the entry point as it is now, unless it is what its last revision holds. Called after a
     /// save has committed, so a failure here is logged rather than failing it.
     /// </summary>
-    public async Task RecordAsync(EntryPointKind kind, int entryId)
+    /// <param name="made">The subscription made in the same save, whose own history starts with it.</param>
+    public async Task RecordAsync(EntryPointKind kind, int entryId, Domain.Subscription made = null)
     {
+        if (made != null) await subscriptionRevisions.RecordAsync(made.Id);
         if (Paused) return;
         try
         {
