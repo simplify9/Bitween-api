@@ -37,6 +37,7 @@ describe("lists for a role that can't open the areas around them", () => {
 
   it("still opens a subscription", async () => {
     server.use(
+      http.get(apiPath("/subscriptions"), () => HttpResponse.json({ result: [subscription], totalCount: 1 })),
       http.get(apiPath("/subscriptions/5"), () => HttpResponse.json(subscription)),
       http.get(apiPath("/xchanges"), refused),
     );
