@@ -461,7 +461,7 @@ export function LinkListCell({
         to={only.href}
         onClick={(e) => e.stopPropagation()}
         title={only.name}
-        className="block min-w-0 truncate text-[13px] text-ink-700 hover:link"
+        className="block min-w-0 text-[13px] text-ink-700 hover:link"
       >
         {only.name}
       </Link>

@@ -297,7 +297,7 @@ export function AggregationsPage() {
             {
               header: "Recent runs OK",
               headerTitle: "How many of the last runs succeeded, from the scheduler\u2019s own history (about 30 days). 3/10 means 3 of the last 10 finished runs worked.",
-              className: "whitespace-nowrap",
+              className: "min-w-20 whitespace-normal",
               cell: (r) => {
                 const run = lastRunById.get(r.id);
                 if (!run || run.recentTotal === 0) return <span className="text-ink-500">-</span>;
@@ -316,7 +316,7 @@ export function AggregationsPage() {
               // The subscription's own AggregateOn, the aggregation counterpart of the
               // ReceiveOn the scheduled-jobs page shows.
               header: "Next run",
-              headerTitle: "When the schedule fires next. A dash means no schedule, so it only runs when someone presses Roll up now.",
+              headerTitle: "When the schedule fires next. A dash means it has no schedule or is disabled.",
               className: "whitespace-nowrap",
               cell: (r) =>
                 r.nextReceiveOn ? (
