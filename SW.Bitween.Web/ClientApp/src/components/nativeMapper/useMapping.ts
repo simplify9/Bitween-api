@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../../api";
+import { api, ApiRequestError } from "../../api";
 import { keys } from "../../api/queryKeys";
 import { useRules, useRulesDispatch } from "../../lib/nativeMapper/rulesEditorHooks";
 import type { RulesEditorState } from "../../lib/nativeMapper/rulesReducer";
@@ -78,6 +78,21 @@ export function useMappingLoader(target: MappingTarget) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, subscriptionId, dispatch]);
 
+  // A first mapping reads what its information type holds; JSON to start with otherwise.
+  const unmapped = data?.id === subscriptionId && !data.mapperProperties.MappingRules;
+  const { data: type } = useQuery({
+    queryKey: keys.informationTypes.detail(data?.informationTypeId),
+    queryFn: () => api.getInformationType(data!.informationTypeId),
+    enabled: unmapped,
+  });
+  const reads = unmapped ? ({ Xml: "xml", Csv: "csv" } as const)[type?.format as "Xml" | "Csv"] : undefined;
+  useEffect(() => {
+    if (reads && !dirty && rules.sourceFormat === "json")
+      dispatch({ type: "LOAD", rules: { ...rules, sourceFormat: reads }, sourceSample, targetSample });
+    // Once, when the type is known: after that the format is the editor's to change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reads, dispatch]);
+
   // A draft has its rules already - nothing to wait for. Loaded once rather than on
   // every render: the page builds `mapperProperties` inline, so it is a new object each
   // time, and re-dispatching LOAD would throw away everything typed since.
@@ -150,13 +165,16 @@ export function useMappingPreview(partnerId: number | null, enabled = true) {
           ruleErrors: Object.fromEntries(result.ruleErrors.map((e) => [e.target, e.reason])),
           error: result.error,
         });
-      } catch {
+      } catch (e) {
         if (run !== runId.current) return;
         dispatch({
           type: "PREVIEW_RESULT",
           output: null,
           ruleErrors: {},
-          error: "Could not reach the server to work out the preview.",
+          error:
+            e instanceof ApiRequestError
+              ? `The server could not work out the preview: ${e.message}`
+              : "Could not reach the server to work out the preview.",
         });
       } finally {
         if (run === runId.current) setPreviewing(false);
@@ -170,6 +188,8 @@ export function useMappingPreview(partnerId: number | null, enabled = true) {
 
   return { isPreviewing };
 }
+
+type SentMapping = Pick<RulesEditorState, "rules" | "sourceSample" | "targetSample">;
 
 /** Saves the rules onto the target, pointing it at this mapper. */
 export function useMappingSave(target: MappingTarget) {
@@ -191,8 +211,6 @@ export function useMappingSave(target: MappingTarget) {
   // Saving switches the subscription to this mapper as well as storing the rules, so a
   // mapping built in the other editor is replaced rather than kept alongside. Worth
   // asking first: a template someone wrote by hand exists nowhere else once it is gone,
-type SentMapping = Pick<RulesEditorState, "rules" | "sourceSample" | "targetSample">;
-
   // and reaching this editor no longer requires having saved the switch deliberately.
   //
   // A draft is asked the same question about the same thing - its own mapper slot, which
