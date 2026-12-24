@@ -1,9 +1,21 @@
 === promoted-json
-hits: 
-gateway: 
+id = L-1
+price = 1.1
+orderedAt = (null)
+offset = (null)
+name = (null)
+sku = (null)
+lines = (null)
+negzero = (null)
+exp = (null)
+dotted = (null)
+missing = (null)
+hits: 101, 103, 104
+gateway: 502/
 === promoted-xml
 !System.Xml.XmlException: Data at the root level is invalid. Line 2, position 1.
 === promoted-json-big
+big = (null)
 hits: 
 gateway: 
 === schema-json
