@@ -19,7 +19,7 @@ In the API a schedule looks like this.
 { "recurrence": "Daily", "days": 0, "hours": 2, "minutes": 30, "backwards": false }
 ```
 
-The `backwards` flag, shown as *count from the end*, is stored and is part of the job key, but the cron conversion ignores it.
+The `backwards` flag, meant to count from the end of the period, is stored and is part of the job key, but it has never changed when a job runs. The admin UI doesn't offer it.
 
 Saving a scheduled job or an aggregation replaces its Quartz triggers, and switching it off removes them. A scheduled job's triggers are keyed by its id, which for a job made before jobs were their own is the id its subscription had, so triggers registered before still run it. The UI gives new scheduled jobs a daily schedule at 00:00 UTC.
 

@@ -50,6 +50,14 @@ describe("the schedule editor, three hours ahead of UTC", () => {
     expect(onChange).toHaveBeenCalledWith([kept]);
   });
 
+  it("doesn't offer or mention counting from the end, which runs no different, and keeps it where it is set", async () => {
+    const kept: Schedule = { recurrence: "Daily", days: 0, hours: 2, minutes: 0, backwards: true };
+    const { onChange, user } = await open([kept], "Edit schedule 1");
+    expect(screen.queryByText(/from the end/i)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Update schedule" }));
+    expect(onChange).toHaveBeenCalledWith([kept]);
+  });
+
   it("won't take a day of the month that isn't in every month in UTC", async () => {
     const { user } = await open([], "Add schedule");
     await user.selectOptions(screen.getByLabelText("Runs"), "Every month");
