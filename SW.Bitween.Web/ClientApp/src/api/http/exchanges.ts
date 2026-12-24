@@ -17,7 +17,7 @@ import type {
   ScheduledRetryQuery,
   ScheduledRetryRow,
 } from "../types";
-import { partnerMethods } from "./partners";
+import { partnerNameMap } from "./partners";
 import { ApiRequestError } from "../types";
 import { get, post, request } from "./request";
 import { searchyQueryString } from "./searchQuery";
@@ -347,11 +347,6 @@ async function postBulkRetry(
     skipped: plan.skipped ?? [],
     properties: plan.properties ?? {},
   };
-}
-
-async function partnerNameMap(): Promise<Map<number, string>> {
-  const partners = await partnerMethods.listPartners();
-  return new Map(partners.map((p) => [p.id, p.name]));
 }
 
 export const exchangeMethods = {
