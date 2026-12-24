@@ -167,4 +167,38 @@ public class SchedulerTests(HttpFixture fixture)
         Assert.Equal(ReceiveOutcome.Received, (await AttemptsAsync(subscriptionId))[0].Outcome);
         Assert.True(feed.Calls >= 1);
     }
+
+    [Fact]
+    public async Task A_run_whose_source_refused_it_shows_as_failed_in_the_job_list()
+    {
+        using var admin = await fixture.AdminAsync();
+        var documentId = await Api.CreateAsync(admin, "/api/documents", new { name = Api.Unique("Order"), documentFormat = "Json" });
+        var jobId = await Api.CreateAsync(admin, "/api/scheduledjobs", new
+        {
+            name = Api.Unique("Refused feed"), documentId, receiverId = "NativeHttpReceiver",
+            // Nothing listens there.
+            receiverProperties = new[] { new { key = "Url", value = "http://127.0.0.1:1/feed" } },
+            schedules = new[] { new { recurrence = "Monthly", days = 1, hours = 0, minutes = 0 } },
+            inactive = false,
+        });
+        await Api.Json(await admin.PostAsJsonAsync($"/api/scheduledjobs/{jobId}/addroute", new
+        {
+            newIntegration = new { name = Api.Unique("Refused feed route"), documentId },
+        }));
+        await Api.Json(await admin.PostAsJsonAsync($"/api/scheduledjobs/{jobId}/receivenow", new { }));
+
+        // The job catches what its source throws, so the scheduler's own record says the run went well.
+        System.Text.Json.Nodes.JsonNode? run = null;
+        for (var i = 0; i < 100 && run?["endedOn"] == null; i++)
+        {
+            await Task.Delay(200);
+            run = (await Api.Json(await admin.GetAsync("/api/subscriptions/lastruns"))).AsArray()
+                .SingleOrDefault(r => (int?)r!["scheduledJobId"] == jobId);
+        }
+        Assert.NotNull(run);
+        Assert.False((bool?)run["success"]);
+        Assert.NotNull((string?)run["error"]);
+        Assert.Equal(1, (int)run["recentTotal"]!);
+        Assert.Equal(0, (int)run["recentSucceeded"]!);
+    }
 }
