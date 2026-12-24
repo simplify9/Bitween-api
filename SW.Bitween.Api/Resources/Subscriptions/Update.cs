@@ -38,14 +38,16 @@ namespace SW.Bitween.Resources.Subscriptions
             var storedAdapters = SubscriptionConfigurationApplier.StoredAdapters.Of(entity, job);
 
             var oldPartnerId = entity.PartnerId;
+            var (oldName, oldInactive) = (entity.Name, entity.Inactive);
             // Name and the runtime-state fields, which only an update may set.
             _dbContext.Entry(entity).SetProperties(model);
-            // Saved the old way, a job's first route's subscription stands for the job: on and off, and
-            // named, together. Another route's is only itself.
-            if (job != null && await ScheduledJobs.JobLinks.LeadsAsync(_dbContext, job.Id, key))
+            // Saved the old way, a subscription that is all its job runs stands for the job: named, and
+            // on or off, together when that is what was changed. One route among several is only itself.
+            if (job != null && (entity.Name != oldName || entity.Inactive != oldInactive)
+                && await ScheduledJobs.JobLinks.RunsOnlyAsync(_dbContext, job.Id, key))
             {
-                job.Name = model.Name;
-                job.Inactive = model.Inactive;
+                if (entity.Name != oldName) job.Name = entity.Name;
+                if (entity.Inactive != oldInactive) job.Inactive = entity.Inactive;
             }
             // Its partner, set the old way, is what its job routes run as, as it was before routes.
             if (entity.Type == SubscriptionType.Receiving && entity.PartnerId != oldPartnerId)
