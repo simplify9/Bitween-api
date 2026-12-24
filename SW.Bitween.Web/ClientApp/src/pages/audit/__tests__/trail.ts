@@ -9,6 +9,7 @@ export interface AuditRow {
   occurredOn: string;
   userId: string | null;
   userDisplayName: string | null;
+  byServiceAccount?: boolean;
   entityName: string;
   entityKey: string;
   state: "Added" | "Modified" | "Deleted";

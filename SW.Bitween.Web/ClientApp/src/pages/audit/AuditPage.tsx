@@ -8,7 +8,7 @@ import { Button, EmptyState, LoadingBlock } from "../../components/ui/basics";
 import { TextInput } from "../../components/ui/forms";
 import { SearchSelect } from "../../components/ui/SearchSelect";
 import { Table } from "../../components/ui/Table";
-import { ActionBadge, ChangedCell } from "../../components/config/shared";
+import { ActionBadge, Actor, ChangedCell } from "../../components/config/shared";
 import { formatDateTime, timeAgo } from "../../lib/dates";
 import { keys } from "../../api/queryKeys";
 import { entityLabel } from "../../lib/auditLabels";
@@ -23,24 +23,31 @@ const PAGE_SIZE = 25;
  */
 const ENTITY_NAMES = [
   "Subscription",
+  "ScheduledJob",
   "Schedule",
   "SubscriptionCategory",
   "Partner",
   "ApiCredential",
+  "PartnerMapping",
   "Document",
   "ApiGateway",
-  "ApiGatewayPartner",
+  "ApiGatewayCaller",
   "BusGateway",
   "Route",
+  "RouteCaller",
   "WorkGroup",
   "RetryPolicy",
   "RetryAlertOverride",
   "Notifier",
+  "NotificationChannel",
   "GlobalAdapterValuesSet",
+  "Connection",
   "Setting",
   "Account",
   "Role",
   "AccountRoleLink",
+  "AccountPartnerAccess",
+  "ServiceToken",
   "OperatorAction",
   "AdapterDraft",
   "AdapterRelease",
@@ -58,7 +65,11 @@ const ENTITY_LINK: Record<string, (key: string) => string> = {
   BusGateway: (k) => `/bus-gateways/${k}`,
   WorkGroup: (k) => `/work-groups/${k}`,
   RetryPolicy: (k) => `/retry-policies/${k}`,
+  ScheduledJob: (k) => `/scheduled-jobs/${k}`,
   Notifier: (k) => `/notifiers/${k}`,
+  NotificationChannel: (k) => `/settings/notification-channels/${k}`,
+  GlobalAdapterValuesSet: (k) => `/global-values/${k}`,
+  Connection: (k) => `/connections/${k}`,
   Account: (k) => `/team/members/${k}`,
 };
 
@@ -303,19 +314,9 @@ export function AuditPage() {
                       {opened.includes(run.id) ? "Hide" : "Show each"}
                     </button>
                   </span>
-                ) : r.byUserId ? (
-                  <Link
-                    to={`/team/members/${r.byUserId}`}
-                    className="text-[13px] text-ink-600 hover:link"
-                  >
-                    {r.by}
-                  </Link>
                 ) : (
-                  <span
-                    className="text-[13px] text-ink-500"
-                    title="No signed-in user - a scheduled job or a bus consumer."
-                  >
-                    {actorName(r)}
+                  <span className="text-[13px]">
+                    <Actor entry={r} />
                   </span>
                 ),
             },
@@ -328,7 +329,8 @@ export function AuditPage() {
               cell: ({ entry: r }) => (
                 <button
                   type="button"
-                  onClick={() => setParam("correlationId", r.correlationId)}
+                  // On its own: any other filter would leave part of the save out.
+                  onClick={() => setSearchParams({ correlationId: r.correlationId }, { replace: true })}
                   className="rounded-md bg-ink-100 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-ink-700 hover:bg-ink-200 hover:text-ink-900"
                   title="Show every change saved at the same moment as this one: one edit often changes several rows."
                 >

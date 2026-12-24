@@ -14,6 +14,7 @@ import { Badge } from "../ui/basics";
 import { Popover } from "../ui/Popover";
 import { MiniTable } from "../ui/Table";
 import { formatDate, timeAgo } from "../../lib/dates";
+import { useSessionCan } from "../../auth/useSessionCan";
 import { propertyLabel } from "../../lib/auditLabels";
 import {
   ACTION_LABEL,
@@ -613,9 +614,14 @@ export function ActionBadge({ action }: { action: TrailEntry["action"] }) {
 }
 
 /** Who saved a change: a link to the member, or the machine's name in plain text. */
-function Actor({ entry }: { entry: TrailEntry }) {
+export function Actor({ entry }: { entry: TrailEntry }) {
+  const canOpen = useSessionCan(entry.byServiceAccount ? "service-accounts.view" : "users.view");
+  if (entry.byUserId && !canOpen) return <span className="block text-ink-600">{entry.by}</span>;
   return entry.byUserId ? (
-    <Link to={`/team/members/${entry.byUserId}`} className="block text-ink-600 hover:link">
+    <Link
+      to={`/team/${entry.byServiceAccount ? "service-accounts" : "members"}/${entry.byUserId}`}
+      className="block text-ink-600 hover:link"
+    >
       {entry.by}
     </Link>
   ) : (

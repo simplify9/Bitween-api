@@ -3,6 +3,7 @@ import { api, type TrailEntry } from "../../api";
 import { keys } from "../../api/queryKeys";
 import { Can } from "../../auth/guards";
 import { Panel } from "../ui/Panel";
+import { entityLabel } from "../../lib/auditLabels";
 import { TrailTable } from "./shared";
 
 /**
@@ -37,7 +38,10 @@ export function HistoryList({
   });
 
   if (isLoading) return <p className="text-sm text-ink-500">Loading…</p>;
-  return <TrailTable entries={data?.result ?? []} subjectOf={subjectOf} />;
+  // A row's history holds the rows saved as part of it - a partner's keys, a job's schedules - so those say what they are.
+  const subject = (e: TrailEntry) =>
+    subjectOf?.(e) ?? (e.entityName === entityName ? undefined : entityLabel(e.entityName));
+  return <TrailTable entries={data?.result ?? []} subjectOf={subject} />;
 }
 
 /**

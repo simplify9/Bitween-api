@@ -287,6 +287,8 @@ export interface TrailEntry {
   by: string;
   /** Absent for system-attributed entries with no real team member behind them. */
   byUserId?: string;
+  /** `byUserId` is a service account, which has a page of its own. */
+  byServiceAccount?: boolean;
   entityName: string;
   entityKey: string;
   /**

@@ -6,6 +6,8 @@ using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json;
 using SW.Bitween.Domain;
 using SW.Bitween.Domain.Accounts;
+using SW.Bitween.Domain.Gateway;
+using SW.Bitween.Domain.ScheduledJobs;
 using SW.Bitween.Model;
 using SW.PrimitiveTypes;
 
@@ -34,11 +36,15 @@ public class Search(BitweenDbContext dbContext, RequestContext requestContext)
 
         var query = dbContext.Set<AuditEntry>().AsNoTracking();
 
-        if (!string.IsNullOrWhiteSpace(request.EntityName))
-            query = query.Where(e => e.EntityName == request.EntityName);
-
-        if (!string.IsNullOrWhiteSpace(request.EntityKey))
-            query = query.Where(e => e.EntityKey == request.EntityKey);
+        // An owned row is recorded under its owner's name too: "Subscription.Schedules#Schedule".
+        var (name, key, owned) = (request.EntityName, request.EntityKey, "#" + request.EntityName);
+        query = (string.IsNullOrWhiteSpace(name), string.IsNullOrWhiteSpace(key)) switch
+        {
+            (false, false) => OfOneRow(query, name, key),
+            (false, true) => query.Where(e => e.EntityName == name || e.EntityName.EndsWith(owned)),
+            (true, false) => query.Where(e => e.EntityKey == key),
+            _ => query,
+        };
 
         if (!string.IsNullOrWhiteSpace(request.UserId))
             query = query.Where(e => e.UserId == request.UserId);
@@ -72,6 +78,28 @@ public class Search(BitweenDbContext dbContext, RequestContext requestContext)
     }
 
     /// <summary>
+    /// One row's history, with the rows saved as part of it: a gateway's callers, a partner's API keys,
+    /// a subscription's or job's schedules. Their keys hold its own, joined as in
+    /// <see cref="AuditEntry.EntityKey"/>.
+    /// </summary>
+    static IQueryable<AuditEntry> OfOneRow(IQueryable<AuditEntry> query, string name, string key)
+    {
+        var (first, last) = (key + "|", "|" + key);
+        return name switch
+        {
+            nameof(ApiGateway) => query.Where(e => e.EntityName == name && e.EntityKey == key
+                || e.EntityName == nameof(ApiGatewayCaller) && e.EntityKey.StartsWith(first)),
+            nameof(Partner) => query.Where(e => e.EntityName == name && e.EntityKey == key
+                || e.EntityName == nameof(ApiCredential) && e.EntityKey.EndsWith(last)),
+            nameof(Subscription) => query.Where(e => e.EntityName == name && e.EntityKey == key
+                || e.EntityName == "Subscription.Schedules#Schedule" && e.EntityKey.EndsWith(last)),
+            nameof(ScheduledJob) => query.Where(e => e.EntityName == name && e.EntityKey == key
+                || e.EntityName == "ScheduledJob.Schedules#Schedule" && e.EntityKey.EndsWith(last)),
+            _ => query.Where(e => e.EntityName == name && e.EntityKey == key),
+        };
+    }
+
+    /// <summary>
     /// Turns stored rows into models, resolving actor names in one query for the whole page rather
     /// than one per row.
     /// </summary>
@@ -83,10 +111,10 @@ public class Search(BitweenDbContext dbContext, RequestContext requestContext)
             .Where(id => id.HasValue).Select(id => id.Value).Distinct().ToList();
 
         var names = accountIds.Count == 0
-            ? new Dictionary<int, string>()
+            ? []
             : await dbContext.Set<Account>().AsNoTracking()
                 .Where(a => accountIds.Contains(a.Id))
-                .ToDictionaryAsync(a => a.Id, a => a.DisplayName);
+                .ToDictionaryAsync(a => a.Id, a => (a.DisplayName, IsService: a.Kind == AccountKind.Service));
 
         return rows.Select(e => new AuditEntryModel
         {
@@ -97,8 +125,9 @@ public class Search(BitweenDbContext dbContext, RequestContext requestContext)
             UserId = e.UserId,
             Via = e.Via,
             UserDisplayName = int.TryParse(e.UserId, out var accountId)
-                ? names.GetValueOrDefault(accountId)
+                ? names.GetValueOrDefault(accountId).DisplayName
                 : null,
+            ByServiceAccount = accountId != 0 && names.GetValueOrDefault(accountId).IsService,
             EntityName = e.EntityName,
             EntityKey = e.EntityKey,
             State = e.State,
