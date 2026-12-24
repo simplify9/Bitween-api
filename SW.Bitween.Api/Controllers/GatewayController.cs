@@ -194,10 +194,11 @@ public class GatewayController(
             return new CreatedCall(BadRequest(new { error = "SCHEMA_MISMATCH", errors = schemaFailed.Errors }));
         }
         if (checks.Where(c => !c.Passed).SelectMany(c => c.Errors).ToList() is { Count: > 0 } ruleErrors)
-        {
-            activity.Refused(gatewayApiName, "checks", 400, address);
-            return new CreatedCall(BadRequest(new { error = "CHECKS_FAILED", errors = ruleErrors }));
-        }
+            return ChecksFailed(ruleErrors);
+        // Read below, for the routes' conditions and its promoted properties: a body that is broken JSON
+        // or XML is the caller's to fix, not a fault of ours.
+        if (FilterService.WhyUnreadable(document, xchangeFile) is { } unreadable)
+            return ChecksFailed([$"The body can't be read: {unreadable}"]);
 
         // Every route for this caller whose condition the call meets runs - side by side, under the
         // call's one arrival. Only subscriptions of the caller's type: they read what it sends.
@@ -224,8 +225,17 @@ public class GatewayController(
         // Its validator is the caller's own check, so it is told now, as it always was. Other routes'
         // validators fail only their own delivery: one strict destination doesn't turn the call away.
         if (answering.Subscription is { ValidatorId: not null } answeringSubscription)
-            await xchangeService.RunValidator(answeringSubscription.ValidatorRef,
-                answeringSubscription.ValidatorProperties.ToDictionary().Fill(partner, globalAdapterValuesSet), xchangeFile);
+        {
+            try
+            {
+                await xchangeService.RunValidator(answeringSubscription.ValidatorRef,
+                    answeringSubscription.ValidatorProperties.ToDictionary().Fill(partner, globalAdapterValuesSet), xchangeFile);
+            }
+            catch (SWValidationException refused)
+            {
+                return ChecksFailed(refused.Validations.Select(v => $"{v.Key}: {v.Value}").ToList());
+            }
+        }
         var main = answering.Subscription ?? runs.FirstOrDefault().Subscription;
         if (main != null)
             Services.Metrics.DbCommandTally.Current?.AttributeTo(DateTime.UtcNow, main.Id, partner.Id);
@@ -340,6 +350,12 @@ public class GatewayController(
         }
 
         return new CreatedCall(null, xchangeId, waitResponse, apiGateway.FailureAnswer, answers.ErrorDetail, partner.Id);
+
+        CreatedCall ChecksFailed(List<string> errors)
+        {
+            activity.Refused(gatewayApiName, "checks", 400, address);
+            return new CreatedCall(BadRequest(new { error = "CHECKS_FAILED", errors }));
+        }
     }
 
     /// <summary>An answer the gateway sets: its status and body, or, with no body, 202 with the exchange id.</summary>
