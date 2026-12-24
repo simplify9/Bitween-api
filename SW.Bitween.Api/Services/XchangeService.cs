@@ -1669,7 +1669,7 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
             var subscription = await BitweenCache.SubscriptionByIdAsync(subscriptionId);
             if (subscription.PausedOn != null && !rehearsing)
             {
-                await CreateOnHoldXchange(subscription, inputFile, arrivalId: xchange.ArrivalId);
+                await CreateOnHoldXchange(subscription, inputFile, correlationId: xchange.CorrelationId, arrivalId: xchange.ArrivalId);
             }
             else
             {
@@ -1703,7 +1703,7 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
             var source = await SourceFor(subscription);
             if (subscription.PausedOn != null && !rehearsing)
             {
-                await CreateOnHoldXchange(subscription, inputFile, partnerId: hit.PartnerId, source: source,
+                await CreateOnHoldXchange(subscription, inputFile, partnerId: hit.PartnerId, correlationId: xchange.CorrelationId, source: source,
                     arrivalId: xchange.ArrivalId, routeId: hit.RouteId);
             }
             else
