@@ -164,11 +164,10 @@ namespace SW.Bitween.Resources.Subscriptions
         {
             foreach (var row in rows)
             {
-                row.References = StartupValuesFiller.ReferencesIn(
+                row.References = PartnerMappingRules.ReferencesIn(
                     new[] { row.HandlerProperties, row.MapperProperties, row.ReceiverProperties, row.ValidatorProperties }
-                        .Where(properties => properties != null)
-                        .SelectMany(properties => properties)
-                        .Select(property => property.Value));
+                        .Select(properties => properties?.Select(p => new KeyValuePair<string, string>(p.Key, p.Value)))
+                        .ToArray());
 
                 row.HandlerProperties = [];
                 row.MapperProperties = [];
