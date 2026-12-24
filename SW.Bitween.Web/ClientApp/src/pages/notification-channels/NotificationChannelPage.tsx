@@ -194,6 +194,9 @@ export function NotificationChannelPage({ isNew = false }: { isNew?: boolean }) 
     onSuccess: async (savedId) => {
       await queryClient.invalidateQueries({ queryKey: keys.notificationChannels.all });
       if (isNew) {
+        // The page stays mounted on its way to the saved channel, whose secrets come back hidden:
+        // with the typed ones kept, it opened saying "Unsaved changes" and wouldn't send a test.
+        setDraft(null);
         navigate(returnTo ? returnPath(returnTo, savedId, "channel") : `/settings/notification-channels/${savedId}`, {
           replace: true,
         });
