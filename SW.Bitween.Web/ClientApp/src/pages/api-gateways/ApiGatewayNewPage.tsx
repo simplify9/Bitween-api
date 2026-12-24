@@ -69,7 +69,8 @@ export function ApiGatewayNewPage() {
       description="What it is called, and the URL partners call. Its callers, checks and routes come next, here."
       missing={check.missing}
       error={refused.rest}
-      busy={create.isPending}
+      // Made, the page it moves to is still loading: another click would make a second one.
+      busy={create.isPending || create.isSuccess}
       onCreate={(then) => check.submit(() => create.mutate(then))}
     >
       <PanelSection title="The gateway" description="Its callers, checks and routes are added here once it is made.">

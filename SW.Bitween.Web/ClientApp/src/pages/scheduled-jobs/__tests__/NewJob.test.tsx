@@ -1,6 +1,6 @@
 import { screen } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
 
 // jsdom has neither, and the new job opens on its canvas, which uses both.
@@ -10,6 +10,12 @@ globalThis.ResizeObserver ??= class {
   unobserve() {}
   disconnect() {}
 } as unknown as typeof ResizeObserver;
+
+// The job's own page is a chunk of its own, and takes a moment to arrive the first time.
+vi.mock("../ScheduledJobPage", async (original) => {
+  await new Promise((done) => setTimeout(done, 300));
+  return original();
+});
 
 /**
  * A new scheduled job opens on its canvas before it exists, as a new gateway does: a name, the type it
@@ -66,9 +72,16 @@ describe("a new scheduled job", () => {
     await user.click(screen.getByRole("combobox", { name: "receiver adapter" }));
     await user.click(await screen.findByRole("option", { name: /NativeHttpReceiver|HTTP/ }));
     await user.type(await screen.findByLabelText(/^URL|^Url/), "https://acme.example/feed");
-    await user.click(screen.getByRole("button", { name: "Create" }));
+    const create = screen.getByRole("button", { name: "Create" });
+    await user.click(create);
 
+    // It is made, and its page still loads behind this one: a second click must not make a second job.
     await expect.poll(() => sent.length).toBe(1);
+    while (router.state.location.pathname === "/scheduled-jobs/new" || create.isConnected) {
+      await user.click(create);
+      await new Promise((done) => setTimeout(done, 5));
+    }
+    expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({
       name: "Acme pickup",
       documentId: 3,
