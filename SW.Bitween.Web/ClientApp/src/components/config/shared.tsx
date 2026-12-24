@@ -26,6 +26,7 @@ import {
   type MachineRun,
 } from "../../lib/auditSummary";
 import { DIRECT_TRIGGER, SUBSCRIPTION_TYPE_LABELS, namesSomething } from "./subscriptionLabels";
+import { useFailingSubscriptions } from "../metrics/useFailingSubscriptions";
 
 /**
  * A subscription's type. The two direct types read "Direct" with a quiet note on how they
@@ -386,11 +387,12 @@ export function WiredHealthBadge({
   rows: SubscriptionRow[];
   empty: string;
 }) {
+  const failingIds = useFailingSubscriptions();
   if (rows.length === 0) return <Badge tone="warn" title={empty}>{empty}</Badge>;
-  const failing = rows.filter((r) => r.consecutiveFailures > 0).length;
+  const failing = rows.filter((r) => r.consecutiveFailures > 0 || failingIds.has(r.id)).length;
   if (failing > 0)
     return (
-      <Badge tone="danger" title="At least one subscription behind this gateway has failing runs.">
+      <Badge tone="danger" title="Subscriptions behind this whose latest runs failed, or fewer than 90% of whose exchanges succeeded in the last 7 days.">
         {failing} failing
       </Badge>
     );
@@ -407,7 +409,7 @@ export function WiredHealthBadge({
       <Badge title="At least one subscription behind this gateway is disabled.">{disabled} disabled</Badge>
     );
   return (
-    <Badge tone="ok" title="Worst case across everything behind this gateway: none failing, paused or disabled.">
+    <Badge tone="ok" title="Nothing behind this is failing over the last 7 days, paused or disabled.">
       Healthy
     </Badge>
   );

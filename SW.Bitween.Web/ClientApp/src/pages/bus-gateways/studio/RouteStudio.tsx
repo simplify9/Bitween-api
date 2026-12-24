@@ -801,7 +801,7 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
         noPartner: kind.noPartner.card,
         ...kind.routeFacts?.(g, draft),
         ownMapping: r.ownMapping,
-        health: routeHealth(rowsById.get(r.subscriptionId)),
+        health: routeHealth(rowsById.get(r.subscriptionId), statsBySubscription.get(r.subscriptionId)?.status === "failing"),
         stats: statsBySubscription.get(r.subscriptionId) ?? null,
         dirty: routeEdit?.routeId === r.id && routeIsDirty,
         steps: {
