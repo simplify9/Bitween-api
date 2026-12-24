@@ -45,7 +45,13 @@ import {
   useMappingShortcuts,
   type MappingTarget,
 } from "./useMapping";
+import { useLeaveGuard } from "../../lib/useLeaveGuard";
 import { useMapperEditorServices } from "./editorServices";
+
+/** Its own component, because only the editor's own page has one: over a create page, that page guards. */
+function LeaveGuard({ dirty }: { dirty: boolean }) {
+  return useLeaveGuard(dirty).dialog;
+}
 
 /**
  * @param target What the editor reads and writes. Omitted, it takes the subscription in
@@ -186,14 +192,16 @@ function Editor({
 
   /** Leaving with rules that were never saved throws them away, so it is asked first. */
   const leave = () => {
+    // Its own page: LeaveGuard asks, as it does for the browser's Back, a link and a reload.
+    if (!onClose) return void navigate(`/subscriptions/${subscriptionId}`);
     if (!readOnly && dirty && !window.confirm("This mapping has changes that have not been saved. Leave anyway?"))
       return;
-    if (onClose) return onClose();
-    navigate(`/subscriptions/${subscriptionId}`);
+    onClose();
   };
 
   return (
     <SourceValuesContext.Provider value={sourceValues}>
+      {!onClose && !readOnly && <LeaveGuard dirty={dirty} />}
       <div className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-white">
         {/* ── Toolbar ───────────────────────────────────────────────────────────── */}
         <div className="flex flex-shrink-0 flex-wrap items-center gap-2 border-b border-ink-200 px-3 py-2">
