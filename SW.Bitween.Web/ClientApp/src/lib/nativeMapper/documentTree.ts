@@ -478,12 +478,34 @@ export function listPaths(root: DocumentNode | null): string[] {
   return out;
 }
 
+/** Every element that is there once and could repeat: not an attribute, not text, not the root. */
+export function singlePaths(root: DocumentNode | null): string[] {
+  if (!root) return [];
+  const out: string[] = [];
+  const walk = (node: DocumentNode) => {
+    if (node.kind === "list" || node.key.startsWith("@") || node.key === "#text") return;
+    if (node.path.includes(".")) out.push(node.path);
+    node.children.forEach(walk);
+  };
+  walk(root);
+  return out;
+}
+
 /** The item shape of the list at a path, for a list's field rules. */
 export function itemShapeAt(root: DocumentNode | null, path: string): DocumentNode[] {
   if (!root) return [];
   const found = findNode(root, path);
-  return found?.kind === "list" ? found.children : [];
+  if (found?.kind === "list") return found.children;
+  // An element there once, walked as a list of one: its contents, named relative to it.
+  if (found?.kind === "object" && path !== "") return found.children.map((c) => relativeTo(c, path.length + 1));
+  return [];
 }
+
+const relativeTo = (node: DocumentNode, cut: number): DocumentNode => ({
+  ...node,
+  path: node.path.slice(cut),
+  children: node.kind === "list" ? node.children : node.children.map((c) => relativeTo(c, cut)),
+});
 
 /**
  * What the rules inside a list read their paths against: one entry of the list at

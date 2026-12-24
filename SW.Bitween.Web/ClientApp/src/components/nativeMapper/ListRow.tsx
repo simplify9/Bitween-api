@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight, Repeat, Trash2 } from "lucide-react";
-import { listPaths, type DocumentNode } from "../../lib/nativeMapper/documentTree";
+import { listPaths, singlePaths, type DocumentNode } from "../../lib/nativeMapper/documentTree";
 import type { OutputListNode } from "../../lib/nativeMapper/outputTree";
 import { useMapperReadOnly, useRules, useRulesDispatch } from "../../lib/nativeMapper/rulesEditorHooks";
 import {
@@ -50,13 +50,16 @@ export function ListRow({
   const { list, errorKey } = node;
   const dispatch = useRulesDispatch();
   const readOnly = useMapperReadOnly();
-  const { ruleErrors, ai } = useRules();
+  const { ruleErrors, ai, rules } = useRules();
 
   const error = ruleErrors[errorKey];
   // As on a field row: what "Generate with AI" missed here, and whether it changed this list.
   const missed = ai?.byRow[errorKey];
   const flash = ai?.changed.includes(errorKey) ?? false;
   const listOptions = listPaths(scope);
+  // XML repeats a name to make a list, so an element that is there once may be one: the mapper walks
+  // it as a list of one. Listed apart, since the sample can't tell.
+  const singles = rules.sourceFormat === "xml" ? singlePaths(scope) : [];
 
   // Two separate things, which one chevron used to do at once: the left one folds
   // the list's own rules away, like an object's does; this one shows the list's
@@ -140,13 +143,14 @@ export function ListRow({
             // Not the same as choosing nothing: this list is exactly the entries
             // written into it, rather than one per entry of a source list.
             { value: NO_SOURCE_LIST, label: "- just the entries below -" },
-            ...(list.over !== undefined && !listOptions.includes(list.over)
+            ...(list.over !== undefined && !listOptions.includes(list.over) && !singles.includes(list.over)
               ? [{ value: encodeOver(list.over), label: list.over || "choose a list…" }]
               : []),
             ...listOptions.map((p) => ({
               value: encodeOver(p),
               label: p === "" ? "(the document)" : p,
             })),
+            ...singles.map((p) => ({ value: encodeOver(p), label: `${p} (once in the sample)` })),
           ]}
         />
 
