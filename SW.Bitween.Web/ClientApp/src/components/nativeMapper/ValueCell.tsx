@@ -122,7 +122,7 @@ export function ValueCell({
               meansWholeEntry ? "placeholder:text-ink-700" : ""
             }`}
             aria-label="Source field"
-            placeholder={meansWholeEntry ? emptyPathLabel : "order.customer"}
+            placeholder={meansWholeEntry ? emptyPathLabel : "choose a field…"}
             title={
               meansWholeEntry
                 ? `Empty means ${emptyPathLabel}. Type a path to read a field of it instead.`

@@ -98,7 +98,7 @@ function Editor({
   const navigate = useNavigate();
   const resolved: MappingTarget = target ?? { kind: "subscription", subscriptionId };
 
-  const { rules, sourceSample, selectedId, hoveredPath, loadError, dirty, match, testPartnerId } =
+  const { rules, sourceSample, selectedId, hoveredPath, loadError, dirty, match, testPartnerId, past, future } =
     useRules();
   const dispatch = useRulesDispatch();
 
@@ -289,18 +289,20 @@ function Editor({
                 <button
                   type="button"
                   onClick={() => dispatch({ type: "UNDO" })}
+                  disabled={past.length === 0}
                   title="Undo"
                   aria-label="Undo"
-                  className="rounded p-1.5 text-ink-500 hover:bg-ink-50"
+                  className="rounded p-1.5 text-ink-500 hover:bg-ink-50 disabled:opacity-30"
                 >
                   <Undo2 size={14} />
                 </button>
                 <button
                   type="button"
                   onClick={() => dispatch({ type: "REDO" })}
+                  disabled={future.length === 0}
                   title="Redo"
                   aria-label="Redo"
-                  className="rounded p-1.5 text-ink-500 hover:bg-ink-50"
+                  className="rounded p-1.5 text-ink-500 hover:bg-ink-50 disabled:opacity-30"
                 >
                   <Redo2 size={14} />
                 </button>
@@ -364,7 +366,7 @@ function Editor({
               ? preview
                 ? "Paste a document on the left to see what this mapping makes of it."
                 : "Read only. Paste a document on the left to see which of its fields the rules read."
-              : sourcePaths.length === 0
+              : sourcePaths.length === 0 && sample.root?.kind !== "list"
               ? "Paste a sample document to see the fields you can map."
               : selectedId
                 ? "Drag a source field onto a rule, or click one to fill the selected rule."
@@ -571,19 +573,24 @@ function TestPartnerSelect({
   return (
     <label className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] text-ink-500">
       Preview as
-      <Select
-        className="h-8 w-44 text-xs"
-        aria-label="Preview as partner"
-        value={value === null ? "" : String(value)}
-        onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
-        options={[
-          { value: "", label: "no partner" },
-          ...(partners ?? []).map((p) => ({
-            value: String(p.id),
-            label: `${p.name} · ${p.propertyKeys.length} properties`,
-          })),
-        ]}
-      />
+      {/* The box gives the width: a select on its own is as wide as its longest option. */}
+      <span className="w-44">
+        <Select
+          className="h-8 text-xs"
+          aria-label="Preview as partner"
+          value={value === null ? "" : String(value)}
+          onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
+          options={[
+            { value: "", label: "no partner" },
+            ...[...(partners ?? [])]
+              .sort((a, b) => a.name.localeCompare(b.name))
+              .map((p) => ({
+                value: String(p.id),
+                label: `${p.name} · ${p.propertyKeys.length} properties`,
+              })),
+          ]}
+        />
+      </span>
     </label>
   );
 }
@@ -619,7 +626,11 @@ function CsvControls({
           aria-label={`${side} delimiter`}
           value={options.delimiter}
           onChange={(e) => onChange({ ...options, delimiter: e.target.value })}
-          options={CSV_DELIMITERS}
+          options={
+            CSV_DELIMITERS.some((d) => d.value === options.delimiter)
+              ? CSV_DELIMITERS
+              : [...CSV_DELIMITERS, { value: options.delimiter, label: options.delimiter }]
+          }
         />
       </SettingRow>
       <label

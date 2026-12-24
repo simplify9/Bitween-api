@@ -162,6 +162,14 @@ export function ListRow({
             {describeCondition(list.where)}
           </span>
         )}
+        {list.first && (
+          <span
+            className="flex-shrink-0 rounded bg-warn-100 px-1 text-[10px] text-warn-700"
+            title="Writes the first entry itself, not a list. Set in the rules' JSON or by Generate with AI."
+          >
+            first only
+          </span>
+        )}
         {list.item && (
           <span
             className="flex-shrink-0 rounded bg-warn-100 px-1 text-[10px] text-warn-700"

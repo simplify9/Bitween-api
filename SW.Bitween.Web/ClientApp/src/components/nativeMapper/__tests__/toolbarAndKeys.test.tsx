@@ -13,8 +13,10 @@ import {
   expectSent,
   fill,
   mapperBackend,
+  openEditor,
   openWithSample,
   suggestionsFor,
+  withFormats,
 } from "./editorHarness";
 
 /**
@@ -186,5 +188,22 @@ describe("the toolbar and the keyboard", { timeout: 20000 }, () => {
     await user.click(within(dialog).getByRole("button", { name: "Stay on this page" }));
     expect(router.state.location.pathname).toBe(`/subscriptions/${SUBSCRIPTION_ID}/mapper`);
     expect(screen.getByRole("textbox", { name: "Output field name" })).toHaveValue("customer");
+  });
+
+  it("starts a first mapping in the format its information type holds", async () => {
+    const backend = mapperBackend();
+    const { user } = await openEditor({
+      ...backend,
+      handlers: [
+        http.get(apiPath("/documents/3"), () =>
+          HttpResponse.json({ id: 3, name: "Order", documentFormat: "Xml", promotedProperties: [], usedByCount: 1 }),
+        ),
+        ...backend.handlers,
+      ],
+    });
+
+    await withFormats(user, async () => expect(screen.getByLabelText("From format")).toHaveValue("xml"));
+    expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 });
