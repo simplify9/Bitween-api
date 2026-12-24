@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Net.Http.Json;
 using System.Threading.Tasks;
@@ -51,5 +52,21 @@ public class AuditTests(HttpFixture fixture)
         var partner = await Api.Json(await admin.GetAsync($"/api/audit?entityName=Partner&entityKey={partnerId}"));
         Assert.Contains(partner["result"]!.AsArray(), r => (string)r!["entityName"]! == "ApiCredential");
         Assert.All(partner["result"]!.AsArray(), r => Assert.Equal(partnerId.ToString(), ((string)r!["entityKey"]!).Split('|')[^1]));
+    }
+
+    [Fact]
+    public async Task A_rename_records_the_name_and_nothing_that_stayed_the_same()
+    {
+        using var admin = await fixture.AdminAsync();
+        var name = Api.Unique("Renamed partner");
+        var id = await Api.CreateAsync(admin, "/api/partners", new { name });
+        await Api.Json(await admin.PostAsJsonAsync($"/api/partners/{id}", new
+        {
+            name = name + " 2", adapterProperties = new { }, secretProperties = Array.Empty<string>(),
+        }));
+
+        var trail = await Api.Json(await admin.GetAsync($"/api/audit?entityName=Partner&entityKey={id}"));
+        var renamed = trail["result"]!.AsArray().Single(r => (string?)r!["state"] == "Modified")!;
+        Assert.Equal(["Name"], renamed["changes"]!.AsObject().Select(c => c.Key));
     }
 }
