@@ -547,6 +547,8 @@ export const gatewayMethods = {
       inactive: changes.inactive,
       dataSourceId,
       endpoint,
+      // They belong to the source they were set for, and nothing here edits them.
+      endpointProperties: dataSourceId === (current.dataSourceId ?? null) ? (current.endpointProperties ?? {}) : {},
     });
     return {
       id,

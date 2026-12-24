@@ -75,6 +75,34 @@ describe("a bus gateway's page", () => {
   });
 });
 
+describe("saving a bus gateway", () => {
+  it("sends back the endpoint settings it can't show, so a rename doesn't wipe them", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const onBroker = {
+      ...gateway(1, "Label distribution"),
+      dataSourceId: 4,
+      dataSourceName: "Acme broker",
+      endpoint: "labels",
+      endpointProperties: { Prefetch: "5" },
+    };
+    const { user } = renderApp("/bus-gateways/1", {
+      handlers: [
+        http.get(apiPath("/busgateways/1"), () => HttpResponse.json(onBroker)),
+        http.post(apiPath("/busgateways/1"), async ({ request }) => {
+          bodies.push((await request.json()) as Record<string, unknown>);
+          return new HttpResponse(null, { status: 204 });
+        }),
+        ...handlers(),
+        ...["/apigateways", "/xchanges"].map((p) => http.get(apiPath(p), () => HttpResponse.json(noRows))),
+      ],
+    });
+    await user.type(await screen.findByDisplayValue("Label distribution"), " 2");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toMatchObject({ name: "Label distribution 2", endpoint: "labels", endpointProperties: { Prefetch: "5" } });
+  });
+});
+
 describe("a bus gateway's canvas", () => {
   /** RawBusGatewayRoute: a named route on an array path, and one with no name. */
   const routes = [
