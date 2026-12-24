@@ -666,7 +666,7 @@ export function RetryGroupPage({ isNew = false }: { isNew?: boolean }) {
             <p className="mr-auto text-[13px] text-ink-500">Saving writes the policy straight away.</p>
             <StillNeeds missing={check.missing} />
             <Button onClick={() => leave(() => navigate(back, { replace: true }))}>Cancel</Button>
-            <Button variant="primary" busy={write.isPending} disabled={!dirty} onClick={save}>
+            <Button variant="primary" busy={write.isPending || write.isSuccess} disabled={!dirty} onClick={save}>
               {isNew ? "Add group" : "Save group"}
             </Button>
           </div>

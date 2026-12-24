@@ -72,7 +72,8 @@ export function BusGatewayNewPage() {
       description="What it is called, and the information type it listens for. Where it listens and its routes come next, here."
       missing={check.missing}
       error={create.error?.message}
-      busy={create.isPending}
+      // Made, the page it moves to is still loading: another click would make a second one.
+      busy={create.isPending || create.isSuccess}
       onCreate={(then) => check.submit(() => create.mutate(then))}
     >
       <PanelSection title="The gateway" description="Where it listens and its routes are set here once it is made.">

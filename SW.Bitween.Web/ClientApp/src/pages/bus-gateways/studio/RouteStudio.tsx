@@ -1402,7 +1402,7 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
             <Button
               size="sm"
               variant="primary"
-              busy={save.isPending}
+              busy={save.isPending || (isNew && save.isSuccess)}
               disabled={missing.length > 0}
               onClick={() => save.mutate()}
             >

@@ -125,7 +125,8 @@ export function NewScheduledJobPage() {
       description="What it reads, where from and when. Its routes - where each item goes and what it runs - come next, here."
       missing={check.missing}
       error={create.error?.message}
-      busy={create.isPending}
+      // Made, the page it moves to is still loading: another click would make a second one.
+      busy={create.isPending || create.isSuccess}
       onCreate={(then) => check.submit(() => create.mutate(then))}
     >
       <PanelSection title="The job" description="Its routes are added here once it is made.">
