@@ -1,3 +1,4 @@
+using System;
 using System.Data;
 using System.Linq;
 using Newtonsoft.Json.Linq;
@@ -25,7 +26,10 @@ public class JsonExchangePayloadReader : IExchangePayloadReader
         if (string.IsNullOrEmpty(data))
             return;
 
-        if (data.StartsWith("["))
+        // White space may come before the bracket: it is the same document. A byte-order mark is let
+        // through to the parser, which refuses it, as it always did.
+        var opens = data.AsSpan().TrimStart(" \t\r\n\uFEFF");
+        if (opens.StartsWith("["))
         {
             if (shared != null && shared.TryGet(ParseProfiles.Defaults, data, out var tree) && tree is JArray array)
                 _docArray = array;
@@ -36,7 +40,7 @@ public class JsonExchangePayloadReader : IExchangePayloadReader
             }
         }
 
-        if (data.StartsWith("{"))
+        if (opens.StartsWith("{"))
         {
             if (shared != null && shared.TryGet(ParseProfiles.Defaults, data, out var tree) && tree is JObject obj)
                 _doc = obj;
