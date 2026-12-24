@@ -1,8 +1,12 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
+import { apiPath } from "../../../__tests__/support/renderApp";
+import { server } from "../../../__tests__/support/server";
 import type { MappingRules } from "../../../lib/nativeMapper/types";
 import {
   PARTNER,
+  SUBSCRIPTION_ID,
   addNamedRule,
   addPathRule,
   expectPreview,
@@ -131,5 +135,56 @@ describe("the toolbar and the keyboard", { timeout: 20000 }, () => {
     // cases, so fixing a mistyped name meant undoing a change somewhere else entirely.
     expect(screen.getAllByRole("textbox", { name: "Output field name" })).toHaveLength(1);
     expect(screen.getByRole("combobox", { name: "Source field" })).toHaveValue("order.customer");
+  });
+
+  it("keeps the partner previewed as and the undo history when it saves", async () => {
+    const backend = mapperBackend({ preview: customerPreview });
+    const { user } = await openWithSample(backend);
+    await addPathRule(user, "customer", "order.customer");
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Preview as partner" }),
+      await screen.findByRole("option", { name: `${PARTNER.name} · 2 properties` }),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Saved")).toBeVisible();
+    await waitFor(() => expect(backend.lastPreview()?.partnerId).toBe(PARTNER.id));
+
+    await user.click(screen.getByText("Output", { exact: true }));
+    await user.keyboard("{Control>}z{/Control}");
+    expect(screen.getByRole("combobox", { name: "Source field" })).toHaveValue("");
+  });
+
+  it("keeps what is typed while a save is on its way, still to be saved", async () => {
+    const backend = mapperBackend({ preview: customerPreview });
+    const { user } = await openWithSample(backend);
+    await addPathRule(user, "customer", "order.customer");
+
+    let answer = () => {};
+    server.use(
+      http.post(apiPath(`/subscriptions/${SUBSCRIPTION_ID}`), async () => {
+        await new Promise<void>((resolve) => (answer = resolve));
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await fill(user, screen.getByRole("textbox", { name: "Output field name" }), "buyer");
+    answer();
+
+    expect(await screen.findByText("Saved")).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Output field name" })).toHaveValue("buyer");
+    expect(await screen.findByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
+  it("asks before the browser's Back drops unsaved rules", async () => {
+    const { user, router } = await openWithSample(mapperBackend({ preview: customerPreview }));
+    await addPathRule(user, "customer", "order.customer");
+
+    void router.navigate("/subscriptions");
+
+    const dialog = await screen.findByRole("dialog", { name: "Leave without saving?" });
+    await user.click(within(dialog).getByRole("button", { name: "Stay on this page" }));
+    expect(router.state.location.pathname).toBe(`/subscriptions/${SUBSCRIPTION_ID}/mapper`);
+    expect(screen.getByRole("textbox", { name: "Output field name" })).toHaveValue("customer");
   });
 });

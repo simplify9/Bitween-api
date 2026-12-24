@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api";
 import { keys } from "../../api/queryKeys";
 import { useRules, useRulesDispatch } from "../../lib/nativeMapper/rulesEditorHooks";
+import type { RulesEditorState } from "../../lib/nativeMapper/rulesReducer";
 import { loadMapping, saveMapping, toWire } from "../../lib/nativeMapper/serialize";
 import { NATIVE_MAPPER_ID } from "../../lib/nativeMapper/types";
 import type { SourceDocument } from "../config/sourceValues";
@@ -41,6 +42,7 @@ export type MappingTarget =
 /** Loads the target's rules into the editor, and clears them when the target changes. */
 export function useMappingLoader(target: MappingTarget) {
   const dispatch = useRulesDispatch();
+  const { rules, sourceSample, targetSample, dirty } = useRules();
   const subscriptionId = target.kind === "subscription" ? target.subscriptionId : 0;
   const { data } = useQuery({
     queryKey: keys.subscriptions.detail(subscriptionId),
@@ -48,16 +50,22 @@ export function useMappingLoader(target: MappingTarget) {
     enabled: Boolean(subscriptionId),
   });
 
-  // The subscription whose data we are waiting for. Without this, switching
-  // subscriptions quickly can land the first one's rules in the second one's editor.
-  const awaiting = useRef<number | null>(null);
+  // Whose rules are in the editor. The subscription is read again after every save, and whenever
+  // something else refreshes it. Loading it again each time threw away what had been typed since,
+  // the undo history and the partner picked for the preview, so it is loaded again only when it
+  // holds other rules than the editor and nothing here is unsaved.
+  const loadedFor = useRef<number | null>(null);
+  const keep = (stored: Record<string, string>) => {
+    if (dirty) return true;
+    const theirs = loadMapping(stored);
+    const written = JSON.stringify(saveMapping(theirs.rules, theirs.sourceSample, theirs.targetSample));
+    return !theirs.error && written === JSON.stringify(saveMapping(rules, sourceSample, targetSample));
+  };
 
   useEffect(() => {
-    awaiting.current = subscriptionId || null;
-  }, [subscriptionId]);
-
-  useEffect(() => {
-    if (!data || awaiting.current !== subscriptionId) return;
+    if (!data || !subscriptionId || data.id !== subscriptionId) return;
+    if (loadedFor.current === subscriptionId && keep(data.mapperProperties)) return;
+    loadedFor.current = subscriptionId;
     const loaded = loadMapping(data.mapperProperties);
     dispatch({
       type: "LOAD",
@@ -66,6 +74,8 @@ export function useMappingLoader(target: MappingTarget) {
       targetSample: loaded.targetSample,
       error: loaded.error,
     });
+    // Asked only when the stored rules arrive, not on every keystroke.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, subscriptionId, dispatch]);
 
   // A draft has its rules already - nothing to wait for. Loaded once rather than on
@@ -181,6 +191,8 @@ export function useMappingSave(target: MappingTarget) {
   // Saving switches the subscription to this mapper as well as storing the rules, so a
   // mapping built in the other editor is replaced rather than kept alongside. Worth
   // asking first: a template someone wrote by hand exists nowhere else once it is gone,
+type SentMapping = Pick<RulesEditorState, "rules" | "sourceSample" | "targetSample">;
+
   // and reaching this editor no longer requires having saved the switch deliberately.
   //
   // A draft is asked the same question about the same thing - its own mapper slot, which
@@ -197,13 +209,13 @@ export function useMappingSave(target: MappingTarget) {
       : null;
 
   const mutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (sent: SentMapping) =>
       api.updateSubscription(subscriptionId, {
         mapperId: NATIVE_MAPPER_ID,
-        mapperProperties: saveMapping(rules, sourceSample, targetSample),
+        mapperProperties: saveMapping(sent.rules, sent.sourceSample, sent.targetSample),
       }),
-    onSuccess: () => {
-      dispatch({ type: "SAVED" });
+    onSuccess: (_, sent) => {
+      dispatch({ type: "SAVED", ...sent });
       setJustSaved(true);
       setTimeout(() => setJustSaved(false), 2000);
       return queryClient.invalidateQueries({
@@ -228,7 +240,7 @@ export function useMappingSave(target: MappingTarget) {
     } finally {
       setDraftSaving(false);
     }
-    dispatch({ type: "SAVED" });
+    dispatch({ type: "SAVED", rules, sourceSample, targetSample });
     setJustSaved(true);
     setTimeout(() => setJustSaved(false), 2000);
   }, [onSaveDraft, rules, sourceSample, targetSample, dispatch]);
@@ -236,11 +248,11 @@ export function useMappingSave(target: MappingTarget) {
   // Resolves either way. The failure is shown from `saveError`, so a rejection here
   // would only ever become an unhandled one - every caller fires this and moves on.
   const saveSubscription = useCallback(
-    () => mutation.mutateAsync().then(
+    () => mutation.mutateAsync({ rules, sourceSample, targetSample }).then(
       () => undefined,
       () => undefined,
     ),
-    [mutation],
+    [mutation, rules, sourceSample, targetSample],
   );
 
   return {

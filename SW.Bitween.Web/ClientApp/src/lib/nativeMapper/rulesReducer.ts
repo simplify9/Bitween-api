@@ -131,7 +131,8 @@ export type RulesEditorAction =
   | { type: "SET_SEARCH_SOURCE"; text: string }
   | { type: "SET_SEARCH_TARGET"; text: string }
   | { type: "PREVIEW_RESULT"; output: string | null; ruleErrors: Record<string, string>; error: string | null }
-  | { type: "SAVED" }
+  /** What was sent: anything changed while it was on its way is still unsaved. */
+  | { type: "SAVED"; rules: EditorRules; sourceSample: string; targetSample: string }
   | { type: "UNDO" }
   | { type: "REDO" };
 
@@ -542,7 +543,10 @@ export function rulesEditorReducer(
         break;
 
       case "SAVED":
-        draft.dirty = false;
+        draft.dirty =
+          state.rules !== action.rules ||
+          state.sourceSample !== action.sourceSample ||
+          state.targetSample !== action.targetSample;
         break;
 
       case "UNDO": {
