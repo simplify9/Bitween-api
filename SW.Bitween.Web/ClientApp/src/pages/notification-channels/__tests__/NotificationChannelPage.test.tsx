@@ -205,6 +205,21 @@ describe("a saved notification channel", () => {
     expect(within(held).queryByText("Failed")).toBeNull();
   });
 
+  it("opens the channel just created with nothing left to save, ready to test", async () => {
+    const { user, router } = renderApp("/settings/notification-channels/new", {
+      handlers: [...handlers, http.post(apiPath("/notificationchannels"), () => HttpResponse.json(5))],
+    });
+
+    await user.type(await screen.findByLabelText("Channel name"), "Ops Teams");
+    await user.click(screen.getByRole("radio", { name: /Microsoft Teams/ }));
+    await user.type(await screen.findByLabelText(/webhook/i), "https://teams.acme.test/hook");
+    await user.click(screen.getByRole("button", { name: "Create channel" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/settings/notification-channels/5"));
+    expect(await screen.findByRole("button", { name: /Send a test message/ })).toBeEnabled();
+    expect(screen.queryByText("Unsaved changes")).toBeNull();
+  });
+
   it("sends a test message and says why it didn't arrive", async () => {
     const { user } = renderApp("/settings/notification-channels/5", {
       handlers: [
