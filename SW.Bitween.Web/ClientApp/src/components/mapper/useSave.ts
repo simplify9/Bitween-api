@@ -11,6 +11,7 @@ import {
 } from "../../lib/mapping/mappingEditorActions";
 import { NATIVE_JSON_MAPPER_ID, type ValidationError, type KeyValuePair } from "../../lib/mapping/types";
 import { generateScriban, parseScriban, resolveParentArrayIds } from "../../lib/mapping/scribanGenerator";
+import { getFullTargetPrefix } from "../../lib/mapping/mappingTreeUtils";
 import { kvpsToRecord, useValuesSetMap } from "./data";
 import { keys } from "../../api/queryKeys";
 
@@ -19,6 +20,8 @@ import { keys } from "../../api/queryKeys";
 export interface UseSaveResult {
   isSaving: boolean;
   saveSuccess: boolean;
+  /** Why the last save didn't happen. */
+  saveError: string | null;
   handleValidate: () => void;
   handleSave: () => Promise<void>;
   handleModeChange: (newMode: "visual" | "manual") => void;
@@ -49,13 +52,19 @@ export function useSave(subscriptionId: number): UseSaveResult {
   });
   const isSaving = saveMapper.isPending;
   const [saveSuccess, setSaveSuccess] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const valuesSetMap = useValuesSetMap();
 
   // ── Validate ───────────────────────────────────────────────────────────────
 
   const handleValidate = useCallback(() => {
     const errors: ValidationError[] = [];
+    // A field inside a list that an array mapping writes is that mapping's, not one left unassigned.
+    const lists = arrayMappings
+      .filter((am) => am.isRootOutput || am.target)
+      .map((am) => (am.isRootOutput ? "[*]." : `${getFullTargetPrefix(am.id, arrayMappings)}[*].`));
     for (const m of fieldMappings) {
+      if (lists.some((prefix) => m.target.startsWith(prefix))) continue;
       if (!m.target.trim()) {
         errors.push({ type: "error", message: `Mapping has no target field`, path: m.id });
       }
@@ -124,8 +133,25 @@ export function useSave(subscriptionId: number): UseSaveResult {
 
   const handleSave = useCallback(async () => {
     handleValidate();
-    await persistSave();
-  }, [handleValidate, persistSave]);
+    setSaveError(null);
+    try {
+      // A template that can't be read fails every exchange, so it isn't stored. The preview reads it
+      // the way an exchange does; when the preview itself isn't there, the save goes on without it.
+      const checked =
+        mode === "manual" && manualTemplate
+          ? await api
+              .previewMapping({ scribanTemplate: manualTemplate, inputJson: inputJson.trim() || "{}", partnerId: selectedPartnerId })
+              .catch(() => null)
+          : null;
+      if (checked?.error?.startsWith("Template parse error")) {
+        setSaveError(`Not saved. ${checked.error}`);
+        return;
+      }
+      await persistSave();
+    } catch (e) {
+      setSaveError(`Not saved. ${e instanceof Error ? e.message : "The mapping couldn't be saved."}`);
+    }
+  }, [handleValidate, persistSave, mode, manualTemplate, inputJson, selectedPartnerId]);
 
   // ── Mode change (syncs Manual ↔ Visual template) ───────────────────────────
 
@@ -156,5 +182,5 @@ export function useSave(subscriptionId: number): UseSaveResult {
     [mode, isManualDirty, manualTemplate, fieldMappings, arrayMappings, valuesSetMap, outputJson, dispatch]
   );
 
-  return { isSaving, saveSuccess, handleValidate, handleSave, handleModeChange };
+  return { isSaving, saveSuccess, saveError, handleValidate, handleSave, handleModeChange };
 }

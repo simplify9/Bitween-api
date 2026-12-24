@@ -29,6 +29,7 @@ import { buildMappingTree, getFullTargetPrefix } from "../../lib/mapping/mapping
 import { useMappingEditorLoader } from "./useMappingEditorLoader";
 import { useKeyboardShortcuts } from "./useKeyboardShortcuts";
 import { useSave } from "./useSave";
+import { useLeaveGuard } from "../../lib/useLeaveGuard";
 
 // ─── MappingEditor (provider wrapper) ────────────────────────────────────────
 
@@ -52,14 +53,18 @@ const MappingEditorInner: React.FC = () => {
     editingArrayId,
     searchInput,
     searchOutput,
+    past,
+    isManualDirty,
   } = useMappingEditorState();
   const { id } = useParams<{ id: string }>();
   const subscriptionId = Number(id);
 
   // ── Hooks ───────────────────────────────────────────────────────────────────
   useMappingEditorLoader(subscriptionId);
-  const { isSaving, saveSuccess, handleValidate, handleSave, handleModeChange } = useSave(subscriptionId);
+  const { isSaving, saveSuccess, saveError, handleValidate, handleSave, handleModeChange } = useSave(subscriptionId);
   useKeyboardShortcuts(() => void handleSave());
+  // Saving reads the subscription again, which empties both.
+  const { dialog: leaveDialog } = useLeaveGuard(past.length > 0 || isManualDirty);
 
   const [jsonAreaHeight, setJsonAreaHeight] = useState(96); // px - both panels share this
   const srcTextareaRef = useRef<HTMLTextAreaElement>(null);
@@ -166,6 +171,7 @@ const MappingEditorInner: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-[40] bg-white flex flex-col overflow-hidden">
+      {leaveDialog}
       <MappingEditorToolbar
         subscriptionId={subscriptionId}
         isSaving={isSaving}
@@ -174,6 +180,11 @@ const MappingEditorInner: React.FC = () => {
         handleValidate={handleValidate}
         handleSave={() => void handleSave()}
       />
+      {saveError && (
+        <p role="alert" className="flex-shrink-0 border-b border-danger-100 bg-danger-50 px-4 py-2 text-xs text-danger-700">
+          {saveError}
+        </p>
+      )}
 
       {/* ── Main content ─────────────────────────────────────────────────────── */}
       {isManualMode ? (
