@@ -144,7 +144,18 @@ function ApiGatewayPanels({
         </div>
       )}
       {section === "refused" && <GatewayRejections gatewayId={g.id} />}
-      {section === "history" && <HistoryCard entityName="ApiGateway" entityKey={g.id} />}
+      {section === "history" && (
+        <HistoryCard
+          entityName="ApiGateway"
+          entityKey={g.id}
+          description="Its settings and its callers. A route's changes are on the route's own History."
+          subjectOf={(e) =>
+            e.entityName === "ApiGatewayCaller"
+              ? `Caller ${g.callers.find((c) => String(c.partnerId) === e.entityKey.split("|")[1])?.partnerName ?? "since removed"}`
+              : undefined
+          }
+        />
+      )}
       {section === "versions" && (
         <EntryVersionsPanel
           entryKind="apiGateway"

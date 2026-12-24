@@ -35,4 +35,21 @@ public class AuditTests(HttpFixture fixture)
         Assert.Equal(renamed, (string)rename["new"]!);
         Assert.All(rows, r => Assert.False(string.IsNullOrEmpty((string?)r!["userDisplayName"]), "who made the change"));
     }
+
+    [Fact]
+    public async Task One_record_s_history_holds_the_rows_saved_as_part_of_it()
+    {
+        var (admin, _, gatewayId, partnerId, _) = await Api.GatewayAsync(fixture);
+        await Api.SetKeysAsync(admin, partnerId, ("primary", await Api.NewKeyAsync(admin)));
+
+        // A caller added to a gateway, and a key given to a partner, used to be in neither's history.
+        var gateway = await Api.Json(await admin.GetAsync($"/api/audit?entityName=ApiGateway&entityKey={gatewayId}"));
+        Assert.Contains(gateway["result"]!.AsArray(), r => (string)r!["entityName"]! == "ApiGatewayCaller"
+                                                          && (string)r["entityKey"]! == $"{gatewayId}|{partnerId}");
+        Assert.All(gateway["result"]!.AsArray(), r => Assert.Equal(gatewayId.ToString(), ((string)r!["entityKey"]!).Split('|')[0]));
+
+        var partner = await Api.Json(await admin.GetAsync($"/api/audit?entityName=Partner&entityKey={partnerId}"));
+        Assert.Contains(partner["result"]!.AsArray(), r => (string)r!["entityName"]! == "ApiCredential");
+        Assert.All(partner["result"]!.AsArray(), r => Assert.Equal(partnerId.ToString(), ((string)r!["entityKey"]!).Split('|')[^1]));
+    }
 }

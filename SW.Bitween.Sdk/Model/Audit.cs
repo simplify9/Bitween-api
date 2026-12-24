@@ -44,6 +44,9 @@ public class AuditEntryModel
     /// </summary>
     public string? UserDisplayName { get; set; }
 
+    /// <summary>A service account made the change, not a member.</summary>
+    public bool ByServiceAccount { get; set; }
+
     /// <summary>What the change came through, when not the account's own session: <c>Claude via MCP</c>, say.</summary>
     public string? Via { get; set; }
 
