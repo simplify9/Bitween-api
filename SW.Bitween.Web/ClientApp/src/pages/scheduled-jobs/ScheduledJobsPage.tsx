@@ -377,7 +377,7 @@ export function ScheduledJobsPage() {
                     {j.schedules.length ? schedulesSummary(j.schedules) : "Not scheduled"}
                   </span>
                   <span className="block text-xs text-ink-500">
-                    {j.nextReceiveOn ? `next ${timeUntil(j.nextReceiveOn)} · ${formatDateTime(j.nextReceiveOn)}` : "no next run"}
+                    {j.nextReceiveOn ? `next ${timeUntil(j.nextReceiveOn)} · ${formatDateTime(j.nextReceiveOn)}` : j.inactive ? "switched off" : "no next run"}
                   </span>
                 </>
               ),
