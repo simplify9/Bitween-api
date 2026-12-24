@@ -767,6 +767,50 @@ public class PostgreSqlAdapterTests : IClassFixture<PostgreSqlDbFixture>
         ["ReceiveBatchSize"] = "5"
     };
 
+    /// <summary>
+    /// Nothing runs a statement here: a quiet source used to go on saying Connected after its
+    /// database stopped, and Disconnected after it came back.
+    /// </summary>
+    [SkippableFact]
+    public async Task A_quiet_source_says_when_its_database_stops_answering_and_when_it_is_back()
+    {
+        await AdapterAsync();
+        async Task AllowAsync(bool allowed)
+        {
+            await using var admin = new Npgsql.NpgsqlConnection(
+                _postgres.AdminConnectionString.Replace($"Database={_postgres.Database}", "Database=postgres"));
+            await admin.OpenAsync();
+            await using var command = admin.CreateCommand();
+            command.CommandText = $"alter database {_postgres.Database} with allow_connections {allowed};"
+                + $"select pg_terminate_backend(pid) from pg_stat_activity where datname = '{_postgres.Database}'";
+            await command.ExecuteNonQueryAsync();
+        }
+
+        async Task<bool> SaysAsync(params string[] states)
+        {
+            for (var i = 0; i < 70; i++)
+            {
+                var status = Host.Describe().Single(h => h.InstanceKey == _dataSourceId.ToString()
+                                                         && h.AdapterId == BusAdapters.PostgreSql);
+                if (states.Contains(status.ReportedState)) return true;
+                await Task.Delay(1000);
+            }
+            return false;
+        }
+
+        Assert.True(await SaysAsync("Connected", "Idle"));
+        try
+        {
+            await AllowAsync(false);
+            Assert.True(await SaysAsync("Disconnected"), "still said it was connected");
+        }
+        finally
+        {
+            await AllowAsync(true);
+        }
+        Assert.True(await SaysAsync("Connected", "Idle"), "still said it was disconnected");
+    }
+
     async Task StartAdapterAsync()
     {
         var spec = new AdapterSpec

@@ -45,12 +45,17 @@ public abstract partial class DbResidentAdapterBase : IResidentAdapter, IInfolin
     DbCapabilities capabilities;
     CancellationTokenSource stopping;
     Timer cursorSweeper;
+    Timer probe;
+    int probing, inUse;
 
     long executed, failed, rowsRead, rowsWritten;
     long totalElapsedMs;
     DateTimeOffset? lastStatementOn;
     string lastError;
     volatile string state = "Starting";
+
+    /// <summary>How often a quiet connection is asked whether the database is still there.</summary>
+    static readonly TimeSpan ProbeEvery = TimeSpan.FromSeconds(15);
 
     readonly ConcurrentDictionary<string, OpenCursor> cursors = new();
 
@@ -127,6 +132,7 @@ public abstract partial class DbResidentAdapterBase : IResidentAdapter, IInfolin
 
         var sweep = TimeSpan.FromSeconds(Math.Max(5, Options.CursorIdleTimeoutSeconds / 2));
         cursorSweeper = new Timer(_ => SweepCursors(), null, sweep, sweep);
+        probe = new Timer(_ => _ = ProbeAsync(), null, ProbeEvery, ProbeEvery);
     }
 
     public virtual Task StopAsync(CancellationToken cancellationToken)
@@ -134,6 +140,7 @@ public abstract partial class DbResidentAdapterBase : IResidentAdapter, IInfolin
         state = "Draining";
         stopping?.Cancel();
         cursorSweeper?.Dispose();
+        probe?.Dispose();
 
         foreach (var id in cursors.Keys.ToList()) CloseCursorCore(id, "the adapter is shutting down");
 
@@ -141,6 +148,48 @@ public abstract partial class DbResidentAdapterBase : IResidentAdapter, IInfolin
         // and closing it here would race whatever is still in flight.
         state = "Stopped";
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Keeps the reported state true while nothing runs: a database that stops says nothing by
+    /// itself, and one that comes back was reported down until the next statement.
+    /// </summary>
+    async Task ProbeAsync()
+    {
+        // A connection in use answers the question, and may be the last the pool has.
+        if (inUse > 0 || DateTimeOffset.UtcNow - lastStatementOn < ProbeEvery) return;
+        if (Interlocked.Exchange(ref probing, 1) == 1) return;
+
+        try
+        {
+            // Twice: the pool may still hand out a connection that died with the last outage.
+            try { await PingAsync(); }
+            catch (Exception) when (!Stopping.IsCancellationRequested) { await PingAsync(); }
+
+            if (state != "Disconnected") return;
+            state = "Connected";
+            lastError = null;
+            Logger.LogInformation("The database answers again.");
+        }
+        catch (Exception ex)
+        {
+            if (Stopping.IsCancellationRequested) return;
+            if (state != "Disconnected") Logger.LogError(ex, "The database stopped answering.");
+            state = "Disconnected";
+            lastError = ex.Message;
+        }
+        finally
+        {
+            Interlocked.Exchange(ref probing, 0);
+        }
+    }
+
+    async Task PingAsync()
+    {
+        using var connection = await OpenAsync(Stopping);
+        using var command = CreateCommand(connection, PingStatement, null, 10);
+        await command.ExecuteScalarAsync(Stopping);
+        capabilities.ServerVersion ??= connection.ServerVersion;
     }
 
     public virtual Task<AdapterStatus> GetStatusAsync()
@@ -183,6 +232,12 @@ public abstract partial class DbResidentAdapterBase : IResidentAdapter, IInfolin
         var connection = Factory.CreateConnection();
         connection.ConnectionString = connectionString;
         await connection.OpenAsync(cancellationToken);
+        Interlocked.Increment(ref inUse);
+        connection.StateChange += (_, change) =>
+        {
+            if (change.OriginalState != ConnectionState.Closed && change.CurrentState == ConnectionState.Closed)
+                Interlocked.Decrement(ref inUse);
+        };
         await OnConnectionOpenedAsync(connection, cancellationToken);
         return connection;
     }
