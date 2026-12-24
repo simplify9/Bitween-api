@@ -3,7 +3,7 @@ import { CalendarClock, Pencil, Plus, Trash2 } from "lucide-react";
 import type { Recurrence, Schedule } from "../../api";
 import { WEEKDAYS, monthlyDays, scheduleSummary, toLocal, toUtc, utcSummary } from "../../lib/schedules";
 import { Button } from "../ui/basics";
-import { Checkbox, Field, Select, TextInput } from "../ui/forms";
+import { Field, Select, TextInput } from "../ui/forms";
 import { Dialog } from "../ui/overlays";
 
 /** On the viewer's own clock, like everything in the dialog. */
@@ -121,13 +121,6 @@ function ScheduleDialog({
             </Field>
           )}
         </div>
-
-        <Checkbox
-          label="Count from the end of the period"
-          description='e.g. "2 hours before the end of the day" instead of "2 hours after it starts".'
-          checked={draft.backwards}
-          onChange={(e) => set("backwards", e.target.checked)}
-        />
 
         {!wrongDay && (
           <div className="rounded-lg bg-ink-50 px-3 py-2 text-[13px]">
