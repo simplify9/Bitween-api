@@ -127,6 +127,7 @@ function NodeCard({
   // only a screen reader gets their `aria-label`, since a card can be hovered
   // anywhere and this is the one title the browser will show either way.
   const extra = [
+    node.off && "switched off: it runs nothing until it is turned on",
     onLoop && "on a loop - a message from here eventually feeds back into itself",
     node.warning,
   ]
@@ -136,7 +137,7 @@ function NodeCard({
     ? "border-danger-300 bg-danger-50"
     : node.warning
       ? "border-warn-400 bg-white"
-      : message
+      : message || node.off
         ? "border-dashed border-ink-300 bg-ink-50"
         : "border-ink-200 bg-white hover:border-ink-300";
 
@@ -158,6 +159,7 @@ function NodeCard({
         <span className="min-w-0 flex-1 truncate text-[10px] font-semibold tracking-wide text-ink-500 uppercase">
           {label}
         </span>
+        {node.off && <span className="shrink-0 rounded bg-ink-200 px-1.5 text-[10px] font-semibold text-ink-600">Off</span>}
         {onLoop ? (
           <RotateCcw className="size-3.5 shrink-0 text-danger-600" aria-label="On a loop" />
         ) : node.warning ? (
