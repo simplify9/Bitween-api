@@ -355,7 +355,8 @@ export function KeyValueEditor({
                       autoFocus={focusLast && i === rows.length - 1}
                       onChange={(e) => update(i, { key: e.target.value })}
                       aria-label={`${keyLabel} ${i + 1}`}
-                      className={`${cellInput} font-medium`}
+                      title={row.key || undefined}
+                      className={`${cellInput} min-w-24 font-medium`}
                     />
                     {i === 0 && reorderable?.first && (
                       <span
