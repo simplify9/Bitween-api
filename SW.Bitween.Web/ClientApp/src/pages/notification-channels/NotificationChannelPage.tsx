@@ -172,7 +172,8 @@ export function NotificationChannelPage({ isNew = false }: { isNew?: boolean }) 
     if (saved && draft === null) setDraft(saved);
   }, [saved, draft]);
 
-  const dirty = !isNew && draft !== null && saved !== null && JSON.stringify(draft) !== JSON.stringify(saved);
+  const asSaved = isNew ? EMPTY : saved;
+  const dirty = draft !== null && asSaved !== null && JSON.stringify(draft) !== JSON.stringify(asSaved);
   // Save, Cancel and Delete deal with the changes themselves, so they go through `leave`.
   const { leave, dialog: leaveDialog } = useLeaveGuard(dirty);
   usePageTitle(existing.data?.name);
@@ -197,9 +198,11 @@ export function NotificationChannelPage({ isNew = false }: { isNew?: boolean }) 
         // The page stays mounted on its way to the saved channel, whose secrets come back hidden:
         // with the typed ones kept, it opened saying "Unsaved changes" and wouldn't send a test.
         setDraft(null);
-        navigate(returnTo ? returnPath(returnTo, savedId, "channel") : `/settings/notification-channels/${savedId}`, {
-          replace: true,
-        });
+        leave(() =>
+          navigate(returnTo ? returnPath(returnTo, savedId, "channel") : `/settings/notification-channels/${savedId}`, {
+            replace: true,
+          }),
+        );
       } else if (returnTo) {
         // Came from a picker to change it: done, so back to whatever was being edited there.
         leave(() => navigate(returnTo, { replace: true }));
@@ -405,7 +408,7 @@ export function NotificationChannelPage({ isNew = false }: { isNew?: boolean }) 
         </div>
 
         <div className="min-w-0 space-y-5">
-          {existing.data && <TestPanel channelId={existing.data.id} pending={dirty} canTest={canEdit} />}
+          {existing.data && canEdit && <TestPanel channelId={existing.data.id} pending={dirty} />}
           {existing.data && <UsedByPanel channel={existing.data} />}
           {isNew && (
             <Panel title="Test it" description="Once it's created, a test message can be sent from here.">
@@ -488,7 +491,8 @@ function TypeCards({
   return (
     <div>
       <div role="radiogroup" aria-label="How it sends" className="grid gap-3 sm:grid-cols-3">
-        {CHANNEL_TYPES.map((t) => {
+        {/* One who can't change it is shown how it sends, not choices they can't make. */}
+        {CHANNEL_TYPES.filter((t) => !disabled || selected?.adapterId === t.adapterId).map((t) => {
           const on = selected?.adapterId === t.adapterId;
           const Icon = t.icon;
           return (
@@ -514,21 +518,23 @@ function TypeCards({
           );
         })}
       </div>
-      <button
-        type="button"
-        role="radio"
-        aria-checked={otherSelected}
-        disabled={disabled}
-        onClick={onPickOther}
-        title="An HTTP endpoint, your own SMTP template, or a custom adapter deployed to this instance."
-        className={`mt-3 inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[13px] font-medium disabled:cursor-not-allowed ${
-          otherSelected ? "bg-ink-900 text-white" : "text-ink-600 hover:bg-ink-50 hover:text-ink-900"
-        }`}
-      >
-        <Plug className="size-3.5" aria-hidden />
-        Use another adapter (HTTP, own SMTP template, custom)
-        {!otherSelected && <ArrowRight className="size-3.5" aria-hidden />}
-      </button>
+      {(!disabled || otherSelected) && (
+        <button
+          type="button"
+          role="radio"
+          aria-checked={otherSelected}
+          disabled={disabled}
+          onClick={onPickOther}
+          title="An HTTP endpoint, your own SMTP template, or a custom adapter deployed to this instance."
+          className={`mt-3 inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[13px] font-medium disabled:cursor-not-allowed ${
+            otherSelected ? "bg-ink-900 text-white" : "text-ink-600 hover:bg-ink-50 hover:text-ink-900"
+          }`}
+        >
+          <Plug className="size-3.5" aria-hidden />
+          Use another adapter (HTTP, own SMTP template, custom)
+          {!otherSelected && <ArrowRight className="size-3.5" aria-hidden />}
+        </button>
+      )}
     </div>
   );
 }
@@ -575,7 +581,7 @@ function MailServerNote() {
   );
 }
 
-function TestPanel({ channelId, pending, canTest }: { channelId: number; pending: boolean; canTest: boolean }) {
+function TestPanel({ channelId, pending }: { channelId: number; pending: boolean }) {
   const test = useMutation({ mutationFn: () => api.testNotificationChannel(channelId) });
 
   return (
@@ -583,7 +589,7 @@ function TestPanel({ channelId, pending, canTest }: { channelId: number; pending
       <Button
         size="sm"
         busy={test.isPending}
-        disabled={pending || !canTest}
+        disabled={pending}
         title={pending ? "Save your changes first - the test uses the saved channel." : undefined}
         onClick={() => test.mutate()}
       >
