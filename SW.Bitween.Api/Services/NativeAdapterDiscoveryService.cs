@@ -196,9 +196,9 @@ namespace SW.Bitween
             if (defaultAttr != null)
                 return defaultAttr.Value?.ToString();
 
-            // For value types, return their default
+            // A number or a flag starts at what the class gives it: a timeout of 100 seconds was shown as 0.
             if (property.PropertyType.IsValueType)
-                return Activator.CreateInstance(property.PropertyType)?.ToString();
+                return property.GetValue(Activator.CreateInstance(property.ReflectedType!))?.ToString();
 
             return null;
         }
