@@ -63,7 +63,7 @@ const MappingEditorInner: React.FC = () => {
   useMappingEditorLoader(subscriptionId);
   const { isSaving, saveSuccess, saveError, handleValidate, handleSave, handleModeChange } = useSave(subscriptionId);
   useKeyboardShortcuts(() => void handleSave());
-  // Saving reads the subscription again, which empties both.
+  // Saving empties both.
   const { dialog: leaveDialog } = useLeaveGuard(past.length > 0 || isManualDirty);
 
   const [jsonAreaHeight, setJsonAreaHeight] = useState(96); // px - both panels share this

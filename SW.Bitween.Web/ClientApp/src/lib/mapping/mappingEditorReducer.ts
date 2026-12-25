@@ -190,6 +190,10 @@ export function mappingEditorReducer(
         draft.manualTemplate = action.payload;
         draft.isManualDirty = false;
         break;
+      case 'MARK_SAVED':
+        draft.past = [];
+        draft.isManualDirty = false;
+        break;
       case 'CLEAR_MANUAL_DIRTY':
         draft.isManualDirty = false;
         break;
