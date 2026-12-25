@@ -54,6 +54,25 @@ const sectionsOf = (rows: SettingRow[], withChannels: boolean): string[] => {
   return [...sections, ABOUT_SECTION];
 };
 
+/**
+ * What the server would refuse, said at the field before the retention dialog describes what it
+ * would do. Mirrors SettingsCatalog.
+ */
+const settingProblem = (key: string, value: string | null | undefined): string | undefined => {
+  if (value == null) return undefined;
+  if (key === "Bitween.ExchangeRetentionDays" && !/^\d+$/.test(value.trim()))
+    return "A whole number of days, 0 or more. 0 keeps them for ever.";
+  if (key === "Bitween.DocumentPrefix") {
+    const prefix = value.trim().replace(/^\/+|\/+$/g, "");
+    const folders = prefix.split("/");
+    if (!prefix) return "The prefix can't be empty.";
+    if (prefix.length > 150) return "Keep the prefix under 150 characters.";
+    if (folders.some((f) => !/^[A-Za-z0-9._-]+$/.test(f) || /^\.+$/.test(f)))
+      return "Folder names of letters, digits, dots, dashes and underscores, separated by slashes.";
+  }
+  return undefined;
+};
+
 const sectionOf = (rows: SettingRow[], key: string) => rows.find((r) => r.key === key)?.section;
 
 /**
@@ -144,6 +163,8 @@ function SettingRowEditor({
     if (value !== effective) stage(value);
   };
 
+  const problem = settingProblem(row.key, staged);
+
   // Shows as overridden: a pending value, or (untouched and) a stored value that isn't the default.
   const showsOverridden = staged !== undefined ? staged !== null : row.overridden;
   // A secret's value never reaches the browser, so "there is one" is all we can show.
@@ -231,6 +252,7 @@ function SettingRowEditor({
         ) : (
           <TextInput
             aria-label={row.label}
+            aria-invalid={!!problem}
             value={draft}
             disabled={disabled}
             placeholder={row.defaultValue}
@@ -246,6 +268,10 @@ function SettingRowEditor({
               commitIfChanged(e.target.value.trim());
             }}
           />
+        )}
+
+        {problem && (
+          <ProblemText className="mt-1">{problem}</ProblemText>
         )}
 
         {!row.editable ? (
@@ -527,6 +553,12 @@ export function SettingsPage() {
         <UnsavedBar
           busy={saveAll.isPending || aiCheck.isPending}
           error={saveAll.error?.message}
+          blocked={Object.entries(draft)
+            .map(([key, value]) => {
+              const problem = settingProblem(key, value);
+              return problem && `${rows.find((r) => r.key === key)?.label ?? key}: ${problem}`;
+            })
+            .find(Boolean)}
           onSave={async () => {
             // Changed AI settings are tried first, so a wrong key or model is caught while it's on screen -
             // and tried again if they changed while the call ran, so what's saved is what was tested.
