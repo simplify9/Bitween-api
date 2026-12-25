@@ -9,7 +9,7 @@ An information type describes one kind of business document, such as a purchase 
 | Field | Meaning |
 |---|---|
 | Name, code | A display name and an optional unique short code. |
-| Format | `Json` or `Xml`. Decides how promoted properties and match expressions read the payload. |
+| Format | `Json`, `Xml`, `Csv` or `Other`. Decides how promoted properties and match expressions read the payload. `Csv` and `Other` payloads are carried, not read: they have no promoted properties, and only subscriptions and routes without a filter pick them up. |
 | Promoted properties | Named paths into the payload, such as `orderId` pointing at `order.id` in JSON or an XPath in XML. Their values are extracted from every exchange, shown in lists in the type's order and searchable. The first one names archived exchanges. Point them at short values, such as an order number: a value longer than 500 characters is stored cut. |
 | Available on the bus, bus message type name | When enabled, Bitween consumes RabbitMQ messages published under this name and treats each one as a document of this type. The name cannot contain spaces and must be unique ignoring case. |
 | Disregard unfiltered messages | When on, documents arriving on the bus are filtered straight away. Only matching subscriptions get exchanges, and no document-level exchange is recorded. |
@@ -55,6 +55,7 @@ A subscription is a configured pipeline. It says what starts it, which adapters 
 | Bus gateway subscription | `BusGateway` | A bus gateway route whose filter matches a message | Must be empty. The route can supply a partner. |
 | Scheduled job subscription | `Receiving` | A route on a scheduled job, which runs a receiver adapter on its schedule. See [Scheduled jobs](entry-points.md#scheduled-jobs). | Optional; the route can supply one |
 | Aggregation | `Aggregation` | Its schedule, which collects finished exchanges of another subscription | Required |
+| Response subscription | `Response` | Another subscription's Then step, with the reply or the original file of its delivery | The step's, else the partner of the delivery before it |
 | Internal (legacy) | `Internal` | Any document of its information type whose payload passes its match expression | Required |
 | API call (legacy) | `ApiCall` | Its own partner posting to `POST /api/xchanges/{informationType}` | Required |
 
@@ -68,7 +69,7 @@ A subscription holds:
 - **Response message type name.** A bus message type name to publish the handler's response under.
 - **Retry policy.** Either a shared policy or an inline one. See [Retries and alerts](retries-and-alerts.md).
 - **Work group** and **category.**
-- **State.** Inactive, paused, the running flag, consecutive failures and the last exception.
+- **State.** Inactive, [paused](exchange-pipeline.md#pausing), the running flag, consecutive failures and the last exception.
 
 New subscriptions are created inactive unless the request explicitly asks otherwise.
 
@@ -129,7 +130,7 @@ A global value set is a named dictionary shared by all adapters. Adapters refere
 
 | Term | Meaning |
 |---|---|
-| On-hold exchange | A message routed by content to a paused subscription. It becomes a real exchange when the subscription is resumed. |
+| On-hold exchange | A message routed by content, or handed on by a Then step, to a paused subscription. It becomes a real exchange when the subscription is resumed. See [Pausing](exchange-pipeline.md#pausing). |
 | Delayed retry | An automatic retry waiting for its time. Its id is the failed exchange's id. |
 | Receive attempt | One run of a scheduled job or aggregation and its outcome: received data, nothing new, or failed. |
 | Notification channel | Where notifications and alerts are sent: Email, Microsoft Teams, Slack, or any other handler adapter with its properties. |
