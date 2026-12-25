@@ -29,6 +29,9 @@ import { splitErrors } from "../../lib/fieldErrors";
 import { usePageTitle } from "../../lib/pageTitle";
 import { usePhone } from "../../lib/useMediaQuery";
 
+/** The built-in Administrator, seeded with this id on every installation (BitweenDbContext.SystemRoleSeed). */
+const ADMINISTRATOR_ROLE_ID = "1";
+
 /** Live answer to "what would someone with this role actually see?" */
 function AccessPreview({
   permissions,
@@ -288,7 +291,9 @@ export function RoleEditor() {
             ? "We made this role. You can give it to your people, and Duplicate it to make your own from it."
             : forPartners
             ? "This role is built in and ready to give to a partner's people. It picks up new partner portal permissions as they arrive, and can't be edited or deleted. Create a role to choose permissions yourself."
-            : "This role is built in: it always holds every permission, so there's always someone who can manage the instance. It can't be edited or deleted."}
+            : id === ADMINISTRATOR_ROLE_ID
+            ? "This role is built in: it always holds every permission, so there's always someone who can manage the instance. It can't be edited or deleted."
+            : "This role is built in. It can't be edited or deleted; duplicate it to make your own."}
         </div>
       )}
 

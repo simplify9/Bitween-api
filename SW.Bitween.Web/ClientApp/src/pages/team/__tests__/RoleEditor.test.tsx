@@ -196,3 +196,11 @@ describe("the role editor on a phone", () => {
     expect(box("Partners: View")).toBeChecked();
   });
 });
+
+describe("a built-in role's page", () => {
+  it("claims every permission for Administrator only", async () => {
+    const member = role(2, "Member", ["partners.view"], true);
+    renderApp("/team/roles/2", { handlers: roles(member).handlers });
+    expect(await screen.findByText(/This role is built in/, {}, { timeout: 5000 })).not.toHaveTextContent("every permission");
+  });
+});
