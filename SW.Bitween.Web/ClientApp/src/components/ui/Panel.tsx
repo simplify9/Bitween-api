@@ -104,8 +104,8 @@ export function UnsavedBar({
   return (
     // Marked so floating notices can sit above it.
     <div data-unsaved-bar className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-200 bg-white/95 backdrop-blur lg:left-[var(--sidebar-w,15.5rem)]">
-      {/* right padding keeps the fixed demo pill clear of the save button */}
-      <div className="flex items-center justify-between gap-3 py-2.5 pr-40 pl-4 sm:pl-6">
+      {/* On a phone a reason takes its own line, above the buttons. */}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5 sm:flex-nowrap sm:pr-40 sm:pl-6">
         <div className="min-w-0">
           <p className="truncate text-sm font-medium text-ink-800">Unsaved changes</p>
           <FormError>{error ?? blocked}</FormError>
