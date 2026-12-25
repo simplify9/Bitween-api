@@ -161,10 +161,6 @@ export function DataSourcePage() {
       await queryClient.invalidateQueries({ queryKey: keys.dataSources.all });
       leave(() => navigate("/data-sources"));
     },
-    onError: (e) => {
-      setRemoving(false);
-      setError(e instanceof ApiRequestError ? e.message : "Could not delete this data source.");
-    },
   });
 
   const dirty = !!source.data && !!draft && JSON.stringify(draft) !== JSON.stringify(draftOf(source.data));
