@@ -21,10 +21,10 @@ it("counts the gateway for a subscription that is not the first its caller runs"
             id: 1,
             name: "Orders",
             urlName: "orders",
-            partners: [{ partnerId: 7, partnerName: "Zain", subscriptionId: 5, subscriptionName: "ERP" }],
+            partners: [{ partnerId: 7, partnerName: "Cedar Shop", subscriptionId: 5, subscriptionName: "ERP" }],
             callers: [
-              { partnerId: 7, partnerName: "Zain", documentId: 10, documentName: "Order" },
-              { partnerId: 8, partnerName: "Noon", documentId: 10, documentName: "Order" },
+              { partnerId: 7, partnerName: "Cedar Shop", documentId: 10, documentName: "Order" },
+              { partnerId: 8, partnerName: "Palm Shop", documentId: 10, documentName: "Order" },
             ],
             routes: [route(1, 5), route(2, 6), route(3, 6, [8])],
           },
@@ -36,5 +36,5 @@ it("counts the gateway for a subscription that is not the first its caller runs"
 
   const { apiGatewayAttachments } = await subscriptionMethods.getSubscription(6);
 
-  expect(apiGatewayAttachments.map((a) => a.partnerName)).toEqual(["Zain", "Noon"]);
+  expect(apiGatewayAttachments.map((a) => a.partnerName)).toEqual(["Cedar Shop", "Palm Shop"]);
 });
