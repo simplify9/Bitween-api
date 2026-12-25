@@ -24,6 +24,7 @@ import { ExceptionLine } from "../../components/ui/Exception";
 import { useLeaveGuard } from "../../lib/useLeaveGuard";
 import { usePageTitle } from "../../lib/pageTitle";
 import { SearchBox } from "../../components/ui/SearchBox";
+import { TypeBadge } from "../../components/config/shared";
 
 type Draft = Omit<Notifier, "id" | "createdOn">;
 
@@ -314,7 +315,7 @@ export function NotifierPage() {
                         <span className="min-w-0 flex-1 truncate font-medium text-ink-800">
                           {s.name}
                         </span>
-                        <Badge>{s.type}</Badge>
+                        <TypeBadge type={s.type} />
                       </label>
                       <Link
                         to={`/subscriptions/${s.id}`}
@@ -349,6 +350,7 @@ export function NotifierPage() {
         <UnsavedBar
           busy={save.isPending}
           error={save.error?.message}
+          blocked={draft && !draft.channelId ? "Pick how to deliver it." : undefined}
           onSave={() => save.mutate()}
           onDiscard={() => setLoaded(false)}
         />

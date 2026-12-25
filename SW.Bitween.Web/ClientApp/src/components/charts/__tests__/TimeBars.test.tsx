@@ -17,4 +17,13 @@ describe("TimeBars", () => {
     );
     expect(container.querySelector("svg")!.style.width).toBe("calc(100% - 2.25rem)");
   });
+
+  it("doesn't label two lines of an empty chart with the same number", () => {
+    const { container } = render(
+      <TimeBars points={[{ at: "1", values: {} }]} series={[{ key: "done", label: "Done", className: "bg-ok-600" }]} label={String} tick={String} />,
+    );
+    const marks = [...container.querySelectorAll("span.font-mono")].map((e) => e.textContent);
+    expect(marks).toEqual(["2", "1"]);
+  });
+
 });
