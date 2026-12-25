@@ -1511,7 +1511,7 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
             // Everything but the gateway's own record, which this page would ask for again on the way out.
             const gone = hashKey(kind.keys.detail(gatewayId));
             void queryClient.invalidateQueries({ queryKey: kind.keys.all, predicate: (q) => q.queryHash !== gone });
-            void queryClient.invalidateQueries({ queryKey: keys.subscriptions.all });
+            void queryClient.invalidateQueries({ queryKey: keys.subscriptions.all, predicate: (q) => q.queryHash !== gone });
             leave(() => navigate(kind.listPath, { replace: true }));
           }}
           onClose={() => setDeletingGateway(false)}
