@@ -105,7 +105,7 @@ export function ProfilePage() {
             </div>
             <form onSubmit={submitIdentity} className="space-y-4">
               <Field label="Display name" htmlFor="pf-name">
-                <TextInput id="pf-name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+                <TextInput id="pf-name" maxLength={200} value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
               </Field>
               <Field label="Email" htmlFor="pf-email" hint="Your sign-in identity. Ask an administrator to change it.">
                 <TextInput id="pf-email" value={user.email} disabled />

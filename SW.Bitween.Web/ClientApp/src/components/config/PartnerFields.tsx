@@ -118,6 +118,7 @@ function OurPartnerFields({
           <Field label="Name" htmlFor="pf-name">
             <TextInput
               id="pf-name"
+              maxLength={200}
               value={draft.name}
               disabled={!canEdit || isSystem}
               placeholder="e.g. Northwind Foods"

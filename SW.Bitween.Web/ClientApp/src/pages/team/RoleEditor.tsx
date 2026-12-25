@@ -220,6 +220,14 @@ export function RoleEditor() {
     }
     setGranted(next);
   };
+  // "All" counts the boxes that can be ticked, or it could never tick and so never untick.
+  const allState = (areaId: string, actionIds: ActionId[]) => {
+    const tickable = editable ? actionIds.filter((a) => offered(permissionKey(areaId, a))) : actionIds;
+    return {
+      allOn: tickable.length > 0 && tickable.every((a) => granted.has(permissionKey(areaId, a))),
+      none: tickable.length === 0,
+    };
+  };
   // Shown to a partner's admin beside a box they can't tick.
   const notOffered = (key: PermissionKey) =>
     key === "portal-people.edit" ? "Only we can let someone manage your people." : "You can only give what you can do yourself.";
@@ -304,6 +312,7 @@ export function RoleEditor() {
               <Field label="Name" htmlFor="role-name" error={refused.byField.name}>
                 <TextInput
                   id="role-name"
+                  maxLength={100}
                   value={name}
                   disabled={!editable}
                   onChange={(e) => setName(e.target.value)}
@@ -313,6 +322,7 @@ export function RoleEditor() {
               <Field label="Description" htmlFor="role-desc" hint="Shown wherever the role is picked.">
                 <TextInput
                   id="role-desc"
+                  maxLength={500}
                   value={description}
                   disabled={!editable}
                   onChange={(e) => setDescription(e.target.value)}
@@ -362,7 +372,7 @@ export function RoleEditor() {
                   <ul className="divide-y divide-ink-100">
                     {groupAreas.map((area) => {
                       const actionIds = area.actions.map((a) => a.id);
-                      const allOn = actionIds.every((a) => granted.has(permissionKey(area.id, a)));
+                      const { allOn, none } = allState(area.id, actionIds);
                       const box = "flex min-h-11 cursor-pointer items-center gap-2 pr-2 text-[13px] text-ink-700";
                       return (
                         <li key={area.id} className="px-4 py-3">
@@ -393,7 +403,7 @@ export function RoleEditor() {
                                 type="checkbox"
                                 aria-label={`${area.label}: everything`}
                                 checked={allOn}
-                                disabled={!editable}
+                                disabled={!editable || none}
                                 onChange={() => toggleArea(area.id, actionIds, allOn)}
                                 className="size-5 cursor-pointer rounded accent-ink-700 disabled:cursor-default"
                               />
@@ -425,7 +435,7 @@ export function RoleEditor() {
                   <tbody>
                     {groupAreas.map((area) => {
                       const actionIds = area.actions.map((a) => a.id);
-                      const allOn = actionIds.every((a) => granted.has(permissionKey(area.id, a)));
+                      const { allOn, none } = allState(area.id, actionIds);
                       return (
                         <tr key={area.id} className="border-b border-ink-100 last:border-b-0">
                           <td className="px-5 py-3">
@@ -460,7 +470,7 @@ export function RoleEditor() {
                               type="checkbox"
                               aria-label={`${area.label}: everything`}
                               checked={allOn}
-                              disabled={!editable}
+                              disabled={!editable || none}
                               onChange={() => toggleArea(area.id, actionIds, allOn)}
                               className="size-4 cursor-pointer rounded accent-ink-700 disabled:cursor-default"
                             />
