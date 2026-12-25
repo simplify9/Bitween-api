@@ -231,7 +231,7 @@ The response file is JSON with `rows`, `affectedRows`, `output`, `columns` and `
 
 - **Test connection** checks the connection, authentication, a simple query and the login's privileges, then checks every active statement and reports each result.
 - **Stats** shows the running adapter's counters.
-- When no statement has run for 15 seconds, the adapter asks the database `select 1` (`select 1 from dual` on Oracle) every 15 seconds, so a database that stops shows as **Disconnected** and one that returns shows as connected again. This needs an up to date adapter package.
+- When no statement has run for 15 seconds, the adapter asks the database `select 1` (`select 1 from dual` on Oracle) every 15 seconds, so a database that stops shows as **Disconnected** and one that returns shows as connected again. With `MinPoolSize` at 0 it doesn't ask, so a database that pauses itself when idle can. This needs an up to date adapter package.
 - The **schema browser** lists tables, views, functions, procedures and sequences, with approximate row counts. **Use in a statement** fills in the statement form with a starting query in the engine's style. Names that are not lower case are wrapped in double quotes, which MySQL rejects unless `ANSI_QUOTES` is on.
 
 These all ask the adapter on the node serving the request. See [Data sources](data-sources.md#testing-and-inspecting).
