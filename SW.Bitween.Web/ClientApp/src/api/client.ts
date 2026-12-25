@@ -359,6 +359,7 @@ export interface ApiClient {
     partnerId?: number | null;
     categoryId?: number | null;
     inactive?: boolean | null;
+    paused?: boolean;
     /** On a mirror: only those prod has too, or only those whose test says this. */
     mirror?: MirrorListFilter | null;
     offset: number;

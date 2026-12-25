@@ -424,6 +424,7 @@ export const subscriptionMethods = {
     partnerId?: number | null;
     categoryId?: number | null;
     inactive?: boolean | null;
+    paused?: boolean;
     /** On a mirror: only those prod has too, or only those whose test says this. */
     mirror?: MirrorListFilter | null;
     offset: number;
@@ -437,6 +438,8 @@ export const subscriptionMethods = {
         ["PartnerId", SEARCHY_RULE.equalsTo, query.partnerId ?? ""],
         ["CategoryId", SEARCHY_RULE.equalsTo, query.categoryId ?? ""],
         ["Inactive", SEARCHY_RULE.equalsTo, query.inactive == null ? "" : String(query.inactive)],
+        // Paused is having a time it was paused: any time at all.
+        ["PausedOn", SEARCHY_RULE.atLeast, query.paused ? "1900-01-01T00:00:00Z" : ""],
         ["Mirror", SEARCHY_RULE.equalsTo, query.mirror ?? ""],
       ],
       sort: ["Name", SEARCHY_SORT.asc],
