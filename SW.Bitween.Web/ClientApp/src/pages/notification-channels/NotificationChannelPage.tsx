@@ -706,7 +706,7 @@ function SendsPanel({ channelId }: { channelId: number }) {
               headerTitle: "The subscription whose exchange it reported, and whether it was a retry or auto-pause alert.",
               truncate: true,
               cell: (n) => (
-                <span className="flex min-w-0 items-center gap-1.5">
+                <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
                   {n.subscriptionId !== null ? (
                     <Link
                       to={`/subscriptions/${n.subscriptionId}`}
