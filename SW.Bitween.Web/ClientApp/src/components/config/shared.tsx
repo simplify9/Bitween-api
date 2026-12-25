@@ -60,7 +60,7 @@ export function SubscriptionStatusBadges({
       {paused && (
         <Badge
           tone="warn"
-          title="Held without being disabled - its trigger still fires, but nothing runs until unpaused."
+          title="Paused, not off. What reaches it by content, a bus route or a Then step is held; API calls and scheduled runs go ahead all the same."
         >
           Paused
         </Badge>
