@@ -11,7 +11,7 @@ test("a service account's token is shown once, signs in, and stops when revoked"
   await page.goto("team/service-accounts");
   await page.getByRole("button", { name: "New service account" }).first().click();
   await page.getByLabel("Name").fill(name);
-  await page.getByRole("checkbox", { name: /^Viewer/ }).check();
+  await page.getByRole("radio", { name: /^Viewer/ }).check();
   await page.getByRole("button", { name: "Create" }).click();
 
   const drawer = page.getByRole("dialog", { name: "Service account details" });

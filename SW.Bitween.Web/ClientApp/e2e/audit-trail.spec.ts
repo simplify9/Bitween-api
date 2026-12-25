@@ -61,6 +61,12 @@ test.describe("audit trail", () => {
     await dialog.getByRole("textbox", { name: "Name" }).fill(name);
     await dialog.getByRole("button", { name: "Create partner" }).click();
 
+    // The dialog stays open for its keys; its page is a click away in the list.
+    const made = page.getByRole("dialog", { name: "Partner", exact: true });
+    await expect(made.getByText(/^Created/)).toBeVisible();
+    await made.getByRole("button", { name: "Close", exact: true }).last().click();
+    await page.getByRole("main").getByRole("searchbox").fill(name);
+    await page.getByRole("row", { name: new RegExp(name) }).click();
     await expect(page).toHaveURL(/\/partners\/\d+$/);
     const id = page.url().split("/").pop()!;
 
@@ -82,7 +88,10 @@ test.describe("audit trail", () => {
 
     // The before/after values are reachable without a mouse - they used to be in a title,
     // which keyboard and touch users can't get at.
-    await panel.getByRole("button", { name: /Show what changed/ }).first().click();
+    // Scrolled there first: the panel closes on scroll, and the click's own scrolling would count.
+    const details = panel.getByRole("button", { name: /Show what changed/ }).first();
+    await details.scrollIntoViewIfNeeded();
+    await details.click();
     await expect(page.getByText(`"${name}"`, { exact: false }).first()).toBeVisible();
     await expect(page.getByText(`"${renamed}"`, { exact: false }).first()).toBeVisible();
     await page.keyboard.press("Escape");

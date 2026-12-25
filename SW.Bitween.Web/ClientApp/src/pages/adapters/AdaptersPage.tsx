@@ -12,7 +12,7 @@ import {
   Store,
   Upload,
 } from "lucide-react";
-import { api, type AdapterKind, type AdapterUploadResult } from "../../api";
+import { api, type AdapterDraftSummary, type AdapterKind, type AdapterUploadResult } from "../../api";
 import { keys } from "../../api/queryKeys";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { Badge, Button, FormError, LoadingBlock, ProblemText } from "../../components/ui/basics";
@@ -20,6 +20,7 @@ import { Field, Select, TextInput } from "../../components/ui/forms";
 import { ConfirmDialog, Dialog } from "../../components/ui/overlays";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { useSubscriptionsCache } from "../../components/config/lookups";
+import { useListParams } from "../../lib/listParams";
 import { SearchBox } from "../../components/ui/SearchBox";
 import { formatDate, timeAgo } from "../../lib/dates";
 import { useRegistryChecks } from "../../components/config/registryChecks";
@@ -68,6 +69,8 @@ export function AdaptersPage() {
         const p = new URLSearchParams(prev);
         if (next === "built-in") p.delete("tab");
         else p.set("tab", next);
+        // Each tab has its own search and filters.
+        for (const key of ["q", "kind", "runtime"]) p.delete(key);
         return p;
       },
       { replace: true },
@@ -230,9 +233,12 @@ function AdapterCatalog({
   description: string;
   empty: string;
 }) {
-  const [query, setQuery] = useState("");
-  const [kind, setKind] = useState<KindFilter>("all");
-  const [runtime, setRuntime] = useState("all");
+  // In the address, so a reload or Back keeps what was being looked at.
+  const { params, set, searchText, setSearchText } = useListParams();
+  const query = searchText;
+  const asked = params.get("kind");
+  const kind: KindFilter = ADAPTER_KINDS.find((k) => k === asked) ?? "all";
+  const runtime = params.get("runtime") ?? "all";
 
   // Offered once installed adapters run on more than one runtime; a built-in adapter has none.
   const runtimes = [...new Set(adapters.map(runtimeOf).filter((r): r is string => r !== null))].sort();
@@ -249,7 +255,7 @@ function AdapterCatalog({
       <div className="flex flex-wrap items-center gap-3">
         <SearchBox
           value={query}
-          onChange={setQuery}
+          onChange={setSearchText}
           label="Search adapters"
           placeholder="Search by name, id, publisher or tag"
         />
@@ -257,7 +263,7 @@ function AdapterCatalog({
           label="Kind"
           size="sm"
           value={kind}
-          onChange={setKind}
+          onChange={(v) => set("kind", v === "all" ? null : v)}
           options={[
             { value: "all", label: "All" },
             ...ADAPTER_KINDS.map((k) => ({ value: k, label: `${KIND_LABEL[k]}s` })),
@@ -268,7 +274,7 @@ function AdapterCatalog({
             label="Runtime"
             size="sm"
             value={runtime}
-            onChange={setRuntime}
+            onChange={(v) => set("runtime", v === "all" ? null : v)}
             options={[{ value: "all", label: "Any runtime" }, ...runtimes.map((r) => ({ value: r, label: runtimeLabel(r) ?? r }))]}
           />
         )}
@@ -993,6 +999,10 @@ function NewAdapterButton() {
 
 const DRAFT_LANGUAGE = { python: "Python", node: "JavaScript", typescript: "TypeScript" } as const;
 
+/** Who saved a draft last, by name; an older server sends only the account id. */
+const savedBy = (d: AdapterDraftSummary & { createdByName?: string | null; modifiedByName?: string | null }) =>
+  d.modifiedBy ? (d.modifiedByName ?? d.modifiedBy) : (d.createdByName ?? d.createdBy);
+
 /** Adapters being written in the editor, so they can be picked up again. */
 function Drafts() {
   const drafts = useQuery({ queryKey: keys.adapterDrafts, queryFn: () => api.listAdapterDrafts() });
@@ -1013,7 +1023,7 @@ function Drafts() {
               <span className="text-[12.5px] text-ink-500">{d.baseVersion ? `from v${d.baseVersion}` : "not yet published"}</span>
               <span className="ml-auto text-[12px] text-ink-500">
                 {formatDate(d.modifiedOn ?? d.createdOn)}
-                {(d.modifiedBy ?? d.createdBy) && ` · ${d.modifiedBy ?? d.createdBy}`}
+                {(d.modifiedBy ?? d.createdBy) && ` · ${savedBy(d)}`}
               </span>
             </Link>
           </li>

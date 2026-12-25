@@ -1,12 +1,13 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, CircleSlash, PanelBottom, PanelRight, Play, Rocket, Save, Trash2, XCircle } from "lucide-react";
 import { api, ApiRequestError, type AdapterDraft, type DraftBuild, type DraftRun } from "../../api";
 import { keys } from "../../api/queryKeys";
 import { useSessionCan } from "../../auth/useSessionCan";
 import { BackLink } from "../../components/ui/BackLink";
-import { Badge, Button, FormError, LoadingBlock, ProblemText } from "../../components/ui/basics";
+import { isNotFound } from "../../components/ui/isNotFound";
+import { Badge, Button, EmptyState, FormError, LoadingBlock, ProblemText } from "../../components/ui/basics";
 import { Field, Select, TextInput } from "../../components/ui/forms";
 import { checkFindings, type EditorProblem } from "../../components/code/problems";
 import { Explorer } from "./workspace/Explorer";
@@ -53,28 +54,38 @@ type Panel = "check" | "try" | "publish";
 export default function AdapterEditorPage() {
   const { id } = useParams();
   const draftId = Number(id);
-  const draft = useQuery({ queryKey: keys.adapterDraft(draftId), queryFn: () => api.getAdapterDraft(draftId) });
+  const draft = useQuery({ queryKey: keys.adapterDraft(draftId), queryFn: () => api.getAdapterDraft(draftId), retry: false });
   usePageTitle(draft.data?.adapterId);
   const narrow = useTooNarrowForEditor();
 
   if (draft.isPending) return <LoadingBlock label="Opening the draft…" />;
+  if (isNotFound(draft.error))
+    return (
+      <EmptyState title="This draft no longer exists">
+        <Link to="/adapters?tab=installed" className="font-medium link">
+          Back to adapters
+        </Link>
+      </EmptyState>
+    );
   if (draft.isError) return <ProblemText>{draft.error.message}</ProblemText>;
   // A file tree, a code editor and a results panel side by side: there is no phone version of
   // that worth having, so a phone gets what the draft is and the way back.
   if (narrow) {
     const d = draft.data;
     return (
-      <DeskOnlyCard
-        title={d.adapterId}
-        what="The adapter editor"
-        status={<Badge>{d.baseVersion ? `from ${d.baseVersion}` : "Not published"}</Badge>}
-        facts={[
-          { label: "Language", value: d.language },
-          { label: "Kind", value: d.kind ?? "-", tone: d.kind ? undefined : "muted" },
-          { label: "Changed", value: timeAgo(d.modifiedOn ?? d.createdOn) },
-        ]}
-        back={{ to: "/adapters", label: "Adapters" }}
-      />
+      <div className="px-4 pt-4">
+        <DeskOnlyCard
+          title={d.adapterId}
+          what="The adapter editor"
+          status={<Badge>{d.baseVersion ? `from ${d.baseVersion}` : "Not published"}</Badge>}
+          facts={[
+            { label: "Language", value: d.language },
+            { label: "Kind", value: d.kind ?? "-", tone: d.kind ? undefined : "muted" },
+            { label: "Changed", value: timeAgo(d.modifiedOn ?? d.createdOn) },
+          ]}
+          back={{ to: "/adapters", label: "Adapters" }}
+        />
+      </div>
     );
   }
   return <Editor key={draft.data.id} draft={draft.data} />;
@@ -421,7 +432,8 @@ function Editor({ draft }: { draft: AdapterDraft }) {
           confirmLabel="Delete draft"
           onConfirm={async () => {
             await api.deleteAdapterDraft(draft.id);
-            await queryClient.invalidateQueries({ queryKey: keys.adapterDrafts });
+            // Only marked stale: asked for now, the deleted draft is asked for too. The list asks as it opens.
+            await queryClient.invalidateQueries({ queryKey: keys.adapterDrafts, refetchType: "none" });
             setSavedFiles(files); // nothing left to warn about
             leave(() => navigate("/adapters?tab=installed"));
           }}

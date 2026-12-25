@@ -17,7 +17,7 @@ export function SettingHint({ rawKey, label, help }: { rawKey: string; label: st
   const long = !!help && isLongHelp(help);
   return (
     <>
-      <span className={long && !expanded ? "line-clamp-2" : "whitespace-pre-line"}>
+      <span className={`wrap-anywhere ${long && !expanded ? "line-clamp-2" : "whitespace-pre-line"}`}>
         {showKey && (
           <span className="font-mono text-[11.5px] text-ink-500" title="The setting's key, as the adapter reads it">
             {rawKey}

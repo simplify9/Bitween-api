@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
@@ -10,18 +11,27 @@ namespace SW.Bitween.Resources.AdapterDrafts;
 
 static class Drafts
 {
-    public static object Summary(AdapterDraft d) => new
+    public static object Summary(AdapterDraft d, IReadOnlyDictionary<string, string> names) => new
     {
         d.Id, d.AdapterId, d.Language, d.Kind, d.BaseVersion, d.FilesHash,
         d.CreatedOn, d.CreatedBy, d.ModifiedOn, d.ModifiedBy,
+        CreatedByName = Name(names, d.CreatedBy), ModifiedByName = Name(names, d.ModifiedBy),
     };
 
-    public static object Full(AdapterDraft d) => new
+    public static object Full(AdapterDraft d, IReadOnlyDictionary<string, string> names) => new
     {
         d.Id, d.AdapterId, d.Language, d.Kind, d.BaseVersion, d.FilesHash,
         d.CreatedOn, d.CreatedBy, d.ModifiedOn, d.ModifiedBy,
+        CreatedByName = Name(names, d.CreatedBy), ModifiedByName = Name(names, d.ModifiedBy),
         d.Files,
     };
+
+    /// <summary>The person, where the id is an account's; the id itself otherwise.</summary>
+    public static string Name(IReadOnlyDictionary<string, string> names, string id) =>
+        id != null && names.TryGetValue(id, out var name) ? name : id;
+
+    public static Task<Dictionary<string, string>> Names(BitweenDbContext db, params AdapterDraft[] drafts) =>
+        EntryPointVersions.Access.AccountNames(db, drafts.SelectMany(d => new[] { d.CreatedBy, d.ModifiedBy }).Where(id => id != null));
 
     public static async Task<AdapterDraft> Find(BitweenDbContext db, int key) =>
         await db.Set<AdapterDraft>().FindAsync(key) ?? throw new SWNotFoundException($"Adapter draft {key}");
@@ -37,7 +47,8 @@ public class Search(BitweenDbContext dbContext, RequestContext requestContext) :
             .Where(d => request.AdapterId == null || d.AdapterId == request.AdapterId)
             .OrderByDescending(d => d.ModifiedOn ?? d.CreatedOn)
             .ToListAsync();
-        return drafts.Select(Drafts.Summary);
+        var names = await Drafts.Names(dbContext, drafts.ToArray());
+        return drafts.Select(d => Drafts.Summary(d, names));
     }
 }
 
@@ -51,7 +62,8 @@ public class Get(BitweenDbContext dbContext, RequestContext requestContext) : IG
     public async Task<object> Handle(int key)
     {
         await requestContext.EnsurePermission(dbContext, Model.Permissions.AdapterSource.Edit);
-        return Drafts.Full(await Drafts.Find(dbContext, key));
+        var draft = await Drafts.Find(dbContext, key);
+        return Drafts.Full(draft, await Drafts.Names(dbContext, draft));
     }
 }
 
@@ -80,12 +92,12 @@ public class Update(BitweenDbContext dbContext, RequestContext requestContext) :
         var draft = await Drafts.Find(dbContext, key);
         if (!string.IsNullOrEmpty(request.BaseHash) && request.BaseHash != draft.FilesHash)
             throw new SWValidationException("DRAFT_CHANGED",
-                $"{draft.ModifiedBy ?? draft.CreatedBy ?? "Someone"} saved this draft at " +
+                $"{Drafts.Name(await Drafts.Names(dbContext, draft), draft.ModifiedBy ?? draft.CreatedBy) ?? "Someone"} saved this draft at " +
                 $"{(draft.ModifiedOn ?? draft.CreatedOn):yyyy-MM-dd HH:mm} UTC, after you opened it. " +
                 "Saving now would replace their changes.");
         draft.SetFiles(request.Files);
         await dbContext.SaveChangesAsync();
-        return Drafts.Summary(draft);
+        return Drafts.Summary(draft, await Drafts.Names(dbContext, draft));
     }
 }
 

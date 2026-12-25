@@ -40,7 +40,7 @@ public class Create(BitweenDbContext dbContext, RequestContext requestContext, I
         {
             public Validate()
             {
-                RuleFor(i => i.Id).NotEmpty();
+                RuleFor(i => i.Id).NotEmpty().MaximumLength(200).WithName("ID");
                 RuleFor(i => i.Name).NotEmpty();
                 RuleFor(i => i.Values).NotNull();
             }

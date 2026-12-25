@@ -113,6 +113,17 @@ describe("the adapter editor", () => {
     expect(within(drafts).getByRole("link", { name: /acme\.orders/ })).toHaveAttribute("href", "/adapters/drafts/7");
   });
 
+  it("says a deleted draft no longer exists, with the way back", async () => {
+    renderApp("/adapters/drafts/2", {
+      handlers: [
+        http.get(apiPath("/adapterdrafts/2"), () => HttpResponse.json("Adapter draft 2", { status: 404 })),
+        ...editorHandlers,
+      ],
+    });
+    expect(await screen.findByText("This draft no longer exists", undefined, LOADED)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Back to adapters" })).toHaveAttribute("href", "/adapters?tab=installed");
+  });
+
   it("saves, checks with settings, tries, publishes and makes the version current", async () => {
     calls.length = 0;
     const { user } = renderApp("/adapters/drafts/7", { handlers: editorHandlers });
