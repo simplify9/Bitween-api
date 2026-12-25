@@ -168,7 +168,7 @@ public class AddRoute(BitweenDbContext dbContext, RequestContext requestContext,
         RouteFallbacks.Check(route, job.Routes, "This job");
         job.Routes.Add(route);
         await dbContext.SaveChangesAsync();
-        await (revisions?.RecordAsync(EntryPointKind.ScheduledJob, jobId) ?? System.Threading.Tasks.Task.CompletedTask);
+        await (revisions?.RecordAsync(EntryPointKind.ScheduledJob, jobId, model.NewIntegration != null ? route.Subscription : null) ?? System.Threading.Tasks.Task.CompletedTask);
         return route.Id;
     }
 }

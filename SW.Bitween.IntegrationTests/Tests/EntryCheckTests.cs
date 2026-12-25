@@ -234,7 +234,7 @@ public class EntryCheckTests(BitweenFixture fixture)
             await db.SaveChangesAsync();
         }
 
-        await Assert.ThrowsAsync<SWValidationException>(() => Call(w, w.Key, "{\"Id\":50}"));
+        Assert.Equal(400, (await Call(w, w.Key, "{\"Id\":50}")).Status);
         Assert.Empty(await ExchangesOf(w.Validated));
     }
 

@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Newtonsoft.Json;
 using SW.Bitween.Controllers;
 using SW.Bitween.Domain;
 using SW.Bitween.Domain.Gateway;
@@ -87,12 +88,12 @@ public class ValidatorStepTests(BitweenFixture fixture)
     {
         var (urlName, key, subscriptionId) = await ValidatedGateway();
 
-        var refused = await Assert.ThrowsAsync<SWValidationException>(() =>
-            Call(urlName, key, "{\"Id\":50}"));
+        var refused = Assert.IsAssignableFrom<ObjectResult>(await Call(urlName, key, "{\"Id\":50}"));
 
-        var reasons = refused.Validations.ToDictionary(v => v.Key, v => v.Value);
-        Assert.Contains("Id", reasons.Keys);
-        Assert.Contains("Name", reasons.Keys);
+        Assert.Equal(400, refused.StatusCode);
+        var reasons = JsonConvert.SerializeObject(refused.Value);
+        Assert.Contains("\"Id: ", reasons);
+        Assert.Contains("\"Name: ", reasons);
         Assert.Equal(0, await Exchanges(subscriptionId));
     }
 
