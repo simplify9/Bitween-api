@@ -217,3 +217,12 @@ describe("changing your own role", () => {
     await expect.poll(() => router.state.location.pathname).not.toContain("/team/members");
   });
 });
+
+describe("the help on Members", () => {
+  it("says a member holds one role", async () => {
+    const { handlers } = team(self());
+    const { user } = renderApp("/team/members", { handlers });
+    await user.click(await screen.findByRole("button", { name: "About members" }, { timeout: 5000 }));
+    expect(await screen.findByText(/Every member holds one/)).not.toHaveTextContent("or more");
+  });
+});

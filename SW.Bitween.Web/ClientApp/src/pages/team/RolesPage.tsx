@@ -33,8 +33,8 @@ export function RolesPage() {
         body: (
           <>
             <p>
-              Members are given <strong>roles</strong>, and what they can see and do comes from the
-              permissions in those roles. Each row shows how many members hold the role, and how many of
+              Each member is given one <strong>role</strong>, and what they can see and do comes from the
+              permissions in it. Each row shows how many members hold the role, and how many of
               all the permissions it grants.
             </p>
             <p>

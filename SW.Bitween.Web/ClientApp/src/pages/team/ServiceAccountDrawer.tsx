@@ -221,7 +221,7 @@ export function ServiceAccountDrawer({ accountId, onClose }: { accountId: number
           </Can>
         </Section>
 
-        <Section title="Roles">
+        <Section title="Role">
           {editable ? (
             <div className="space-y-2.5">
               <RolePicker
