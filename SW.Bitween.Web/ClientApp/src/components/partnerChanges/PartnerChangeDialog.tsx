@@ -9,6 +9,8 @@ import { Dialog } from "../ui/overlays";
 import { formatDateTime, localTimes, timeAgo } from "../../lib/dates";
 import { ReadOnlyMapping } from "../nativeMapper/ReadOnlyMapping";
 
+type Side = "now" | "change";
+
 const RulesCompare = lazy(() => import("./RulesCompare"));
 
 const STATUS: Record<PartnerChangeStatus, { label: string; tone: "warn" | "ok" | "danger" | "neutral"; title: string }> = {
@@ -32,7 +34,18 @@ export function PartnerChangeBadge({ status }: { status: PartnerChangeStatus }) 
  * One change a partner made to their own mapping: what they get now beside what it would make it,
  * and, while it waits, Approve and Reject.
  */
-export function PartnerChangeDialog({ changeId, onClose }: { changeId: number; onClose: () => void }) {
+export function PartnerChangeDialog({
+  changeId,
+  onClose,
+  side,
+  onSide,
+}: {
+  changeId: number;
+  onClose: () => void;
+  /** Which side is open in the editor, for a page that keeps it in its address. */
+  side?: Side | null;
+  onSide?: (side: Side | null) => void;
+}) {
   const queryClient = useQueryClient();
   const canDecide = useSessionCan("partner-changes.operate");
   const [note, setNote] = useState("");
@@ -47,7 +60,9 @@ export function PartnerChangeDialog({ changeId, onClose }: { changeId: number; o
   const reject = useMutation({ mutationFn: () => api.rejectPartnerChange(changeId, note.trim()), onSuccess: decided });
 
   // One side open in the mapping editor, in place of this dialog so nothing sits on top of it.
-  const [opened, setOpened] = useState<"now" | "change" | null>(null);
+  const [own, setOwn] = useState<Side | null>(null);
+  const opened = onSide ? (side ?? null) : own;
+  const setOpened = onSide ?? setOwn;
 
   const c = change.data;
   if (opened && c && c.subscriptionId !== null)
