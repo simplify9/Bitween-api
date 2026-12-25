@@ -1,6 +1,7 @@
 import { type Partner, type PortalAccessLevel } from "../../api";
 import type { KvRow } from "../ui/KeyValueEditor";
-import { toRecord, toRows } from "../ui/keyValueRows";
+import { rowsProblem, toRecord, toRows } from "../ui/keyValueRows";
+import { retypeMessage } from "../../lib/storedSecrets";
 import type { PartnerDraft } from "./PartnerFields";
 
 export const partnerDraftOf = (
@@ -45,12 +46,17 @@ const accessOf = (draft: PartnerDraft) =>
 export const partnerDirty = (draft: PartnerDraft, saved: PartnerDraft): boolean =>
   draft.name !== saved.name ||
   JSON.stringify(toRecord(draft.properties)) !== JSON.stringify(toRecord(saved.properties)) ||
+  !!rowsProblem(draft.properties) ||
   // Locking a property changes nothing about its value, so the value comparison above
   // cannot see it - without this the save bar never appears for a lock on its own.
   JSON.stringify([...draft.secretProperties].sort()) !==
     JSON.stringify([...saved.secretProperties].sort()) ||
   draft.loginIdentity.trim() !== saved.loginIdentity.trim() ||
   JSON.stringify(accessOf(draft)) !== JSON.stringify(accessOf(saved));
+
+/** Why this draft can't be saved yet, in a sentence. */
+export const partnerProblem = (draft: PartnerDraft, saved: PartnerDraft): string | undefined =>
+  rowsProblem(draft.properties) ?? retypeMessage(toRecord(saved.properties), toRecord(draft.properties));
 
 /** What the host sends to `updatePartner`. */
 export const partnerChanges = (draft: PartnerDraft) => ({

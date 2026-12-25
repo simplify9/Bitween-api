@@ -24,6 +24,14 @@ export function runtimeOf(a: { native: boolean; currentVersion: string | null; v
   return current?.runtime ?? a.versions.find((v) => !v.withdrawn && v.runtime)?.runtime ?? null;
 }
 
+/**
+ * The version that runs where none is pinned. Only a package with no history runs its newest one
+ * unasked. With a history, no current version means nothing was made current yet, and saying
+ * otherwise hid the way to do it.
+ */
+export const currentOf = (a: AdapterInfo): string | null =>
+  a.currentVersion ?? (a.native || a.versionHistory.length > 0 ? null : (a.versions.at(-1) ?? null));
+
 /** One adapter as the Adapters page shows it: every kind it serves, gathered from the per-kind catalogs. */
 export interface InventoryAdapter {
   id: string;
@@ -68,7 +76,7 @@ export function mergeCatalogs(byKind: Partial<Record<AdapterKind, AdapterInfo[]>
         icon: a.icon,
         tags: a.tags,
         props: a.props,
-        currentVersion: a.currentVersion ?? (a.native ? null : (a.versions.at(-1) ?? null)),
+        currentVersion: currentOf(a),
         versions: (history
           ? a.versionHistory
           : a.versions.map((v) => ({ version: v, publishedOn: null, publishedBy: null, releaseNotes: null, withdrawn: false, hasSource: false, runtime: null }))

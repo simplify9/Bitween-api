@@ -10,7 +10,7 @@ import { isNotFound } from "../../components/ui/isNotFound";
 import { DeleteDialog, counted } from "../../components/ui/DeleteDialog";
 import { MoreActionsMenu } from "../../components/layout/HeaderActions";
 import { KeyValueEditor, type KvRow } from "../../components/ui/KeyValueEditor";
-import { toRecord, toRows } from "../../components/ui/keyValueRows";
+import { rowsProblem, toRecord, toRows } from "../../components/ui/keyValueRows";
 import { EditableTitle, Panel, UnsavedBar } from "../../components/ui/Panel";
 import { MiniTable } from "../../components/ui/Table";
 import { BackLink } from "../../components/ui/BackLink";
@@ -19,6 +19,7 @@ import { useLeaveGuard } from "../../lib/useLeaveGuard";
 import { SubscriptionMiniList, TypeBadge } from "../../components/config/shared";
 import { useSubscriptionsCache } from "../../components/config/lookups";
 import { usePageTitle } from "../../lib/pageTitle";
+import { retypeMessage } from "../../lib/storedSecrets";
 
 export function GlobalValueSetPage() {
   const { id = "" } = useParams();
@@ -55,6 +56,7 @@ export function GlobalValueSetPage() {
     return (
       name !== set.data.name ||
       JSON.stringify(toRecord(rows)) !== JSON.stringify(set.data.values) ||
+      !!rowsProblem(rows) ||
       // Locking a value leaves the value itself untouched, so the comparison above
       // cannot see it on its own.
       JSON.stringify([...secretKeys].sort()) !==
@@ -206,6 +208,7 @@ export function GlobalValueSetPage() {
         <UnsavedBar
           busy={save.isPending}
           error={save.error?.message}
+          blocked={rowsProblem(rows ?? []) ?? retypeMessage(s.values, toRecord(rows ?? []))}
           onSave={() => save.mutate()}
           onDiscard={() => setLoaded(false)}
         />

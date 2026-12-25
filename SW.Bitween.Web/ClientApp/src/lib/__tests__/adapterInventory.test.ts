@@ -47,6 +47,12 @@ describe("mergeCatalogs", () => {
     expect(withoutCatalog.hasCatalog).toBe(false);
   });
 
+  it("doesn't call a version current when none was made current", () => {
+    const history = [{ version: "1.0.0", publishedOn: null, publishedBy: null, releaseNotes: null, withdrawn: false, hasSource: true, runtime: null }];
+    const [published] = mergeCatalogs({ handler: [adapter({ id: "new", versions: ["1.0.0"], versionHistory: history })] });
+    expect(published.currentVersion).toBeNull();
+  });
+
   it("gives built-in adapters no current version", () => {
     const [native] = mergeCatalogs({ handler: [adapter({ id: "NativeSmtpHandler", native: true })] });
     expect(native.currentVersion).toBeNull();
