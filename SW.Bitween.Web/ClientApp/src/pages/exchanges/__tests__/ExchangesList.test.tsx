@@ -176,6 +176,37 @@ describe("the exchanges list", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
 
+    it("says once that a chain's newest attempt succeeded, and not that it runs instead", async () => {
+      const newest = exchange(3).id;
+      const { user } = renderApp("/exchanges?group=flat&status=failed", {
+        handlers: [
+          exchanges({ total: 60 }).handler,
+          ...filterOptions,
+          http.post(apiPath("/xchanges/bulkretrypreview"), () =>
+            HttpResponse.json({
+              selected: 3,
+              willRetry: 0,
+              limit: 500,
+              overLimit: false,
+              substituted: [1, 2].map((n) => ({ selectedId: exchange(n).id, retryId: newest })),
+              substitutedCount: 2,
+              skipped: [1, 2, 3].map(() => ({ id: newest, reason: "Its newest attempt succeeded, so there is nothing to retry." })),
+              skippedCount: 3,
+              properties: {},
+            }),
+          ),
+        ],
+      });
+
+      await selectAllMatching(user);
+      await user.click(screen.getByRole("button", { name: "Retry selected…" }));
+      const dialog = await screen.findByRole("dialog");
+      await within(dialog).findByText("Nothing here can be retried.");
+      expect(within(dialog).queryByText(/newest attempts? runs?/)).not.toBeInTheDocument();
+      expect(within(dialog).getByText(/will be skipped/)).toHaveTextContent("1 will be skipped.");
+      expect(within(dialog).getAllByText(/Its newest attempt succeeded/)).toHaveLength(1);
+    });
+
     it("stays up while the next page loads, and what acts on it waits for the number", async () => {
       let pageIn!: () => void;
       const nextPage = new Promise<void>((resolve) => (pageIn = resolve));

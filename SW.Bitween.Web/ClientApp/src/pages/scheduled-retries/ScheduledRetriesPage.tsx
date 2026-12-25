@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Play, X } from "lucide-react";
-import { api, type ScheduledRetryQuery } from "../../api";
+import { api, type ScheduledRetryQuery, type ScheduledRetryRow } from "../../api";
 import { Can } from "../../auth/guards";
 import { useSession } from "../../auth/useSession";
 import { PageHeader } from "../../components/layout/PageHeader";
@@ -34,7 +34,7 @@ const readQuery = (sp: URLSearchParams): ScheduledRetryQuery => ({
 export function ScheduledRetriesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const query = useMemo(() => readQuery(searchParams), [searchParams]);
-  const [runNowId, setRunNowId] = useState<string | null>(null);
+  const [runningNow, setRunningNow] = useState<ScheduledRetryRow | null>(null);
   const queryClient = useQueryClient();
   const { can } = useSession();
 
@@ -71,6 +71,13 @@ export function ScheduledRetriesPage() {
 
   const rows = data?.result ?? [];
   const total = data?.total ?? 0;
+
+  // Past the last page - an old link, or the last row of it was just run - there is nothing to
+  // show while retries are still waiting, so go to the page that has them.
+  const pastTheEnd = rows.length === 0 && total > 0 && query.offset >= total;
+  useEffect(() => {
+    if (pastTheEnd) setParam("offset", String(Math.floor((total - 1) / PAGE_SIZE) * PAGE_SIZE), false);
+  });
 
   return (
     <div>
@@ -130,7 +137,7 @@ export function ScheduledRetriesPage() {
         )}
       </div>
 
-      {isLoading ? (
+      {isLoading || pastTheEnd ? (
         <LoadingBlock label="Loading scheduled retries…" />
       ) : isError ? (
         <LoadError error={error} what="scheduled retries" onRetry={() => void refetch()} />
@@ -254,7 +261,7 @@ export function ScheduledRetriesPage() {
                     View exchange
                   </Link>
                   <Can permission="exchanges.operate">
-                    <Button size="sm" onClick={() => setRunNowId(r.id)}>
+                    <Button size="sm" onClick={() => setRunningNow(r)}>
                       <Play className="size-3.5" aria-hidden />
                       Run now
                     </Button>
@@ -289,13 +296,24 @@ export function ScheduledRetriesPage() {
         />
       )}
 
-      {runNowId && (
+      {runningNow && (
         <ConfirmDialog
           title="Run this retry now?"
-          body={`The scheduled auto-retry for ${runNowId} runs immediately instead of waiting for its slot.`}
+          body={
+            <>
+              The automatic retry of this exchange runs immediately instead of waiting for its slot.
+              {/* Named as its row is: what it carries, and what runs it. */}
+              <span className="mt-2 block">
+                <PromotedProps properties={runningNow.promotedProperties} fallbackId={runningNow.id} />
+              </span>
+              {runningNow.subscriptionName && (
+                <span className="mt-1 block break-words font-medium text-ink-800">{runningNow.subscriptionName}</span>
+              )}
+            </>
+          }
           confirmLabel="Run now"
-          onConfirm={() => runNow.mutateAsync(runNowId)}
-          onClose={() => setRunNowId(null)}
+          onConfirm={() => runNow.mutateAsync(runningNow.id)}
+          onClose={() => setRunningNow(null)}
         />
       )}
     </div>
