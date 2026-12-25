@@ -129,6 +129,7 @@ function OurPartnerPage() {
               onChange={(name) => setDraft((d) => (d ? { ...d, name } : d))}
               disabled={!canEdit || p.isSystem}
               placeholder="Partner name"
+              maxLength={200}
             />
             {p.isSystem && <Badge tone="ink">Built-in</Badge>}
           </h1>
@@ -475,10 +476,20 @@ function TheirPartnerPage() {
       <div className="max-w-3xl space-y-4">
         {d.waiting ? (
           <div className="flex flex-wrap items-center gap-2 rounded-lg bg-warn-100 px-3 py-2 text-[13px] text-ink-700">
-            <span className="min-w-0 flex-1">
-              Your change to {Object.keys(d.waiting.values).join(", ")} from {formatDateTime(d.waiting.requestedOn)} waits for our
-              approval.
-            </span>
+            <div className="min-w-0 flex-1">
+              <p>Your change from {formatDateTime(d.waiting.requestedOn)} waits for our approval.</p>
+              <ul className="mt-1 space-y-0.5 break-all">
+                {Object.entries(d.waiting.values).map(([key, asked]) => {
+                  const now = d.properties.find((p) => p.key === key);
+                  return (
+                    <li key={key}>
+                      <code className="font-mono text-xs">{key}</code>:{" "}
+                      {now?.secret ? "new secret value" : `${now?.value || "(empty)"} → ${asked || "(empty)"}`}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
             {canEdit && (
               <Button size="sm" busy={withdraw.isPending} onClick={() => withdraw.mutate()} title="Take your change back before we decide on it">
                 Take it back

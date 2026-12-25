@@ -186,6 +186,7 @@ export function AddMemberDialog({ onClose }: { onClose: () => void }) {
             id="member-name"
             required
             autoFocus
+            maxLength={200}
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
             placeholder="Jane Cooper"
