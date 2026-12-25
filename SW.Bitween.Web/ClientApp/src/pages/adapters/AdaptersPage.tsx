@@ -12,7 +12,7 @@ import {
   Store,
   Upload,
 } from "lucide-react";
-import { api, type AdapterKind, type AdapterUploadResult } from "../../api";
+import { api, type AdapterDraftSummary, type AdapterKind, type AdapterUploadResult } from "../../api";
 import { keys } from "../../api/queryKeys";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { Badge, Button, FormError, LoadingBlock, ProblemText } from "../../components/ui/basics";
@@ -993,6 +993,10 @@ function NewAdapterButton() {
 
 const DRAFT_LANGUAGE = { python: "Python", node: "JavaScript", typescript: "TypeScript" } as const;
 
+/** Who saved a draft last, by name; an older server sends only the account id. */
+const savedBy = (d: AdapterDraftSummary & { createdByName?: string | null; modifiedByName?: string | null }) =>
+  d.modifiedBy ? (d.modifiedByName ?? d.modifiedBy) : (d.createdByName ?? d.createdBy);
+
 /** Adapters being written in the editor, so they can be picked up again. */
 function Drafts() {
   const drafts = useQuery({ queryKey: keys.adapterDrafts, queryFn: () => api.listAdapterDrafts() });
@@ -1013,7 +1017,7 @@ function Drafts() {
               <span className="text-[12.5px] text-ink-500">{d.baseVersion ? `from v${d.baseVersion}` : "not yet published"}</span>
               <span className="ml-auto text-[12px] text-ink-500">
                 {formatDate(d.modifiedOn ?? d.createdOn)}
-                {(d.modifiedBy ?? d.createdBy) && ` · ${d.modifiedBy ?? d.createdBy}`}
+                {(d.modifiedBy ?? d.createdBy) && ` · ${savedBy(d)}`}
               </span>
             </Link>
           </li>
