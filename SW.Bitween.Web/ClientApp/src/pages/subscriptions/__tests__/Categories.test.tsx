@@ -58,4 +58,26 @@ describe("subscription categories", () => {
     await user.click(screen.getByRole("button", { name: "Create" }));
     await waitFor(() => expect(created).toEqual([{ code: "CUSTOMS", description: "" }]));
   });
+
+  it("asks before deleting one", async () => {
+    let deleted = 0;
+    const { handlers } = backend([sub({})]);
+    const { user } = renderApp("/subscriptions", {
+      handlers: [
+        categories,
+        http.post(apiPath("/subscriptioncategories/2/delete"), () => {
+          deleted++;
+          return new HttpResponse(null, { status: 204 });
+        }),
+        ...handlers,
+      ],
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Categories" }, { timeout: 5000 }));
+    await user.click(await screen.findByRole("button", { name: "Delete LOGISTICS" }));
+    expect(deleted).toBe(0);
+    await user.click(screen.getByRole("button", { name: "Delete category" }));
+    await waitFor(() => expect(deleted).toBe(1));
+  });
+
 });
