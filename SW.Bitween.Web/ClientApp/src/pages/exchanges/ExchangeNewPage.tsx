@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useMutation } from "@tanstack/react-query";
 import { api, ApiRequestError } from "../../api";
@@ -55,12 +55,20 @@ export function ExchangeNewPage() {
     // To what came in, opened, with every exchange it led to under it.
     onSuccess: ({ arrivalId }) =>
       leave(() => navigate(`/exchanges?group=arrival&arrivalId=${encodeURIComponent(arrivalId)}`, { replace: true })),
-    onError: (e) => setError(e instanceof ApiRequestError ? e.message : "It could not be sent in."),
+    onError: (e) => {
+      // About what was sent, and shown whatever was typed while it was on its way.
+      setComplainedAbout(latest.current);
+      setError(e instanceof ApiRequestError ? e.message : "It could not be sent in.");
+    },
   });
 
   // What "Pick the..." asked for has been given, or the form changed under a refusal.
   const [complainedAbout, setComplainedAbout] = useState("");
   const form = JSON.stringify([target, subscriptionId, informationTypeId, data]);
+  const latest = useRef(form);
+  useEffect(() => {
+    latest.current = form;
+  }, [form]);
   if (error && complainedAbout !== form) setError(null);
 
   const submit = () => {

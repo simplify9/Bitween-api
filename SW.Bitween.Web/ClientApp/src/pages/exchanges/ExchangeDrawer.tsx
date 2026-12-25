@@ -235,8 +235,10 @@ export function ExchangeDrawer({ x }: { x: ExchangeRow }) {
   const { data: chain } = useQuery({ ...retryTreeQuery(x.id, source), enabled: hasRetryChain(x) });
   const newest = chain ? newestAttempt(chain, x.id) : null;
   // The list's id filter reaches an id's own retries and roll-up only, not the attempts before it
-  // or further down: the family is named in full.
-  const family = [...new Set([x.id, ...(chain?.attempts.map((a) => a.id) ?? []), x.aggregationXchangeId ?? x.id])];
+  // or further down: the family is named in full, up to the newest of a very long chain, which would
+  // make an address the server refuses.
+  const attempts = chain?.attempts.slice(-150).map((a) => a.id) ?? [];
+  const family = [...new Set([x.id, ...attempts, x.aggregationXchangeId ?? x.id])];
 
   const [confirming, setConfirming] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
