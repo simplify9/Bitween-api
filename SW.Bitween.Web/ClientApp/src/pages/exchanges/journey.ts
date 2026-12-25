@@ -56,7 +56,7 @@ export function journeyStages(x: ExchangeRow): JourneyStage[] {
   }
   const mapped: Omit<JourneyStage, "label"> = x.mapperSkipped
     ? { key: "Mapped", state: "skipped", note: "No mapper configured" }
-    : x.files.mapped
+    : x.files.mapped || x.mappedUnseen
       ? { key: "Mapped", state: "done" }
       : fileNotStored(x, "output")
         ? { key: "Mapped", state: "done", note: "Mapped and delivered; the file could not be stored" }
