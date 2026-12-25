@@ -226,3 +226,18 @@ describe("the help on Members", () => {
     expect(await screen.findByText(/Every member holds one/)).not.toHaveTextContent("or more");
   });
 });
+
+describe("the add member dialog", () => {
+  it("asks before Escape drops what was typed", async () => {
+    const { handlers } = team(self());
+    const { user } = renderApp("/team/members?add=1", { handlers });
+    const name = await screen.findByRole("textbox", { name: "Name" }, { timeout: 5000 });
+    await user.type(name, "Jane");
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(name).toHaveValue("Jane");
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+});
