@@ -47,6 +47,7 @@ function OurPartnerPage() {
   const partner = useQuery({
     queryKey: keys.partners.detail(partnerId),
     queryFn: () => api.getPartner(partnerId),
+    enabled: Number.isInteger(partnerId),
     retry: false,
   });
   usePageTitle(partner.data?.name);
@@ -99,17 +100,19 @@ function OurPartnerPage() {
 
   const { leave, dialog: leaveDialog } = useLeaveGuard(dirty);
 
+  const gone = (
+    <EmptyState title="This partner no longer exists">
+      <Link to="/partners" className="font-medium link">
+        Back to partners
+      </Link>
+    </EmptyState>
+  );
+  // An address like /partners/abc names nobody, which is nothing to ask the server about.
+  if (!Number.isInteger(partnerId)) return gone;
   if (partner.isPending) return <LoadingBlock label="Loading partner…" />;
   if (partner.isError && !isNotFound(partner.error))
     return <LoadError error={partner.error} what="this partner" onRetry={() => void partner.refetch()} />;
-  if (partner.isError)
-    return (
-      <EmptyState title="This partner no longer exists">
-        <Link to="/partners" className="font-medium link">
-          Back to partners
-        </Link>
-      </EmptyState>
-    );
+  if (partner.isError) return gone;
 
   const p = partner.data;
 
