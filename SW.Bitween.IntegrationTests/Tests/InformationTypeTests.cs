@@ -67,6 +67,23 @@ public class InformationTypeTests(BitweenFixture fixture)
     }
 
     [Fact]
+    public async Task A_bus_name_too_long_for_a_queue_is_refused_in_words()
+    {
+        var model = new DocumentCreate { Name = Unique("Long bus"), BusEnabled = true, BusMessageTypeName = new string('x', 300) };
+
+        var created = await Assert.ThrowsAsync<SWValidationException>(() => Create(model));
+        Assert.StartsWith("BUS_TYPE_NAME_TOO_LONG", created.Message);
+
+        var id = await Create(new DocumentCreate { Name = model.Name });
+        // Fewer than 255 characters, more than 255 bytes.
+        var changed = await Assert.ThrowsAsync<SWValidationException>(() => Update(id, new DocumentUpdate
+        {
+            Name = model.Name, BusEnabled = true, BusMessageTypeName = new string('é', 150),
+        }));
+        Assert.StartsWith("BUS_TYPE_NAME_TOO_LONG", changed.Message);
+    }
+
+    [Fact]
     public async Task Two_types_cannot_publish_under_the_same_bus_name_in_a_different_case()
     {
         var busName = Unique("OrderPlaced");
@@ -288,8 +305,8 @@ public class InformationTypeTests(BitweenFixture fixture)
         Assert.Equal(id, Assert.Single(byCode).Id);
         Assert.Contains(byName, d => d.Id == id);
         Assert.Contains(byName, d => d.Name == name + " archive");
-        // The name search is case-sensitive on PostgreSQL, so the client compares names itself.
-        Assert.DoesNotContain(await Search($"Name:4:{name.ToUpperInvariant()}"), d => d.Id == id);
+        // Searching by name ignores case.
+        Assert.Contains(await Search($"Name:4:{name.ToUpperInvariant()}"), d => d.Id == id);
     }
 
     [Fact]
