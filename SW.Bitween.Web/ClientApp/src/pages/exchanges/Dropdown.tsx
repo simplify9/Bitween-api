@@ -59,8 +59,10 @@ export function Dropdown({
   useLayoutEffect(() => {
     if (!open || !panel.current) return;
     const box = panel.current.getBoundingClientRect();
-    const over = box.right - (document.documentElement.clientWidth - 12);
-    if (over > 0) panel.current.style.marginLeft = `${-Math.min(over, box.left + window.scrollX - 12)}px`;
+    // Its box takes the focus first, which has already scrolled the page towards it.
+    const left = box.left + window.scrollX;
+    const over = left + box.width - (document.documentElement.clientWidth - 12);
+    if (over > 0) panel.current.style.marginLeft = `${-Math.min(over, left - 12)}px`;
   }, [open]);
 
   return (
