@@ -374,6 +374,7 @@ function SubscriptionStudio() {
               kind="receiver"
               adapterId={draft.receiverId}
               properties={draft.receiverProperties}
+              saved={saved.receiverProperties}
               onChange={(adapterId, properties) =>
                 // A pin belongs to the adapter it was made on, so choosing another clears it.
                 setDraft((d) =>
@@ -443,6 +444,7 @@ function SubscriptionStudio() {
               kind="validator"
               adapterId={draft.validatorId}
               properties={draft.validatorProperties}
+              saved={saved.validatorProperties}
               onChange={(adapterId, properties) =>
                 // A pin belongs to the adapter it was made on, so choosing another clears it.
                 setDraft((d) =>
@@ -470,6 +472,7 @@ function SubscriptionStudio() {
               kind="mapper"
               adapterId={draft.mapperId}
               properties={draft.mapperProperties}
+              saved={saved.mapperProperties}
               onChange={(adapterId, properties) =>
                 // A pin belongs to the adapter it was made on, so choosing another clears it.
                 setDraft((d) =>
@@ -514,6 +517,7 @@ function SubscriptionStudio() {
               kind="handler"
               adapterId={draft.handlerId}
               properties={draft.handlerProperties}
+              saved={saved.handlerProperties}
               onChange={(adapterId, properties) =>
                 // A pin belongs to the adapter it was made on, so choosing another clears it.
                 setDraft((d) =>
@@ -733,6 +737,7 @@ function SubscriptionStudio() {
             onNewChannel={(index) => leave(() => detour.newChannel(draft, notificationSlot(index)))}
             onEditChannel={(channelId) => leave(() => detour.openChannel(draft, channelId))}
             onRestored={() => setLoaded(false)}
+            unsaved={dirty}
             stuck={stuck}
           />
         )

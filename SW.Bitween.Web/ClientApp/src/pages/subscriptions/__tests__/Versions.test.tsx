@@ -197,4 +197,13 @@ describe("a subscription's versions", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
   });
+
+  it("say that a restore drops what is unsaved on the page", async () => {
+    const { handlers } = backend([current()]);
+    const { user } = renderApp("/subscriptions/10", { handlers: withVersions(handlers) });
+
+    await user.type(await screen.findByRole("textbox", { name: "Name" }), " 2");
+    await user.click(screen.getByRole("button", { name: "Restore" }));
+    expect(within(await screen.findByRole("dialog")).getByText(/unsaved changes/i)).toBeVisible();
+  });
 });
