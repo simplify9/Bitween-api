@@ -16,6 +16,7 @@ import { subscriptionPath } from "../../lib/subscriptionPaths";
 import { StatusBadge, XchangeId } from "../exchanges/shared";
 import { toLocalInput } from "../exchanges/exchangeFilters";
 import { ADAPTER_KINDS } from "../../lib/adapterInventory";
+import { CHANNEL_TYPES } from "../../lib/notificationChannels";
 import { keys } from "../../api/queryKeys";
 import { ExceptionLine } from "../../components/ui/Exception";
 import { useSessionCan } from "../../auth/useSessionCan";
@@ -191,7 +192,11 @@ export function DashboardPage() {
       enabled: canSeeAdapters && !!metrics.data?.slowestAdapters.length,
     })),
   });
-  const adapterNames = new Map(catalogs.flatMap((c) => c.data ?? []).map((a) => [a.id.toLowerCase(), a.label]));
+  // A channel's adapter is in no catalog, so it is named by its type.
+  const adapterNames = new Map([
+    ...CHANNEL_TYPES.map((t) => [t.adapterId.toLowerCase(), `${t.label} notifications`] as const),
+    ...catalogs.flatMap((c) => c.data ?? []).map((a) => [a.id.toLowerCase(), a.label] as const),
+  ]);
 
   // Each undefined until its numbers arrive.
   const o = metrics.data;
