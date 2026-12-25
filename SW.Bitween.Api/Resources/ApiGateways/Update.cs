@@ -1,3 +1,4 @@
+using FluentValidation;
 using SW.EfCoreExtensions;
 using SW.Bitween.Domain.Gateway;
 using SW.Bitween.Model;
@@ -37,6 +38,11 @@ public class Update(BitweenDbContext dbContext, RequestContext requestContext, E
             await dbContext.SaveChangesAsync();
             await (revisions?.RecordAsync(EntryPointKind.ApiGateway, key) ?? System.Threading.Tasks.Task.CompletedTask);
             return null;
+        }
+
+        private class Validate : AbstractValidator<ApiGatewayUpdate>
+        {
+            public Validate() => RuleFor(i => i.Name).NotEmpty().MaximumLength(200);
         }
     }
 }
