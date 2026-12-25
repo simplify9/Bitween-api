@@ -108,6 +108,22 @@ applications the same `Token` values. Until they match, `Bus:OnInvalidUserToken`
 | `SettingsEncryptionKeyLost` | `false` | Only when the key that encrypted the stored credentials is gone for good: start anyway, and show what it encrypted as empty until entered again. See [Security](security.md#secrets). |
 | `ReceiveAttemptRetentionDays` | `30` | Days to keep receive attempts. |
 | `AuditRetentionDays` | `0` | Days to keep audit entries; the daily clean-up deletes older ones. 0 keeps them indefinitely. |
+| `SystemPartnerKey` | | Replaces the SYSTEM partner's published API key at startup: at least 32 characters. See [Security](security.md#partners-and-api-keys). |
+| `PreviousSettingsEncryptionKey` | | The old `SettingsEncryptionKey`, so that values it encrypted still open while the key is changed. |
+| `PartnerKeyHeader` | `partnerkey` | First value of the runtime setting: the header partners send their API key in. |
+| `ExposeApiDocs` | `false` | Serve the API description at `/api/swagger.json` and Swagger UI at `/swagger`. Off, both answer 404. |
+| `BlockPrivateNetworkAddresses` | `false` | Refuse adapter and AI calls to private and loopback addresses. Link-local addresses, where cloud metadata lives, are refused either way. |
+| `TrustedProxies` | empty | Comma-separated addresses or CIDR ranges of the proxies whose `X-Forwarded-For` is believed. Empty trusts the nearest proxy; set it when clients can also reach Bitween directly. |
+| `RateLimits:SignInPerMinute`, `RateLimits:RequestsPerMinute`, `RateLimits:FileLinksPerMinute` | `10`, `600`, `60000` | [Request limits](security.md#http-hardening) per minute. |
+| `StaleRunAfterMinutes` | `120` | How long a receiver run may hold its running flag before another run may take over, for a run that died with its process. |
+| `MaxRetryChainDepth` | `100` | The most attempts a retry chain may grow to, whatever its policy allows. |
+| `BusPublisherConfirms` | `true` | A publish on Bitween's bus waits for the broker to confirm it. See [Upgrading to parallel exchanges](deployment.md#upgrading-to-parallel-exchanges). |
+| `BusProviderUnhealthyRestartSeconds` | `120` | Seconds a data source's adapter may stay disconnected, quarantined or missing before it is restarted. `0` never restarts it for that. |
+| `CircuitBreakerPerEndpoint` | `false` | Give HTTP deliveries a circuit per endpoint (host and path) instead of per host. |
+| `MetricsRetentionDays` | `400` | Days of hourly metrics to keep. |
+| `MetricsBackfillDays` | `30` | Days of earlier exchanges counted into the metrics once, after the upgrade that added them. `0` skips it. |
+| `MetricsPruneCron`, `QueueSnapshotCron` | `0 15 3 * * ?`, `0 0/5 * * * ?` | Quartz crons for deleting old metrics, and for recording queue totals for the backlog trend. |
+| `MaintenanceQuietHourUtc` | `0` | The hour, in UTC, when upkeep that pauses saving exchanges may run: today, an index on SQL Server Standard or Express. |
 | `LogSqlParameterValues` | `false` | Write SQL parameter values into the logs. They hold passwords, partner keys and payloads, so it is off in every environment unless set; the repository's `launchSettings.json` turns it on for a developer's own machine. |
 | `ReceiveAttemptCleanupCron` | `0 0 3 * * ?` | Quartz cron for the receive attempt cleanup. |
 | `XchangeStateFillCron` | `0 * * * * ?` | Quartz cron for the [exchange status fill](operations.md#exchange-status-fill). Each run works for up to 45 seconds; once the fill is done a run only reads one row. |
@@ -131,7 +147,7 @@ applications the same `Token` values. Until they match, `Bus:OnInvalidUserToken`
 
 ## `Theme` section
 
-`LoginLogo`, `BitweenLogo`, `BitweenText`, `LinkedinLink`, `GithubLink`, `BitweenHeaderIcon`, `WebsiteLink`, `CompanyName`, `AllRightsReserved`, `CopyRightsIcon`, `TabTitle`, `TabIcon`, `PrimaryColor` and `ShowFooter`. All of them are runtime settings, so configuration only supplies their first values. `BitweenIcon` still binds but no longer has any effect.
+`LoginLogo`, `BitweenLogo`, `BitweenText`, `LinkedinLink`, `GithubLink`, `BitweenHeaderIcon`, `WebsiteLink`, `CompanyName`, `AllRightsReserved`, `CopyRightsIcon`, `TabTitle`, `TabIcon`, `PrimaryColor`, `ShowFooter`, `EnvironmentName` and `EnvironmentColor`. All of them are runtime settings, so configuration only supplies their first values. `BitweenIcon` still binds but no longer has any effect.
 
 ## Storage
 
@@ -178,8 +194,9 @@ Settings are stored in the `Settings` table and edited on the Settings page.
 | `Bitween.ExchangeRetentionDays` | Documents & storage | Yes | `0`, keep for ever |
 | `Bitween.ArchiveExchanges` | Documents & storage | Yes | `true` |
 | `Bitween.ExchangeRetentionCron` | Documents & storage | Yes | `0 0 4 * * ?` |
-| `Bitween.ApiCallSubscriptionResponseAcceptedStatusCode` | API behavior | Yes | `202` |
-| `Bitween.JwtExpiryMinutes` | API behavior | Yes | `60` |
+| `Bitween.ApiCallSubscriptionResponseAcceptedStatusCode` | API behavior | Yes | `202`; 200 to 599 |
+| `Bitween.JwtExpiryMinutes` | API behavior | Yes | `60`; 1 to 525600, a year |
+| `Bitween.PartnerKeyHeader` | API behavior | Yes | `partnerkey`, which is always accepted too; a gateway can name its own |
 | `Bitween.MaxResponseWaitSeconds` | API behavior | Yes | `300` |
 | `Bitween.SyncErrorDetail` | API behavior | Yes | Not included |
 | `Bitween.CorsOrigins` | API behavior | Read-only | empty |
@@ -190,6 +207,7 @@ Settings are stored in the `Settings` table and edited on the Settings page.
 | `Bitween.OidcClientSecret` | Single sign-on (OpenID Connect) | Yes, secret | empty |
 | `Bitween.RebexLicenseKey` | Adapters | Yes, secret | empty |
 | `Bitween.AdapterPath` | Adapters | Read-only | `adapters` |
+| `Bitween.AdapterCachePath` | Adapters | Read-only | see [`Bitween` section](#bitween-section) |
 | `Bitween.ServerlessCommandTimeout` | Adapters | Read-only | `300` |
 | `Bitween.NativeAdapterTimeout` | Adapters | Read-only | `900` |
 | `Bitween.CircuitBreakerFailures`, `CircuitBreakerWindowSeconds`, `CircuitBreakerOpenSeconds` | Adapters | Read-only | `5`, `60`, `60` |
@@ -217,6 +235,7 @@ Settings are stored in the `Settings` table and edited on the Settings page.
 | `Bitween.AzureManagedIdentityClientId` | Database | Shows whether set | |
 | `Bitween.SettingsEncryptionKey` | Security | Shows whether set | |
 | `Theme.PrimaryColor` | Brand & theme | Yes | `#e3311d` |
+| `Theme.EnvironmentName`, `EnvironmentColor` | Brand & theme | Yes | empty, no badge; `#d97706` |
 | `Theme.CompanyName`, `TabTitle`, `TabIcon`, `LoginLogo`, `BitweenLogo`, `BitweenHeaderIcon`, `BitweenText`, `ShowFooter`, `LinkedinLink`, `GithubLink`, `WebsiteLink`, `AllRightsReserved`, `CopyRightsIcon` | Brand & theme | Yes | Simplify9 branding |
 
 The retry poll and retention crons are validated before they're saved, and saving one reschedules its job. A document prefix must be folder names of letters, digits, dots, dashes and underscores, and no folder can be only dots (`.` or `..`). Each exchange keeps the prefix its files were written under, so changing it only affects new exchanges.
@@ -287,7 +306,7 @@ The page also has a **Notification channels** section. Channels are records rath
 
 `GET /api/retention` and `POST /api/retention/preview` describe what the retention settings do, as saved or as proposed. The Settings page uses them. `POST /api/retention/aggregation` says whether exchanges would be removed before an aggregation on the given schedules rolls them up; the aggregation page uses it.
 
-`GET /api/settings/config` needs no sign-in. It returns the Microsoft sign-in values, whether email and password sign-in is disabled, whether RabbitMQ management is configured, whether AI features are configured (`aiConfigured`), and the theme. The sign-in page loads it.
+`GET /api/settings/config` needs no sign-in. It returns the Microsoft sign-in values, whether OpenID Connect sign-in is offered and its button label, whether email and password sign-in is disabled, whether a mail server is set and password reset is offered, whether RabbitMQ management is configured, whether AI features are configured (`aiConfigured`), and the theme with its defaults. The sign-in page loads it.
 
 ## Helm values
 
@@ -300,7 +319,7 @@ The chart in `charts/default` maps values to environment variables. Values marke
 | `dbType` | `Bitween__DatabaseType` |
 | `adminDb` | `Bitween__AdminDatabaseName` |
 | `useAzureManagedIdentity` | `Bitween__UseAzureManagedIdentity` |
-| `documentPrefix` | `Bitween__DocumentPrefix` |
+| `documentPrefix` | `Bitween__DocumentPrefix`. The chart's value is `temp30/infolinkdocs` |
 | `storageProvider` | `Bitween__StorageProvider` |
 | `ingress.hosts`, or `gateway.hostnames` with `gateway.enabled` | `Bitween__PublicUrl`: the first host, `https` unless the Ingress has no TLS for it |
 | `busDefaultQueuePrefetch` | `Bitween__BusDefaultQueuePrefetch` |
