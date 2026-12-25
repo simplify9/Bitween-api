@@ -465,7 +465,8 @@ export function NotificationChannelPage({ isNew = false }: { isNew?: boolean }) 
           confirmLabel="Delete channel"
           onConfirm={async () => {
             await api.deleteNotificationChannel(existing.data.id);
-            void queryClient.invalidateQueries({ queryKey: keys.notificationChannels.all });
+            // Only marked stale: asked for now, the deleted record is asked for too. The list asks as it opens.
+            void queryClient.invalidateQueries({ queryKey: keys.notificationChannels.all, refetchType: "none" });
             leave(() => navigate(back, { replace: true }));
           }}
           onClose={() => setDeleting(false)}

@@ -160,7 +160,8 @@ export function DataSourcePage() {
   const remove = useMutation({
     mutationFn: () => api.deleteDataSource(dataSourceId),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: keys.dataSources.all });
+      // Only marked stale: asked for now, the deleted record is asked for too. The list asks as it opens.
+      await queryClient.invalidateQueries({ queryKey: keys.dataSources.all, refetchType: "none" });
       leave(() => navigate("/data-sources"));
     },
   });
