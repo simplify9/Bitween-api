@@ -38,7 +38,7 @@ export function ServiceAccountsPage() {
           body: (
             <>
               <p>
-                A service account holds <strong>roles</strong> like a member does, and can do exactly what they allow.
+                A service account holds one <strong>role</strong> like a member does, and can do exactly what it allows.
                 It can't sign in to this site.
               </p>
               <p>
@@ -86,7 +86,7 @@ export function ServiceAccountsPage() {
             <thead>
               <tr className="border-b border-ink-100 text-left text-xs text-ink-500">
                 <th className="px-4 py-2.5 font-medium">Service account</th>
-                <th className="px-4 py-2.5 font-medium">Roles</th>
+                <th className="px-4 py-2.5 font-medium" title="What it can do">Role</th>
                 <th className="px-4 py-2.5 font-medium">Tokens</th>
                 <th className="px-4 py-2.5 font-medium">Last signed in</th>
               </tr>
