@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 import { BellOff, Info, TriangleAlert } from "lucide-react";
 import { api } from "../../api";
 import type { MetricsOverview } from "../../api/metricsTypes";
@@ -15,6 +15,7 @@ import { bytes, compact, percent, whole } from "../../lib/numbers";
 import { subscriptionPath } from "../../lib/subscriptionPaths";
 import { StatusBadge, XchangeId } from "../exchanges/shared";
 import { toLocalInput } from "../exchanges/exchangeFilters";
+import { ADAPTER_KINDS } from "../../lib/adapterInventory";
 import { keys } from "../../api/queryKeys";
 import { ExceptionLine } from "../../components/ui/Exception";
 import { useSessionCan } from "../../auth/useSessionCan";
@@ -182,6 +183,16 @@ export function DashboardPage() {
     retry: false,
   });
 
+  // Metrics keep an adapter by its id; the Adapters page calls it by name.
+  const catalogs = useQueries({
+    queries: ADAPTER_KINDS.map((kind) => ({
+      queryKey: keys.adapters(kind),
+      queryFn: () => api.listAdapters(kind),
+      enabled: canSeeAdapters && !!metrics.data?.slowestAdapters.length,
+    })),
+  });
+  const adapterNames = new Map(catalogs.flatMap((c) => c.data ?? []).map((a) => [a.id.toLowerCase(), a.label]));
+
   // Each undefined until its numbers arrive.
   const o = metrics.data;
   const delta = o && o.last24h.total - o.previous24h.total;
@@ -213,9 +224,10 @@ export function DashboardPage() {
     ...f,
     subscriptionName: f.subscriptionId === null ? null : (subscriptionNames.get(f.subscriptionId) ?? null),
   }));
+  // One row each, failing ones first: a paused one that was failing says both.
   const unhealthy = subscriptions.data && [
-    ...subscriptions.data.filter((s) => s.consecutiveFailures > 0).map((s) => ({ ...s, paused: false })),
-    ...subscriptions.data.filter((s) => s.paused).map((s) => ({ ...s, consecutiveFailures: 0, paused: true })),
+    ...subscriptions.data.filter((s) => s.consecutiveFailures > 0),
+    ...subscriptions.data.filter((s) => s.paused && s.consecutiveFailures === 0),
   ];
   // The list can shrink on a refetch; don't leave the page pointing past its end. Reset the stored
   // offset too, or a later refetch that grows the list again jumps back to the old page.
@@ -402,20 +414,19 @@ export function DashboardPage() {
             <>
               <ul className="space-y-2">
                 {unhealthy.slice(healthStart, healthStart + HEALTH_PAGE_SIZE).map((s) => (
-                  <li key={`${s.paused ? "p" : "f"}-${s.id}`} className="flex items-center gap-2.5 text-sm">
+                  <li key={s.id} className="flex items-center gap-2.5 text-sm">
                     <Link
                       to={subscriptionPath(s.id)}
                       className="min-w-0 flex-1 truncate font-medium text-ink-800 hover:link"
                     >
                       {s.name}
                     </Link>
-                    {s.paused ? (
-                      <Badge tone="warn">Paused</Badge>
-                    ) : (
+                    {s.consecutiveFailures > 0 && (
                       <Badge tone="danger">
                         {s.consecutiveFailures} consecutive failure{s.consecutiveFailures === 1 ? "" : "s"}
                       </Badge>
                     )}
+                    {s.paused && <Badge tone="warn">Paused</Badge>}
                   </li>
                 ))}
               </ul>
@@ -461,7 +472,14 @@ export function DashboardPage() {
                 <li key={f.id} className="text-sm">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <XchangeId id={f.id} />
-                    <StatusBadge status={f.status} />
+                    <Link
+                      to={`/exchanges?ids=${encodeURIComponent(f.id)}&open=${encodeURIComponent(f.id)}`}
+                      title="Open this exchange"
+                      aria-label={`Open exchange ${f.id}`}
+                      className="shrink-0"
+                    >
+                      <StatusBadge status={f.status} />
+                    </Link>
                     {f.subscriptionName && (
                       <Link
                         to={subscriptionPath(f.subscriptionId!)}
@@ -582,17 +600,20 @@ export function DashboardPage() {
             <EmptyState title="Nothing to rank yet">Adapters with five or more calls in a day rank here.</EmptyState>
           ) : (
             <ul className="space-y-2 text-sm">
-              {o.slowestAdapters.map((a) => (
+              {o.slowestAdapters.map((a) => ({ ...a, name: adapterNames.get(a.adapterId.toLowerCase()) })).map((a) => (
                 <li key={a.adapterId} className="flex items-center gap-2">
                   {canSeeAdapters ? (
                     <Link
                       to={`/adapters?tab=${a.adapterId.startsWith("native") ? "built-in" : "installed"}`}
-                      className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-ink-800 hover:link"
+                      title={a.adapterId}
+                      className="min-w-0 flex-1 truncate text-ink-800 hover:link"
                     >
-                      {a.adapterId}
+                      {a.name ?? a.adapterId}
                     </Link>
                   ) : (
-                    <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-ink-800">{a.adapterId}</span>
+                    <span className="min-w-0 flex-1 truncate text-ink-800" title={a.adapterId}>
+                      {a.name ?? a.adapterId}
+                    </span>
                   )}
                   <span className="text-xs text-ink-500 tabular-nums">{compact(a.calls)} calls</span>
                   <span className="w-16 text-right font-medium tabular-nums text-ink-900">
