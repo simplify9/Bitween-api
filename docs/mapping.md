@@ -5,7 +5,7 @@ A mapper turns what arrived into what the destination expects. Bitween has two b
 | | Rules-based mapper | Legacy JSON mapper |
 |---|---|---|
 | Id | `NativeMapper` | `NativeJSONMapper` |
-| Formats | JSON and XML, in either direction | JSON to JSON |
+| Formats | JSON, XML, CSV, fixed-width text and Excel, from any of them to any | JSON to JSON |
 | Stored as | Mapping rules in JSON | A Scriban template |
 | Partner and global values | Passed as separate context | Injected into the payload as `__partner__` and `__globals__` |
 | Status | Current | Retiring |
@@ -18,7 +18,7 @@ Open either editor from a subscription's Transformation stage with **Open the vi
 
 1. The source format reads the payload into a tree.
 2. The rules build a new tree.
-3. The target format writes the tree, with content type `application/json` or `application/xml`.
+3. The target format writes the tree, with its content type: `application/json`, `application/xml`, `text/csv`, `text/plain` for fixed-width, or the Excel workbook type. The HTTP handler sends its own `ContentType` setting, `application/json` unless set.
 
 Every rule is attempted. If any rule fails, the exchange fails with a message listing each failing target and the reason, instead of producing a document with gaps.
 
@@ -80,6 +80,7 @@ A field rule writes one value.
 | `path` | A dot path read from the current scope, which is the document or the current list item |
 | `rootPath` | A dot path read from the document root, even inside a list |
 | `fixed` | The literal in `value`, keeping its JSON type |
+| `count` | Inside a list, how many entries its source list produced, not counting `fixed` or `after` entries. For a header or trailer that carries the number of records. |
 | `partner` | The partner property named `key` |
 | `global` | The value `key` in the global value set `setId` |
 | `source` | A `path` into the original document: the input of the exchange whose delivery got this response. Read like any path. Only a response or bus gateway subscription has these; the editor calls them **Original**. |
@@ -156,6 +157,7 @@ A list rule writes an array.
 | `item` | One field rule that makes each entry a plain value rather than an object. |
 | `first` | `true` writes the first entry itself, an object or with `item` a plain value, instead of a list, and leaves the target out when the list would be empty. A `fixed` entry, if any, is the first. With `where`, it picks one entry by name, such as one custom field's value from a list of name and value pairs. Not for `root`. |
 | `fixed` | Entries placed before the walked items, each with its own `item`, `fields` or `lists`, read from the enclosing scope. |
+| `after` | The same, placed after the walked items, such as a trailer record. **+ Closing entry** in the editor. |
 
 A top-level `root` list rule makes the whole output an array. It cannot be combined with top-level `fields` or `lists`.
 
@@ -164,7 +166,8 @@ A top-level `root` list rule makes the whole output an array. It cannot be combi
 When reading XML:
 
 - The root element's name becomes the top-level key.
-- Attributes become `@name` keys, and mixed text becomes `#text`.
+- Attributes become `@name` keys, and the text of an element that has attributes becomes `#text`. A path ending in `#text` also reads the element when it arrives without attributes, so an optional attribute doesn't lose the text.
+- Escaped characters are text: `&lt;` in a value stays a `<` in that value and doesn't become an element.
 - Repeated elements become lists. A list path that finds a single element walks it as a list of one.
 - Namespaces are dropped and only local names are kept.
 - DTDs and nesting deeper than 64 levels are refused.
@@ -188,7 +191,7 @@ how each side is delimited, since a partner's semicolon file often becomes someo
 
 | Option | Default | |
 |---|---|---|
-| `delimiter` | `,` | Any characters: `;`, `\|`, `\t` for tab |
+| `delimiter` | `,` | Any characters: `;`, `\|`, `\t` for tab. The editor offers comma, semicolon, pipe and tab; set anything else in the rules' JSON. |
 | `hasHeader` | `true` | Whether the first line names the columns. Without a header, columns are named by position: `1`, `2`, `3`. |
 | `byteOrderMark` | `false` | When writing, start the file with a UTF-8 byte-order mark, so Excel opens accented names correctly |
 
@@ -278,7 +281,11 @@ The rules editor has three panels.
 - **Output.** A tree of target fields and lists. Each row picks a source kind and opens the transform, lookup and type steps, and **Only when**, for a [condition](#conditions). A row with a condition shows **if**. A transform that combines two values picks its other value the way a row does: typed in, or read as Source, Partner or Global. Lists have filters and fixed entries. A new list gets its content from **+ Value**, **+ Field** or **+ List**. Choosing + Value makes a list of plain values, whose value is a row of its own.
 - **Preview.** The server's output for the current rules, with failing rows marked.
 
-**Build from a sample** reads a target sample and adds rules for fields not yet mapped, filling in sources it can recognise. **Generate with AI** writes every rule from both samples; see below. **Preview as** chooses a partner for resolving partner values. Save with Ctrl+S or Cmd+S.
+A new mapping starts in the format of the subscription's information type when that is XML or CSV, and JSON otherwise. **The whole output is a list** makes the top of the output a list. A list with `first` is marked **first only**; it is set in the rules' JSON or by Generate with AI.
+
+**Build from a sample** reads a target sample and adds rules for fields not yet mapped, filling in sources it can recognise. **Generate with AI** writes every rule from both samples; see below. **Match the source fields** points each rule that reads nothing at the source field of the same name. **Clear all the rules** removes every rule. **Preview as** chooses a partner for resolving partner values. The preview can be hidden.
+
+Undo and redo work on the rules, also after a save. Save with Ctrl+S or Cmd+S. Leaving the editor, or reloading, with unsaved changes asks first.
 
 ### Check against exchanges
 
@@ -288,7 +295,7 @@ The rules editor has three panels.
 - Each gets **Same**, **Different** with the fields that differ, **Rules fail** with the failing rules, **Nothing to compare** when the exchange failed before it had an output, or **Can't read** when its input is gone, or the original document a new original-document path needs is.
 - Documents are compared as values, so key order, whitespace and `85.5` against `85.50` don't count. What the rules write is written out and read back in the target format first, so a number written into XML or CSV is the same as the text that was sent. Unlike an AI check, a blank value is not a placeholder: a null the exchange sent is a null the rules must write.
 - A partner or global value edited since an exchange ran is a difference. A secret value is masked as it is in the preview, in what was sent too, so a secret the rules copy is the same and no difference quotes one.
-- Nothing is saved or sent. A rule changed after a check marks the results as out of date.
+- Nothing is saved or sent. Closing the window drops the results.
 
 It needs `subscriptions.create` or `subscriptions.edit`, as the preview does, and `exchanges.view`. `POST /api/mappingchecks` does the work: `{ mappingRules, subscriptionId, xchangeIds }`, at most 20 exchanges, all of that subscription. It replies with `error`, for rules that can't be read, and `results`, each with `xchangeId`, `startedOn`, `outcome` (`same`, `different`, `rulesFailed`, `nothingToCompare` or `unavailable`), `differences`, `ruleErrors` and `error`.
 
@@ -349,6 +356,8 @@ To move one, pick the rules-based mapper on its Transformation stage and open th
 ### The editor
 
 The legacy editor draws connections from a source sample tree to an output tree. Each output field takes a source path, a fixed value, a partner property or a global value, with an optional lookup table. Arrays open a dialog for the source array, a filter and per-item fields. A manual mode edits the Scriban text directly, and switching modes converts between the two. Live preview calls `POST /api/mappers`.
+
+A template that can't be read is not saved, and leaving with unsaved changes asks first.
 
 The editor saves `ScribanTemplate` plus its own layout data in `ArrayRules`, `SourceJson`, `TargetJson` and `PartnerId`.
 
