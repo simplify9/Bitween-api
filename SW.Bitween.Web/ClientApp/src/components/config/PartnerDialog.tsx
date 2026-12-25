@@ -6,7 +6,7 @@ import { Button, FormError, LoadingBlock } from "../ui/basics";
 import { Dialog } from "../ui/overlays";
 import { keys } from "../../api/queryKeys";
 import { PartnerFields, type PartnerDraft } from "./PartnerFields";
-import { partnerChanges, partnerDirty, partnerDraftOf } from "./partnerDraft";
+import { partnerChanges, partnerDirty, partnerDraftOf, partnerProblem } from "./partnerDraft";
 
 /**
  * A partner, created or edited without leaving whatever you were doing.
@@ -86,6 +86,7 @@ export function PartnerDialog({
   });
 
   const dirty = !!draft && !!saved && partnerDirty(draft, saved);
+  const problem = draft && saved ? partnerProblem(draft, saved) : undefined;
   const loading = id !== null && draft === null;
   // Escape and backdrop clicks belong to whichever dialog is on top; while a key
   // is being issued this one must not close underneath it.
@@ -116,13 +117,13 @@ export function PartnerDialog({
             showName
           />
 
-          <FormError>{save.error?.message}</FormError>
+          <FormError>{problem ?? save.error?.message}</FormError>
           <div className="flex items-center justify-end gap-2 border-t border-ink-100 pt-4">
             <Button onClick={onClose}>{id === null ? "Cancel" : "Close"}</Button>
             <Button
               variant="primary"
               busy={save.isPending}
-              disabled={draft.name.trim().length < 2 || (id !== null && !dirty)}
+              disabled={draft.name.trim().length < 2 || !!problem || (id !== null && !dirty)}
               onClick={() => save.mutate()}
             >
               {id === null ? "Create partner" : "Save changes"}

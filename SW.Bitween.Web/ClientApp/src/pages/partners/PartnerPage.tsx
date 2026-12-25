@@ -22,7 +22,7 @@ import { PartnerRoutes } from "./PartnerRoutes";
 import { keys } from "../../api/queryKeys";
 import { useLeaveGuard } from "../../lib/useLeaveGuard";
 import { PartnerFields, type PartnerDraft } from "../../components/config/PartnerFields";
-import { accessLevel, partnerChanges, partnerDirty, partnerDraftOf } from "../../components/config/partnerDraft";
+import { accessLevel, partnerChanges, partnerDirty, partnerDraftOf, partnerProblem } from "../../components/config/partnerDraft";
 import { usePageTitle } from "../../lib/pageTitle";
 import { SyncAnswerFields } from "../../components/config/SyncAnswerFields";
 import { sameSyncAnswers, syncAnswersProblem } from "../../components/config/syncAnswers";
@@ -274,6 +274,7 @@ function OurPartnerPage() {
         <UnsavedBar
           busy={save.isPending}
           error={syncProblem ?? save.error?.message}
+          blocked={draft ? partnerProblem(draft, partnerDraftOf(p)) : undefined}
           onSave={() => {
             if (!syncProblem) save.mutate();
           }}

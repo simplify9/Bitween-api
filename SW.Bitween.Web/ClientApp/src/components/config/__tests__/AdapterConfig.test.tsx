@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse, type JsonBodyType } from "msw";
+import { useState } from "react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import { apiPath } from "../../../__tests__/support/renderApp";
@@ -297,4 +298,50 @@ describe("AdapterConfig connections", () => {
     expect(await screen.findByDisplayValue("{{connections.quickbooks.accessToken}}")).toBeInTheDocument();
     expect(screen.queryByDisplayValue("Authorization:{{connections.quickbooks.authorization}}")).not.toBeInTheDocument();
   });
+});
+
+/** The server drops a stored secret when where it is sent changes; the form has to say so first. */
+it("asks for a stored secret again once the address changes", async () => {
+  server.use(
+    json("/adapters/Catalog", [
+      {
+        key: "NativeHttpHandler",
+        native: true,
+        versions: [],
+        startupValues: {
+          Url: { optional: false, default: null, private: false, description: null },
+          LoginPassword: { optional: false, default: null, private: true, description: null },
+        },
+      },
+    ]),
+    json("/globaladaptervaluessets", { result: [], totalCount: 0 }),
+    json("/partners", { result: [], totalCount: 0 }),
+    json("/connections", { result: [], totalCount: 0 }),
+  );
+  const Form = () => {
+    const [properties, setProperties] = useState<Record<string, string>>({ Url: "http://a", LoginPassword: "__private__" });
+    return (
+      <AdapterConfig
+        kind="handler"
+        adapterId="NativeHttpHandler"
+        properties={properties}
+        onChange={(_, p) => setProperties(p)}
+        disabled={false}
+      />
+    );
+  };
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <Form />
+    </QueryClientProvider>,
+  );
+
+  const url = await screen.findByRole("textbox", { name: /Url/i });
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  await userEvent.type(url, "b");
+  expect(screen.getByRole("alert")).toHaveTextContent("Url changed, so stored secrets aren't kept. Enter LoginPassword again.");
+
+  await userEvent.click(screen.getByRole("button", { name: "Replace" }));
+  await userEvent.type(screen.getByRole("textbox", { name: /password/i }), "new");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
