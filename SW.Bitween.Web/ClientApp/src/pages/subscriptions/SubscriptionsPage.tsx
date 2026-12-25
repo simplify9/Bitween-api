@@ -36,6 +36,7 @@ const STATUS_OPTIONS = [
   { value: "", label: "Any status" },
   { value: "false", label: "Active" },
   { value: "true", label: "Disabled" },
+  { value: "paused", label: "Paused" },
 ];
 
 /** Filter order: what you'll have most of first, legacy last. */
@@ -82,6 +83,8 @@ export function SubscriptionsPage() {
   }, [allSubscriptions]);
   const inactiveParam = searchParams.get("inactive");
   const inactive = inactiveParam === "true" ? true : inactiveParam === "false" ? false : null;
+  // Shares the status parameter, being one of its choices.
+  const paused = inactiveParam === "paused";
   const offset = searchParams.get("offset") ? Number(searchParams.get("offset")) : 0;
   const canSeeInfoTypes = useSessionCan("documents.view");
   const canSeePartners = useSessionCan("partners.view");
@@ -89,7 +92,7 @@ export function SubscriptionsPage() {
   const prodFilter = prod.ready ? (searchParams.get("prod") as MirrorListFilter | null) : null;
 
   const rows = useQuery({
-    queryKey: keys.subscriptions.rowsSearch({ q, type, informationTypeId, partnerId, categoryId, inactive, prodFilter, offset }),
+    queryKey: keys.subscriptions.rowsSearch({ q, type, informationTypeId, partnerId, categoryId, inactive, paused, prodFilter, offset }),
     queryFn: () =>
       api.searchSubscriptionRows({
         search: q,
@@ -98,6 +101,7 @@ export function SubscriptionsPage() {
         partnerId,
         categoryId,
         inactive,
+        paused,
         mirror: prodFilter,
         offset,
         limit: PAGE_SIZE,
@@ -284,10 +288,10 @@ export function SubscriptionsPage() {
         <EmptyState
           icon={<Workflow />}
           title={
-            q || type || informationTypeId || partnerId || categoryId || inactive !== null || prodFilter ? "Nothing matches" : "No subscriptions yet"
+            q || type || informationTypeId || partnerId || categoryId || inactive !== null || paused || prodFilter ? "Nothing matches" : "No subscriptions yet"
           }
           action={
-            q || type || informationTypeId || partnerId || categoryId || inactive !== null || prodFilter ? undefined : (
+            q || type || informationTypeId || partnerId || categoryId || inactive !== null || paused || prodFilter ? undefined : (
               <Can permission="subscriptions.create">
                 <Button variant="primary" onClick={() => setChoosingWay(true)}>
                   <Plus className="size-4" /> New subscription
@@ -296,7 +300,7 @@ export function SubscriptionsPage() {
             )
           }
         >
-          {q || type || informationTypeId || partnerId || categoryId || inactive !== null || prodFilter
+          {q || type || informationTypeId || partnerId || categoryId || inactive !== null || paused || prodFilter
             ? "Try a different search or filter."
             : "Create a subscription to start moving documents."}
         </EmptyState>

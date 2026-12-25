@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
@@ -26,5 +26,24 @@ describe("a subscription seen by a role without gateways or information types", 
     expect(await screen.findByText("You can't see gateways")).toBeVisible();
     expect(screen.queryByText("Not wired up")).not.toBeInTheDocument();
     expect(screen.queryByText(/Carries/)).not.toBeInTheDocument();
+  });
+});
+
+describe("the status filter", () => {
+  it("can list only what is paused", async () => {
+    const asked: string[] = [];
+    const { handlers } = backend([raw({ id: 87, name: "AC orders", type: "GatewayApiCall" })]);
+    const { user } = renderApp("/subscriptions", {
+      handlers: [
+        http.get(apiPath("/subscriptions"), ({ request }) => {
+          asked.push(...new URL(request.url).searchParams.getAll("filter"));
+          return HttpResponse.json({ result: [], totalCount: 0 });
+        }),
+        ...handlers,
+      ],
+    });
+    await user.click(await screen.findByRole("combobox", { name: "Filter by status" }));
+    await user.click(await screen.findByRole("option", { name: "Paused" }));
+    await waitFor(() => expect(asked).toContain("PausedOn:6:1900-01-01T00:00:00Z"));
   });
 });
