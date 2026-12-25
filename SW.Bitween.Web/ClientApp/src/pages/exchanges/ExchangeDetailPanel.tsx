@@ -4,9 +4,8 @@ import { ChevronDown, ChevronUp, X } from "lucide-react";
 import type { ExchangeRow } from "../../api";
 import { Badge } from "../../components/ui/basics";
 import { PromotedProps } from "../../components/config/shared";
-import { timeUntil } from "../../lib/dates";
 import { ExchangeDrawer } from "./ExchangeDrawer";
-import { StatusBadge, WarningBadge } from "./shared";
+import { StatusBadge, WarningBadge, AutoRetryBadge } from "./shared";
 import { ROUTING_TITLE, routeName } from "./routing";
 
 /**
@@ -55,7 +54,7 @@ export function ExchangeDetailPanel({
                   Retry
                 </Badge>
               )}
-              {x.scheduledRetryOn && <Badge tone="warn">Auto-retry {timeUntil(x.scheduledRetryOn)}</Badge>}
+              {x.scheduledRetryOn && <AutoRetryBadge on={x.scheduledRetryOn} />}
               {x.aggregationXchangeId && <Badge tone="neutral">Aggregated</Badge>}
               <span className="min-w-0 text-[13px] text-ink-500">
                 {x.subscriptionName ? (
