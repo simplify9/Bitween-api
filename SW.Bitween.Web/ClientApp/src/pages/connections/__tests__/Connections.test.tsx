@@ -149,7 +149,10 @@ describe("connections", () => {
     await user.click(await screen.findByRole("button", { name: "Test" }));
     expect(await screen.findByText(/Renewed just now\./)).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    // Nothing changed, so nothing to save.
+    expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("Scopes"), " offline_access");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(saved).toHaveLength(1));
     await waitFor(() => expect(screen.queryByText(/Renewed just now\./)).not.toBeInTheDocument());
   });
@@ -228,7 +231,7 @@ describe("connections", () => {
     expect(secret).toHaveAttribute("placeholder", "Saved - type to replace it");
     await user.clear(screen.getByLabelText("Scopes"));
     await user.type(screen.getByLabelText("Scopes"), "api");
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0]).toMatchObject({ scopes: "api", clientSecret: "__private__" });
 
@@ -268,5 +271,14 @@ describe("connections", () => {
   it("says what the provider refused", async () => {
     renderApp("/oauth-callback?error=access_denied", {});
     expect(await screen.findByText("The provider didn't approve the connection: access_denied")).toBeVisible();
+  });
+
+  it("asks before unsaved changes are left", async () => {
+    const { user, router } = renderApp("/connections/4", {
+      handlers: [http.get(apiPath("/connections/4"), () => HttpResponse.json(connection())), noHistory, redirect],
+    });
+    await user.type(await screen.findByLabelText("Scopes"), " offline_access");
+    void router.navigate("/connections");
+    expect(await screen.findByRole("dialog", { name: "Leave without saving?" })).toBeVisible();
   });
 });
