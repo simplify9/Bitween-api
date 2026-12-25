@@ -258,7 +258,7 @@ export function NotificationChannelPage({ isNew = false }: { isNew?: boolean }) 
                 value={draft.name}
                 onChange={(name) => update({ name })}
                 disabled={!canEdit}
-                placeholder="Channel name"
+                placeholder="Channel name" maxLength={100}
               />
             )}
           </h1>
@@ -296,6 +296,7 @@ export function NotificationChannelPage({ isNew = false }: { isNew?: boolean }) 
               <Field label="Channel name" htmlFor="nc-name" error={check.errors.name}>
                 <TextInput
                   id="nc-name"
+                  maxLength={100}
                   autoFocus
                   value={draft.name}
                   disabled={!canEdit}

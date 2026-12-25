@@ -137,6 +137,7 @@ export function NewScheduledJobPage() {
         <Field inline label="Name" htmlFor="nj-name" error={check.errors.name}>
           <TextInput
             id="nj-name"
+            maxLength={100}
             required
             autoFocus
             value={draft.name}

@@ -299,7 +299,7 @@ export function RetryPolicyPage() {
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-[22px] font-semibold tracking-tight text-ink-900">
-            <EditableTitle value={name} onChange={setName} disabled={!canEdit} placeholder="Policy name" />
+            <EditableTitle value={name} onChange={setName} disabled={!canEdit} placeholder="Policy name" maxLength={200} />
           </h1>
           <p className="mt-1 text-sm text-ink-500">
             Groups are checked top to bottom - the first match decides.

@@ -168,7 +168,7 @@ export function NotifierPage() {
               value={draft?.name ?? n.name}
               onChange={(value) => set("name", value)}
               disabled={!canEdit}
-              placeholder="Notifier name"
+              placeholder="Notifier name" maxLength={100}
             />
             {draft && (
               <button

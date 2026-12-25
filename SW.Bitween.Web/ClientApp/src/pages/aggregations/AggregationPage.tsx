@@ -109,6 +109,7 @@ function AggregationPanels({ gateway, canEdit, settings, onSettings, pipeline }:
           <Field inline label="Name" htmlFor="ag-name" hint={isNew ? "At least two characters." : undefined}>
             <TextInput
               id="ag-name"
+              maxLength={100}
               value={draft.name}
               disabled={!canEdit}
               autoFocus={isNew}
