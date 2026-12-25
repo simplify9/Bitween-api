@@ -44,7 +44,8 @@ export function TimeBars({
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const totals = points.map((p) => series.reduce((n, s) => n + (p.values[s.key] ?? 0), 0));
-  const max = niceMax(Math.max(1, ...totals, ...(compare?.values.map((v) => v ?? 0) ?? [])));
+  // At least 2: counts are whole, and the line halfway up a chart of one read "1" as well.
+  const max = niceMax(Math.max(2, ...totals, ...(compare?.values.map((v) => v ?? 0) ?? [])));
   const y = (v: number) => (v / max) * height;
   const legend = [
     ...series.map((s) => ({
