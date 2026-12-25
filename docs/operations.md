@@ -2,7 +2,7 @@
 
 ## Health endpoint
 
-`GET /health` returns 200 while the process is up. It does not check the database, RabbitMQ or storage.
+`GET /health` and `GET /health/live` return 200 while the process is up. They check nothing else. `GET /health/ready` also asks the database and RabbitMQ, and answers 503 when one of them doesn't respond. None of the three checks storage.
 
 ## Finding an exchange
 
@@ -24,7 +24,7 @@ Tick exchanges on the Exchanges page, or select everything a filter matches, and
 - Each exchange gets a folder named like its archive: the main promoted value, then the id (`Amman_3f2a…`). It holds `input`, `mapped` and `handled`, whichever the exchange has, with the extension of the file's name or content type.
 - When some selected exchanges are older than storage keeps files, Export says how many first and asks before downloading the rest. When none have files left, it says so and downloads nothing.
 - A file missing for another reason, such as one deleted by hand, is listed in `missing.txt` with the reason. The rest of the zip still comes.
-- One export takes at most 500 exchanges. Narrow the filter for a larger set.
+- From the Exchanges page one export takes up to 50,000 exchanges and builds a zip of at most 1 GB; what doesn't fit is listed in `missing.txt`. The API asked directly takes 500. Narrow the filter for a larger set.
 
 ## Reading an exchange's state
 
@@ -79,8 +79,8 @@ See [Data sources](data-sources.md).
 ## Scheduled work
 
 - The **Scheduled jobs** and **Aggregations** pages show each subscription's last run, reliability, next run and schedule health.
-- A subscription's overview lists its receive attempts and the exchanges each created.
-- **Stuck** means a run was killed and left its running flag set, so later runs are skipped. The subscription's page says so and offers **Clear the running mark**, for anyone with `subscriptions.operate`; otherwise it clears itself after `Bitween:StaleRunAfterMinutes`.
+- The **Runs** panel of a scheduled job or aggregation lists its receive attempts and the exchanges each created.
+- **Stuck** means a run was killed and left its running flag set, so later runs are skipped. A scheduled job's page says so and offers **Clear the running mark**, for anyone with `subscriptions.operate`; an aggregation's is cleared with `POST /api/subscriptions/{id}/clearrunning`. Otherwise the next run takes it over after `Bitween:StaleRunAfterMinutes`, 120 by default.
 - **Not scheduled** means a trigger is missing. Saving the subscription again recreates it.
 
 See [Scheduling](scheduling.md).
@@ -95,7 +95,7 @@ The page opens at once, and each tile and panel fills in when its own numbers ar
 
 ## Audit trail
 
-The Audit trail page shows who changed which configuration entity, when, and the values before and after. Filter by entity type, member, entity id, date range, or everything changed in one save. See [Security](security.md#audit-trail).
+The Audit trail page shows who changed which configuration entity, when, and the values before and after. Data sources and their statements are recorded too, without their connection settings. Filter by entity type, member, entity id, date range, or everything changed in one save. See [Security](security.md#audit-trail).
 
 ## Metrics and traces
 
@@ -165,7 +165,7 @@ With **Archive before deleting** on, the default, each exchange is first written
 
 **Queue health** ends with **Bitween's own work**: each system job (automatic retries, exchange retention, receive attempt clean-up, broker deduplication clean-up, the [exchange status fill](#exchange-status-fill) with its progress) with when it last ran and runs next, **Running now** while any server runs it, flagged when it isn't scheduled, and the outbox - messages saved to be sent to the broker, how many are waiting and since when, and the last error of one that failed.
 
-When a partner says a gateway refuses them, the gateway's page lists **Calls turned away**: how many calls were refused for each reason (key not recognised, partner not attached, gateway switched off, nothing behind it, too many calls) and the most recent with the caller's address. Each node counts the calls it refused itself, in memory, since it started. A partner's page shows when each API key was last used, so a key nobody uses any more can be found and revoked.
+When a partner says a gateway refuses them, the gateway's page lists **Calls turned away**: how many calls were refused for each reason (key not recognised, not a caller, gateway switched off, didn't match the schema, refused by the checks, no route, too many calls), over the last 7 days across every node, and since it started on the node that answers, with that node's most recent calls and their caller addresses. A partner's page shows when each API key was last used, so a key nobody uses any more can be found and revoked.
 
 **Administration › Nodes** lists every node of the cluster. Each node writes itself into `ClusterNodes` every 30 seconds, with its host, version, whether it runs data sources (`Bitween:BusProvidersEnabled`) and which adapter runtimes it has; a node not seen for 90 seconds is shown as gone, and one not seen for a week is removed. The page shows the leases and exclusive data sources each node holds, and warns when the online nodes run different versions or none of them runs data sources.
 
@@ -184,9 +184,10 @@ Exchange rows can outlive their files. Opening such a file says it was deleted b
 | Every subscription slows down while one partner is slow | Subscriptions without a work group share one lane. A slow partner's calls each hold one of the lane's parallel exchanges for up to `Bitween:NativeAdapterTimeout`, and once they hold them all the lane waits. Give that partner's subscriptions a [work group](concepts.md#work-group) of their own, so it only slows itself: a small **Parallel exchanges** caps how many calls it gets at once, and 1 sends it one call at a time per node. The **Work groups** page says how many subscriptions share the default lane; **Queue health** shows each lane's parallel exchanges and how many are in flight. |
 | Queue health says RabbitMQ management isn't configured | One of the three management keys is missing |
 | Rebex adapters are missing from the pickers | No Rebex license key is saved, or nothing uses that one any more: it [moved to the marketplace](adapters.md#moved-to-the-marketplace) |
-| An API gateway returns 404 at the right URL | The attached subscription is inactive |
+| An API gateway returns 404 | No gateway has that URL name, or the address doesn't end in `/sync` or `/async` |
+| An API gateway returns 422 `NO_ROUTE` | No route runs for this call: the subscription is inactive, the route is off or for other callers, or its condition isn't met |
 | An API gateway returns 503 | The gateway is deactivated |
-| A scheduled job never runs | Check schedule health for Stuck or Not scheduled, and that the subscription is active |
+| A scheduled job never runs | Check that the job is on, and its schedule health for Stuck or Not scheduled |
 | A mapper fails parsing JSON on XML input | The subscription uses a mapper other than the rules-based mapper |
 | `{{partner.KEY}}` appears literally in a request | The partner has no such property, or the adapter is a receiver or legacy notifier, which get no partner values. A notification channel gets the reported exchange's partner, so its test message, which has none, leaves the token as written |
 | A response exchange fails with *the handler can't be filled in* | The original document had no value at that `{{source.PATH}}`. Open the exchange it is a response to, from the drawer's *Response to* link, and check the path against its input |

@@ -4,8 +4,6 @@ Bitween is a self-hosted integration platform. It takes business documents in fr
 
 One .NET 10 service hosts everything: the REST API, the partner-facing gateway endpoints, background processing, the scheduler and the React admin UI.
 
-> These docs are written from the source code as of 11 September 2026. They replace the earlier README and `docs/` pages, which described an older version of Bitween.
-
 ## What Bitween does
 
 - **Many ways in.** Partners call an API gateway. Other systems publish to Bitween's bus, or to their own RabbitMQ or Amazon SQS broker. Scheduled jobs pull from HTTP APIs, S3, Azure Blob, SFTP/FTP, POP3 and IMAP mailboxes and databases. Aggregations roll finished exchanges up on a schedule.
@@ -14,7 +12,7 @@ One .NET 10 service hosts everything: the REST API, the partner-facing gateway e
 - **Long-lived connections.** Data sources hold connections to RabbitMQ and Amazon SQS brokers and to PostgreSQL, MySQL, SQL Server and Oracle databases, so deliveries can publish messages or run SQL.
 - **Reliability built in.** Retry policies match failures and retry them with a delay and a shared budget. Every exchange's retries form a chain you can follow. Exhausted budgets raise alerts, and subscriptions report their results, both through notification channels: Email, Microsoft Teams, Slack or any adapter, each set up once.
 - **Operable.** Queue health straight from RabbitMQ, data source health, schedule health, run history, receive attempts, a dashboard and an audit trail of every configuration change.
-- **Administered in the browser.** Roles with fine-grained permissions, Microsoft sign-in, and settings and branding that change at runtime.
+- **Administered in the browser.** Roles with fine-grained permissions, Microsoft and OpenID Connect sign-in, and settings and branding that change at runtime.
 
 ## How it fits together
 
@@ -53,7 +51,7 @@ flowchart LR
 | Build | .NET 10 SDK, Node 22 with Yarn for the admin UI |
 | Database | PostgreSQL, SQL Server or MySQL 8 |
 | Message broker | RabbitMQ, with the management plugin for queue health |
-| Object storage | S3-compatible, Azure Blob Storage, Oracle Cloud Object Storage, or local disk in Development |
+| Object storage | S3-compatible, Azure Blob Storage, Oracle Cloud Object Storage, or a folder on a disk or share (also plain local disk, in Development only) |
 | Custom adapters in Python or JavaScript | `python3` 3.12 or later and `node` 22 or later on a Linux or macOS host. The Docker image includes both. |
 
 ## Quick start
@@ -111,7 +109,7 @@ The database schema is created on first start. A new database refuses to start w
 | [Adapters](docs/adapters.md) | Every built-in adapter and its properties, custom adapters in .NET, Python and JavaScript, publishing, the adapter editor and the source viewer |
 | [Adapter contract](docs/adapter-contract.md) | What Bitween calls on an adapter of each kind and what it passes, in every language |
 | [The bitween CLI](docs/cli.md) | Signing in from a terminal, and writing, building, checking and publishing adapters |
-| [Client SDK](docs/client-sdk.md) | Exchanges from your own program, in .NET or JavaScript: search, read files, retry, bulk retry and export |
+| [Client SDK](docs/client-sdk.md) | Bitween from your own program, in .NET or JavaScript: exchanges, configuration, connections and sending to gateways |
 | [Approving a connection from your own app](docs/connection-approval.md) | An app signed in as a service account has its own users approve an OAuth connection and come back to it |
 | [AI apps (MCP)](docs/mcp.md) | Claude, ChatGPT and other AI apps working with Bitween at `/mcp`: signing them in, and what they can do |
 | [Mapping](docs/mapping.md) | The rules-based mapper and the legacy Scriban JSON mapper |
@@ -151,7 +149,9 @@ Deeper reference written alongside the features:
 | `SW.Bitween.Adapters` | The adapter contract and its .NET interfaces, published to NuGet as `SimplyWorks.Bitween.Adapters` |
 | `SW.Bitween.Adapters.Tooling` | Bitween's adapters on SW-Serverless's tooling: the contract, templates and Python and Node packages the CLI and the adapter editor use |
 | `SW.Bitween.Cli` | The `bitween` command |
-| `SW.Bitween.Client`, `sdk/node-client` | The client SDK, for exchanges from your own program: `SimplyWorks.Bitween.Client` on NuGet and `@simplify9/bitween-client` on GitHub Packages |
+| `SW.Bitween.Configuration` | Configuration as code and kits, shared by the CLI and the service |
+| `SW.Bitween.Adapters.Shared` | Source linked into the resident adapters, for their settings |
+| `SW.Bitween.Client`, `sdk/node-client` | The client SDK, for your own program: `SimplyWorks.Bitween.Client` on NuGet and `@simplify9/bitween-client` on GitHub Packages |
 | `sdk/python`, `sdk/node` | The adapter contract for Python (`simplyworks-bitween`) and for JavaScript and TypeScript (`@simplify9/bitween`) |
 | `SW.Bitween.PgSql`, `SW.Bitween.MySql`, `SW.Bitween.MsSql` | Provider-specific database contexts and migrations |
 | `SW.Bitween.Sample*` | Sample custom adapters, including a resident handler |
@@ -160,6 +160,7 @@ Deeper reference written alongside the features:
 | `scripts/install-cli.sh` | Installs the `bitween` CLI from a release |
 | `charts/default` | Helm chart |
 | `Dockerfile` | Container image build |
+| `installer/windows` | Bitween Setup and the install scripts for Windows Server |
 
 ## License
 
