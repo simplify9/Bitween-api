@@ -271,7 +271,8 @@ export function InformationTypePage() {
           confirmLabel="Delete information type"
           onConfirm={async () => {
             await api.deleteInformationType(typeId);
-            void queryClient.invalidateQueries({ queryKey: keys.informationTypes.all });
+            // Only marked stale: asked for now, the deleted record is asked for too. The list asks as it opens.
+            void queryClient.invalidateQueries({ queryKey: keys.informationTypes.all, refetchType: "none" });
             leave(() => navigate("/information-types", { replace: true }));
           }}
           onClose={() => setDeleting(false)}

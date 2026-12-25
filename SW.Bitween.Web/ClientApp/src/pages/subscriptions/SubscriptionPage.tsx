@@ -818,7 +818,8 @@ function SubscriptionStudio() {
           confirmLabel="Delete subscription"
           onConfirm={async () => {
             await api.deleteSubscription(subscriptionId);
-            void queryClient.invalidateQueries({ queryKey: keys.subscriptions.all });
+            // Only marked stale: asked for now, the deleted record is asked for too. The list asks as it opens.
+            void queryClient.invalidateQueries({ queryKey: keys.subscriptions.all, refetchType: "none" });
             leave(() => navigate("/subscriptions", { replace: true }));
           }}
           onClose={() => setDeleting(false)}

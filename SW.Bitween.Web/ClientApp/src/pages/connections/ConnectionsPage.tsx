@@ -556,7 +556,8 @@ export function ConnectionPage() {
           confirmLabel="Delete connection"
           onConfirm={async () => {
             await api.deleteConnection(id);
-            void queryClient.invalidateQueries({ queryKey: keys.connections.all });
+            // Only marked stale: asked for now, the deleted record is asked for too. The list asks as it opens.
+            void queryClient.invalidateQueries({ queryKey: keys.connections.all, refetchType: "none" });
             leave(() => navigate("/connections", { replace: true }));
           }}
           onClose={() => setDeleting(false)}

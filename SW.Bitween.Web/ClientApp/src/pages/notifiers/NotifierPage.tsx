@@ -369,7 +369,8 @@ export function NotifierPage() {
           confirmLabel="Delete notifier"
           onConfirm={async () => {
             await api.deleteNotifier(notifierId);
-            void queryClient.invalidateQueries({ queryKey: keys.notifiers.all });
+            // Only marked stale: asked for now, the deleted record is asked for too. The list asks as it opens.
+            void queryClient.invalidateQueries({ queryKey: keys.notifiers.all, refetchType: "none" });
             leave(() => navigate("/notifiers", { replace: true }));
           }}
           onClose={() => setDeleting(false)}
