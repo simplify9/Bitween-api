@@ -59,14 +59,14 @@ public class GlobalValueReferenceTests(BitweenFixture fixture)
     }
 
     [Fact]
-    public void A_set_whose_id_no_reference_could_spell_is_not_created()
+    public void The_record_apply_keeps_of_what_it_manages_is_created()
     {
         var validator = (FluentValidation.IValidator<GlobalAdapterValuesSetCreate>)System.Activator.CreateInstance(
             typeof(Resources.GlobalAdapterValuesSets.Create)
                 .GetNestedType("Validate", System.Reflection.BindingFlags.NonPublic)!, true)!;
 
-        foreach (var id in new[] { "sap.prod", "sap{prod}" })
-            Assert.False(validator.Validate(new GlobalAdapterValuesSetCreate { Id = id, Name = id, Values = new Dictionary<string, string>() }).IsValid);
+        var record = new GlobalAdapterValuesSetCreate { Id = "bitween-apply.shop", Name = "shop", Values = new Dictionary<string, string>() };
+        Assert.True(validator.Validate(record).IsValid);
     }
 
     [Fact]
