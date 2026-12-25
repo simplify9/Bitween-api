@@ -125,14 +125,15 @@ public class SubscriptionRevisions(BitweenDbContext dbContext, AdapterStartupVal
             .FirstOrDefaultAsync();
         if (last != null && JToken.DeepEquals(JToken.Parse(last.Snapshot), configuration)) return;
 
-        // A step can make the subscription it runs, in this same save: its history starts here.
-        foreach (var target in (current.Then ?? []).Select(s => s.SubscriptionId).OfType<int>().Distinct().Where(id => id != subscriptionId))
-            if (!await dbContext.Set<SubscriptionRevision>().AnyAsync(r => r.SubscriptionId == target))
-                await RecordAsync(target);
-
         dbContext.Add(new SubscriptionRevision(subscriptionId, (last?.Number ?? 0) + 1, snapshot,
             requestContext.GetNameIdentifier()));
         await dbContext.SaveChangesAsync();
+
+        // A step can make the subscription it runs, in this same save: its history starts here. After
+        // this one's own version, which is what ends a circle of steps saved before those were refused.
+        foreach (var target in (current.Then ?? []).Select(s => s.SubscriptionId).OfType<int>().Distinct().Where(id => id != subscriptionId))
+            if (!await dbContext.Set<SubscriptionRevision>().AnyAsync(r => r.SubscriptionId == target))
+                await RecordAsync(target);
 
         var cutoff = (last?.Number ?? 0) + 1 - Keep;
         if (cutoff > 0)
