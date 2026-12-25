@@ -239,7 +239,7 @@ export function ServiceAccountDrawer({ accountId, onClose }: { accountId: number
                     busy={saveRoles.isPending}
                     onClick={() => saveRoles.mutate({ account, roleIds: draftRoleIds! })}
                   >
-                    Save roles
+                    Save role
                   </Button>
                   <Button size="sm" onClick={() => setDraftRoleIds(null)}>
                     Discard
