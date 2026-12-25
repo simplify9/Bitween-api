@@ -392,7 +392,13 @@ export function AggregationsPage() {
                 <span className="flex max-w-20 flex-wrap items-center gap-1">
                   <ScheduleFault health={healthById.get(r.id)} />
                   <SubscriptionStatusBadges enabled={r.enabled} paused={r.paused} />
-                  <HealthBadge isRunning={r.isRunning} consecutiveFailures={r.consecutiveFailures} />
+                  {/* A stuck one is only marked as running: it says Stuck, not Running beside it. */}
+                  {!(healthById.get(r.id)?.stuck && r.consecutiveFailures === 0) && (
+                    <HealthBadge
+                      isRunning={r.isRunning && !healthById.get(r.id)?.stuck}
+                      consecutiveFailures={r.consecutiveFailures}
+                    />
+                  )}
                 </span>
               ),
             },

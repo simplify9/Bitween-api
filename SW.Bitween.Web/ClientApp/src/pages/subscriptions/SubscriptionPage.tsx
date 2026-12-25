@@ -299,6 +299,7 @@ function SubscriptionStudio() {
   const saved = draftOf(s);
   const health = scheduleHealth.data?.find((h) => h.subscriptionId === s.id);
   const fault = scheduleFault(health) ?? undefined;
+  const stuck = health?.stuck ?? false;
 
   const faces = stages.map((id) =>
     faceOf(id, {
@@ -639,7 +640,11 @@ function SubscriptionStudio() {
             {/* On the header rather than inside the Schedule stage: an operator
                 shouldn't have to know which card hides the button. */}
             {isReceiver && canOperate && (
-              <Button onClick={() => setConfirmingReceive(true)}>
+              <Button
+                onClick={() => setConfirmingReceive(true)}
+                disabled={stuck}
+                title={stuck ? "Clear the running mark first: a run asked for now would be skipped." : undefined}
+              >
                 <DownloadCloud className="size-4" /> Receive now
               </Button>
             )}
@@ -649,9 +654,11 @@ function SubscriptionStudio() {
                 // AggregationJob returns immediately for a disabled subscription, so the
                 // button would appear to work and record nothing at all. The list page
                 // already refuses for the same reason; these two must agree.
-                disabled={!s.enabled}
+                disabled={!s.enabled || stuck}
                 title={
-                  s.enabled
+                  stuck
+                    ? "Clear the running mark first: a run asked for now would be skipped."
+                    : s.enabled
                     ? "Collect everything outstanding immediately and run the delivery, without waiting for the schedule."
                     : "Enable the aggregation first - a disabled one never runs, even when triggered by hand."
                 }
@@ -714,6 +721,7 @@ function SubscriptionStudio() {
             onNewChannel={(index) => leave(() => detour.newChannel(draft, notificationSlot(index)))}
             onEditChannel={(channelId) => leave(() => detour.openChannel(draft, channelId))}
             onRestored={() => setLoaded(false)}
+            stuck={stuck}
           />
         )
       ) : (

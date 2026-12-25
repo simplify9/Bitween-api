@@ -182,6 +182,7 @@ export function Overview({
   onEditChannel,
   onRestored,
   unsaved,
+  stuck = false,
 }: {
   s: SubscriptionDetail;
   draft: Draft;
@@ -196,6 +197,8 @@ export function Overview({
   /** See VersionsPanel. */
   onRestored?: () => void;
   unsaved?: boolean;
+  /** Only marked as running, by a run that didn't finish. */
+  stuck?: boolean;
 }) {
   // Both scheduled types keep their own attempt history and show it in one table
   // (ReceiveAttemptsPanel) instead of the scheduler's run history beside a separate exchange
@@ -248,7 +251,11 @@ export function Overview({
           pulling the eye straight past the diagram. */}
       <div className="flex flex-wrap items-start gap-x-10 gap-y-4 border-b border-ink-200 px-1 pb-5">
         <Fact label="Health">
-          <HealthBadge isRunning={s.isRunning} consecutiveFailures={s.consecutiveFailures} />
+          {stuck ? (
+            <Badge tone="danger" title="Still marked as running from a run that didn't finish.">Stuck</Badge>
+          ) : (
+            <HealthBadge isRunning={s.isRunning} consecutiveFailures={s.consecutiveFailures} />
+          )}
         </Fact>
         {scheduled && (
           <>
