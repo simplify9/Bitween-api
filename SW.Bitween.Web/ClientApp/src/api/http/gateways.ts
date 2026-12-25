@@ -313,6 +313,17 @@ export type AddBusRouteInput = {
   fallback: boolean;
 } & ({ subscriptionId: number } | { newSubscription: InlineSubscriptionDraft });
 
+/**
+ * Every caller of every route, with the subscription the route runs. `attachments` isn't that: it
+ * keeps the old shape of one subscription per caller, so a caller's second route is missing from it.
+ */
+export const routeCallers = (g: Pick<ApiGatewayRow, "routes" | "callers">) =>
+  g.routes.flatMap((r) =>
+    g.callers
+      .filter((c) => (r.callers.length > 0 ? r.callers.includes(c.partnerId) : c.informationTypeId === r.informationTypeId))
+      .map((c) => ({ partnerId: c.partnerId, partnerName: c.partnerName, subscriptionId: r.subscriptionId })),
+  );
+
 export const gatewayMethods = {
   // --- API gateways ---
 

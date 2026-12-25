@@ -17,7 +17,7 @@ import type {
   ScheduledRetryQuery,
   ScheduledRetryRow,
 } from "../types";
-import { partnerMethods } from "./partners";
+import { partnerNameMap } from "./partners";
 import { ApiRequestError } from "../types";
 import { get, post, request } from "./request";
 import { searchyQueryString } from "./searchQuery";
@@ -189,6 +189,7 @@ const toExchangeRow = (raw: RawXchangeRow, partnerNameById: Map<number, string>,
   sourceXchangeId: raw.sourceXchangeId ?? null,
   sourceValues: raw.sourceValues ?? null,
   mapperSkipped: raw.mapperId === null,
+  mappedUnseen: portal && !raw.outputUrl && !!raw.outputKey,
   // Existence is keyed off `*Key` (backend only emits one once the file actually
   // has bytes), not the file name, since gateway/manually created exchanges have
   // no name yet content still exists.
@@ -347,11 +348,6 @@ async function postBulkRetry(
     skipped: plan.skipped ?? [],
     properties: plan.properties ?? {},
   };
-}
-
-async function partnerNameMap(): Promise<Map<number, string>> {
-  const partners = await partnerMethods.listPartners();
-  return new Map(partners.map((p) => [p.id, p.name]));
 }
 
 export const exchangeMethods = {

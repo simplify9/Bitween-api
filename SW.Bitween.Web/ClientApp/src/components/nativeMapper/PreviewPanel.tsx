@@ -4,7 +4,7 @@ import { useRules } from "../../lib/nativeMapper/rulesEditorHooks";
 import { HighlightedDocument } from "../ui/HighlightedDocument";
 
 /**
- * What a partner would receive.
+ * What would be sent, read by our team and in the portal by the partner who receives it.
  *
  * The document comes back from the server, produced by the same read/map/write an
  * exchange runs. Nothing is evaluated in the browser, so this cannot drift from
@@ -20,7 +20,7 @@ export function PreviewPanel({ isPreviewing }: { isPreviewing: boolean }) {
     <div className="flex h-full flex-col overflow-hidden bg-ink-50">
       <div className="flex flex-shrink-0 items-center gap-2 border-b border-ink-200 bg-white px-3 py-2">
         <span className="text-xs font-semibold tracking-wide text-ink-600 uppercase">Preview</span>
-        <span className="text-xs text-ink-500">- what a partner would receive</span>
+        <span className="text-xs text-ink-500">- what would be sent</span>
         {isPreviewing && (
           <span className="flex-shrink-0 animate-pulse text-[10px] text-ink-500">Working…</span>
         )}

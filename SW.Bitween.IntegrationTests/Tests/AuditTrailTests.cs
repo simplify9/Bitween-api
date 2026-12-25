@@ -6,6 +6,8 @@ using Microsoft.Extensions.DependencyInjection;
 using SW.Bitween.Domain;
 using SW.Bitween.Domain.Accounts;
 using SW.Bitween.IntegrationTests.Fixtures;
+using SW.Bitween.Model;
+using Newtonsoft.Json.Linq;
 using Xunit;
 
 namespace SW.Bitween.IntegrationTests.Tests;
@@ -193,6 +195,47 @@ public class AuditTrailTests(BitweenFixture fixture)
         Newtonsoft.Json.Linq.JTokenType.String => (string?)value,
         _ => value.ToString(Newtonsoft.Json.Formatting.None),
     };
+
+    [Fact]
+    public async Task A_removed_accounts_changes_still_carry_its_name()
+    {
+        int actor, reader;
+        string partnerId;
+        await using (var scope = fixture.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+            var bot = Account.ForService("AC deploy bot", AccountRole.Admin);
+            var admin = new Account("Reader", $"{System.Guid.NewGuid():N}@test.local", "hash", AccountRole.Admin);
+            db.AddRange(bot, admin);
+            await db.SaveChangesAsync();
+            db.Add(new AccountRoleLink(admin.Id, Role.AdministratorId));
+            await db.SaveChangesAsync();
+            (actor, reader) = (bot.Id, admin.Id);
+        }
+
+        await using (var scope = fixture.CreateScope())
+        {
+            scope.As(actor);
+            var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+            var partner = new Partner($"Made by a bot {System.Guid.NewGuid():N}");
+            db.Add(partner);
+            await db.SaveChangesAsync();
+            partnerId = partner.Id.ToString();
+
+            db.Remove(await db.Set<Account>().SingleAsync(a => a.Id == actor));
+            await db.SaveChangesAsync();
+        }
+
+        await using (var scope = fixture.CreateScope())
+        {
+            scope.As(reader);
+            var handler = ActivatorUtilities.CreateInstance<Resources.Audit.Search>(scope.ServiceProvider);
+            dynamic found = await handler.Handle(new SearchAuditModel { EntityName = nameof(Partner), EntityKey = partnerId });
+            var rows = JArray.FromObject((object)found.Result);
+            Assert.Equal("AC deploy bot (removed)", (string)rows.Single()["UserDisplayName"]);
+            Assert.True((bool)rows.Single()["ByServiceAccount"]);
+        }
+    }
 
     private class Diff
     {

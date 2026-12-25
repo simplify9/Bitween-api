@@ -38,10 +38,22 @@ describe("the audit trail page", () => {
     expect(router.state.location.search).toMatch(/correlationId=save-a/);
     expect(await screen.findByText("Showing one save only")).toBeVisible();
     expect(trail.asked.at(-1)?.get("correlationId")).toBe("save-a");
+    // The filters it was opened from are dropped: they would leave out the key saved with the partner.
+    expect(await screen.findByRole("row", { name: /API key/ })).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(router.state.location.pathname).toBe("/audit");
     expect(router.state.location.search).toBe("");
+  });
+
+  it("opens a service account's own page from its name, and a member's from theirs", async () => {
+    const trail = auditTrail([
+      auditRow({ entityName: "Partner", entityKey: "1", userId: "31", userDisplayName: "Deploys", byServiceAccount: true }),
+      auditRow({ entityName: "Partner", entityKey: "2", userId: "7", userDisplayName: "Rana" }),
+    ]);
+    renderApp("/audit", { handlers: [trail.handler, members] });
+    expect(await screen.findByRole("link", { name: "Deploys" })).toHaveAttribute("href", "/team/service-accounts/31");
+    expect(screen.getByRole("link", { name: "Rana" })).toHaveAttribute("href", "/team/members/7");
   });
 
   it("asks for whole days on the viewer's own clock", async () => {
@@ -85,5 +97,17 @@ describe("the audit trail page", () => {
     expect(await screen.findByRole("heading", { name: "Audit trail" })).toBeVisible();
     expect(await screen.findByText(/Showing 1[--]/)).toBeVisible();
     expect(trail.asked.map((q) => q.get("offset"))).toEqual(["0"]);
+  });
+});
+
+describe("the member filter for a role that only reads the trail", () => {
+  it("offers the people on screen, without asking for the member list", async () => {
+    const trail = auditTrail([auditRow({ entityName: "Partner", entityKey: "2", userId: "7", userDisplayName: "Rana" })]);
+    // No handler for GET /accounts: asking for it fails the test.
+    const { user, router } = renderApp("/audit", { as: { permissions: ["audit.view"] }, handlers: [trail.handler] });
+
+    await user.click(await screen.findByRole("combobox", { name: "Filter by member" }, { timeout: 5000 }));
+    await user.click(await screen.findByRole("option", { name: "Rana" }));
+    await waitFor(() => expect(router.state.location.search).toContain("userId=7"));
   });
 });

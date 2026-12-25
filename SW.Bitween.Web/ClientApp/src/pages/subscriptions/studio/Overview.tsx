@@ -150,11 +150,19 @@ const FEED_DAYS = 7;
  * It only reads as a problem when both are none. `calls` is undefined when the viewer may not
  * see traffic, and null while it loads; neither is a reason to call it unfed.
  */
-function DirectFeed({ entryPoints, calls }: { entryPoints: number; calls: number | null | undefined }) {
+function DirectFeed({
+  entryPoints,
+  calls,
+  gatewaysUnseen,
+}: {
+  entryPoints: number;
+  calls: number | null | undefined;
+  gatewaysUnseen?: boolean;
+}) {
   const gateways = entryPoints > 0 ? `${entryPoints} entry point${entryPoints === 1 ? "" : "s"}` : null;
   if (calls === undefined) return <>{gateways ? `Direct calls, ${gateways}` : "Direct calls"}</>;
   if (calls === null) return <span className="text-ink-500">Direct calls</span>;
-  if (calls === 0 && !gateways)
+  if (calls === 0 && !gateways && !gatewaysUnseen)
     return <ProblemText plain>Nothing in {FEED_DAYS} days and no gateway points here</ProblemText>;
   return (
     <>
@@ -177,6 +185,7 @@ export function Overview({
   set,
   canEdit,
   entryPoints,
+  gatewaysUnseen,
   scheduled,
   onNewChannel,
   onEditChannel,
@@ -188,6 +197,7 @@ export function Overview({
   set: <K extends keyof Draft>(key: K, value: Draft[K]) => void;
   canEdit: boolean;
   entryPoints: EntryPoint[];
+  gatewaysUnseen?: boolean;
   /** Receiving and Aggregation run on a schedule, so they have run history. */
   scheduled: boolean;
   /** Leave for a channel's page, keeping the draft - see NotificationsPanel. */
@@ -264,11 +274,14 @@ export function Overview({
           ) : direct ? (
             <DirectFeed
               entryPoints={entryPoints.length}
+              gatewaysUnseen={gatewaysUnseen}
               calls={canSeeTraffic ? (directTraffic.data?.total.total ?? null) : undefined}
             />
           ) : entryPoints.length ? (
             // A response subscription's entry points are the subscriptions feeding it.
             `${entryPoints.length} ${s.type === "Response" ? "subscription" : "entry point"}${entryPoints.length === 1 ? "" : "s"}`
+          ) : gatewaysUnseen ? (
+            <span className="text-ink-500">You can't see gateways</span>
           ) : (
             <ProblemText plain>
               {s.type === "Response" ? "No subscription hands it a response" : "Nothing, no gateway points here"}

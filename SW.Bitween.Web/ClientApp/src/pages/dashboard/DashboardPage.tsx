@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 import { BellOff, Info, TriangleAlert } from "lucide-react";
 import { api } from "../../api";
 import type { MetricsOverview } from "../../api/metricsTypes";
@@ -14,6 +14,9 @@ import { formatDate, formatDateTime, formatDurationMs, localTimes, timeAgo } fro
 import { bytes, compact, percent, whole } from "../../lib/numbers";
 import { subscriptionPath } from "../../lib/subscriptionPaths";
 import { StatusBadge, XchangeId } from "../exchanges/shared";
+import { toLocalInput } from "../exchanges/exchangeFilters";
+import { ADAPTER_KINDS } from "../../lib/adapterInventory";
+import { CHANNEL_TYPES } from "../../lib/notificationChannels";
 import { keys } from "../../api/queryKeys";
 import { ExceptionLine } from "../../components/ui/Exception";
 import { useSessionCan } from "../../auth/useSessionCan";
@@ -130,11 +133,14 @@ export function DashboardPage() {
     refetchInterval: 60_000,
     placeholderData: keepPreviousData,
   });
+  const canSeeSettings = useSessionCan("settings.view");
   const insights = useQuery({
     queryKey: keys.metrics.insights,
     queryFn: () => api.getInsights(),
     refetchInterval: 60_000,
   });
+  // The changed settings are on a page that only a role with Settings can open.
+  const housekeeping = (insights.data?.insights ?? []).filter((i) => i.kind !== "changed-settings" || canSeeSettings);
   const subscriptions = useQuery({
     queryKey: keys.subscriptions.rows,
     queryFn: () => api.listSubscriptionRows(),
@@ -178,6 +184,20 @@ export function DashboardPage() {
     retry: false,
   });
 
+  // Metrics keep an adapter by its id; the Adapters page calls it by name.
+  const catalogs = useQueries({
+    queries: ADAPTER_KINDS.map((kind) => ({
+      queryKey: keys.adapters(kind),
+      queryFn: () => api.listAdapters(kind),
+      enabled: canSeeAdapters && !!metrics.data?.slowestAdapters.length,
+    })),
+  });
+  // A channel's adapter is in no catalog, so it is named by its type.
+  const adapterNames = new Map([
+    ...CHANNEL_TYPES.map((t) => [t.adapterId.toLowerCase(), `${t.label} notifications`] as const),
+    ...catalogs.flatMap((c) => c.data ?? []).map((a) => [a.id.toLowerCase(), a.label] as const),
+  ]);
+
   // Each undefined until its numbers arrive.
   const o = metrics.data;
   const delta = o && o.last24h.total - o.previous24h.total;
@@ -188,6 +208,9 @@ export function DashboardPage() {
     values: { succeeded: d.succeeded, badResponse: d.badResponse, failed: d.failed },
   }));
   const moved30 = o?.daily.reduce((n, d) => n + d.bytes, 0);
+  // The server counts whole hours, the one under way among them, so a tile's list starts where its count did.
+  const from = (hours: number) => toLocalInput(new Date(Math.floor(Date.now() / 3_600_000 - hours + 1) * 3_600_000));
+  const last24h = `from=${from(24)}`;
   const since = o?.since && Date.now() - Date.parse(o.since) < 30 * 86_400_000 ? o.since : null;
   const waitingForMetrics = <Waiting failed={metrics.isError} />;
 
@@ -206,9 +229,10 @@ export function DashboardPage() {
     ...f,
     subscriptionName: f.subscriptionId === null ? null : (subscriptionNames.get(f.subscriptionId) ?? null),
   }));
+  // One row each, failing ones first: a paused one that was failing says both.
   const unhealthy = subscriptions.data && [
-    ...subscriptions.data.filter((s) => s.consecutiveFailures > 0).map((s) => ({ ...s, paused: false })),
-    ...subscriptions.data.filter((s) => s.paused).map((s) => ({ ...s, consecutiveFailures: 0, paused: true })),
+    ...subscriptions.data.filter((s) => s.consecutiveFailures > 0),
+    ...subscriptions.data.filter((s) => s.paused && s.consecutiveFailures === 0),
   ];
   // The list can shrink on a refetch; don't leave the page pointing past its end. Reset the stored
   // offset too, or a later refetch that grows the list again jumps back to the old page.
@@ -241,14 +265,20 @@ export function DashboardPage() {
               </>
             )
           }
-          to="/exchanges"
+          to={`/exchanges?${last24h}`}
           failed={metrics.isError}
         />
         <StatTile
           label="Failed or rejected, last 24 hours"
           value={failed24 === undefined ? undefined : compact(failed24)}
-          sub={o && (failed24 ? `${compact(o.last24h.badResponse)} bad responses` : "nothing failed")}
-          to="/exchanges?status=failed"
+          // Both figures: the list splits them into two tabs, and opens on one.
+          sub={
+            o &&
+            (failed24
+              ? `${compact(o.last24h.failed)} failed · ${compact(o.last24h.badResponse)} bad responses`
+              : "nothing failed")
+          }
+          to={`/exchanges?status=${o && !o.last24h.failed && o.last24h.badResponse ? "badResponse" : "failed"}&${last24h}`}
           accent={failed24 ? "danger" : undefined}
           failed={metrics.isError}
         />
@@ -256,7 +286,7 @@ export function DashboardPage() {
           label="Success rate, 7 days"
           value={o && percent(o.last7d.successRate)}
           sub={o && (o.last7d.total > 0 ? `of ${compact(o.last7d.total)} exchanges` : "nothing finished yet")}
-          to="/exchanges?status=success"
+          to={`/exchanges?status=success&from=${from(7 * 24)}`}
           failed={metrics.isError}
         />
         <StatTile
@@ -268,7 +298,7 @@ export function DashboardPage() {
               ? "from arriving to done"
               : `95% within; half within ${formatDurationMs(o.last24h.p50Ms)}`)
           }
-          to="/exchanges"
+          to={`/exchanges?${last24h}`}
           title="From an exchange arriving to its being finished, including any wait in the queue."
           failed={metrics.isError}
         />
@@ -389,20 +419,19 @@ export function DashboardPage() {
             <>
               <ul className="space-y-2">
                 {unhealthy.slice(healthStart, healthStart + HEALTH_PAGE_SIZE).map((s) => (
-                  <li key={`${s.paused ? "p" : "f"}-${s.id}`} className="flex items-center gap-2.5 text-sm">
+                  <li key={s.id} className="flex items-center gap-2.5 text-sm">
                     <Link
                       to={subscriptionPath(s.id)}
                       className="min-w-0 flex-1 truncate font-medium text-ink-800 hover:link"
                     >
                       {s.name}
                     </Link>
-                    {s.paused ? (
-                      <Badge tone="warn">Paused</Badge>
-                    ) : (
+                    {s.consecutiveFailures > 0 && (
                       <Badge tone="danger">
                         {s.consecutiveFailures} consecutive failure{s.consecutiveFailures === 1 ? "" : "s"}
                       </Badge>
                     )}
+                    {s.paused && <Badge tone="warn">Paused</Badge>}
                   </li>
                 ))}
               </ul>
@@ -448,7 +477,14 @@ export function DashboardPage() {
                 <li key={f.id} className="text-sm">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <XchangeId id={f.id} />
-                    <StatusBadge status={f.status} />
+                    <Link
+                      to={`/exchanges?ids=${encodeURIComponent(f.id)}&open=${encodeURIComponent(f.id)}`}
+                      title="Open this exchange"
+                      aria-label={`Open exchange ${f.id}`}
+                      className="shrink-0"
+                    >
+                      <StatusBadge status={f.status} />
+                    </Link>
                     {f.subscriptionName && (
                       <Link
                         to={subscriptionPath(f.subscriptionId!)}
@@ -569,17 +605,20 @@ export function DashboardPage() {
             <EmptyState title="Nothing to rank yet">Adapters with five or more calls in a day rank here.</EmptyState>
           ) : (
             <ul className="space-y-2 text-sm">
-              {o.slowestAdapters.map((a) => (
+              {o.slowestAdapters.map((a) => ({ ...a, name: adapterNames.get(a.adapterId.toLowerCase()) })).map((a) => (
                 <li key={a.adapterId} className="flex items-center gap-2">
                   {canSeeAdapters ? (
                     <Link
                       to={`/adapters?tab=${a.adapterId.startsWith("native") ? "built-in" : "installed"}`}
-                      className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-ink-800 hover:link"
+                      title={a.adapterId}
+                      className="min-w-0 flex-1 truncate text-ink-800 hover:link"
                     >
-                      {a.adapterId}
+                      {a.name ?? a.adapterId}
                     </Link>
                   ) : (
-                    <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-ink-800">{a.adapterId}</span>
+                    <span className="min-w-0 flex-1 truncate text-ink-800" title={a.adapterId}>
+                      {a.name ?? a.adapterId}
+                    </span>
                   )}
                   <span className="text-xs text-ink-500 tabular-nums">{compact(a.calls)} calls</span>
                   <span className="w-16 text-right font-medium tabular-nums text-ink-900">
@@ -613,11 +652,11 @@ export function DashboardPage() {
       >
         {!insights.data ? (
           <Waiting failed={insights.isError} label="Looking over the configuration…" />
-        ) : insights.data.insights.length === 0 ? (
+        ) : housekeeping.length === 0 ? (
           <EmptyState title="Nothing to tidy">Everything configured is in use.</EmptyState>
         ) : (
           <ul className="divide-y divide-ink-100">
-            {insights.data.insights.map((i) => (
+            {housekeeping.map((i) => (
               <li key={i.kind} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2.5">
                 {i.severity === "warn" ? (
                   <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warn-700" aria-label="Worth acting on" />
@@ -631,7 +670,7 @@ export function DashboardPage() {
                   <p className="text-[13px] text-ink-500">{i.detail}</p>
                   <p className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[13px]">
                     {i.items.map((item) => (
-                      <Link key={item.href + item.label} to={item.href} className="link">
+                      <Link key={item.href + item.label} to={item.href} className="link max-w-full break-all">
                         {localTimes(item.label)}
                       </Link>
                     ))}

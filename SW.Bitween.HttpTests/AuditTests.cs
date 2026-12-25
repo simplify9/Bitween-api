@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Net.Http.Json;
 using System.Threading.Tasks;
@@ -34,5 +35,38 @@ public class AuditTests(HttpFixture fixture)
         Assert.Equal(original, (string)rename["old"]!);
         Assert.Equal(renamed, (string)rename["new"]!);
         Assert.All(rows, r => Assert.False(string.IsNullOrEmpty((string?)r!["userDisplayName"]), "who made the change"));
+    }
+
+    [Fact]
+    public async Task One_record_s_history_holds_the_rows_saved_as_part_of_it()
+    {
+        var (admin, _, gatewayId, partnerId, _) = await Api.GatewayAsync(fixture);
+        await Api.SetKeysAsync(admin, partnerId, ("primary", await Api.NewKeyAsync(admin)));
+
+        // A caller added to a gateway, and a key given to a partner, used to be in neither's history.
+        var gateway = await Api.Json(await admin.GetAsync($"/api/audit?entityName=ApiGateway&entityKey={gatewayId}"));
+        Assert.Contains(gateway["result"]!.AsArray(), r => (string)r!["entityName"]! == "ApiGatewayCaller"
+                                                          && (string)r["entityKey"]! == $"{gatewayId}|{partnerId}");
+        Assert.All(gateway["result"]!.AsArray(), r => Assert.Equal(gatewayId.ToString(), ((string)r!["entityKey"]!).Split('|')[0]));
+
+        var partner = await Api.Json(await admin.GetAsync($"/api/audit?entityName=Partner&entityKey={partnerId}"));
+        Assert.Contains(partner["result"]!.AsArray(), r => (string)r!["entityName"]! == "ApiCredential");
+        Assert.All(partner["result"]!.AsArray(), r => Assert.Equal(partnerId.ToString(), ((string)r!["entityKey"]!).Split('|')[^1]));
+    }
+
+    [Fact]
+    public async Task A_rename_records_the_name_and_nothing_that_stayed_the_same()
+    {
+        using var admin = await fixture.AdminAsync();
+        var name = Api.Unique("Renamed partner");
+        var id = await Api.CreateAsync(admin, "/api/partners", new { name });
+        await Api.Json(await admin.PostAsJsonAsync($"/api/partners/{id}", new
+        {
+            name = name + " 2", adapterProperties = new { }, secretProperties = Array.Empty<string>(),
+        }));
+
+        var trail = await Api.Json(await admin.GetAsync($"/api/audit?entityName=Partner&entityKey={id}"));
+        var renamed = trail["result"]!.AsArray().Single(r => (string?)r!["state"] == "Modified")!;
+        Assert.Equal(["Name"], renamed["changes"]!.AsObject().Select(c => c.Key));
     }
 }

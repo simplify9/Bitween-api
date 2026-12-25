@@ -287,6 +287,8 @@ export interface TrailEntry {
   by: string;
   /** Absent for system-attributed entries with no real team member behind them. */
   byUserId?: string;
+  /** `byUserId` is a service account, which has a page of its own. */
+  byServiceAccount?: boolean;
   entityName: string;
   entityKey: string;
   /**
@@ -1882,6 +1884,8 @@ export interface ExchangeRow {
   sourceValues: Record<string, string | null> | null;
   /** True when the subscription has no mapper - the Mapped stage is skipped. */
   mapperSkipped: boolean;
+  /** Mapping wrote a document, which this partner's person may not see. */
+  mappedUnseen?: boolean;
   files: {
     input: ExchangeFileRef | null;
     mapped: ExchangeFileRef | null;

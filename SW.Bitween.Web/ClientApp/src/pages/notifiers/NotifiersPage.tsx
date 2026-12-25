@@ -10,7 +10,7 @@ import { Table } from "../../components/ui/Table";
 import { keys } from "../../api/queryKeys";
 import { UsedByCell } from "../../components/config/shared";
 import { useSubscriptionsCache } from "../../components/config/lookups";
-import { useListParams } from "../../lib/listParams";
+import { useFirstPagePastTheEnd, useListParams } from "../../lib/listParams";
 import { SearchBox } from "../../components/ui/SearchBox";
 
 const PAGE_SIZE = 25;
@@ -34,6 +34,7 @@ export function NotifiersPage() {
 
   const filtered = notifiers.data?.result ?? [];
   const total = notifiers.data?.total ?? 0;
+  useFirstPagePastTheEnd(offset, total);
 
   const channelLabel = (id: string) => channels.data?.find((c) => c.id === id)?.label ?? id;
 

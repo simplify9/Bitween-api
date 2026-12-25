@@ -1,6 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import { delay, http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
 import { metricsHandlers, overview, summary } from "../../../__tests__/support/metricsFixtures";
 
@@ -234,6 +234,10 @@ describe("the dashboard", () => {
     // Named from the subscription rows, which answer apart from it.
     expect(await latest.findByRole("link", { name: "Health page 1" })).toBeVisible();
     expect(latest.getByText("Request failed with status NotFound")).toBeVisible();
+    expect(latest.getByRole("link", { name: `Open exchange ${failure.id}` })).toHaveAttribute(
+      "href",
+      `/exchanges?ids=${failure.id}&open=${failure.id}`,
+    );
     expect(within(screen.getByText("Exchanges, last 24 hours").closest("a")!).getByText("loading…")).toBeVisible();
   });
 
@@ -286,4 +290,68 @@ describe("the dashboard", () => {
     const housekeeping = within(screen.getByRole("heading", { name: "Housekeeping" }).closest("section")!);
     expect(await housekeeping.findByRole("link", { name: "Old backoff" })).toHaveAttribute("href", "/retry-policies/4");
   });
+
+  it("doesn't offer changed settings to a role that can't open Settings", async () => {
+    renderApp("/dashboard", {
+      as: { permissions: ["dashboard.view"] },
+      handlers: dashboard(
+        [],
+        metricsHandlers(overview({}), {
+          since: null,
+          insights: [
+            {
+              kind: "changed-settings", severity: "info", title: "Settings changed from their defaults",
+              detail: "What is particular about this instance.", count: 60, items: [{ label: "Settings", href: "/settings" }],
+            },
+          ],
+        }),
+      ),
+    });
+    expect(await screen.findByText("Nothing to tidy", {}, { timeout: 5000 })).toBeVisible();
+    expect(screen.queryByText("Settings changed from their defaults")).not.toBeInTheDocument();
+  });
+  it("opens a tile's list over the time its number counted", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-10T14:25:00"));
+    const metrics = overview({
+      last24h: summary({ total: 50, failed: 7, badResponse: 3 }),
+      last7d: summary({ total: 80, successRate: 90 }),
+    });
+    renderApp("/dashboard", { handlers: dashboard([], metricsHandlers(metrics)) });
+
+    const failed = (await screen.findByText("Failed or rejected, last 24 hours")).closest("a")!;
+    expect(await within(failed).findByText("7 failed · 3 bad responses")).toBeVisible();
+    const link = (label: string) => screen.getByText(label).closest("a")!.getAttribute("href");
+    expect(link("Failed or rejected, last 24 hours")).toBe("/exchanges?status=failed&from=2026-10-09T15:00");
+    expect(link("Exchanges, last 24 hours")).toBe("/exchanges?from=2026-10-09T15:00");
+    expect(link("Success rate, 7 days")).toBe("/exchanges?status=success&from=2026-10-03T15:00");
+    vi.useRealTimers();
+  });
+
+  it("lists a paused, failing subscription once and calls adapters by name", async () => {
+    renderApp("/dashboard", {
+      handlers: [
+        http.get(apiPath("/adapters/Catalog"), ({ request }) =>
+          HttpResponse.json(
+            new URL(request.url).searchParams.get("prefix") === "handlers"
+              ? [{ key: "NativeEmailMessageHandler", displayName: "Email message", native: true }]
+              : [],
+          ),
+        ),
+        ...dashboard(
+          [subscription(0, { failures: 2, paused: true })],
+          metricsHandlers(
+            overview({ slowestAdapters: [{ adapterId: "nativeemailmessagehandler", calls: 9, p95Ms: 20, failureRate: 0 }] }),
+          ),
+        ),
+      ],
+    });
+
+    const health = within((await screen.findByRole("heading", { name: "Subscription health" })).closest("section")!);
+    expect(await health.findByText("Paused")).toBeVisible();
+    expect(health.getAllByRole("link", { name: "Health page 1" })).toHaveLength(1);
+    expect(health.getByText("2 consecutive failures")).toBeVisible();
+    expect(await screen.findByRole("link", { name: "Email message" })).toBeVisible();
+  });
+
 });

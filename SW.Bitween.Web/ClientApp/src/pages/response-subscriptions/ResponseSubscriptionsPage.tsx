@@ -15,7 +15,7 @@ import { Table } from "../../components/ui/Table";
 import { HealthBadge, LinkListCell, SubscriptionStatusBadges } from "../../components/config/shared";
 import { useRetryPolicyNames, useSubscriptionsCache, useWorkGroupNames } from "../../components/config/lookups";
 import { keys } from "../../api/queryKeys";
-import { useListParams } from "../../lib/listParams";
+import { useFirstPagePastTheEnd, useListParams } from "../../lib/listParams";
 import { subscriptionPath } from "../../lib/subscriptionPaths";
 import { SearchBox } from "../../components/ui/SearchBox";
 import { FilterSelect } from "../../components/ui/SearchSelect";
@@ -61,6 +61,7 @@ export function ResponseSubscriptionsPage() {
 
   const filtered = rows.data?.result ?? [];
   const total = rows.data?.total ?? 0;
+  useFirstPagePastTheEnd(offset, total);
 
   // In the header, and in the empty list where there is nothing else to do.
   const createAction = (
