@@ -527,7 +527,8 @@ export function RoleEditor() {
           confirmLabel="Delete role"
           onConfirm={async () => {
             await team.deleteRole(id!);
-            for (const key of team.keys.all) void queryClient.invalidateQueries({ queryKey: key });
+            // Only marked stale: asked for now, the deleted role is asked for too. The list asks as it opens.
+            for (const key of team.keys.all) void queryClient.invalidateQueries({ queryKey: key, refetchType: "none" });
             leave(() => navigate(team.rolesPath, { replace: true }));
           }}
           onClose={() => setConfirmingDelete(false)}
