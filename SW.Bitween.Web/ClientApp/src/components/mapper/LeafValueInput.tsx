@@ -97,7 +97,7 @@ export const LeafValueInput: React.FC<LeafValueInputProps> = ({
       <div className="flex-1 relative min-w-0" onClick={(e) => e.stopPropagation()}>
         <input
           list={datalistId}
-          className="w-full border-0 bg-transparent font-mono text-xs focus:outline-none text-ok-600 placeholder-ok-100"
+          className="w-full border-0 bg-transparent font-mono text-xs focus:outline-none text-ok-600"
           placeholder="property key…"
           value={partnerPropKey}
           onChange={(e) => onPartnerChange(e.target.value)}

@@ -25,7 +25,7 @@ import ManualEditor from "./ManualEditor";
 import LivePreview from "./LivePreview";
 import ArrayMappingModal from "./ArrayMappingModal/ArrayMappingModal";
 import MappingEditorToolbar from "./MappingEditorToolbar";
-import { buildMappingTree, getFullTargetPrefix } from "../../lib/mapping/mappingTreeUtils";
+import { allFieldMappings, buildMappingTree, getFullTargetPrefix } from "../../lib/mapping/mappingTreeUtils";
 import { useMappingEditorLoader } from "./useMappingEditorLoader";
 import { useKeyboardShortcuts } from "./useKeyboardShortcuts";
 import { useSave } from "./useSave";
@@ -134,9 +134,14 @@ const MappingEditorInner: React.FC = () => {
     [sourceTree]
   );
 
+  const writtenFields = useMemo(
+    () => allFieldMappings(fieldMappings, arrayMappings),
+    [fieldMappings, arrayMappings]
+  );
+
   const assignedFieldCount = useMemo(
     () =>
-      fieldMappings.filter(
+      writtenFields.filter(
         (m) =>
           m.target &&
           (Boolean(m.source) ||
@@ -144,7 +149,7 @@ const MappingEditorInner: React.FC = () => {
             Boolean(m.partnerPropKey) ||
             Boolean(m.globalSetId && m.globalKey))
       ).length,
-    [fieldMappings]
+    [writtenFields]
   );
 
   // ── Refs for connection canvas ──────────────────────────────────────────────
@@ -264,7 +269,7 @@ const MappingEditorInner: React.FC = () => {
                   Output Structure
                 </span>
                 <span className="text-xs text-ink-500">
-                  {fieldMappings.filter((m) => m.target).length} fields ·{' '}
+                  {writtenFields.filter((m) => m.target).length} fields ·{' '}
                   {assignedFieldCount} assigned
                 </span>
                 <button

@@ -1,6 +1,7 @@
 import type React from "react";
 import { useCallback } from "react";
 import { flattenLeafPaths } from "../../lib/mapping/mappingPreview";
+import { usedSourcePaths } from "../../lib/mapping/mappingTreeUtils";
 import type { TreeNode } from "../../lib/mapping/mappingPreview";
 import { useMappingEditorDispatch, useMappingEditorState } from "../../lib/mapping/mappingEditorHooks";
 import { addFieldMapping, setHoveredPath, toggleNodeCollapsed } from "../../lib/mapping/mappingEditorActions";
@@ -163,8 +164,8 @@ const SourceBranch: React.FC<BranchProps> = ({ node, depth = 0, assignedPaths, s
 // ─── SourceTree ───────────────────────────────────────────────────────────────
 
 const SourceTree: React.FC<SourceTreeProps> = ({ nodes, onLeafRef }) => {
-  const { searchInput: search, fieldMappings } = useMappingEditorState();
-  const assignedPaths = new Set(fieldMappings.map((m) => m.source).filter(Boolean));
+  const { searchInput: search, fieldMappings, arrayMappings, inputJson } = useMappingEditorState();
+  const assignedPaths = usedSourcePaths(fieldMappings, arrayMappings, inputJson.trim().startsWith('['));
 
   if (nodes.length === 0) {
     return (

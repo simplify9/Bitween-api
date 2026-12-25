@@ -6,6 +6,7 @@ import { useMappingEditorState, useMappingEditorDispatch } from "../../lib/mappi
 import { autoMatch, clearAll, redo, undo, setSelectedPartner, togglePreview } from "../../lib/mapping/mappingEditorActions";
 import { api } from "../../api";
 import { keys } from "../../api/queryKeys";
+import { allFieldMappings } from "../../lib/mapping/mappingTreeUtils";
 
 // ─── Mode toggle button ───────────────────────────────────────────────────────
 
@@ -87,8 +88,11 @@ const MappingEditorToolbar: React.FC<MappingEditorToolbarProps> = ({
   }, [adapterProperties, selectedPartnerId, isPartnerFetching, dispatch]);
 
   const assignedFieldCount = useMemo(
-    () => fieldMappings.filter((m) => m.target && (Boolean(m.source) || m.fixedValue !== undefined)).length,
-    [fieldMappings]
+    () =>
+      allFieldMappings(fieldMappings, arrayMappings).filter(
+        (m) => m.target && (Boolean(m.source) || m.fixedValue !== undefined)
+      ).length,
+    [fieldMappings, arrayMappings]
   );
 
   const isVisualMode = mode === 'visual';
