@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 /**
  * A panel under its trigger that stays open while it is being used - the query bar's menus hold
@@ -30,6 +30,7 @@ export function Dropdown({
     onOpenChange?.(o);
   };
   const ref = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const setOpenRef = useRef(setOpen);
   setOpenRef.current = setOpen;
 
@@ -54,11 +55,22 @@ export function Dropdown({
     };
   }, [open]);
 
+  // On a phone a panel under a trigger halfway across ran off the edge, and the page scrolled after it.
+  useLayoutEffect(() => {
+    if (!open || !panel.current) return;
+    const box = panel.current.getBoundingClientRect();
+    // Its box takes the focus first, which has already scrolled the page towards it.
+    const left = box.left + window.scrollX;
+    const over = left + box.width - (document.documentElement.clientWidth - 12);
+    if (over > 0) panel.current.style.marginLeft = `${-Math.min(over, left - 12)}px`;
+  }, [open]);
+
   return (
     <div ref={ref} className="relative">
       {trigger({ open, toggle: () => setOpen(!open) })}
       {open && (
         <div
+          ref={panel}
           className={`absolute top-full z-40 mt-1.5 ${align === "right" ? "right-0" : "left-0"} ${width} max-w-[calc(100vw-2rem)] rounded-xl border border-ink-200 bg-white shadow-lg`}
         >
           {children(() => setOpen(false))}

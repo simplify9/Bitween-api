@@ -56,6 +56,8 @@ public class Create(BitweenDbContext dbContext, RequestContext requestContext,II
     {
         public Validate()
         {
+            // The column takes no null: without this a request that leaves it out is a server error.
+            RuleFor(i => i.BusMessageName).NotNull().WithMessage("Bus message name is required.");
             RuleFor(i => i.BusMessageName)
                 .Matches("^\\S+$")
                 .When(i => !string.IsNullOrEmpty(i.BusMessageName))
