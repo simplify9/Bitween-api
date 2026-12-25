@@ -112,7 +112,9 @@ export function ExchangeNewPage() {
               value={subscriptionId}
               onChange={setSubscriptionId}
               placeholder="Pick a subscription…"
-              options={subscriptions.map((i) => ({ value: String(i.id), label: i.name }))}
+              options={subscriptions
+                .map((i) => ({ value: String(i.id), label: i.name }))
+                .sort((a, b) => a.label.localeCompare(b.label))}
             />
           </Field>
         ) : (

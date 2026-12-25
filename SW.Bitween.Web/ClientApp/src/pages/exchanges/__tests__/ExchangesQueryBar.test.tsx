@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
@@ -406,5 +406,27 @@ describe("turning a filter round, and picking several", () => {
       expect.arrayContaining(["ErrorContains:2:timeout", "PromotedProperty:2:orderNo:1001", "IsRetry:2:true"]),
     );
     expect(await screen.findByRole("button", { name: "How Error matches: does not contain" })).toBeVisible();
+  });
+});
+
+describe("the time menu and the count line", () => {
+  it("says what is wrong with a time it can't use", async () => {
+    const { user } = renderApp("/exchanges?group=flat", { handlers: backend().handlers });
+    await user.click(await screen.findByRole("button", { name: /^Time:/ }));
+    await user.type(screen.getByRole("textbox", { name: "Last..." }), "abc");
+    expect(screen.getByRole("alert")).toHaveTextContent("such as 2h");
+
+    await user.clear(screen.getByRole("textbox", { name: "Last..." }));
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-10-10T12:00" } });
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-10-10T11:00" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("From is after To.");
+    expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+  });
+
+  it("reads as a sentence, and counts one exchange as one", async () => {
+    const api = backend({ buckets: [{ start: "2026-10-10T12:00:00Z", processing: 0, success: 1, badResponse: 0, failed: 0 }] });
+    renderApp("/exchanges?group=flat&range=1h", { handlers: api.handlers });
+    const chart = await screen.findByRole("region", { name: "Exchange volume over time" });
+    await waitFor(() => expect(chart).toHaveTextContent("1 exchange in the last hour"));
   });
 });

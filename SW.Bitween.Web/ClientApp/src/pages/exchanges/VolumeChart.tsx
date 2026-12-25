@@ -78,7 +78,7 @@ export function VolumeChart({
       <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-2">
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[13px] text-ink-600">
           <span>
-            <strong className="text-lg font-semibold text-ink-900 tabular-nums">{sum.toLocaleString()}</strong> exchanges{" "}
+            <strong className="text-lg font-semibold text-ink-900 tabular-nums">{sum.toLocaleString()}</strong> {sum === 1 ? "exchange" : "exchanges"}{" "}
             <span className="text-ink-500">{caption}</span>
             {failed > 0 && <span className="text-danger-700">, {failed.toLocaleString()} failed</span>}
           </span>
