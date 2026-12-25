@@ -44,7 +44,7 @@ import {
   idsIn,
   keepCounted,
   readQuery,
-  timeLabel,
+  timeSentence,
   toLocalInput,
   viewSearch,
   withParams,
@@ -293,7 +293,9 @@ export function ExchangesPage() {
   }, [infoTypes, pickedTypes, onePickedType]);
 
   const filterOptions: FilterOptions = {
-    subscriptions: subscriptions.map((i) => ({ value: String(i.id), label: i.name })),
+    subscriptions: subscriptions
+      .map((i) => ({ value: String(i.id), label: i.name }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
     partners: partners.map((p) => ({ value: String(p.id), label: p.name })),
     informationTypes: infoTypes.map((t) => ({ value: String(t.id), label: t.name, code: t.code })),
     propertyKeys: propertyKeyOptions,
@@ -594,7 +596,7 @@ export function ExchangesPage() {
           <VolumeChart
             buckets={volume.buckets}
             bucketMinutes={volume.bucketMinutes}
-            caption={timed ? timeLabel(searchParams).toLowerCase() : "in the last 24 hours"}
+            caption={timed ? timeSentence(searchParams) : "in the last 24 hours"}
             endsNow={timed ? rangeEndsNow : true}
             onSelect={(from, to) => apply({ range: null, from: toLocalInput(from), to: toLocalInput(to) })}
           />
