@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ChevronDown, RotateCcw, Search } from "lucide-react";
 import { api } from "../../api";
@@ -11,6 +11,7 @@ import { buildFlowGraph, downstreamOf, type FlowNodeKind } from "./model";
 import { SearchSelect } from "../../components/ui/SearchSelect";
 import { layoutFlow } from "./layout";
 import { keys } from "../../api/queryKeys";
+import { useListParams } from "../../lib/listParams";
 import { subscriptionPath } from "../../lib/subscriptionPaths";
 
 /**
@@ -57,10 +58,11 @@ export function FlowPage() {
     retry: false,
     refetchInterval: 60_000,
   });
-  const [params, setParams] = useSearchParams();
+  // In the address, so a reload, Back or a shared link keeps what was being looked at.
+  const { params, set: setParam, searchText, setSearchText } = useListParams();
   const focus = params.get("focus");
-  const [query, setQuery] = useState("");
-  const [kindFilter, setKindFilter] = useState<FlowNodeKind | "">("");
+  const query = searchText;
+  const kindFilter = (params.get("kind") ?? "") as FlowNodeKind | "";
 
   const whole = useMemo(
     () =>
@@ -94,6 +96,8 @@ export function FlowPage() {
         .map((n) => n.id),
     );
   }, [graph, query, kindFilter]);
+
+  const matched = graph.nodes.length - (dimmed?.size ?? 0);
 
   // Laid out here rather than inside the map: the page's own loop banner needs to
   // know whether a cycle was found before the canvas is drawn.
@@ -204,13 +208,18 @@ export function FlowPage() {
           <Search className="pointer-events-none absolute top-2 left-2.5 size-3.5 text-ink-500" />
           <input
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => setSearchText(e.target.value)}
             placeholder="Search the map…"
             aria-label="Search the map"
             title="By name, code or detail. What doesn't match fades."
             className="w-full rounded-lg border border-ink-200 bg-white py-1.5 pr-2 pl-8 text-[13px] text-ink-800 placeholder:text-ink-400 focus:border-focus-400 focus:ring-2 focus:ring-focus-100 focus:outline-none"
           />
         </div>
+        {dimmed && (
+          <span role="status" className="text-[12px] text-ink-600 tabular-nums">
+            {matched === 0 ? "No match" : `${matched} ${matched === 1 ? "match" : "matches"}`}
+          </span>
+        )}
         <div className="flex rounded-lg border border-ink-200 bg-white p-0.5" role="group" aria-label="Show">
           {(
             [
@@ -226,7 +235,7 @@ export function FlowPage() {
               type="button"
               aria-pressed={kindFilter === k.value}
               title={k.value ? `Only ${k.label.toLowerCase()} stay lit` : "Every node lit"}
-              onClick={() => setKindFilter(k.value)}
+              onClick={() => setParam("kind", k.value || null)}
               className={`rounded-md px-2 py-1 text-[12px] font-medium ${kindFilter === k.value ? "bg-ink-800 text-white" : "text-ink-600 hover:bg-ink-100"}`}
             >
               {k.label}
@@ -240,17 +249,7 @@ export function FlowPage() {
             value={focus ?? ""}
             placeholder="Focus on: everything"
             clearLabel="Focus on: everything"
-            onChange={(v) =>
-              setParams(
-                (p) => {
-                  const next = new URLSearchParams(p);
-                  if (v) next.set("focus", v);
-                  else next.delete("focus");
-                  return next;
-                },
-                { replace: true },
-              )
-            }
+            onChange={(v) => setParam("focus", v || null)}
             options={whole.nodes.filter((n) => n.kind !== "message").map((n) => ({ value: n.id, label: n.title, hint: n.kind === "apiGateway" ? "API gateway" : n.kind === "busGateway" ? "bus gateway" : n.kind === "job" ? "job" : "subscription" }))}
           />
         </div>
