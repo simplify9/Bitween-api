@@ -56,7 +56,8 @@ export function EditableTitle({
       placeholder={placeholder}
       aria-label="Name"
       maxLength={maxLength}
-      className="-mx-1.5 w-72 max-w-full rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-[22px] font-semibold tracking-tight text-ink-900 placeholder:text-ink-300 hover:border-ink-200 hover:bg-ink-50 focus:border-focus-400 focus:bg-white focus:ring-2 focus:ring-focus-100 focus:outline-none"
+      // Grows with the name where the browser can size a field by its content, up to a long line.
+      className="-mx-1.5 field-sizing-content w-72 max-w-[min(42rem,100%)] min-w-48 supports-[field-sizing:content]:w-auto rounded-md border border-transparent bg-transparent px-1.5 py-0.5 text-[22px] font-semibold tracking-tight text-ink-900 placeholder:text-ink-300 hover:border-ink-200 hover:bg-ink-50 focus:border-focus-400 focus:bg-white focus:ring-2 focus:ring-focus-100 focus:outline-none"
     />
   );
 }
@@ -101,7 +102,8 @@ export function UnsavedBar({
   saveLabel?: string;
 }) {
   return (
-    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-200 bg-white/95 backdrop-blur lg:left-[var(--sidebar-w,15.5rem)]">
+    // Marked so floating notices can sit above it.
+    <div data-unsaved-bar className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-200 bg-white/95 backdrop-blur lg:left-[var(--sidebar-w,15.5rem)]">
       {/* right padding keeps the fixed demo pill clear of the save button */}
       <div className="flex items-center justify-between gap-3 py-2.5 pr-40 pl-4 sm:pl-6">
         <div className="min-w-0">

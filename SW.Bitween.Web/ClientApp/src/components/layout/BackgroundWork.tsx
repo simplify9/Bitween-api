@@ -235,7 +235,7 @@ export function BackgroundReadyNotice() {
   return (
     <div
       role="status"
-      className="fixed right-4 bottom-4 z-40 flex max-w-sm items-center gap-2 rounded-xl border border-ink-100 bg-white px-3 py-2 text-[13px] shadow-lg"
+      className="fixed right-4 bottom-4 z-40 [body:has([data-unsaved-bar])_&]:bottom-20 flex max-w-sm items-center gap-2 rounded-xl border border-ink-100 bg-white px-3 py-2 text-[13px] shadow-lg"
     >
       {isReady ? (
         <CircleCheck className="size-4 shrink-0 text-ok-600" aria-hidden />
