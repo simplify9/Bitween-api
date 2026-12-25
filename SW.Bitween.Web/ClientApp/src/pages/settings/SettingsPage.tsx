@@ -365,6 +365,13 @@ export function SettingsPage() {
     },
   });
 
+  // A refused save's message goes with the changes it was about, not onto the next one.
+  const refusedAndDiscarded = saveAll.isError && Object.keys(draft).length === 0;
+  const forgetSave = saveAll.reset;
+  useEffect(() => {
+    if (refusedAndDiscarded) forgetSave();
+  }, [refusedAndDiscarded, forgetSave]);
+
   const aiProviders = useAiProviders(section === AI_SECTION && canView);
   const aiModels = useAiModels(rows ?? [], draft, section === AI_SECTION && canEdit, aiProviders.data);
   // Remembers the outcome against the settings tested, so the bar only shows it while they're the ones on screen.

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ChevronLeft } from "lucide-react";
 import { type AdapterInfo, type AdapterKind } from "../../api";
 import { SearchSelect } from "../ui/SearchSelect";
+import { currentOf } from "../../lib/adapterInventory";
 
 /** The sentinel option that opens the custom list. Not an adapter id. */
 const CUSTOM = "__custom__";
@@ -69,7 +70,8 @@ export function AdapterPicker({
     // The real id: what a subscription stores, and what someone who knows an
     // adapter by its class name will type to find it.
     code: a.id,
-    hint: a.versions.length > 0 ? `v${a.versions.at(-1)}` : undefined,
+    // What would run, not the newest one published.
+    hint: currentOf(a) ? `v${currentOf(a)}` : a.versionHistory.length > 0 ? "no current version" : undefined,
   });
 
   const unlisted =

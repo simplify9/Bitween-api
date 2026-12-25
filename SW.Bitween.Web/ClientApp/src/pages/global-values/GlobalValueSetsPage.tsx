@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, SlidersHorizontal } from "lucide-react";
-import { api, referencesGlobal } from "../../api";
+import { api, ApiRequestError, referencesGlobal } from "../../api";
 import { Can } from "../../auth/guards";
 import { SubscriptionMultiFilter } from "../../components/config/SubscriptionMultiFilter";
 import { PageHeader } from "../../components/layout/PageHeader";
@@ -54,6 +54,7 @@ function CreateValueSetDialog({ onClose }: { onClose: () => void }) {
             autoFocus
             value={name}
             onChange={(e) => {
+              create.reset();
               setName(e.target.value);
               if (!slugTouched) setSlug(suggestSlug(e.target.value));
             }}
@@ -72,6 +73,7 @@ function CreateValueSetDialog({ onClose }: { onClose: () => void }) {
             required
             value={slug}
             onChange={(e) => {
+              create.reset();
               setSlugTouched(true);
               setSlug(e.target.value.toLowerCase());
             }}
@@ -79,7 +81,11 @@ function CreateValueSetDialog({ onClose }: { onClose: () => void }) {
             className="font-mono"
           />
         </Field>
-        <FormError>{create.error?.message}</FormError>
+        <FormError>
+          {create.error instanceof ApiRequestError && create.error.code === "ID_EXISTS"
+            ? `A value set with the ID '${slug}' already exists.`
+            : create.error?.message}
+        </FormError>
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>
           <Button type="submit" variant="primary" disabled={badSlug} busy={create.isPending || create.isSuccess}>
