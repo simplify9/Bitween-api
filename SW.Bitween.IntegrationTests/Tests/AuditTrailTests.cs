@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SW.Bitween.Domain;
 using SW.Bitween.Domain.Accounts;
+using SW.Bitween.Domain.DataSources;
 using SW.Bitween.IntegrationTests.Fixtures;
 using Xunit;
 
@@ -125,6 +126,37 @@ public class AuditTrailTests(BitweenFixture fixture)
         Assert.DoesNotContain(nameof(Partner.AdapterProperties), entry.Changes);
         // the rest of the entity is still recorded
         Assert.Equal("Partner With Secrets", Changes(entry)[nameof(Partner.Name)].New);
+    }
+
+    /// <summary>The supervisor writes how a connection is doing to the same row every few seconds.</summary>
+    [Fact]
+    public async Task A_data_source_s_changes_are_recorded_without_its_login_or_its_health()
+    {
+        await using var scope = fixture.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+
+        var source = new DataSource
+        {
+            Name = "Audited source", AdapterId = "bitween.db.postgresql", Kind = DataSourceKind.Relational, Inactive = true,
+            Properties = new Dictionary<string, string> { ["Password"] = "hunter3-should-never-be-stored" }
+        };
+        db.Add(source);
+        await db.SaveChangesAsync();
+        var statement = new DataSourceStatement { DataSourceId = source.Id, Name = "audited-orders", Sql = "select 1" };
+        db.Add(statement);
+        await db.SaveChangesAsync();
+
+        source.LastKnownState = "Connected";
+        source.LastHeartbeatOn = System.DateTime.UtcNow;
+        await db.SaveChangesAsync();
+        source.Name = "Renamed source";
+        await db.SaveChangesAsync();
+
+        var entries = await EntriesFor(db, nameof(DataSource), source.Id.ToString()).OrderBy(e => e.State).ToListAsync();
+        Assert.Equal(["Added", "Modified"], entries.Select(e => e.State));
+        Assert.Equal("Renamed source", Changes(entries[1])[nameof(DataSource.Name)].New);
+        Assert.All(entries, e => Assert.DoesNotContain("hunter3", e.Changes));
+        Assert.Contains("select 1", (await SingleEntryFor(db, nameof(DataSourceStatement), statement.Id.ToString())).Changes);
     }
 
     [Fact]

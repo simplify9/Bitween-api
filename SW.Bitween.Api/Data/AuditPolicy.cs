@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore.Metadata;
 using SW.Bitween.Domain;
 using SW.Bitween.Domain.Accounts;
 using SW.Bitween.Domain.Connections;
+using SW.Bitween.Domain.DataSources;
 using SW.Bitween.Domain.Gateway;
 using SW.Bitween.Services;
 using SW.EfCoreExtensions;
@@ -64,6 +65,10 @@ public static class AuditPolicy
         // Who added a connection, changed its client, or authorized it. Token renewals bypass the
         // change tracker, so the hourly refresh of a token isn't an entry.
         typeof(Connection),
+        // Its settings and its SQL. How the connection is doing is written to the same row every few
+        // seconds, and stays out: see Redacted.
+        typeof(DataSource),
+        typeof(DataSourceStatement),
         typeof(Setting),
         typeof(Account),
         typeof(Role),
@@ -108,6 +113,20 @@ public static class AuditPolicy
         // Free-form values an adapter reads by name. Nothing marks which of them is a credential,
         // so there is no safe subset to keep.
         [typeof(GlobalAdapterValuesSet)] = [nameof(GlobalAdapterValuesSet.Values)],
+
+        // The address and the login, in one column. The rest is the supervisor's: it isn't anyone's
+        // change, and a save of nothing else leaves no entry.
+        [typeof(DataSource)] =
+        [
+            nameof(DataSource.Properties),
+            nameof(DataSource.LastKnownState),
+            nameof(DataSource.LastHeartbeatOn),
+            nameof(DataSource.LastException),
+            nameof(DataSource.ConsecutiveFailures),
+            nameof(DataSource.OwnedByNode),
+            nameof(DataSource.ModifiedOn),
+            nameof(DataSource.ModifiedBy)
+        ],
 
         // The key itself is the credential. Name survives, so adding or revoking one is visible.
         [typeof(ApiCredential)] = [nameof(ApiCredential.Key)],
