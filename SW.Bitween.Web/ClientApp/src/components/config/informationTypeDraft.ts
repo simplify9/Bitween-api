@@ -60,18 +60,56 @@ export const informationTypeChanges = (draft: InformationTypeDraft) => ({
   validationSchema: draft.validationSchema.trim() ? draft.validationSchema : null,
 });
 
+const JSON_TYPES = ["array", "boolean", "integer", "null", "number", "object", "string"];
+/** Keywords holding named schemas, and ones holding a schema or a list of them. */
+const SCHEMA_MAPS = ["properties", "patternProperties", "definitions", "$defs"];
+const SCHEMAS = ["items", "additionalProperties", "not", "allOf", "anyOf", "oneOf"];
+
+const unknownType = (schema: unknown): string | null => {
+  if (Array.isArray(schema)) return schema.reduce<string | null>((found, s) => found ?? unknownType(s), null);
+  if (!schema || typeof schema !== "object") return null;
+  const s = schema as Record<string, unknown>;
+  const bad = [s.type ?? []].flat().find((t) => typeof t === "string" && !JSON_TYPES.includes(t));
+  if (bad !== undefined) return bad as string;
+  return unknownType([
+    ...SCHEMAS.map((k) => s[k]),
+    ...SCHEMA_MAPS.flatMap((k) => Object.values((s[k] ?? {}) as object)),
+  ]);
+};
+
+/**
+ * A type that JSON Schema doesn't have, which the server takes and then checks nothing against.
+ * Anything else wrong with a schema is the server's to say.
+ */
+export function schemaProblem(draft: Pick<InformationTypeDraft, "format" | "validationSchema">): string | null {
+  if (draft.format !== "Json") return null;
+  try {
+    const bad = unknownType(JSON.parse(draft.validationSchema));
+    return bad === null ? null : `Not a usable JSON Schema: '${bad}' is not a type.`;
+  } catch {
+    return null;
+  }
+}
+
+/** "Still needs a name and a bus message type name." */
+export const stillNeeds = (missing: string[]): string | undefined =>
+  missing.length === 0
+    ? undefined
+    : `Still needs ${missing.slice(0, -1).join(", ")}${missing.length > 1 ? " and " : ""}${missing.at(-1)}.`;
+
 /** Why a draft can't be saved yet, in the operator's words. */
 export function informationTypeMissing(draft: InformationTypeDraft): string[] {
   return [
     draft.name.trim().length < 2 && "a name",
-    draft.busEnabled && !draft.busMessageTypeName.trim() && "a bus message name",
+    draft.busEnabled && !draft.busMessageTypeName.trim() && "a bus message type name",
     // Same rule the field shows under itself, so the gate and the message cannot disagree.
     draft.busEnabled &&
       busMessageNameProblem(draft.busMessageTypeName.trim()) !== null &&
-      "a bus message name without spaces",
+      "a bus message type name without spaces",
     // The server refuses these, so say it before the save rather than after.
     !readsContent(draft.format) && hasPromotedRows(draft) && "its promoted properties removed",
     !readsContent(draft.format) && draft.validationSchema.trim() !== "" && "its schema removed",
+    schemaProblem(draft) !== null && "a usable schema",
   ].filter((m): m is string => typeof m === "string");
 }
 

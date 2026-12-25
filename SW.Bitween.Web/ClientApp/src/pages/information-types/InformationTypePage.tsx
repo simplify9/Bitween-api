@@ -28,6 +28,8 @@ import {
   informationTypeChanges,
   informationTypeDirty,
   informationTypeDraftOf,
+  informationTypeMissing,
+  stillNeeds,
 } from "../../components/config/informationTypeDraft";
 import { splitErrors } from "../../lib/fieldErrors";
 import { INFORMATION_TYPE_ERRORS } from "../../components/config/informationTypeErrors";
@@ -181,7 +183,11 @@ export function InformationTypePage() {
           {draft && (
             <InformationTypeFields
               draft={draft}
-              onChange={setDraft}
+              onChange={(next) => {
+                // A refusal was about what was sent, not about what is being typed now.
+                if (save.isError) save.reset();
+                setDraft(next);
+              }}
               canEdit={canEdit}
               saved={t}
               errors={refused.byField}
@@ -233,7 +239,13 @@ export function InformationTypePage() {
       {canEdit && dirty && (
         <UnsavedBar
           busy={save.isPending}
-          error={refused.rest}
+          error={refused.rest || undefined}
+          // Only what the server would take and should not have; its own refusals it says itself.
+          blocked={stillNeeds(
+            draft
+              ? informationTypeMissing(draft).filter((m) => m.startsWith("a bus message") || m === "a usable schema")
+              : [],
+          )}
           onSave={() =>
             draft && renamesBusQueue(t.busMessageTypeName, draft) ? setConfirmingRename(true) : save.mutate()
           }
