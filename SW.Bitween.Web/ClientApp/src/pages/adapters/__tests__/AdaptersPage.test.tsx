@@ -165,6 +165,15 @@ describe("the Adapters page", () => {
     expect((await section("Published")).getByText("No adapter matches.")).toBeVisible();
   });
 
+  it("keeps the search and the kind in the address, and drops them on another tab", async () => {
+    const { user, router } = renderApp("/adapters?q=email&kind=receiver", { handlers });
+    expect(await screen.findByRole("searchbox", { name: "Search adapters" }, LOADED)).toHaveValue("email");
+    expect(screen.getByRole("radio", { name: "Receivers" })).toBeChecked();
+
+    await user.click(screen.getByRole("tab", { name: /^Installed/ }));
+    expect(router.state.location.search).toBe("?tab=installed");
+  });
+
   it("shows what each custom adapter runs on, and filters by it", async () => {
     const { user } = renderApp("/adapters?tab=installed", {
       handlers: [
