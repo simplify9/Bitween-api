@@ -64,6 +64,8 @@ function SubscriptionStudio() {
   const canOperate = useSessionCan("subscriptions.operate");
   const canCreate = useSessionCan("subscriptions.create");
   const canDelete = useSessionCan("subscriptions.delete");
+  const canSeeApiGateways = useSessionCan("api-gateways.view");
+  const canSeeBusGateways = useSessionCan("bus-gateways.view");
   const [params, setParams] = useSearchParams();
 
   const subscription = useQuery({
@@ -272,6 +274,8 @@ function SubscriptionStudio() {
   // A response subscription has no gateway of its own; what feeds it is the subscriptions
   // that hand it their response.
   const entryPoints = isResponse ? feedersOf(s.id, allSubscriptions.data) : entryPointsOf(s);
+  // Refused reads come back empty, which must not be told as "no gateway".
+  const gatewaysUnseen = !isResponse && (s.type === "BusGateway" ? !canSeeBusGateways : !canSeeApiGateways);
 
   const stages = stagesFor(s.type);
 
@@ -290,7 +294,9 @@ function SubscriptionStudio() {
 
   // A direct subscription with no gateway is normal: something calls it by id. Only a
   // gateway type with nothing in front of it is a real fault, so only that reads as one.
-  const triggerEmpty = isApiCall ? (
+  const triggerEmpty = gatewaysUnseen && !isApiCall ? (
+    "Your role can't see gateways, so what runs it isn't shown."
+  ) : isApiCall ? (
     "Called directly by id, so there is nothing to configure here."
   ) : (
     <ProblemText plain>Not wired into any gateway yet, so nothing runs it.</ProblemText>
@@ -308,6 +314,7 @@ function SubscriptionStudio() {
       saved,
       catalogs: { receivers, validators, mappers, handlers },
       entryPoints,
+      gatewaysUnseen,
       nextRunOn: s.nextReceiveOn,
       // The fault belongs to the Schedule node now that aggregations have one. It used
       // to be pinned to the aggregation node too, which was the only node they had -
@@ -608,11 +615,15 @@ function SubscriptionStudio() {
             <ProdBadge subscriptionId={s.id} />
           </h1>
           <p className="mt-1 text-sm text-ink-500">
-            Carries{" "}
-            <Link to={`/information-types/${s.informationTypeId}`} className="hover:underline">
-              <CodeBadge code={s.informationTypeCode} name={s.informationTypeName} className="align-middle" />
-            </Link>
-            .
+            {s.informationTypeName && (
+              <>
+                Carries{" "}
+                <Link to={`/information-types/${s.informationTypeId}`} className="hover:underline">
+                  <CodeBadge code={s.informationTypeCode} name={s.informationTypeName} className="align-middle" />
+                </Link>
+                .
+              </>
+            )}
             {/* The way back up a response chain, as the Response step's Open is the way down. */}
             {isResponse &&
               (entryPoints.length > 0 ? (
@@ -717,6 +728,7 @@ function SubscriptionStudio() {
             set={set}
             canEdit={canEdit}
             entryPoints={entryPoints}
+            gatewaysUnseen={gatewaysUnseen}
             scheduled={isReceiver || isAggregation}
             onNewChannel={(index) => leave(() => detour.newChannel(draft, notificationSlot(index)))}
             onEditChannel={(channelId) => leave(() => detour.openChannel(draft, channelId))}
