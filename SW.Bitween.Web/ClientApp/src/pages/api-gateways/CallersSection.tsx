@@ -38,6 +38,8 @@ export function CallersSection({ gateway: g, canEdit }: { gateway: ApiGatewayDet
   /** undefined: closed. null: adding one. */
   const [editing, setEditing] = useState<ApiGatewayCaller | null | undefined>(undefined);
   const [removing, setRemoving] = useState<ApiGatewayCaller | null>(null);
+  // The routes that name only this caller, which removing it deletes.
+  const goneWith = (c: ApiGatewayCaller) => g.routes.filter((r) => r.callers.length === 1 && r.callers[0] === c.partnerId);
   const takesTokens = g.authentication.method === "Jwt";
 
   const answeredBy = (c: ApiGatewayCaller) =>
@@ -71,9 +73,10 @@ export function CallersSection({ gateway: g, canEdit }: { gateway: ApiGatewayDet
         columns={[
           {
             header: "Partner",
+            wrap: true,
             cell: (c) => (
               <span className="flex flex-wrap items-center gap-1.5">
-                <Link to={`/partners/${c.partnerId}`} className="font-medium text-ink-800 hover:link">
+                <Link to={`/partners/${c.partnerId}`} className="min-w-0 font-medium wrap-anywhere text-ink-800 hover:link">
                   {c.partnerName}
                 </Link>
                 {takesTokens && c.partnerLoginIdentity && (
@@ -202,6 +205,14 @@ export function CallersSection({ gateway: g, canEdit }: { gateway: ApiGatewayDet
             <>
               Its calls are refused with 401 from now on. It is taken off the routes that name it; a route
               left for no one is removed. Routes for every caller are kept.
+              {goneWith(removing).length > 0 && (
+                <span className="mt-2 block font-medium wrap-anywhere text-danger-800">
+                  {goneWith(removing).length === 1 ? "This route is removed: " : "These routes are removed: "}
+                  {goneWith(removing)
+                    .map((r) => r.name?.trim() || r.subscriptionName)
+                    .join(", ")}
+                </span>
+              )}
             </>
           }
           confirmLabel="Remove caller"

@@ -674,7 +674,7 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
     return (
       <EmptyState title={`This ${kind.noun} no longer exists`}>
         <Link to={kind.listPath} className="font-medium link">
-          Back to {kind.listLabel.toLowerCase()}
+          Back to {kind.noun}s
         </Link>
       </EmptyState>
     );
@@ -707,6 +707,7 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
   // half-made, and the server refuses it too.
   const defining = edits[NEW_SUBSCRIPTION_ID];
   const missing = [
+    ...(nameDirty && !name?.trim() ? ["a name for the gateway"] : []),
     ...(checksDirty && checks ? rulesMissing(checks.rules) : []),
     ...(g && settings !== null && kind.settings?.missing ? kind.settings.missing(settings, g) : []),
     ...(isNew && kind.single?.missing && defining && settings !== null ? kind.single.missing(defining.draft, settings, allSubscriptions.data) : []),
@@ -1192,6 +1193,7 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
               onChange={(value) => patchOnly({ name: value })}
               disabled={!canEdit || !d0}
               placeholder={isNew ? "Name it" : "Name"}
+              maxLength={100}
             />
           ) : (
             <EditableTitle
@@ -1199,6 +1201,7 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
               onChange={setName}
               disabled={!canEdit}
               placeholder="Gateway name"
+              maxLength={200}
             />
           )}
         </h1>
@@ -1494,7 +1497,7 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
         <DeleteDialog
           title={`Delete this ${kind.noun}?`}
           name={g.name}
-          impact={kind.single ? [] : [counted(g.routes.length, "route")]}
+          impact={kind.single ? [] : [counted(g.routes.length, "route"), counted(kind.checksCallers?.(g).length ?? 0, "caller")]}
           body={
             <>
               <strong className="font-medium text-ink-800">{g.name}</strong> {kind.deleteText}

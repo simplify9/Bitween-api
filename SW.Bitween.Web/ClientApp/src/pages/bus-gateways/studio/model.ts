@@ -184,6 +184,14 @@ export const conditionLinesOf = (expr: MatchGroup | null, properties: { key: str
   return conditionLines(expr, (path) => named.get(path) ?? path.replace(/^\$\.?/, ""));
 };
 
+/** Which routes a message reaches: a fallback only gets what no other route took. */
+export const offeredText = (routes: { fallback: boolean }[]) => {
+  const fallbacks = routes.filter((r) => r.fallback).length;
+  const rest = routes.length - fallbacks;
+  if (fallbacks === 0) return `${routes.length}, all offered every message`;
+  return `${rest} ${rest === 1 ? "route" : "routes"} offered every message, ${fallbacks} fallback`;
+};
+
 /** What a fallback route says instead of a filter: it has none of its own. */
 export const OTHERWISE = "Otherwise";
 

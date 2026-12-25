@@ -1,6 +1,8 @@
 import type { GatewayAnswer, GatewayAnswerSettings } from "../../api";
 import { Checkbox, Field, TextInput } from "../../components/ui/forms";
 
+const statusOk = (s: number) => Number.isInteger(s) && s >= 200 && s <= 599;
+
 const KINDS = [
   {
     key: "noRoute",
@@ -50,7 +52,11 @@ export function GatewayAnswerFields({
             />
             {answer && (
               <div className="grid gap-3 pl-6.5 sm:grid-cols-[8rem_1fr]">
-                <Field label="Status" htmlFor={`${idPrefix}-${k.key}-status`}>
+                <Field
+                  label="Status"
+                  htmlFor={`${idPrefix}-${k.key}-status`}
+                  error={statusOk(answer.status) ? undefined : "An HTTP status, 200 to 599."}
+                >
                   <TextInput
                     id={`${idPrefix}-${k.key}-status`}
                     type="number"
