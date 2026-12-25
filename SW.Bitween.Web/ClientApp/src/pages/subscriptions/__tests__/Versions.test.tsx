@@ -176,4 +176,25 @@ describe("a subscription's versions", () => {
       documentId: 3,
     });
   });
+
+  it("show the restored configuration afterwards, with nothing left to save", async () => {
+    let stored = current();
+    const { handlers } = backend([current()]);
+    const { user } = renderApp("/subscriptions/10", {
+      handlers: withVersions([
+        http.get(apiPath("/subscriptions/10"), () => HttpResponse.json(stored)),
+        http.post(apiPath("/subscriptions/10"), () => {
+          stored = sub({ name: "Acme orders", handlerProperties: versionOne.configuration.handlerProperties });
+          return new HttpResponse(null, { status: 204 });
+        }),
+        ...handlers,
+      ]),
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Restore" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Restore" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+  });
 });
