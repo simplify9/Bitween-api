@@ -26,7 +26,7 @@ namespace SW.Bitween.Resources.GlobalAdapterValuesSets
                             SecretProperties = item.SecretProperties
                         };
 
-            query = query.AsNoTracking();
+            query = query.AsNoTracking().WhereNameContains(searchyRequest, r => r.Name);
 
             if (lookup)
             {

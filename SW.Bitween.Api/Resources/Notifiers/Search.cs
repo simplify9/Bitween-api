@@ -33,7 +33,7 @@ namespace SW.Bitween.Resources.Notifiers
                     RunOnSubscriptions = notifier.RunOnSubscriptions
                 };
 
-            query = query.AsNoTracking();
+            query = query.AsNoTracking().WhereNameContains(searchyRequest, r => r.Name);
 
             if (lookup)
             {
