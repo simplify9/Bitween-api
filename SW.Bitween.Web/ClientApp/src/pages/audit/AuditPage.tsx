@@ -11,6 +11,7 @@ import { SearchSelect } from "../../components/ui/SearchSelect";
 import { Table } from "../../components/ui/Table";
 import { ActionBadge, Actor, ChangedCell } from "../../components/config/shared";
 import { formatDateTime, timeAgo } from "../../lib/dates";
+import { useFirstPagePastTheEnd } from "../../lib/listParams";
 import { keys } from "../../api/queryKeys";
 import { entityLabel } from "../../lib/auditLabels";
 import { actorName, collapseMachineRuns, isRun, type MachineRun } from "../../lib/auditSummary";
@@ -128,6 +129,7 @@ export function AuditPage() {
 
   const rows = data?.result ?? [];
   const total = data?.total ?? 0;
+  useFirstPagePastTheEnd(query.offset, total);
   const people = canListMembers
     ? users.map((u) => ({ value: u.id, label: u.displayName }))
     : [...new Map(rows.flatMap((r) => (r.byUserId ? [[r.byUserId, { value: r.byUserId, label: r.by }] as const] : []))).values()];
