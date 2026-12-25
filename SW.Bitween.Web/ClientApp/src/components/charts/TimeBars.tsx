@@ -141,7 +141,8 @@ export function TimeBars({
           <svg
             aria-hidden
             className="pointer-events-none absolute top-0 right-0 left-9"
-            style={{ height }}
+            // An svg has a width of its own, from its viewBox, which `right-0` doesn't stretch.
+            style={{ height, width: "calc(100% - 2.25rem)" }}
             viewBox={`0 0 ${points.length} ${height}`}
             preserveAspectRatio="none"
           >
