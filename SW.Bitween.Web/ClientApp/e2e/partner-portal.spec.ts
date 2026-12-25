@@ -317,7 +317,7 @@ test("a partner's viewer reads their mapping read only, and tries it on a recent
   await page.getByRole("combobox", { name: "Use a recent exchange as the sample" }).click();
   await page.getByRole("option").first().click();
   await expect(page.getByRole("textbox", { name: "Sample source document" })).toHaveValue(/PW-Playwright UAE orders/);
-  const preview = page.getByText("what a partner would receive").locator("xpath=ancestor::div[2]");
+  const preview = page.getByText("what would be sent").locator("xpath=ancestor::div[2]");
   await expect(preview).toContainText('"reference": "PW-Playwright UAE orders', { timeout: 15_000 });
   await expect(preview).toContainText("(hidden)");
   await expect(preview).not.toContainText("internal-777");
