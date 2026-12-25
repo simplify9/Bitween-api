@@ -359,7 +359,8 @@ per-engine detail (`oracle.schema`, `postgres.searchPath`, `postgres.sslMode`, `
 
 When no statement has run for 15 seconds, the adapter asks the database `select 1` (`select 1 from
 dual` on Oracle) every 15 seconds, so a database that stops is reported as `Disconnected` and one
-that returns as connected again. This needs an up to date adapter package.
+that returns as connected again. With `MinPoolSize` at 0 it doesn't ask, so a database that pauses
+itself when idle can. This needs an up to date adapter package.
 
 ---
 
