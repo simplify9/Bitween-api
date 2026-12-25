@@ -199,6 +199,7 @@ function JobPanels({
             kind="receiver"
             adapterId={settings.receiverId}
             properties={settings.receiverProperties}
+            saved={job.receiverProperties}
             onChange={(receiverId, receiverProperties) =>
               // A pin belongs to the adapter it was made on, so choosing another clears it.
               onSettings({

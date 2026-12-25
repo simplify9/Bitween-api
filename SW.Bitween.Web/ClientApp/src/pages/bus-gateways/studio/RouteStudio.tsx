@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { hashKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Radar, Trash2 } from "lucide-react";
 import { api, type EntryChecks, type InlineSubscriptionDraft, type MatchGroup, type SubscriptionDetail } from "../../../api";
 import { useSessionCan } from "../../../auth/useSessionCan";
@@ -674,7 +674,7 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
     return (
       <EmptyState title={`This ${kind.noun} no longer exists`}>
         <Link to={kind.listPath} className="font-medium link">
-          Back to {kind.listLabel.toLowerCase()}
+          Back to {kind.noun}s
         </Link>
       </EmptyState>
     );
@@ -707,6 +707,7 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
   // half-made, and the server refuses it too.
   const defining = edits[NEW_SUBSCRIPTION_ID];
   const missing = [
+    ...(nameDirty && !name?.trim() ? ["a name for the gateway"] : []),
     ...(checksDirty && checks ? rulesMissing(checks.rules) : []),
     ...(g && settings !== null && kind.settings?.missing ? kind.settings.missing(settings, g) : []),
     ...(isNew && kind.single?.missing && defining && settings !== null ? kind.single.missing(defining.draft, settings, allSubscriptions.data) : []),
@@ -801,7 +802,7 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
         noPartner: kind.noPartner.card,
         ...kind.routeFacts?.(g, draft),
         ownMapping: r.ownMapping,
-        health: routeHealth(rowsById.get(r.subscriptionId)),
+        health: routeHealth(rowsById.get(r.subscriptionId), statsBySubscription.get(r.subscriptionId)?.status === "failing"),
         stats: statsBySubscription.get(r.subscriptionId) ?? null,
         dirty: routeEdit?.routeId === r.id && routeIsDirty,
         steps: {
@@ -1131,11 +1132,12 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
           />
         );
       case "validation":
-        return <ValidationBody draft={edit.draft} onChange={onChange} disabled={!canEditSubscription} />;
+        return <ValidationBody draft={edit.draft} saved={edit.saved} onChange={onChange} disabled={!canEditSubscription} />;
       case "transformation":
         return (
           <TransformationBody
             draft={edit.draft}
+            saved={edit.saved}
             onChange={onChange}
             disabled={!canEditSubscription}
             mapperEditorHref={isNewHop ? null : `/subscriptions/${edit.subscriptionId}/mapper`}
@@ -1145,6 +1147,7 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
         return (
           <DeliveryBody
             draft={edit.draft}
+            saved={edit.saved}
             onChange={onChange}
             disabled={!canEditSubscription}
             sourceValues={hopSourceValues}
@@ -1192,6 +1195,7 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
               onChange={(value) => patchOnly({ name: value })}
               disabled={!canEdit || !d0}
               placeholder={isNew ? "Name it" : "Name"}
+              maxLength={100}
             />
           ) : (
             <EditableTitle
@@ -1199,6 +1203,7 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
               onChange={setName}
               disabled={!canEdit}
               placeholder="Gateway name"
+              maxLength={200}
             />
           )}
         </h1>
@@ -1494,7 +1499,7 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
         <DeleteDialog
           title={`Delete this ${kind.noun}?`}
           name={g.name}
-          impact={kind.single ? [] : [counted(g.routes.length, "route")]}
+          impact={kind.single ? [] : [counted(g.routes.length, "route"), counted(kind.checksCallers?.(g).length ?? 0, "caller")]}
           body={
             <>
               <strong className="font-medium text-ink-800">{g.name}</strong> {kind.deleteText}
@@ -1503,8 +1508,10 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
           confirmLabel={`Delete ${kind.noun.split(" ").pop()}`}
           onConfirm={async () => {
             await kind.deleteGateway(gatewayId);
-            void queryClient.invalidateQueries({ queryKey: kind.keys.all });
-            void queryClient.invalidateQueries({ queryKey: keys.subscriptions.all });
+            // Everything but the gateway's own record, which this page would ask for again on the way out.
+            const gone = hashKey(kind.keys.detail(gatewayId));
+            void queryClient.invalidateQueries({ queryKey: kind.keys.all, predicate: (q) => q.queryHash !== gone });
+            void queryClient.invalidateQueries({ queryKey: keys.subscriptions.all, predicate: (q) => q.queryHash !== gone });
             leave(() => navigate(kind.listPath, { replace: true }));
           }}
           onClose={() => setDeletingGateway(false)}

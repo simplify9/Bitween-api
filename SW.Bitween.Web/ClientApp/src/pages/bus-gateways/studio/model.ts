@@ -184,6 +184,14 @@ export const conditionLinesOf = (expr: MatchGroup | null, properties: { key: str
   return conditionLines(expr, (path) => named.get(path) ?? path.replace(/^\$\.?/, ""));
 };
 
+/** Which routes a message reaches: a fallback only gets what no other route took. */
+export const offeredText = (routes: { fallback: boolean }[]) => {
+  const fallbacks = routes.filter((r) => r.fallback).length;
+  const rest = routes.length - fallbacks;
+  if (fallbacks === 0) return `${routes.length}, all offered every message`;
+  return `${rest} ${rest === 1 ? "route" : "routes"} offered every message, ${fallbacks} fallback`;
+};
+
 /** What a fallback route says instead of a filter: it has none of its own. */
 export const OTHERWISE = "Otherwise";
 
@@ -269,11 +277,12 @@ export function busDestination(
 /** Health of the subscription behind a route, for the list and the rolled-up chain cards. */
 export type RouteHealth = "ok" | "failing" | "disabled" | "paused" | "unknown";
 
-export function routeHealth(row: SubscriptionRow | undefined): RouteHealth {
+/** `failing` is what the last 7 days say: the row counts failures only where Auto-pause is set. */
+export function routeHealth(row: SubscriptionRow | undefined, failing = false): RouteHealth {
   if (!row) return "unknown";
   if (!row.enabled) return "disabled";
   if (row.paused) return "paused";
-  if (row.consecutiveFailures > 0) return "failing";
+  if (failing || row.consecutiveFailures > 0) return "failing";
   return "ok";
 }
 
@@ -295,8 +304,8 @@ export const HEALTH_DOT: Record<RouteHealth, string> = {
 
 /** What each dot means, for hovering - `HEALTH_LABEL` alone is a single word with no context. */
 export const HEALTH_TITLE: Record<RouteHealth, string> = {
-  ok: "Healthy - enabled, unpaused, and its last run succeeded.",
-  failing: "Enabled and unpaused, but its recent runs ended in errors.",
+  ok: "Healthy - enabled, unpaused, and at least 90% of its last 7 days succeeded.",
+  failing: "Enabled and unpaused, but its latest runs failed, or fewer than 90% succeeded in the last 7 days.",
   disabled: "Turned off - this route's subscription won't run, even if the filter matches.",
   paused: "Held without being disabled - matches still route here, but nothing runs until unpaused.",
   unknown: "No subscription data available for this route yet.",

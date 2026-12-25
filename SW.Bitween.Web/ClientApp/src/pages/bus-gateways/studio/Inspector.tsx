@@ -16,7 +16,7 @@ import { ResponseFields, type ThenCandidate } from "../../subscriptions/studio/R
 import { keys } from "../../../api/queryKeys";
 import { workGroupQueueName } from "../../../lib/busMessageName";
 import { ExceptionBlock } from "../../../components/ui/Exception";
-import { conditionText, OTHERWISE, type SubscriptionDraft, type RouteDraft } from "./model";
+import { conditionText, offeredText, OTHERWISE, type SubscriptionDraft, type RouteDraft } from "./model";
 import { HistoryCard } from "../../../components/config/HistoryCard";
 import { Overview } from "../../subscriptions/studio/Overview";
 import { Fact } from "../../subscriptions/studio/Fact";
@@ -465,10 +465,13 @@ export function SubscriptionBody({
 /** The validator: checks a call before anything is delivered, and refuses it with its reasons. */
 export function ValidationBody({
   draft,
+  saved,
   onChange,
   disabled,
 }: {
   draft: SubscriptionDraft;
+  /** As stored, for the secrets a change would lose. */
+  saved?: SubscriptionDraft;
   onChange: (patch: Partial<SubscriptionDraft>) => void;
   disabled: boolean;
 }) {
@@ -477,7 +480,11 @@ export function ValidationBody({
       kind="validator"
       adapterId={draft.validatorId}
       properties={draft.validatorProperties}
-      onChange={(validatorId, validatorProperties) => onChange({ validatorId, validatorProperties })}
+      saved={saved?.validatorProperties}
+      // A pinned version belongs to the adapter it was made on, so choosing another clears it.
+      onChange={(validatorId, validatorProperties) =>
+        onChange({ validatorId, validatorProperties, ...(validatorId !== draft.validatorId && { validatorVersion: null }) })
+      }
       disabled={disabled}
       noneLabel="None - every call goes through"
     />
@@ -486,11 +493,14 @@ export function ValidationBody({
 
 export function TransformationBody({
   draft,
+  saved,
   onChange,
   disabled,
   mapperEditorHref,
 }: {
   draft: SubscriptionDraft;
+  /** As stored, for the secrets a change would lose. */
+  saved?: SubscriptionDraft;
   onChange: (patch: Partial<SubscriptionDraft>) => void;
   disabled: boolean;
   mapperEditorHref?: string | null;
@@ -500,7 +510,10 @@ export function TransformationBody({
       kind="mapper"
       adapterId={draft.mapperId}
       properties={draft.mapperProperties}
-      onChange={(mapperId, mapperProperties) => onChange({ mapperId, mapperProperties })}
+      saved={saved?.mapperProperties}
+      onChange={(mapperId, mapperProperties) =>
+        onChange({ mapperId, mapperProperties, ...(mapperId !== draft.mapperId && { mapperVersion: null }) })
+      }
       disabled={disabled}
       noneLabel="None - the message passes through unchanged"
       mapperEditorHref={mapperEditorHref}
@@ -510,11 +523,14 @@ export function TransformationBody({
 
 export function DeliveryBody({
   draft,
+  saved,
   onChange,
   disabled,
   sourceValues,
 }: {
   draft: SubscriptionDraft;
+  /** As stored, for the secrets a change would lose. */
+  saved?: SubscriptionDraft;
   onChange: (patch: Partial<SubscriptionDraft>) => void;
   disabled: boolean;
   /** Set on a hop whose handler can read the delivered document. */
@@ -525,7 +541,10 @@ export function DeliveryBody({
       kind="handler"
       adapterId={draft.handlerId}
       properties={draft.handlerProperties}
-      onChange={(handlerId, handlerProperties) => onChange({ handlerId, handlerProperties })}
+      saved={saved?.handlerProperties}
+      onChange={(handlerId, handlerProperties) =>
+        onChange({ handlerId, handlerProperties, ...(handlerId !== draft.handlerId && { handlerVersion: null }) })
+      }
       disabled={disabled}
       noneLabel="None - the message stops here"
       sourceValues={sourceValues}
@@ -766,7 +785,7 @@ export function GatewayPanels({
           {gateway.routes.length === 0 ? (
             <span className="text-ink-500">None - every message is ignored</span>
           ) : (
-            `${gateway.routes.length}, all offered every message`
+            offeredText(gateway.routes)
           )}
         </Fact>
         <Fact label="State">{gateway.inactive ? "Off" : "Running"}</Fact>

@@ -8,7 +8,7 @@ import { SourceDialog } from "./SourceDialog";
 import { GatewayPanels } from "./studio/Inspector";
 import { EntryVersionsPanel } from "./studio/EntryVersionsPanel";
 import type { StudioKind, StudioPartProps } from "./studio/kind";
-import type { RouteDraft } from "./studio/model";
+import { offeredText, type RouteDraft } from "./studio/model";
 import { SectionTabs } from "./studio/SectionTabs";
 import { HistoryCard } from "../../components/config/HistoryCard";
 import { RouteStudio } from "./studio/RouteStudio";
@@ -217,7 +217,11 @@ const busKind: StudioKind<BusGatewayDetail> = {
         : (g.endpoint ?? g.informationTypeCode),
     facts: [
       g.dataSourceId == null ? "Messages published on Bitween's bus" : `Connection: ${g.dataSourceState ?? "not known yet"}`,
-      g.routes.length === 0 ? "No routes: every message is ignored" : `Every message offered to ${g.routes.length === 1 ? "its route" : `all ${g.routes.length} routes`}`,
+      g.routes.length === 0
+        ? "No routes: every message is ignored"
+        : g.routes.some((r) => r.fallback)
+          ? offeredText(g.routes)
+          : `Every message offered to ${g.routes.length === 1 ? "its route" : `all ${g.routes.length} routes`}`,
     ],
   }),
   Toolbar: BusToolbar,

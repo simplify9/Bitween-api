@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
@@ -205,6 +205,21 @@ describe("a saved notification channel", () => {
     expect(within(held).queryByText("Failed")).toBeNull();
   });
 
+  it("opens the channel just created with nothing left to save, ready to test", async () => {
+    const { user, router } = renderApp("/settings/notification-channels/new", {
+      handlers: [...handlers, http.post(apiPath("/notificationchannels"), () => HttpResponse.json(5))],
+    });
+
+    await user.type(await screen.findByLabelText("Channel name"), "Ops Teams");
+    await user.click(screen.getByRole("radio", { name: /Microsoft Teams/ }));
+    await user.type(await screen.findByLabelText(/webhook/i), "https://teams.acme.test/hook");
+    await user.click(screen.getByRole("button", { name: "Create channel" }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/settings/notification-channels/5"));
+    expect(await screen.findByRole("button", { name: /Send a test message/ })).toBeEnabled();
+    expect(screen.queryByText("Unsaved changes")).toBeNull();
+  });
+
   it("sends a test message and says why it didn't arrive", async () => {
     const { user } = renderApp("/settings/notification-channels/5", {
       handlers: [
@@ -275,5 +290,33 @@ describe("a saved notification channel", () => {
 
     await waitFor(() => expect(updated).toHaveLength(1));
     expect(updated[0]).toMatchObject({ quietMinutes: null });
+  });
+});
+
+describe("leaving a new channel, and reading one without the permission to change it", () => {
+  it("asks before a half-filled channel is dropped", async () => {
+    const { user, router } = renderApp("/settings/notification-channels/new", { handlers: shared });
+    await user.type(await screen.findByLabelText("Channel name"), "Ops");
+    await act(() => router.navigate("/exchanges/new"));
+    expect(await screen.findByRole("dialog", { name: "Leave without saving?" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/settings/notification-channels/new");
+  });
+
+  it("shows a viewer how it sends, with no test and no choices", async () => {
+    renderApp("/settings/notification-channels/42", {
+      as: { permissions: ["notifiers.view"] },
+      handlers: [
+        ...shared,
+        http.get(apiPath("/notificationchannels/42"), () =>
+          HttpResponse.json({ id: 42, name: "Ops", handlerId: "NativeSlackMessageHandler", handlerProperties: {}, usedBy: [] }),
+        ),
+        http.get(apiPath("/notificationchannels/42/sends"), () => HttpResponse.json(none)),
+        http.get(apiPath("/notifications"), () => HttpResponse.json(none)),
+      ],
+    });
+    const types = await screen.findByRole("radiogroup", { name: "How it sends" });
+    expect(within(types).getAllByRole("radio")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Send a test message" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /Use another adapter/ })).not.toBeInTheDocument();
   });
 });

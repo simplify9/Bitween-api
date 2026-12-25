@@ -126,7 +126,7 @@ export function SignedCallHowTo({
       </pre>
       <p className="mt-2 text-[12px] text-ink-500">
         The signature is what identifies the caller: the exchange runs as the
-        attached partner whose{" "}
+        caller whose{" "}
         <code className="rounded bg-ink-100 px-1 py-0.5 font-mono text-[11px]">
           {secret}
         </code>{" "}
