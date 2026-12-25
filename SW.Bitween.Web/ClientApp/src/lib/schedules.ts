@@ -39,17 +39,17 @@ export const monthlyDays = (local: Schedule): { first: number; last: number } =>
 
 const monthDay = (day: number): string => (day === 0 ? "the last day" : `day ${day}`);
 
+// `backwards`, counted from the end of the period, is kept but has never changed when one runs, so it isn't said.
 const summary = (s: Schedule, time: string): string => {
-  const tail = s.backwards ? " (counted from the end)" : "";
   switch (s.recurrence) {
     case "Hourly":
-      return `Hourly at :${pad(s.minutes)}${tail}`;
+      return `Hourly at :${pad(s.minutes)}`;
     case "Daily":
-      return `Daily at ${time}${tail}`;
+      return `Daily at ${time}`;
     case "Weekly":
-      return `Weekly on ${WEEKDAYS[s.days] ?? `day ${s.days}`} at ${time}${tail}`;
+      return `Weekly on ${WEEKDAYS[s.days] ?? `day ${s.days}`} at ${time}`;
     case "Monthly":
-      return `Monthly on ${monthDay(s.days)} at ${time}${tail}`;
+      return `Monthly on ${monthDay(s.days)} at ${time}`;
   }
 };
 

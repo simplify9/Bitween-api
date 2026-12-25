@@ -84,6 +84,20 @@ public class GetLastRuns(
 
             if (window.Count == 0) continue;
 
+            // A run that failed inside itself - the source refused it, say - is caught and kept as its
+            // attempt, so to the scheduler it went well.
+            var oldest = window[^1].StartTimeUtc;
+            var failures = await dbContext.Set<ReceiveAttempt>().AsNoTracking()
+                .Where(a => (s.JobId != null ? a.ScheduledJobId == s.JobId : a.SubscriptionId == s.Id)
+                            && a.StartedOn >= oldest && a.Outcome == ReceiveOutcome.Failed)
+                .Select(a => new { a.StartedOn, a.ErrorMessage })
+                .ToListAsync();
+            var runs = window.Select(j =>
+            {
+                var failure = failures.FirstOrDefault(a => a.StartedOn >= j.StartTimeUtc && a.StartedOn <= j.EndTimeUtc);
+                return new { Success = failure == null ? j.Success : false, Error = failure?.ErrorMessage ?? j.Error };
+            }).ToList();
+
             var last = window[0];
             results.Add(new SubscriptionLastRunModel
             {
@@ -92,12 +106,12 @@ public class GetLastRuns(
                 StartedOn = last.StartTimeUtc,
                 EndedOn = last.EndTimeUtc,
                 DurationMs = last.DurationMs,
-                Success = last.Success,
-                Error = last.Error,
+                Success = runs[0].Success,
+                Error = runs[0].Error,
                 Node = last.Node,
                 Manual = last.Manual,
-                RecentTotal = window.Count(j => j.Success != null),
-                RecentSucceeded = window.Count(j => j.Success == true)
+                RecentTotal = runs.Count(j => j.Success != null),
+                RecentSucceeded = runs.Count(j => j.Success == true)
             });
         }
 
