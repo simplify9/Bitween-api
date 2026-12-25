@@ -29,7 +29,7 @@ One call runs every route for its caller whose condition it meets, side by side,
 ### Setting one up
 
 1. Create the gateway with a name and a URL name. The URL name must be lowercase letters and digits, optionally separated by single `-` or `_` characters. Use `/` to split it into parts, as in `logistics/orders`. It can't end in a `sync` or `async` part, and no two gateways can share one.
-2. On the gateway's page, under **Callers**, add each partner allowed to call it, with the information type it sends.
+2. On the gateway's page, under **Callers**, add each partner allowed to call it, with the information type it sends. Removing a caller also removes the routes that were for that partner alone.
 3. On the canvas, **Add route**: pick or create the API gateway subscription it runs, which callers it is for, whether it answers them, and an optional condition. Add more routes to run beside it.
 4. Give the partner a way to prove who it is: an API key on its partner page, or its login server identity if the gateway takes tokens. See [Authentication](#authentication).
 5. Activate the subscription.
