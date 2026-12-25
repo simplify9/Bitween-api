@@ -112,6 +112,16 @@ public class DuplicateArrivalTests(BitweenFixture fixture)
     }
 
     [Fact]
+    public async Task A_window_longer_than_time_itself_still_finds_the_duplicate()
+    {
+        var (sub, _, _, _) = await Setup(window: int.MaxValue, drop: true);
+
+        var first = await Submit(sub, """{"order":6}""");
+
+        Assert.Equal(first, await Submit(sub, """{"order":6}"""));
+    }
+
+    [Fact]
     public async Task The_same_payload_from_another_partner_is_not_a_duplicate()
     {
         var (sub, doc, partner, other) = await Setup(window: 60, drop: true);
