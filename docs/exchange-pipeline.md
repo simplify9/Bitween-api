@@ -12,13 +12,13 @@ sequenceDiagram
   participant Q as RabbitMQ work lane
   participant X as XchangeService
   participant A as Adapters
-  E->>E: Validator (API entry points only)
+  E->>E: Checks (API gateway and legacy API call)
   E->>S: Write input file, beside the rest of creation
   E->>DB: Save exchange, once storage has the input
   DB-->>Q: Publish exchange id after commit, with the input when small
   Q->>X: Deliver
   X->>S: Read input, only when the message didn't carry it
-  X->>X: Filter and extract promoted properties
+  X->>X: Checks, then filter and extract promoted properties
   alt Exchange has a subscription
     X->>A: Mapper, if configured
     X->>S: Write output, while the handler runs
@@ -46,9 +46,13 @@ Because properties are copied onto the exchange, later edits to the subscription
 
 ## 2. Validation
 
-The validator runs only at two entry points: API gateways and the legacy `POST /api/xchanges/{informationType}` endpoint. It runs synchronously, before the exchange is created. On an API gateway, the validator of every route a call runs checks it before any of them starts. A failed validation returns a validation error to the caller and stores nothing.
+Two things check a document: [entry point checks](entry-points.md#checks) (the information type's schema and the entry point's rules) and a subscription's validator.
 
-Scheduled jobs, bus messages, aggregations and exchanges created by hand never run a validator.
+**While the caller waits.** An API gateway checks the schema and the rules, then the validator of the route that answers the caller, before any exchange is created. The legacy `POST /api/xchanges/{informationType}` endpoint checks the schema, then the validator of the calling partner's subscription. A refusal is returned to the caller and creates no exchange.
+
+**In the delivery.** When a worker takes an exchange that a route or a Then step started (API gateway, bus gateway, scheduled job or Then step), it runs that subscription's validator before the mapper. A refusal fails that delivery only, with `Refused by checks:`, and it can be retried. Bus gateway and scheduled job deliveries also check their entry point's schema and rules here.
+
+Exchanges created by hand, exchanges of internal subscriptions and aggregations run no validator. They are checked against the schema only.
 
 ## 3. Filtering and promoted properties
 
@@ -157,9 +161,9 @@ Saving the result publishes its id on the work group's `-Result` lane. There, ea
 
 ## Pausing
 
-While a subscription is paused, messages that reach it by content are stored as on-hold exchanges. That covers documents matched to internal subscriptions and bus gateway routes. Resuming the subscription publishes an event that turns every on-hold exchange into a real exchange and deletes the holds.
+While a subscription is paused, messages that reach it by content or through a Then step are stored as on-hold exchanges. That covers documents matched to internal subscriptions and bus gateway routes, and deliveries handed to a paused response subscription. Resuming the subscription publishes an event that turns every on-hold exchange into a real exchange, with the same correlation id, and deletes the holds. A subscription with **Auto-pause** set pauses itself after that many failures in a row.
 
-API gateway calls, legacy API calls, scheduled job runs, aggregations and exchanges created by hand ignore the pause and still create exchanges. On a staging marked as a [prod mirror](prod-mirror.md), a paused scheduled job or aggregation doesn't run on its schedule; **Receive now** and **Roll up now** still run it.
+API gateway calls, legacy API calls, scheduled job runs, aggregations, retries and exchanges created by hand ignore the pause, and their exchanges are processed as usual. On a staging marked as a [prod mirror](prod-mirror.md), a paused scheduled job or aggregation doesn't run on its schedule; **Receive now** and **Roll up now** still run it.
 
 ## Aggregation
 
