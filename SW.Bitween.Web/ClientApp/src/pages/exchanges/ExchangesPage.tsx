@@ -550,6 +550,7 @@ export function ExchangesPage() {
               refreshMs={refreshMs}
               onChange={setRefreshMs}
               updatedAt={grouped ? arrivals.dataUpdatedAt : dataUpdatedAt}
+              stale={grouped ? arrivals.isError && !!arrivals.data : isError && !!data}
               onRefresh={refresh}
               fetching={grouped ? arrivals.isFetching : isFetching}
             />
@@ -937,12 +938,15 @@ function LiveControl({
   refreshMs,
   onChange,
   updatedAt,
+  stale,
   onRefresh,
   fetching,
 }: {
   refreshMs: number;
   onChange: (ms: number) => void;
   updatedAt: number;
+  /** The last refresh failed, so the rows on screen are older than they look. */
+  stale: boolean;
   onRefresh: () => void;
   fetching: boolean;
 }) {
@@ -952,11 +956,26 @@ function LiveControl({
     <span className="inline-flex h-9.5 items-stretch overflow-hidden rounded-full border border-ink-200 bg-white">
       <label
         className="flex items-center gap-2 pr-1 pl-3 text-[13px] text-ink-700"
-        title={live && updatedAt ? `Refreshed ${timeAgo(new Date(updatedAt).toISOString())}` : undefined}
+        title={
+          stale
+            ? `The last refresh failed. This list is from ${timeAgo(new Date(updatedAt).toISOString())}.`
+            : live && updatedAt
+              ? `Refreshed ${timeAgo(new Date(updatedAt).toISOString())}`
+              : undefined
+        }
       >
-        <span className={`size-2 rounded-full ${live ? "animate-pulse bg-ok-600" : "bg-ink-300"}`} aria-hidden />
+        <span
+          className={`size-2 rounded-full ${stale ? "bg-warn-400" : live ? "animate-pulse bg-ok-600" : "bg-ink-300"}`}
+          aria-hidden
+        />
         {/* Paused, the picker itself says so; saying it twice read as a stutter. */}
-        {live && <span className="font-semibold">Live</span>}
+        {stale ? (
+          <span role="status" className="font-semibold text-warn-700">
+            Couldn't refresh
+          </span>
+        ) : (
+          live && <span className="font-semibold">Live</span>
+        )}
         <select
           aria-label="Refresh interval"
           value={String(refreshMs)}

@@ -1,7 +1,8 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
+import { server } from "../../../__tests__/support/server";
 
 /**
  * The exchanges page's controls: the status counts, the volume chart, the query bar and its
@@ -428,5 +429,26 @@ describe("the time menu and the count line", () => {
     renderApp("/exchanges?group=flat&range=1h", { handlers: api.handlers });
     const chart = await screen.findByRole("region", { name: "Exchange volume over time" });
     await waitFor(() => expect(chart).toHaveTextContent("1 exchange in the last hour"));
+  });
+});
+
+describe("a list that stops refreshing", () => {
+  it("says it couldn't refresh, rather than that it is live", async () => {
+    const api = backend();
+    const { user } = renderApp("/exchanges?group=flat", { handlers: api.handlers });
+    await screen.findAllByRole("row");
+    server.use(http.get(apiPath("/xchanges"), () => new HttpResponse(null, { status: 503 })));
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByText("Couldn't refresh", {}, { timeout: 12_000 })).toBeVisible();
+  }, 20_000);
+});
+
+describe("Send in", () => {
+  it("asks before a typed document is left behind", async () => {
+    const { user, router } = renderApp("/exchanges/new", { handlers: backend().handlers });
+    await user.type(await screen.findByPlaceholderText(/order/), "abc");
+    await act(() => router.navigate("/exchanges"));
+    expect(await screen.findByRole("dialog", { name: "Leave without saving?" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/exchanges/new");
   });
 });

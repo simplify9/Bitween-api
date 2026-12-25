@@ -10,6 +10,7 @@ import { SearchSelect } from "../../components/ui/SearchSelect";
 import { useSubscriptionsCache } from "../../components/config/lookups";
 import { keys } from "../../api/queryKeys";
 import { payloadProblem } from "../../lib/payloadCheck";
+import { useLeaveGuard } from "../../lib/useLeaveGuard";
 
 /**
  * Manually inject a payload - useful for testing a pipeline without waiting
@@ -42,6 +43,7 @@ export function ExchangeNewPage() {
       : (subscriptions.find((s) => String(s.id) === subscriptionId)?.informationTypeId ?? null);
   const expectedFormat = infoTypes.find((t) => t.id === expectedTypeId)?.format ?? null;
   const problem = payloadProblem(data, expectedFormat);
+  const { leave, dialog: leaveDialog } = useLeaveGuard(!!data.trim());
 
   const create = useMutation({
     mutationFn: () =>
@@ -52,7 +54,8 @@ export function ExchangeNewPage() {
         data,
       }),
     // To what came in, opened, with every exchange it led to under it.
-    onSuccess: ({ arrivalId }) => navigate(`/exchanges?group=arrival&arrivalId=${encodeURIComponent(arrivalId)}`, { replace: true }),
+    onSuccess: ({ arrivalId }) =>
+      leave(() => navigate(`/exchanges?group=arrival&arrivalId=${encodeURIComponent(arrivalId)}`, { replace: true })),
     onError: (e) => setError(e instanceof ApiRequestError ? e.message : "It could not be sent in."),
   });
 
@@ -74,6 +77,7 @@ export function ExchangeNewPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
+      {leaveDialog}
       <PageHeader
         title="Send in"
         description="Send a document into Bitween by hand. It arrives like real traffic: routed, delivered, and listed on Exchanges as one arrival."
@@ -163,7 +167,7 @@ export function ExchangeNewPage() {
         <FormError>{error}</FormError>
 
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => navigate("/exchanges", { replace: true })}>
+          <Button variant="ghost" onClick={() => leave(() => navigate("/exchanges", { replace: true }))}>
             Cancel
           </Button>
           <Button variant="primary" busy={create.isPending || create.isSuccess} onClick={submit} disabled={!!problem}>

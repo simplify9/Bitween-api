@@ -99,7 +99,7 @@ function ExplainDialog({ xchangeId, onClose }: { xchangeId: string; onClose: () 
       <div className="space-y-3">
         {result ? (
           <>
-            <p className="text-[15px] font-medium text-ink-900">{result.summary}</p>
+            <p className="text-[15px] font-medium wrap-anywhere text-ink-900">{result.summary}</p>
             {result.cause && <Section title="Most likely cause">{result.cause}</Section>}
             {result.fix && <Section title="What to change">{result.fix}</Section>}
             <p className="text-[11px] text-ink-500">
@@ -164,7 +164,7 @@ function Section({ title, children }: { title: string; children: string }) {
   return (
     <div>
       <h3 className="text-[13px] font-semibold text-ink-800">{title}</h3>
-      <p className="mt-0.5 text-sm whitespace-pre-line text-ink-700">{children}</p>
+      <p className="mt-0.5 text-sm whitespace-pre-line wrap-anywhere text-ink-700">{children}</p>
     </div>
   );
 }
