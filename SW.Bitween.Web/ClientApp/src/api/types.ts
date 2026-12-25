@@ -1884,6 +1884,8 @@ export interface ExchangeRow {
   sourceValues: Record<string, string | null> | null;
   /** True when the subscription has no mapper - the Mapped stage is skipped. */
   mapperSkipped: boolean;
+  /** Mapping wrote a document, which this partner's person may not see. */
+  mappedUnseen?: boolean;
   files: {
     input: ExchangeFileRef | null;
     mapped: ExchangeFileRef | null;
