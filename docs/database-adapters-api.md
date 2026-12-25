@@ -1,6 +1,6 @@
 # Database Adapters: API Reference
 
-What `bitween.db.oracle` and `bitween.db.postgresql` expose, and how to configure them for the
+What `bitween.db.postgresql`, `bitween.db.mysql`, `bitween.db.sqlserver` and `bitween.db.oracle` expose, and how to configure them for the
 things people actually want to do with a database.
 
 Design rationale is in [design/provider-plan-databases.md](design/provider-plan-databases.md); this document is
@@ -21,7 +21,7 @@ DataSource (Kind = Relational)          ← the connection: host, credentials, p
    │      TestConnection, Describe, Discover, GetStats
    │
    └── Subscription.DataSourceId ....... the pipeline runs through THAT connection
-          ├── as Handler or Mapper ..... Handle(XchangeFile)  →  Query / Execute / Call
+          ├── as Handler ............... Handle(XchangeFile)  →  Query / Execute / Call
           └── as Receiver .............. Initialize → ListFiles → GetFile → DeleteFile → Finalize
 ```
 
@@ -39,7 +39,7 @@ Two rules run through everything below:
 ## 2. Connection settings
 
 The data source form is generated from the adapter, so this table is what you will see on screen.
-Settings marked **secret** are never returned by the API, which masks them. They are stored unencrypted in the database.
+Settings marked **secret** are never returned by the API, which masks them. They are encrypted in the database only when `Bitween:SettingsEncryptionKey` is set. Data sources run only on nodes with `Bitween:BusProvidersEnabled` on ([Data sources](data-sources.md)).
 
 > **Meeting one of these engines for the first time?**
 > [database-adapters-per-engine.md](database-adapters-per-engine.md) is the guide behind these
@@ -47,7 +47,7 @@ Settings marked **secret** are never returned by the API, which masks them. They
 > a row limit, what its types arrive as, whether a procedure can return rows, and what its error
 > messages mean. This section is the reference; that one is the explanation.
 
-### 2.1 Common to both engines
+### 2.1 Common to every engine
 
 | Setting | Default | What it is for |
 |---|---|---|
@@ -121,7 +121,7 @@ asks `sys.sp_describe_undeclared_parameters`, which parses the batch and binds e
 | `Schema` | login's own | Default schema for the schema browser only. It does not change how unqualified names resolve. |
 | `AsSysDba` | false | Almost never right for an integration login. |
 | `WalletDirectory` | - | Holds `cwallet.sso`, for mTLS or Autonomous Database. Pair with `ConnectDescriptor`. |
-| `FetchSize` | 100 | Rows per round trip. |
+| `FetchSize` | 100 | The driver's fetch buffer in KB (it is not a row count). |
 | `BindByName` | true | **Leave it on.** Off, ODP.NET binds by position, so a statement using `:id` twice - or listing parameters in a different order than the caller supplies them - silently binds the wrong values. |
 
 Parameters are written `:name`.
@@ -207,6 +207,34 @@ registry, so a procedure is named on the data source exactly as a query is:
 `TestConnection` **prepares** every active statement against the live schema, so a typo, a dropped
 table or a renamed column fails while someone is looking at the screen rather than on the first
 message through a subscription.
+
+### 3.6 Checked when saved
+
+`ValidateStatement { sql }` → `{ ok, error, note }`. The engine PREPARES the SQL - parsed and
+planned, never run, nothing stored - and the create/update handlers call it before a statement is
+written. A typo is refused where it was made, rather than surfacing later as a failed connection
+test or, if nobody ran one, as a failed message days afterwards.
+
+It is best-effort by construction: the adapter has to be running on this node to answer, and a
+source that is stopped or still starting cannot be asked, so the save proceeds unchecked. Refusing
+to let someone save a fix because the connection they are fixing it for is down would be backwards.
+
+**Oracle's check is not the shared one either**, and for a worse reason: ODP.NET's `Prepare` is a
+client-side no-op - Oracle compiles a statement when it is executed, not when it is prepared - so
+the shared check passed everything, including a select from a table that does not exist. It uses
+`DBMS_SQL.PARSE` instead, which compiles and resolves names while running nothing. The PL/SQL
+frames that raises are stripped, so the answer is the one ORA- line that is about the operator's
+SQL rather than the mechanism used to find it.
+
+Two answers are not plain pass/fail. A bare **procedure name** passes with a `note` saying its
+existence was not checked - it is resolved when called, and preparing it as text is a syntax error
+every time. And a **wrong placeholder prefix** - `:name` on PostgreSQL, `@name` on Oracle - is
+named in the error rather than left as the driver's "syntax error at position 76", because that is
+what a statement copied between two data sources looks like.
+
+`TestConnection` runs the same check over every configured statement, and reports **all** of them
+rather than stopping at the first failure: the second failure is usually the first mistake
+repeated, which is obvious when both are on screen and invisible when they arrive a fix apart.
 
 ---
 
@@ -326,13 +354,19 @@ menu is thirty thousand rows of Oracle's own catalogue.
 
 The heartbeat carries more, and it is what the health card shows: `pool.min`/`pool.max`,
 `statements.executed`/`failed`, `rows.read`/`written`, `latency.meanMs`, `cursors.open`, plus
-per-engine detail (`oracle.schema`, `postgres.searchPath`, `postgres.sslMode`).
+per-engine detail (`oracle.schema`, `postgres.searchPath`, `postgres.sslMode`, `mysql.database`,
+`sqlserver.schema`).
+
+When no statement has run for 15 seconds, the adapter asks the database `select 1` (`select 1 from
+dual` on Oracle) every 15 seconds, so a database that stops is reported as `Disconnected` and one
+that returns as connected again. With `MinPoolSize` at 0 it doesn't ask, so a database that pauses
+itself when idle can. This needs an up to date adapter package.
 
 ---
 
 ## 5. Data commands
 
-Called by the pipeline, not by the data source screen.
+The adapter's data surface. A delivery reaches `Query`, `Execute` and `Call`. Nothing in Bitween calls `Fetch`, `CloseCursor` or `Batch` today, and the data source screen reaches none of these.
 
 ### `Query(StatementRequest)`
 
@@ -347,7 +381,7 @@ Called by the pipeline, not by the data source screen.
   "cursorId": null, "hasMore": false, "elapsedMs": 12 }
 ```
 
-**Paging.** When the result exceeds `MaxRows`, `cursorId` comes back with `hasMore: true`. Continue
+**Paging.** When the result exceeds `MaxRows`, `cursorId` comes back with `hasMore: true`. A delivery cannot fetch further pages, so keep its queries under the limit. On the adapter itself, continue
 with `Fetch({ cursorId, take })` until `cursorId` is null; `CloseCursor(cursorId)` abandons it early.
 An open cursor pins a pooled connection, which is why it has an idle timeout - an abandoned cursor
 is a connection nobody else can have.
@@ -355,8 +389,8 @@ is a connection nobody else can have.
 ### `Execute(StatementRequest)`
 
 Non-query. Returns `affectedRows`, and the rows themselves when the statement uses `RETURNING`
-(PostgreSQL) or `RETURNING INTO` / `OUTPUT` - both engines report `returning: true`, so a write that
-hands back what it wrote is not lost.
+(PostgreSQL) or `OUTPUT` (SQL Server). MySQL returns only the count. Oracle's `RETURNING INTO` needs
+out parameters, which `Execute` does not declare.
 
 ### `Call(ProcedureRequest)`
 
@@ -374,6 +408,8 @@ declared REF CURSOR; declare it wrong and you get an `ORA-06550` about argument 
 nowhere near the cause. PostgreSQL has no equivalent for `CALL`: a set-returning function is
 `select * from my_function(...)`, so configure it as a statement and use `Query`.
 
+A delivery with `Operation=call` sends no `outParameters`, so it gets no rows from an Oracle REF CURSOR.
+
 Results come back as `rows` (the cursor's contents) plus `output` (every non-input parameter, read
 after the reader closes - before that, most drivers hand back null with no error to explain it).
 
@@ -388,7 +424,9 @@ everything back and reports the original error, not the rollback.
 
 Set `Subscription.DataSourceId` and the subscription's adapters run through that connection.
 
-### 6.1 As Handler or Mapper - Bitween writes to the database
+### 6.1 As Handler - Bitween writes to the database
+
+The database adapters do not declare the mapper role, so they are not offered as mappers.
 
 Two adapter properties on the subscription decide what a message means:
 
@@ -397,7 +435,7 @@ Two adapter properties on the subscription decide what a message means:
 | `Statement` | The configured statement to run. **Set this.** The message body is then read as a flat JSON object of parameter values. |
 | `Operation` | `query` (default), `execute` or `call`. |
 
-So a mapper produces `{"id": 4412, "customer": "acme", "amount": 99.5}` and the handler runs
+So a mapper earlier in the pipeline produces `{"id": 4412, "customer": "acme", "amount": 99.5}` and the handler runs
 `insertOrder` with those values. Nothing about the SQL depends on message content, and nothing in
 the template decides which statement runs.
 
@@ -427,7 +465,7 @@ Mapped onto the existing receiver session, so nothing about the pipeline changes
 | `DeleteFile(id)` | Runs the named mark-processed statement, then advances that subscription's cursor past the row |
 | `Finalize` | Drops what the run did not get through |
 
-### 6.1 Where each receive setting lives
+### 6.3 Where each receive setting lives
 
 A connection is shared by every subscription pointed at it, so nothing that varies per reader can
 sit on the data source - one connection could otherwise only ever feed one receiver. What is left
@@ -452,6 +490,9 @@ a fallback so an upgrade resumes rather than replaying.
 Everything falls back to the data source setting of the same name, so a receiver configured before
 the split keeps working untouched.
 
+If a row's exchange is stored but marking it fails, its key is remembered (the last 1,000 per
+subscription), and the next poll marks it instead of creating a second exchange.
+
 **Modes** are Kafka Connect's vocabulary, because it is the one operators already have:
 
 | Mode | Finds new rows by | Needs |
@@ -459,36 +500,8 @@ the split keeps working untouched.
 | `bulk` | re-reading everything each poll | `MarkProcessedStatement` |
 | `incrementing` | an always-growing column | `CursorColumn` |
 | `timestamp` | a modified-at column | `CursorColumn` |
-| `timestamp+incrementing` | both | `CursorColumn` |
+| `timestamp+incrementing` | currently the same as `timestamp`, with no tie-break column | `CursorColumn` |
 | `marker` | a processed-flag column | `MarkProcessedStatement` |
-
-### 6.2 Statements are checked when they are saved
-
-`ValidateStatement { sql }` → `{ ok, error, note }`. The engine PREPARES the SQL - parsed and
-planned, never run, nothing stored - and the create/update handlers call it before a statement is
-written. A typo is refused where it was made, rather than surfacing later as a failed connection
-test or, if nobody ran one, as a failed message days afterwards.
-
-It is best-effort by construction: the adapter has to be running on this node to answer, and a
-source that is stopped or still starting cannot be asked, so the save proceeds unchecked. Refusing
-to let someone save a fix because the connection they are fixing it for is down would be backwards.
-
-**Oracle's check is not the shared one either**, and for a worse reason: ODP.NET's `Prepare` is a
-client-side no-op - Oracle compiles a statement when it is executed, not when it is prepared - so
-the shared check passed everything, including a select from a table that does not exist. It uses
-`DBMS_SQL.PARSE` instead, which compiles and resolves names while running nothing. The PL/SQL
-frames that raises are stripped, so the answer is the one ORA- line that is about the operator's
-SQL rather than the mechanism used to find it.
-
-Two answers are not plain pass/fail. A bare **procedure name** passes with a `note` saying its
-existence was not checked - it is resolved when called, and preparing it as text is a syntax error
-every time. And a **wrong placeholder prefix** - `:name` on PostgreSQL, `@name` on Oracle - is
-named in the error rather than left as the driver's "syntax error at position 76", because that is
-what a statement copied between two data sources looks like.
-
-`TestConnection` runs the same check over every configured statement, and reports **all** of them
-rather than stopping at the first failure: the second failure is usually the first mistake
-repeated, which is obvious when both are on screen and invisible when they arrive a fix apart.
 
 **None of them can see a DELETE.** That is a property of polling, not of this adapter. It is stated
 here, and in the form, rather than left to be discovered.
@@ -520,75 +533,66 @@ run a statement, and Inspect will not relay one.
 ### 7.2 Post an order into an ERP table
 
 ```
-Statements:  { "insertOrder": "insert into orders (id, customer, amount)
-                               values (:id, :customer, :amount)" }
+Statement "insertOrder" on the data source:
+    insert into orders (id, customer, amount) values (:id, :customer, :amount)
+
 Subscription: DataSourceId = the ERP source
               HandlerId    = bitween.db.oracle
               HandlerProperties: Statement=insertOrder, Operation=execute
 ```
 
 The mapper turns the inbound document into `{"id":…, "customer":…, "amount":…}`. The handler binds
-and runs. The response is the full query result, with `"affectedRows": 1`.
+and runs. The response is the query result, with `"affectedRows": 1`.
 
-### 7.3 Enrich a message from a lookup table
+### 7.3 Look a message up in a table
 
-Same shape with `Operation=query` as the **mapper**: the mapper stage produces the lookup
-parameters, and the adapter's output - the rows - becomes the Xchange's output file for the handler
-that follows.
+Same shape with `Operation=query`: the handler's response is the rows. A response subscription or a
+bus publish can carry them on.
 
 ### 7.4 Call a stored procedure that returns a result set
 
-*Oracle:*
-```
-Statements: { "ordersByCustomer": "ORDERS_BY_CUSTOMER" }
-HandlerProperties: Statement=ordersByCustomer, Operation=call
-Body: {"p_customer":"acme"}      ← plus outParameters when using Call directly
-```
+*SQL Server and MySQL:* name the procedure in a statement and use `Operation=call`.
 
 *PostgreSQL:* there is no REF CURSOR. Configure the set-returning function as a query instead:
 ```
-Statements: { "ordersByCustomer": "select * from orders_by_customer(@customer)" }
+Statement "ordersByCustomer": select * from orders_by_customer(@customer)
 HandlerProperties: Statement=ordersByCustomer, Operation=query
 ```
+
+*Oracle:* a delivery cannot declare the REF CURSOR, so wrap the procedure in a pipelined function
+and query it.
 
 ### 7.5 Poll a staging table for new rows
 
 ```
-ReceiveMode:            incrementing
-ReceiveStatement:       select * from inbox where id > :cursor order by id fetch first 500 rows only
-CursorColumn:           ID
-KeyColumn:              ID
-MarkProcessedStatement: update inbox set processed = 'Y' where id = :key
-Subscription:           ReceiverId = bitween.db.oracle, DataSourceId = the source, plus a Schedule
+Statement "newInbox":  select * from inbox where id > :cursor order by id
+    KeyColumn:    ID
+    CursorColumn: ID
+
+Scheduled job: Source = bitween.db.oracle, the data source, a schedule
+    ReceiveStatement = newInbox
+    ReceiveMode      = incrementing
 ```
 
 Each row becomes an Xchange. The cursor survives a restart, a redeploy, and the data source moving
-to another node.
-
-The PostgreSQL equivalent differs only in dialect:
-```
-ReceiveStatement: select * from inbox where id > @cursor order by id limit 500
-MarkProcessedStatement: update inbox set processed = true where id = @key
-```
+to another node. `ReceiveBatchSize` limits the rows of one poll. The PostgreSQL statement is the
+same with `@cursor`.
 
 ### 7.6 Drain a queue table that has no id to follow
 
 ```
-ReceiveMode:            marker
-ReceiveStatement:       select * from outbox where sent = 'N' order by created_at
-KeyColumn:              ID
-MarkProcessedStatement: delete from outbox where id = :key
+Statement "unsent":  select * from outbox where sent = 'N' order by created_at
+    KeyColumn: ID
+Statement "remove":  delete from outbox where id = :key
+
+Scheduled job: ReceiveStatement       = unsent
+               ReceiveMode            = marker
+               MarkProcessedStatement = remove
 ```
 
 No cursor: the mark is what stops a row being read twice. `bulk` and `marker` both refuse to start
 without `MarkProcessedStatement`, because without it they would read the same rows on every poll
 forever.
-
-### 7.7 Read a report too large for one response
-
-Ask for it with `Query`, then follow `cursorId` through `Fetch` until it comes back null. Pages are
-exact: the row read to discover there *is* another page is carried into the next one rather than
-dropped, which is otherwise a silent one-row-per-page loss.
 
 ---
 
@@ -601,7 +605,6 @@ dropped, which is otherwise a silent one-row-per-page loss.
 * **`MaxPoolSize` is per node.** Three replicas at 20 is 60 sessions.
 * **Deletes are invisible to polling.** If you need them, you need CDC, which is a different
   provider and not built.
-* **Parameter values are never logged** unless `LogParameterValues` is switched on, and metrics
-  carry only the engine, never the statement, the SQL or the values.
+* **Parameter values are never logged** unless `LogParameterValues` is switched on.
 * **Errors report the driver's message** - `ORA-…`, PostgreSQL's SQLSTATE - because that is the
   string a DBA can search for.
