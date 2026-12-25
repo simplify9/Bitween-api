@@ -6,7 +6,7 @@ import { keys } from "../../api/queryKeys";
 import { useSessionCan } from "../../auth/useSessionCan";
 import { Button, FormError, LoadError, LoadingBlock } from "../ui/basics";
 import { Field, TextInput } from "../ui/forms";
-import { Dialog } from "../ui/overlays";
+import { ConfirmDialog, Dialog } from "../ui/overlays";
 import { useCategories } from "./categories";
 
 /** A category's code and description, for a new one or an existing one. */
@@ -73,6 +73,7 @@ export function ManageCategoriesDialog({ onClose, usage }: { onClose: () => void
   const canEdit = useSessionCan("subscriptions.edit");
   const canDelete = useSessionCan("subscriptions.delete");
   const [editing, setEditing] = useState<SubscriptionCategory | "new" | null>(null);
+  const [deleting, setDeleting] = useState<SubscriptionCategory | null>(null);
   const remove = useMutation({
     mutationFn: (id: number) => api.deleteCategory(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.categories }),
@@ -96,7 +97,7 @@ export function ManageCategoriesDialog({ onClose, usage }: { onClose: () => void
             return (
               <li key={c.id} className="flex items-center justify-between gap-3 px-3 py-2">
                 <span className="min-w-0">
-                  <span className="font-medium text-ink-900">{c.code}</span>
+                  <span className="font-medium break-all text-ink-900">{c.code}</span>
                   {c.description && <span className="block truncate text-[12px] text-ink-500">{c.description}</span>}
                   <span className="block text-[12px] text-ink-500">
                     {used === 0 ? "No subscriptions" : `${used} subscription${used === 1 ? "" : "s"}`}
@@ -115,7 +116,7 @@ export function ManageCategoriesDialog({ onClose, usage }: { onClose: () => void
                       aria-label={`Delete ${c.code}`}
                       disabled={used > 0}
                       title={used > 0 ? "Move its subscriptions to another category first" : undefined}
-                      onClick={() => remove.mutate(c.id)}
+                      onClick={() => setDeleting(c)}
                     >
                       <Trash2 className="size-3.5" aria-hidden />
                     </Button>
@@ -135,6 +136,21 @@ export function ManageCategoriesDialog({ onClose, usage }: { onClose: () => void
           Done
         </Button>
       </div>
+      {deleting && (
+        <ConfirmDialog
+          title="Delete this category?"
+          body={
+            <p className="break-all">
+              <strong className="font-medium text-ink-800">{deleting.code}</strong> will be gone for good.
+            </p>
+          }
+          confirmLabel="Delete category"
+          onConfirm={async () => {
+            await remove.mutateAsync(deleting.id);
+          }}
+          onClose={() => setDeleting(null)}
+        />
+      )}
       {editing && (
         <CategoryDialog category={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />
       )}
