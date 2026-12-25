@@ -4,7 +4,10 @@ using System.Linq;
 using System.Net;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using SW.Bitween.Domain.Gateway;
+using SW.Bitween.Model;
 using SW.Bitween.NativeAdapters;
 using SW.PrimitiveTypes;
 using Xunit;
@@ -19,11 +22,17 @@ namespace SW.Bitween.HttpTests;
 public class GatewayRefusalTests(HttpFixture fixture)
 {
     [Fact]
-    public async Task A_body_that_is_broken_json_is_refused_with_where_it_breaks()
+    public async Task A_body_that_is_broken_json_is_refused_when_a_route_has_to_read_it()
     {
         var (admin, urlName, gatewayId, partnerId, _) = await Api.GatewayAsync(fixture);
         var key = await Api.NewKeyAsync(admin);
         await Api.SetKeysAsync(admin, partnerId, ("primary", key));
+        await fixture.InDbAsync(async db =>
+        {
+            var route = await db.Set<Route>().SingleAsync(r => r.ApiGatewayId == gatewayId);
+            db.Entry(route).Property(r => r.MatchExpression).CurrentValue = new OneOfSpec("order", ["1"]);
+            return await db.SaveChangesAsync();
+        });
 
         using var refused = await Api.CallSyncAsync(fixture, urlName, key, "{\"order\": oops");
 

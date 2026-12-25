@@ -58,7 +58,7 @@ Bitween checks each call in this order.
 | The gateway is active | 503, saying the gateway is deactivated |
 | The body matches its information type's schema, unless the gateway or the caller switched it off. See [Checks](#checks) | 400 `SCHEMA_MISMATCH` |
 | The body meets the gateway's rules, as the caller has them | 400 `CHECKS_FAILED`, with each rule's message |
-| The body can be read, on a JSON or XML information type. A broken body is normally refused by the schema or the rules above first | 400 `CHECKS_FAILED`, saying where it breaks |
+| The body can be read, when a route's condition has to read it. Without conditions, schema or rules a broken body is taken, and fails in its exchange if a step reads it | 400 `CHECKS_FAILED`, saying where it breaks |
 | Some route runs: active, for this caller, of its type, its condition met, or else the caller's fallback route | The gateway's no-route answer, 422 `{"error":"NO_ROUTE"}` by default |
 | The validator of the route that answers the caller accepts the body | 400 `CHECKS_FAILED`, with what the validator says |
 
