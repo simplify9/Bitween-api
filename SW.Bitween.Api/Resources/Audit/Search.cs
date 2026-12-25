@@ -111,10 +111,24 @@ public class Search(BitweenDbContext dbContext, RequestContext requestContext)
             .Where(id => id.HasValue).Select(id => id.Value).Distinct().ToList();
 
         var names = accountIds.Count == 0
-            ? []
+            ? new Dictionary<int, (string DisplayName, bool IsService)>()
             : await dbContext.Set<Account>().AsNoTracking()
                 .Where(a => accountIds.Contains(a.Id))
                 .ToDictionaryAsync(a => a.Id, a => (a.DisplayName, IsService: a.Kind == AccountKind.Service));
+
+        // The trail is for who did what, and removing an account is when that matters. Its row is gone,
+        // but the entry recording its removal holds what it was.
+        var removed = accountIds.Where(id => !names.ContainsKey(id)).Select(id => id.ToString()).ToList();
+        if (removed.Count > 0)
+            foreach (var entry in await dbContext.Set<AuditEntry>().AsNoTracking()
+                         .Where(e => e.EntityName == nameof(Account) && e.State == "Deleted" && removed.Contains(e.EntityKey))
+                         .ToListAsync())
+            {
+                var was = JsonConvert.DeserializeObject<Dictionary<string, AuditChangeModel>>(entry.Changes);
+                if (was.GetValueOrDefault(nameof(Account.DisplayName))?.Old?.ToString() is { } name)
+                    names[int.Parse(entry.EntityKey)] = ($"{name} (removed)",
+                        was.GetValueOrDefault(nameof(Account.Kind))?.Old?.ToString() is "Service" or "1");
+            }
 
         return rows.Select(e => new AuditEntryModel
         {
