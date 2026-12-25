@@ -71,6 +71,7 @@ function ResponsePanels({ gateway, canEdit, settings, onSettings, pipeline }: St
           <Field inline label="Name" htmlFor="rs-name" hint={isNew ? "At least two characters." : undefined}>
             <TextInput
               id="rs-name"
+              maxLength={100}
               value={draft.name}
               disabled={!canEdit}
               autoFocus={isNew}

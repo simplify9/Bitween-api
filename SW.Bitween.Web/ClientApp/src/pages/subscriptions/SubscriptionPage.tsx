@@ -596,7 +596,7 @@ function SubscriptionStudio() {
               value={draft?.name ?? s.name}
               onChange={(v) => set("name", v)}
               disabled={!canEdit}
-              placeholder="Subscription name"
+              placeholder="Subscription name" maxLength={100}
             />
             <TypeBadge type={s.type} />
             {/* Status is reported here and changed from the running-state control on the right.
