@@ -1132,11 +1132,12 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
           />
         );
       case "validation":
-        return <ValidationBody draft={edit.draft} onChange={onChange} disabled={!canEditSubscription} />;
+        return <ValidationBody draft={edit.draft} saved={edit.saved} onChange={onChange} disabled={!canEditSubscription} />;
       case "transformation":
         return (
           <TransformationBody
             draft={edit.draft}
+            saved={edit.saved}
             onChange={onChange}
             disabled={!canEditSubscription}
             mapperEditorHref={isNewHop ? null : `/subscriptions/${edit.subscriptionId}/mapper`}
@@ -1146,6 +1147,7 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
         return (
           <DeliveryBody
             draft={edit.draft}
+            saved={edit.saved}
             onChange={onChange}
             disabled={!canEditSubscription}
             sourceValues={hopSourceValues}

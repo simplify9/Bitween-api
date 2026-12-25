@@ -380,6 +380,7 @@ export function NotificationChannelPage({ isNew = false }: { isNew?: boolean }) 
                 kind="handler"
                 adapterId={draft.handlerId}
                 properties={draft.handlerProperties}
+                saved={asSaved?.handlerProperties}
                 onChange={(handlerId, handlerProperties) => update({ handlerId, handlerProperties })}
                 disabled={!canEdit}
                 required

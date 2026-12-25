@@ -649,6 +649,7 @@ export function AdapterConfig({
   kind,
   adapterId,
   properties,
+  saved = properties,
   onChange,
   disabled,
   required = false,
@@ -662,6 +663,8 @@ export function AdapterConfig({
   kind: AdapterKind;
   adapterId: string | null;
   properties: Record<string, string>;
+  /** The settings as stored, to say which stored secrets this change would lose. None on something new. */
+  saved?: Record<string, string>;
   onChange: (adapterId: string | null, properties: Record<string, string>) => void;
   disabled: boolean;
   required?: boolean;
@@ -692,11 +695,7 @@ export function AdapterConfig({
   const catalog = useAdapterCatalog(kind);
   const adapter = catalog.data?.find((a) => a.id === adapterId);
 
-  // What the settings were when they last came from outside: loaded, saved or discarded.
-  const [seen, setSeen] = useState(properties);
-  const [emitted, setEmitted] = useState<Record<string, string> | null>(null);
-  if (properties !== seen && JSON.stringify(properties) !== JSON.stringify(emitted)) setSeen(properties);
-  const retype = disabled ? undefined : retypeMessage(seen, properties);
+  const retype = disabled ? undefined : retypeMessage(saved, properties);
 
   // Required settings first and always on screen. The optional ones used to follow in one flat
   // grid, and on the busiest adapters (the HTTP handler has fifteen) a first-time user had to read
@@ -721,7 +720,6 @@ export function AdapterConfig({
         const next = { ...properties };
         if (v === "") delete next[prop.key];
         else next[prop.key] = v;
-        setEmitted(next);
         onChange(adapterId, next);
       }}
     />
