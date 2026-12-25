@@ -13,6 +13,7 @@ import {
   informationTypeDirty,
   informationTypeDraftOf,
   informationTypeMissing,
+  stillNeeds,
 } from "./informationTypeDraft";
 import { splitErrors } from "../../lib/fieldErrors";
 import { INFORMATION_TYPE_ERRORS } from "./informationTypeErrors";
@@ -112,7 +113,11 @@ export function InformationTypeDialog({
         <div className="space-y-4">
           <InformationTypeFields
             draft={draft}
-            onChange={setDraft}
+            onChange={(next) => {
+              // A refusal was about what was sent, not about what is being typed now.
+              if (save.isError) save.reset();
+              setDraft(next);
+            }}
             canEdit={canEdit}
             busRequired={busRequired}
             idPrefix="itd"
@@ -122,13 +127,7 @@ export function InformationTypeDialog({
 
           <FormError>{refused.rest}</FormError>
           <div className="flex items-center justify-end gap-3 border-t border-ink-100 pt-4">
-            {missing.length > 0 && (
-              <p className="text-[13px] text-ink-500">
-                Still needs {missing.slice(0, -1).join(", ")}
-                {missing.length > 1 ? " and " : ""}
-                {missing.at(-1)}.
-              </p>
-            )}
+            {missing.length > 0 && <p className="text-[13px] text-ink-500">{stillNeeds(missing)}</p>}
             <Button onClick={onClose}>{typeId === null ? "Cancel" : "Close"}</Button>
             <Button
               variant="primary"

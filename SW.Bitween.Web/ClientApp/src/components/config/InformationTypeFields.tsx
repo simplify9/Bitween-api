@@ -12,8 +12,7 @@ import {
   readsContent,
 } from "../../lib/informationTypeFormat";
 import type { InformationTypeField } from "./informationTypeErrors";
-import { useInformationTypeMessages } from "./informationTypeDraft";
-import { hasPromotedRows } from "./informationTypeDraft";
+import { hasPromotedRows, schemaProblem, useInformationTypeMessages } from "./informationTypeDraft";
 
 /** In minutes: ten years, as far back as the server looks. */
 const LONGEST_WINDOW = 5_256_000;
@@ -72,7 +71,7 @@ export function BusTypeRenameConfirm({
     <ConfirmDialog
       title="Change the bus message type name?"
       body={
-        <div className="space-y-2">
+        <div className="space-y-2 wrap-anywhere">
           <p>
             Messages sent as {name(to)} go to a new queue. The queue for {name(from)} is deleted, and
             anything still sent as {name(from)} is dropped.
@@ -109,6 +108,7 @@ export function InformationTypeFields({
   errors?: Partial<Record<InformationTypeField, string>>;
 }) {
   const storedName = saved?.busMessageTypeName?.trim() || null;
+  const badSchema = schemaProblem(draft);
   const waiting = useInformationTypeMessages(storedName && !draft.busEnabled ? saved!.id : null);
   const set = <K extends keyof InformationTypeDraft>(key: K, value: InformationTypeDraft[K]) =>
     onChange({ ...draft, [key]: value });
@@ -338,6 +338,7 @@ export function InformationTypeFields({
             }
             className="w-full rounded-lg border border-ink-200 bg-white px-3 py-2 font-mono text-[12.5px] text-ink-800 focus:border-focus-500 focus:outline-none"
           />
+          {badSchema && <ProblemText>{badSchema}</ProblemText>}
         </Panel>
       ) : (
         draft.validationSchema.trim() !== "" && (
