@@ -354,6 +354,27 @@ public class AdapterEditorTests(BitweenFixture fixture)
     }
 
     [Fact]
+    public async Task A_draft_says_who_saved_it_by_name()
+    {
+        var id = await NewDraft(Unique("PyNamed"));
+        int account;
+        await using (var scope = fixture.CreateScope())
+            account = await scope.AsNewViewer($"editor-named-{Guid.NewGuid():N}");
+        await As(async sp =>
+        {
+            var db = sp.GetRequiredService<BitweenDbContext>();
+            var draft = await db.Set<AdapterDraft>().SingleAsync(d => d.Id == id);
+            db.Entry(draft).Property(d => d.CreatedBy).CurrentValue = account.ToString();
+            return await db.SaveChangesAsync();
+        });
+
+        var shown = await As(async sp => JObject.FromObject(await ActivatorUtilities.CreateInstance<Get>(sp).Handle(id)));
+
+        Assert.Equal("Viewer", (string)shown["CreatedByName"]);
+        Assert.Equal(account.ToString(), (string)shown["CreatedBy"]);
+    }
+
+    [Fact]
     public async Task Without_the_permission_nothing_is_built_published_or_promoted()
     {
         var id = await NewDraft(Unique("PyGuarded"));
