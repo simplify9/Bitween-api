@@ -14,8 +14,8 @@ export interface SessionContextValue {
   signInWithOidc: (code: string, state: string) => Promise<Session>;
   /** Adopt a session produced elsewhere (invite acceptance, demo switch). */
   adoptSession: (session: Session) => void;
-  /** Re-fetch the session after profile changes. */
-  refresh: () => Promise<void>;
+  /** Re-fetch the session after profile or role changes; answers with what it read. */
+  refresh: () => Promise<Session | null>;
   signOut: () => Promise<void>;
   /** Changes the password and signs back in with it, so this tab carries on. */
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
@@ -108,6 +108,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const startedAt = generation.current;
     const next = await api.getSession();
     if (generation.current === startedAt) setSession(next);
+    return next;
   }, []);
 
   /** Ends the session locally, then tells the server. Never the other way round. */

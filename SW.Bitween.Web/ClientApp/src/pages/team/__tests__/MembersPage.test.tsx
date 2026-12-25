@@ -66,8 +66,8 @@ describe("the member list", () => {
     const panel = within(drawer());
     expect(await panel.findByRole("radio", { name: /^Viewer/ })).toBeChecked();
     await user.click(panel.getByRole("radio", { name: /^Member/ }));
-    await user.click(panel.getByRole("button", { name: "Save roles" }));
-    await expect.poll(() => panel.queryByRole("button", { name: "Save roles" })).toBeNull();
+    await user.click(panel.getByRole("button", { name: "Save role" }));
+    await expect.poll(() => panel.queryByRole("button", { name: "Save role" })).toBeNull();
 
     // One role, which replaces the one they held.
     expect(sent.setRoles).toEqual([{ roleIds: [2] }]);
@@ -157,7 +157,8 @@ describe("the member list", () => {
 
     // Dropping the role is offered, but the server refuses it - and says why.
     await user.click(role);
-    await user.click(panel.getByRole("button", { name: "Save roles" }));
+    await user.click(panel.getByRole("button", { name: "Save role" }));
+    await user.click(screen.getByRole("button", { name: "Change my role" }));
     expect(await panel.findByText(/only member with the Administrator role/i)).toBeVisible();
     // The choice in the drawer is a rejected draft, not what the server holds.
     expect(row(ADMIN.email)).toHaveTextContent("Administrator");
@@ -180,5 +181,39 @@ describe("the member list", () => {
 
     await user.click(screen.getByRole("button", { name: "Active" }));
     expect(row("findable@test.local")).toBeVisible();
+  });
+});
+
+describe("changing your own role", () => {
+  it("asks first, then reads the session again and leaves a page the new role can't open", async () => {
+    const { handlers, sent } = team(self());
+    const profile = http.get(apiPath("/accounts/profile"), () => {
+      const demoted = sent.setRoles.length > 0;
+      return HttpResponse.json({
+        id: ADMIN.id,
+        email: ADMIN.email,
+        name: ADMIN.name,
+        role: demoted ? "Viewer" : "Admin",
+        disabled: false,
+        createdOn: "2026-01-01T00:00:00Z",
+        roles: [demoted ? { id: 3, name: "Viewer" } : { id: 1, name: "Administrator" }],
+        permissions: demoted ? [] : ["users.view", "users.edit", "roles.view"],
+        partnerId: null,
+        partnerName: null,
+        partners: [],
+      });
+    });
+    const catalog = http.get(apiPath("/permissions"), () => HttpResponse.json([]));
+    const { user, router } = renderApp(`/team/members/${ADMIN.id}`, { handlers: [profile, catalog, ...handlers] });
+
+    const panel = within(await screen.findByRole("dialog", { name: "Member details" }, { timeout: 5000 }));
+    await user.click(await panel.findByRole("radio", { name: /^Viewer/ }));
+    await user.click(panel.getByRole("button", { name: "Save role" }));
+    expect(sent.setRoles).toEqual([]);
+    await user.click(
+      within(screen.getByRole("dialog", { name: "Change your own role?" })).getByRole("button", { name: "Change my role" }),
+    );
+
+    await expect.poll(() => router.state.location.pathname).not.toContain("/team/members");
   });
 });
