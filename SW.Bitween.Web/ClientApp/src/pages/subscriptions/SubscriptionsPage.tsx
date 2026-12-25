@@ -409,6 +409,7 @@ export function SubscriptionsPage() {
             },
             {
               header: "Last error",
+              headerTitle: "Kept by scheduled jobs and aggregations, and otherwise only with Auto-pause on. A dash doesn't mean nothing has failed.",
               truncate: true,
               cell: (r) =>
                 r.lastException ? (

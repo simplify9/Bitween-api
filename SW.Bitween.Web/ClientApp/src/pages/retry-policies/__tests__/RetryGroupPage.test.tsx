@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
@@ -148,6 +148,27 @@ describe("a retry group's page", () => {
 
     expect(screen.getByText("Add a condition, e.g. Error contains timeout.")).toBeVisible();
     expect(screen.getByText("Still needs at least one condition.")).toBeVisible();
+    expect(written).toHaveLength(0);
+  });
+});
+
+describe("a retry group's numbers", () => {
+  it("refuses no tries, a negative total and a negative delay, at each field", async () => {
+    const { handlers, written } = server();
+    const { user } = renderApp("/retry-policies/3/groups/g-1", { handlers });
+    const type = async (label: string, value: string) => {
+      const box = await screen.findByRole("spinbutton", { name: label });
+      // Set whole: typed a key at a time, jsdom loses the minus sign.
+      fireEvent.change(box, { target: { value } });
+    };
+    await type("Retries per message", "0");
+    await type("Total budget", "-1");
+    await type("Delay (seconds)", "-3");
+    await user.click(screen.getByRole("button", { name: "Save group" }));
+
+    expect(await screen.findByText("Use a whole number, 1 or more.")).toBeVisible();
+    expect(screen.getByText("Use a whole number, 1 or more, or tick No limit.")).toBeVisible();
+    expect(screen.getByText("Delays are 0 or more, and a multiplier 1 or more.")).toBeVisible();
     expect(written).toHaveLength(0);
   });
 });

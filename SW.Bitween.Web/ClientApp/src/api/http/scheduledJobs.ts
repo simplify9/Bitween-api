@@ -69,7 +69,8 @@ const toScheduledJob = (raw: RawScheduledJob): ScheduledJob => ({
   inactive: raw.inactive,
   whenNoRoute: typeof raw.whenNoRoute === "number" ? (NO_ROUTE[raw.whenNoRoute] ?? "Leave") : raw.whenNoRoute,
   checks: toEntryChecks(raw.checks),
-  nextReceiveOn: raw.receiveOn ?? null,
+  // The server keeps the date while the job is switched off, but nothing will run then.
+  nextReceiveOn: raw.inactive ? null : (raw.receiveOn ?? null),
   isRunning: raw.isRunning,
   consecutiveFailures: raw.consecutiveFailures,
   lastException: raw.lastException ?? null,

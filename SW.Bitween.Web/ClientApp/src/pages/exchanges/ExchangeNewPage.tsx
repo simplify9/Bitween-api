@@ -158,7 +158,7 @@ export function ExchangeNewPage() {
           <Button variant="ghost" onClick={() => navigate("/exchanges", { replace: true })}>
             Cancel
           </Button>
-          <Button variant="primary" busy={create.isPending} onClick={submit} disabled={!!problem}>
+          <Button variant="primary" busy={create.isPending || create.isSuccess} onClick={submit} disabled={!!problem}>
             Send in
           </Button>
         </div>

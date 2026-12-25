@@ -146,6 +146,6 @@ describe("auto-pause", () => {
     ]);
     renderApp("/subscriptions/10", { handlers });
 
-    expect(await screen.findByText(/Paused automatically on .* after 3 failed deliveries in a row/)).toBeVisible();
+    expect(await screen.findByText(/Paused automatically on .* after repeated failed deliveries \(3 in a row so far\)/)).toBeVisible();
   });
 });

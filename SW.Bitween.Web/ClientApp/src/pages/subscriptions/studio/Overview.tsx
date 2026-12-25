@@ -22,6 +22,7 @@ import { CategoryField } from "./CategoryField";
 import { HealthPanel } from "./HealthPanel";
 import { ExpectTrafficPanel } from "./ExpectTrafficPanel";
 import { VersionsPanel } from "./VersionsPanel";
+import { holdsStepsOnly, pauseHolds } from "./pauseHolds";
 
 /** Who can feed this subscription. Shared with the Trigger stage, which is the same question. */
 export function EntryPointsTable({ rows, empty }: { rows: EntryPoint[]; empty: ReactNode }) {
@@ -182,6 +183,7 @@ export function Overview({
   onEditChannel,
   onRestored,
   unsaved,
+  stuck = false,
 }: {
   s: SubscriptionDetail;
   draft: Draft;
@@ -196,6 +198,8 @@ export function Overview({
   /** See VersionsPanel. */
   onRestored?: () => void;
   unsaved?: boolean;
+  /** Only marked as running, by a run that didn't finish. */
+  stuck?: boolean;
 }) {
   // Both scheduled types keep their own attempt history and show it in one table
   // (ReceiveAttemptsPanel) instead of the scheduler's run history beside a separate exchange
@@ -248,7 +252,11 @@ export function Overview({
           pulling the eye straight past the diagram. */}
       <div className="flex flex-wrap items-start gap-x-10 gap-y-4 border-b border-ink-200 px-1 pb-5">
         <Fact label="Health">
-          <HealthBadge isRunning={s.isRunning} consecutiveFailures={s.consecutiveFailures} />
+          {stuck ? (
+            <Badge tone="danger" title="Still marked as running from a run that didn't finish.">Stuck</Badge>
+          ) : (
+            <HealthBadge isRunning={s.isRunning} consecutiveFailures={s.consecutiveFailures} />
+          )}
         </Fact>
         {scheduled && (
           <>
@@ -310,9 +318,14 @@ export function Overview({
       {paused && (
         <p className="rounded-xl bg-warn-100 px-4 py-2.5 text-[13px] text-warn-700">
           {s.pausedAutomatically
-            ? `Paused automatically on ${formatDate(s.pausedOn!)} after ${s.consecutiveFailures} failed deliveries in a row`
-            : `Paused since ${formatDate(s.pausedOn!)}`}{" "}
-          - incoming work is being held and will be released on resume.
+            ? // The count goes on rising after the pause, so it is today's and not what paused it.
+              `Paused automatically on ${formatDate(s.pausedOn!)} after repeated failed deliveries (${s.consecutiveFailures} in a row so far)`
+            : `Paused since ${formatDate(s.pausedOn!)}`}
+          {holdsStepsOnly(s.type)
+            ? ". Its own calls go ahead all the same; what a Then step hands it is held and released on resume."
+            : pauseHolds(s.type)
+            ? " - what reaches it by content, a bus route or a Then step is held and released on resume."
+            : ". Nothing is held: its calls and runs go ahead all the same. Resume to clear the pause."}
         </p>
       )}
       {s.quietSince && (

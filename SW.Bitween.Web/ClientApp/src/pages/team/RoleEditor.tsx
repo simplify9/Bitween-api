@@ -500,7 +500,7 @@ export function RoleEditor() {
             </div>
             <div className="flex shrink-0 gap-2">
               <Button onClick={() => leave(() => navigate(team.rolesPath, { replace: true }))}>Cancel</Button>
-              <Button variant="primary" busy={save.isPending} onClick={() => save.mutate()}>
+              <Button variant="primary" busy={save.isPending || save.isSuccess} onClick={() => save.mutate()}>
                 {isNew ? "Create role" : "Save changes"}
               </Button>
             </div>
