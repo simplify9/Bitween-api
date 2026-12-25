@@ -10,9 +10,11 @@ Prod is only read, through its own API, with a view-only login. Nothing is insta
 - **A staging marked as a mirror.** Bringing adds prod's items to the staging, so it only runs on a Bitween whose deployment sets `Bitween__Mirror__Target=true`. A prod never sets it, so nothing can be brought onto a prod from its Settings page. Without it the pages still compare, but nothing is brought or tested.
 - **A view-only login on prod**, one of:
   - a service account with the built-in **Viewer** role, and a token issued to it (**Administration, Service accounts** on prod). Releases that have service accounts take this;
-  - on r10.0, which has none, the email and password of a member with the Viewer role.
+  - on an older r10.0 build that has none, the email and password of a member with the Viewer role.
 
 Enter prod's address and the login in **Settings, Prod mirror**. The token and password are stored encrypted, which needs `Bitween:SettingsEncryptionKey`. The address is only an address, with no login, `?` or `#` in it; use `https`, and plain `http` only for an address inside the same cluster. Changing the address empties the saved token and password, so a login is never sent to an address it wasn't entered for: enter it again.
+
+On the staging, seeing the comparisons needs `mirror.view`, and bringing and testing need `mirror.operate`. Of the built-in roles only Administrator has them.
 
 Reading prod's setup takes a request an item, and prod allows each login 600 requests a minute, so the staging keeps what it read for five minutes: the picker, bringing and the tests share one read, and a change made on prod shows on the staging within five minutes.
 
