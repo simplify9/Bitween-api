@@ -305,7 +305,7 @@ export function RoleEditor() {
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
+      <div className="grid gap-6 xl:grid-cols-[1fr_300px]">
         <div className="min-w-0 space-y-6">
           {!isSystem && (
             <div className="grid gap-4 rounded-xl border border-ink-200 bg-white p-5 sm:grid-cols-2">
@@ -485,7 +485,7 @@ export function RoleEditor() {
           })}
         </div>
 
-        <div className="space-y-4 lg:sticky lg:top-8 lg:self-start">
+        <div className="space-y-4 xl:sticky xl:top-8 xl:self-start">
           {forPartners ? (
             <div className="rounded-xl border border-ink-200 bg-white p-4 text-sm text-ink-600">
               <h2 className="mb-1 text-[15px] font-semibold text-ink-900">Partner portal</h2>
@@ -505,8 +505,8 @@ export function RoleEditor() {
 
       {editable && dirty && (
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-200 bg-white/95 backdrop-blur lg:left-[var(--sidebar-w,15.5rem)]">
-          {/* right padding keeps the fixed demo pill clear of the save button */}
-          <div className="flex items-center justify-between gap-3 py-2.5 pl-4 pr-40 sm:pl-6">
+          {/* On a phone a reason takes its own line, above the buttons. */}
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5 sm:flex-nowrap sm:pr-40 sm:pl-6">
             <div className="min-w-0">
               <p className="truncate text-sm font-medium text-ink-800">
                 {isNew ? "New role" : "Unsaved changes"}
