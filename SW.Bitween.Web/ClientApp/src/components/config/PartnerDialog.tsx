@@ -4,6 +4,7 @@ import { api } from "../../api";
 import { useSessionCan } from "../../auth/useSessionCan";
 import { Button, FormError, LoadingBlock } from "../ui/basics";
 import { Dialog } from "../ui/overlays";
+import { useDiscardGuard } from "../layout/useDiscardGuard";
 import { keys } from "../../api/queryKeys";
 import { PartnerFields, type PartnerDraft } from "./PartnerFields";
 import { partnerChanges, partnerDirty, partnerDraftOf, partnerProblem } from "./partnerDraft";
@@ -88,14 +89,16 @@ export function PartnerDialog({
   const dirty = !!draft && !!saved && partnerDirty(draft, saved);
   const problem = draft && saved ? partnerProblem(draft, saved) : undefined;
   const loading = id !== null && draft === null;
+  const guard = useDiscardGuard(dirty, onClose);
   // Escape and backdrop clicks belong to whichever dialog is on top; while a key
   // is being issued this one must not close underneath it.
   const closeUnlessBusy = () => {
     if (save.isPending) return;
-    onClose();
+    guard.close();
   };
 
   return (
+    <>
     <Dialog title={id === null ? "New partner" : "Partner"} onClose={closeUnlessBusy} wide>
       {loading || !draft ? (
         <LoadingBlock label="Loading the partner…" />
@@ -132,5 +135,7 @@ export function PartnerDialog({
         </div>
       )}
     </Dialog>
+    {guard.confirm}
+    </>
   );
 }

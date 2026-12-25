@@ -10,6 +10,7 @@ import { clickableRow, clickableRowClass } from "../../components/ui/clickableRo
 import { Badge, Button, EmptyState, FormError, LoadError, LoadingBlock } from "../../components/ui/basics";
 import { Field, TextInput } from "../../components/ui/forms";
 import { Dialog } from "../../components/ui/overlays";
+import { useDiscardGuard } from "../../components/layout/useDiscardGuard";
 import { timeAgo, timeUntil } from "../../lib/dates";
 import { keys } from "../../api/queryKeys";
 import { ServiceAccountDrawer } from "./ServiceAccountDrawer";
@@ -193,13 +194,16 @@ function NewServiceAccountDialog({ onClose, onCreated }: { onClose: () => void; 
     },
   });
 
+  const guard = useDiscardGuard(Boolean(name), onClose);
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     create.mutate();
   };
 
   return (
-    <Dialog title="New service account" onClose={onClose}>
+    <>
+    <Dialog title="New service account" onClose={guard.close}>
       <form onSubmit={submit} className="space-y-4">
         <Field
           label="Name"
@@ -234,5 +238,7 @@ function NewServiceAccountDialog({ onClose, onCreated }: { onClose: () => void; 
         </div>
       </form>
     </Dialog>
+    {guard.confirm}
+    </>
   );
 }
