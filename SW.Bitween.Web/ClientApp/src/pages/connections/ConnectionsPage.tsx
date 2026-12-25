@@ -13,10 +13,11 @@ import { CopyField } from "../../components/ui/CopyField";
 import { Field, PasswordInput, Select, TextInput } from "../../components/ui/forms";
 import { isNotFound } from "../../components/ui/isNotFound";
 import { ConfirmDialog, Dialog } from "../../components/ui/overlays";
-import { Panel } from "../../components/ui/Panel";
+import { Panel, UnsavedBar } from "../../components/ui/Panel";
 import { MiniTable, Table } from "../../components/ui/Table";
 import { keys } from "../../api/queryKeys";
 import { usePageTitle } from "../../lib/pageTitle";
+import { useLeaveGuard } from "../../lib/useLeaveGuard";
 import { formatDateTime, timeUntil } from "../../lib/dates";
 import { AuthLayout } from "../auth/AuthLayout";
 
@@ -363,7 +364,8 @@ export function ConnectionsPage() {
           ]}
         />
       )}
-      {creating && <CreateConnectionDialog onClose={() => setParams({})} />}
+      {/* Replaced, or Back would open the dialog again. */}
+      {creating && <CreateConnectionDialog onClose={() => setParams({}, { replace: true })} />}
     </div>
   );
 }
@@ -388,7 +390,16 @@ export function ConnectionPage() {
     await queryClient.invalidateQueries({ queryKey: keys.connections.all });
     setDraft(null);
   };
-  const test = useMutation({ mutationFn: () => api.testConnection(id), onSuccess: refresh });
+  const dirty =
+    canEdit && !!draft && !!connection.data &&
+    JSON.stringify(toSave(draft, connection.data)) !== JSON.stringify(inputOf(connection.data));
+  const { leave, dialog: leaveDialog } = useLeaveGuard(dirty);
+  const form = useRef<HTMLFormElement>(null);
+  // A test says how the saved connection does; it leaves what is being typed alone.
+  const test = useMutation({
+    mutationFn: () => api.testConnection(id),
+    onSuccess: () => (dirty ? queryClient.invalidateQueries({ queryKey: keys.connections.all }) : refresh()),
+  });
   // A save can make Bitween forget the tokens a test just told about, so its outcome goes with it.
   const save = useMutation({
     mutationFn: () => api.updateConnection(id, toSave(draft!, connection.data)),
@@ -415,7 +426,8 @@ export function ConnectionPage() {
 
   const c = connection.data;
   return (
-    <div>
+    <div className={dirty ? "pb-24" : undefined}>
+      {leaveDialog}
       <BackLink to="/connections" label="Connections" />
       <PageHeader
         title={c.name}
@@ -448,14 +460,10 @@ export function ConnectionPage() {
       <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Panel title="Settings" description="Changing who the client is, or where its tokens come from, forgets the tokens it has.">
           {draft && (
-            <form onSubmit={(e) => { e.preventDefault(); save.mutate(); }} className="space-y-4">
+            <form ref={form} onSubmit={(e) => { e.preventDefault(); if (dirty) save.mutate(); }} className="space-y-4">
               <ConnectionFields value={draft} onChange={setDraft} disabled={!canEdit} />
-              <FormError>{save.error?.message}</FormError>
-              {canEdit && (
-                <div className="flex justify-end">
-                  <Button type="submit" variant="primary" busy={save.isPending}>Save</Button>
-                </div>
-              )}
+              {/* So Enter in a field saves; the bar below is the button people see. */}
+              <button type="submit" hidden />
             </form>
           )}
         </Panel>
@@ -529,6 +537,18 @@ export function ConnectionPage() {
           <HistoryCard entityName="Connection" entityKey={String(id)} />
         </div>
       </div>
+      {dirty && (
+        <UnsavedBar
+          busy={save.isPending}
+          error={save.error?.message}
+          // Through the form, so a required box left empty is still pointed at.
+          onSave={() => form.current?.requestSubmit()}
+          onDiscard={() => {
+            save.reset();
+            setDraft(inputOf(c));
+          }}
+        />
+      )}
       {deleting && (
         <ConfirmDialog
           title="Delete this connection?"
@@ -537,7 +557,7 @@ export function ConnectionPage() {
           onConfirm={async () => {
             await api.deleteConnection(id);
             void queryClient.invalidateQueries({ queryKey: keys.connections.all });
-            navigate("/connections", { replace: true });
+            leave(() => navigate("/connections", { replace: true }));
           }}
           onClose={() => setDeleting(false)}
         />
