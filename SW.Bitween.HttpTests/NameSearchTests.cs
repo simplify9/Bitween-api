@@ -20,7 +20,7 @@ public class NameSearchTests(HttpFixture fixture)
     {
         var admin = await fixture.AdminAsync();
         var tag = Guid.NewGuid().ToString("N")[..12];
-        var name = $"Talabat Search {tag}";
+        var name = $"Cedar Shop Search {tag}";
         await Api.Json(await admin.PostAsJsonAsync(path, new
         {
             id = path.Contains("global") ? tag : null, name, urlName = $"s{tag}", documentFormat = "Json", values = new { }
@@ -30,7 +30,7 @@ public class NameSearchTests(HttpFixture fixture)
             (await Api.Json(await admin.GetAsync($"{path}?filter=Name:4:{Uri.EscapeDataString(text)}&page=0&size=10")))
             ["result"]!.AsArray().Select(r => (string)r!["name"]!).ToArray();
 
-        Assert.Equal([name], await FoundAsync($"tALABAT search {tag.ToUpper()}"));
+        Assert.Equal([name], await FoundAsync($"cEDAR sHOP search {tag.ToUpper()}"));
         Assert.Equal([name], await FoundAsync(name));
         Assert.Empty(await FoundAsync($"{tag} nothing"));
     }

@@ -14,7 +14,7 @@ describe("lists for a role that can't open the areas around them", () => {
 
   beforeEach(() => {
     server.use(
-      http.get(apiPath("/partners"), namesOnly({ 7: "Zain Stores" })),
+      http.get(apiPath("/partners"), namesOnly({ 7: "Cedar Stores" })),
       http.get(apiPath("/documents"), namesOnly({ 10: "Sales order" })),
       http.get(apiPath("/documents/10"), refused),
       http.get(apiPath("/apigateways"), refused),
@@ -31,7 +31,7 @@ describe("lists for a role that can't open the areas around them", () => {
     expect(page.result[0]).toMatchObject({
       name: "Orders to ERP",
       informationTypeCode: "Sales order",
-      partners: [{ id: 7, name: "Zain Stores" }],
+      partners: [{ id: 7, name: "Cedar Stores" }],
     });
   });
 

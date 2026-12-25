@@ -20,7 +20,7 @@ public static class SearchyExtensions
 
     /// <summary>
     /// Applies a "Name contains" filter ignoring case, and takes it out of the request. Searchy's own
-    /// is case-sensitive on PostgreSQL, so "talabat" found nothing named "Talabat".
+    /// is case-sensitive on PostgreSQL, so "cedar shop" found nothing named "Cedar Shop".
     /// </summary>
     public static IQueryable<T> WhereNameContains<T>(this IQueryable<T> query, SearchyRequest searchyRequest,
         Expression<Func<T, string>> name)

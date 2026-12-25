@@ -18,8 +18,7 @@ import { SettingHint } from "../../components/config/SettingsSections";
  * region - so they appear once it is chosen. Only the required ones are asked here: a data source
  * created without them sat on its page with a red error and twenty fields, none of which said
  * which to fill in first. The rest keep their defaults and are on the next screen, but for the
- * port: Bitween connects as soon as this is saved, so a server on another port than the usual one
- * would have its password sent to whatever listens there.
+ * port: Bitween connects as soon as this is saved, so it has to be right from the start.
  *
  * Which providers exist, and what each one starts with, comes from the adapters themselves.
  */
