@@ -248,7 +248,7 @@ function OurPartnerFields({
         <AddKeyDialog partnerId={partnerId} onClose={() => setAddingKey(false)} />
       )}
 
-      {revoking && (
+      {revoking !== null && (
         <ConfirmDialog
           title="Revoke this API key?"
           body={
@@ -276,7 +276,7 @@ function AddKeyDialog({ partnerId, onClose }: { partnerId: number; onClose: () =
   const [issuedKey, setIssuedKey] = useState("");
 
   const add = useMutation({
-    mutationFn: () => api.addPartnerCredential(partnerId, name),
+    mutationFn: () => api.addPartnerCredential(partnerId, name.trim()),
     onSuccess: ({ key }) => {
       setIssuedKey(key);
       void queryClient.invalidateQueries({ queryKey: keys.partners.all });
@@ -316,13 +316,14 @@ function AddKeyDialog({ partnerId, onClose }: { partnerId: number; onClose: () =
             autoFocus
             value={name}
             onChange={(e) => setName(e.target.value)}
+            maxLength={100}
             placeholder="e.g. Production"
           />
         </Field>
         <FormError>{add.error?.message}</FormError>
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" busy={add.isPending}>
+          <Button type="submit" variant="primary" busy={add.isPending} disabled={!name.trim()}>
             Generate key
           </Button>
         </div>
