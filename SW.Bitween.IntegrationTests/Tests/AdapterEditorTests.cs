@@ -277,6 +277,54 @@ public class AdapterEditorTests(BitweenFixture fixture)
     }
 
     [Fact]
+    public async Task A_version_that_isn_t_one_or_is_taken_is_refused_as_a_field_to_correct()
+    {
+        var id = await NewDraft(Unique("Versions"));
+        Task<object> Publish(string version) => As(sp => ActivatorUtilities.CreateInstance<Publish>(sp)
+            .Handle(id, new AdapterDraftPublish { Version = version, Settings = Settings }));
+
+        var notOne = await Assert.ThrowsAsync<SWValidationException>(() => Publish("abc"));
+        Assert.Contains(notOne.Validations, v => v.Key == "Version" && v.Value.Contains("'abc' isn't a version number"));
+
+        await Publish("1.0.0");
+        var taken = await Assert.ThrowsAsync<SWValidationException>(() => Publish("1.0.0"));
+        Assert.Contains(taken.Validations, v => v.Key == "Version" && v.Value.Contains("already been published"));
+    }
+
+    [Fact]
+    public async Task An_adapter_with_no_current_version_can_t_be_picked_without_naming_one()
+    {
+        var id = await NewDraft(Unique("NoCurrent"));
+        await As(sp => ActivatorUtilities.CreateInstance<Publish>(sp)
+            .Handle(id, new AdapterDraftPublish { Version = "1.0.0", Settings = Settings }));
+        var adapterId = (await Draft(id)).AdapterId;
+
+        await As(async sp =>
+        {
+            var requirements = sp.GetRequiredService<AdapterRequirements>();
+            var refused = await Assert.ThrowsAsync<SWValidationException>(() =>
+                requirements.EnsureRunnable("handler", adapterId, null, changed: true));
+            Assert.Contains("is current", refused.Message + string.Join(" ", refused.Validations.Select(v => v.Value)));
+            Assert.Empty(await requirements.MissingFor(adapterId, []));
+            await requirements.EnsureRunnable("handler", adapterId, "1.0.0", changed: true);
+            return true;
+        });
+    }
+
+    [Fact]
+    public async Task A_zip_that_is_no_package_is_refused_without_the_server_s_folders()
+    {
+        using var zip = new System.IO.MemoryStream();
+        using (var archive = new System.IO.Compression.ZipArchive(zip, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+            archive.CreateEntry("main.py");
+        zip.Position = 0;
+
+        var refused = await Assert.ThrowsAsync<SWValidationException>(() => As(sp =>
+            sp.GetRequiredService<AdapterWorkshop>().UploadAsync(zip, "1.0.0", false, null, "test")));
+        Assert.Equal("That package has no adapter.json: send the one bitween adapter build made.", refused.Validations.Single().Value);
+    }
+
+    [Fact]
     public async Task A_draft_can_start_from_a_published_version_s_source()
     {
         var id = await NewDraft(Unique("PyAgain"));
