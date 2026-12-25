@@ -38,6 +38,7 @@ import { ExceptionLine } from "../../components/ui/Exception";
 import { formatDateTime } from "../../lib/dates";
 import { useLeaveGuard } from "../../lib/useLeaveGuard";
 import { usePageTitle } from "../../lib/pageTitle";
+import { retypeMessage } from "../../lib/storedSecrets";
 
 /** A draft is the whole editable surface, so the save bar can compare against what was loaded. */
 
@@ -745,6 +746,7 @@ export function DataSourcePage() {
         <UnsavedBar
           busy={save.isPending}
           error={error ?? undefined}
+          blocked={retypeMessage(d.properties, draft.properties)}
           onSave={() => save.mutate(draft)}
           onDiscard={() => {
             setError(null);

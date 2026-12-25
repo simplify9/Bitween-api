@@ -8,7 +8,8 @@ import { Field } from "../ui/forms";
 import { AdapterPicker } from "./AdapterPicker";
 import { useAdapterCatalog } from "./adapterCatalog";
 import { keys } from "../../api/queryKeys";
-import { runtimeLabel } from "../../lib/adapterInventory";
+import { currentOf, runtimeLabel } from "../../lib/adapterInventory";
+import { retypeMessage } from "../../lib/storedSecrets";
 import { lackingPath, lackingPathWarning, type SourceDocument } from "./sourceValues";
 import { usesVisualMappingEditor } from "./mapperEditors";
 import { groupSettings, propertyLabel, sectionSummary } from "./propertyLabels";
@@ -691,6 +692,12 @@ export function AdapterConfig({
   const catalog = useAdapterCatalog(kind);
   const adapter = catalog.data?.find((a) => a.id === adapterId);
 
+  // What the settings were when they last came from outside: loaded, saved or discarded.
+  const [seen, setSeen] = useState(properties);
+  const [emitted, setEmitted] = useState<Record<string, string> | null>(null);
+  if (properties !== seen && JSON.stringify(properties) !== JSON.stringify(emitted)) setSeen(properties);
+  const retype = disabled ? undefined : retypeMessage(seen, properties);
+
   // Required settings first and always on screen. The optional ones used to follow in one flat
   // grid, and on the busiest adapters (the HTTP handler has fifteen) a first-time user had to read
   // every one to learn that none of them matter for a plain POST. They now sit in sections that
@@ -714,6 +721,7 @@ export function AdapterConfig({
         const next = { ...properties };
         if (v === "") delete next[prop.key];
         else next[prop.key] = v;
+        setEmitted(next);
         onChange(adapterId, next);
       }}
     />
@@ -760,8 +768,8 @@ export function AdapterConfig({
                 : [
                     "Custom",
                     pinnedRuntime(adapter, version ?? null),
-                    (version ?? adapter.currentVersion ?? adapter.versions.at(-1))
-                      ? `v${version ?? adapter.currentVersion ?? adapter.versions.at(-1)}`
+                    (version ?? currentOf(adapter))
+                      ? `v${version ?? currentOf(adapter)}`
                       : "package",
                   ]
                     .filter(Boolean)
@@ -831,6 +839,11 @@ export function AdapterConfig({
           container query asks the box instead, so a narrow one simply stacks.
         */
         <div className="@container space-y-4">
+          {retype && (
+            <p role="alert" className="rounded-lg border border-warn-300 bg-warn-100 px-3 py-2 text-[13px] text-ink-800">
+              {retype}
+            </p>
+          )}
           {requiredProps.length > 0 && (
             <div className="grid gap-4 @lg:grid-cols-2">{requiredProps.map(renderProp)}</div>
           )}
@@ -869,7 +882,7 @@ export function AdapterConfig({
 
 /** What the pinned version, or the one followed, runs on: shown beside the adapter. */
 function pinnedRuntime(adapter: AdapterInfo, version: string | null): string | null {
-  const runs = version ?? adapter.currentVersion ?? adapter.versions.at(-1);
+  const runs = version ?? currentOf(adapter);
   return runtimeLabel(adapter.versionHistory.find((v) => v.version === runs)?.runtime);
 }
 
@@ -895,7 +908,7 @@ function VersionSelect({
   if (history.length === 0 && version === null) return null;
 
   const pinned = version ? history.find((v) => v.version === version) : undefined;
-  const current = adapter.currentVersion ?? adapter.versions.at(-1) ?? null;
+  const current = currentOf(adapter);
   // Named on each option only when versions differ in what they run on: pinning a version can then
   // move a step to another runtime, and that should be visible before it is picked.
   const runtimes = new Set(history.map((v) => ("runtime" in v ? v.runtime : null) ?? null));
@@ -912,7 +925,7 @@ function VersionSelect({
         onChange={(e) => onChange(e.target.value === "" ? null : e.target.value)}
         className="rounded-md border border-ink-200 bg-white px-2 py-1 text-[12.5px] text-ink-800 disabled:bg-ink-50"
       >
-        <option value="">{current ? `Follow current (v${current})` : "Follow current"}</option>
+        <option value="">{current ? `Follow current (v${current})` : "No current version yet"}</option>
         {[...history].reverse().map((v) => (
           <option
             key={v.version}
