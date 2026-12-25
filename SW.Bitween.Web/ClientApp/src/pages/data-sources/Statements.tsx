@@ -144,9 +144,10 @@ export function Statements({
         <ConfirmDialog
           title={`Delete ${removing.name}?`}
           confirmLabel="Delete"
+          confirmDisabled={removing.usageCount > 0}
           body={
             removing.usageCount > 0
-              ? `${removing.usageCount} subscription(s) name this statement. The server will refuse - mark it inactive instead, to retire it while they are migrated.`
+              ? `${removing.usageCount === 1 ? "1 subscription names" : `${removing.usageCount} subscriptions name`} this statement, so it can't be deleted. Mark it inactive instead, to retire it while ${removing.usageCount === 1 ? "it is" : "they are"} moved off it.`
               : "Nothing names this statement, so removing it changes no running integration."
           }
           onClose={() => setRemoving(null)}
@@ -370,7 +371,7 @@ function StatementForm({
         label="Name"
         hint="What a subscription names to run it - its Statement property, or ReceiveStatement for one that polls. Unique per connection, and matched without regard to case."
       >
-        <TextInput value={name} onChange={(e) => setName(e.target.value)} />
+        <TextInput value={name} maxLength={200} onChange={(e) => setName(e.target.value)} />
       </Field>
 
       <Field
@@ -389,7 +390,7 @@ function StatementForm({
       </Field>
 
       <Field label="Description" hint="Why it exists, for whoever inherits it.">
-        <TextInput value={description} onChange={(e) => setDescription(e.target.value)} />
+        <TextInput value={description} maxLength={1000} onChange={(e) => setDescription(e.target.value)} />
       </Field>
 
       {/*
@@ -409,6 +410,7 @@ function StatementForm({
         >
           <TextInput
             value={keyColumn}
+            maxLength={128}
             onChange={(e) => setKeyColumn(e.target.value)}
             spellCheck={false}
             placeholder="id"
@@ -421,6 +423,7 @@ function StatementForm({
         >
           <TextInput
             value={cursorColumn}
+            maxLength={128}
             onChange={(e) => setCursorColumn(e.target.value)}
             spellCheck={false}
             placeholder="id"
@@ -478,6 +481,11 @@ function StatementForm({
         <Button variant="ghost" onClick={onClose}>
           {justSaved ? "Close" : "Cancel"}
         </Button>
+        {!complete && !justSaved && (
+          <span className="text-[12px] text-ink-500">
+            Still needs {[!name.trim() && "a name", !sql.trim() && "the SQL"].filter(Boolean).join(" and ")}.
+          </span>
+        )}
       </div>
     </div>
   );

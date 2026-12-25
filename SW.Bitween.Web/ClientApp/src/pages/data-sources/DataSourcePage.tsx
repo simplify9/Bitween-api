@@ -19,6 +19,7 @@ import { Checkbox, Field, PasswordInput, Select, TextInput } from "../../compone
 import { DeleteDialog, counted } from "../../components/ui/DeleteDialog";
 import { MoreActionsMenu } from "../../components/layout/HeaderActions";
 import { BackLink } from "../../components/ui/BackLink";
+import { HistoryCard } from "../../components/config/HistoryCard";
 import { UnsavedBar } from "../../components/ui/Panel";
 import { keys } from "../../api/queryKeys";
 import { ConnectionBadge } from "./ConnectionBadge";
@@ -409,7 +410,7 @@ export function DataSourcePage() {
               )}
             </p>
 
-            <LiveConnection dataSourceId={dataSourceId} knownError={d.lastException} />
+            <LiveConnection dataSourceId={dataSourceId} knownError={d.lastException} inactive={d.inactive} />
           </section>
 
           {/* Only a relational source runs SQL, and the server refuses a statement on anything else -
@@ -499,6 +500,7 @@ export function DataSourcePage() {
             <Field label="Name" htmlFor="ds-name">
               <TextInput
                 id="ds-name"
+                maxLength={200}
                 value={draft.name}
                 disabled={!canEdit}
                 onChange={(e) => setDraft({ ...draft, name: e.target.value })}
@@ -740,6 +742,8 @@ export function DataSourcePage() {
           </div>
         </section>
       </div>
+
+      <HistoryCard entityName="DataSource" entityKey={String(dataSourceId)} className="mt-4" />
 
       {canEdit && dirty && (
         <UnsavedBar

@@ -4,7 +4,7 @@ import { ArrowUpRight, Database, Plus } from "lucide-react";
 import { api, type DataSourceRow } from "../../api";
 import { Can } from "../../auth/guards";
 import { PageHeader } from "../../components/layout/PageHeader";
-import { Button, EmptyState, LoadError, LoadingBlock } from "../../components/ui/basics";
+import { Badge, Button, EmptyState, LoadError, LoadingBlock } from "../../components/ui/basics";
 import { Pagination } from "../../components/ui/Pagination";
 import { Table } from "../../components/ui/Table";
 import { keys } from "../../api/queryKeys";
@@ -94,7 +94,7 @@ export function DataSourcesPage() {
         <EmptyState icon={<Database />} title={q ? "No data sources match" : "No data sources yet"} action={q ? undefined : createAction}>
           {q
             ? "Try a different search."
-            : "A bus gateway with no data source reads Bitween's own internal bus. Add one here only to read a broker outside Bitween."}
+            : "Add one to read a broker outside Bitween, or to run SQL on a database. A bus gateway with no data source reads Bitween's own internal bus."}
         </EmptyState>
       ) : (
         <Table
@@ -113,9 +113,17 @@ export function DataSourcesPage() {
           columns={[
             {
               header: "Name",
+              truncate: true,
               cell: (d: DataSourceRow) => (
-                <span className={d.inactive ? "text-ink-500 line-through" : "font-medium text-ink-900"}>
-                  {d.name}
+                <span className="flex items-center gap-1.5">
+                  <span className={`truncate ${d.inactive ? "text-ink-500" : "font-medium text-ink-900"}`} title={d.name}>
+                    {d.name}
+                  </span>
+                  {d.inactive && (
+                    <Badge tone="warn" title="Switched off: no connection is made.">
+                      Inactive
+                    </Badge>
+                  )}
                 </span>
               ),
             },
