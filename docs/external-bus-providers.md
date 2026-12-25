@@ -1,7 +1,7 @@
 # External bus providers
 
 A `BusGateway` can now be fed by an external broker instead of the internal bus, through a
-resident serverless adapter.
+resident serverless adapter. For setting one up, see [External brokers](external-brokers.md).
 
 **Nothing existing changes.** `BusGateway.DataSourceId` is nullable and null still means the
 internal bus, so every gateway already in a database behaves exactly as before. The migration
@@ -24,6 +24,9 @@ mapping, work-group routing and the audit trail are not reimplemented.
 requeue, not loss - a Bitween outage stops draining the customer's queue rather than dropping
 their messages. A crash between persisting and acknowledging means redelivery, which is why every
 event carries a dedupe key.
+
+One case is not requeued: a message from an endpoint that no active gateway on the data source claims
+is acknowledged and dropped, with a warning in the log.
 
 ## What lives where
 
@@ -91,7 +94,7 @@ in a subscription's delivery picker. The delivery's own properties say where to 
 |---|---|---|
 | `Endpoint` | both | RabbitMQ: the queue name. SQS: the full queue URL. |
 | `Exchange`, `RoutingKey` | RabbitMQ | Publish through an exchange instead of straight to a queue. |
-| `GroupId`, `DeduplicationId` | SQS | FIFO queues only; a FIFO queue rejects a send with no group. |
+| `GroupId`, `DeduplicationId` | SQS | FIFO queues only. The group defaults to `bitween`, the deduplication id to the exchange's id. |
 
 Not restricted to the endpoints the data source consumes - the usual case for egress is a queue
 Bitween does not drain.
@@ -113,13 +116,11 @@ be confused with the consuming instance. It sends and never subscribes, so nothi
 twice, and a delivery works wherever it lands. This is the same `Consume=false` the connection
 test uses, for the same reason.
 
-### The one thing it cannot do
+### One data source per subscription
 
-A subscription has **one** `dataSourceId`, applied to every slot. So a single subscription cannot
-read from a database and publish to a broker - both slots would resolve to the same connection.
-Chain two subscriptions with a Then step for that shape: a step that passes on the **original file**, to a
-subscription of the same information type. A database-reading subscription with no handler gets no reply,
-so a step passing on the reply would never run.
+A subscription has **one** `dataSourceId`, applied to every slot, so its own slots cannot use both a
+database and a broker. A scheduled job has a data source of its own: a job can read from a database
+and send each row to a subscription whose delivery publishes to a broker.
 
 ## The two providers
 
@@ -208,8 +209,8 @@ Anything added to the model needs configuring in the provider contexts, not just
 
 - ~~**CRUD API and UI** for `DataSource`.~~ Done - data sources are under Configuration, and the
   form is generated from the adapter's own `[AdapterSetting]` attributes.
-- **Secret protection at rest.** `SecretProperties` names the fields; wiring it to
-  `SettingsProtector` is outstanding, so treat credentials in `DataSource.Properties` as
-  plaintext until that lands.
+- ~~**Secret protection at rest.**~~ Done - `DataSource.Properties` is encrypted when
+  `Bitween:SettingsEncryptionKey` is set, and is plaintext without it.
 - **Re-applying `DataSource`'s intended configuration** in the provider contexts - the unique
-  index on `Name` is currently missing, per the trap above.
+  index on `Name` is currently missing on PostgreSQL, per the trap above. The API refuses a
+  duplicate name.
