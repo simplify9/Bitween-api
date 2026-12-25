@@ -90,6 +90,7 @@ export function SubscriptionDialog({
             <TextInput
               id="nid-name"
               value={name}
+              maxLength={100}
               autoFocus
               placeholder="e.g. Coral orders to SAP"
               onChange={(e) => setName(e.target.value)}
