@@ -132,7 +132,9 @@ public abstract partial class DbResidentAdapterBase : IResidentAdapter, IInfolin
 
         var sweep = TimeSpan.FromSeconds(Math.Max(5, Options.CursorIdleTimeoutSeconds / 2));
         cursorSweeper = new Timer(_ => SweepCursors(), null, sweep, sweep);
-        probe = new Timer(_ => _ = ProbeAsync(), null, ProbeEvery, ProbeEvery);
+        // A pool that keeps no connection while idle was asked for so the database is left alone then,
+        // as one that pauses itself when nothing is connected needs.
+        if (Options.MinPoolSize > 0) probe = new Timer(_ => _ = ProbeAsync(), null, ProbeEvery, ProbeEvery);
     }
 
     public virtual Task StopAsync(CancellationToken cancellationToken)
