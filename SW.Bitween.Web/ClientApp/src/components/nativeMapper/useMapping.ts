@@ -59,7 +59,9 @@ export function useMappingLoader(target: MappingTarget) {
     if (dirty) return true;
     const theirs = loadMapping(stored);
     const written = JSON.stringify(saveMapping(theirs.rules, theirs.sourceSample, theirs.targetSample));
-    return !theirs.error && written === JSON.stringify(saveMapping(rules, sourceSample, targetSample));
+    // Nothing stored yet: the type's own format, set below, isn't a difference.
+    const mine = stored.MappingRules ? rules : { ...rules, sourceFormat: theirs.rules.sourceFormat };
+    return !theirs.error && written === JSON.stringify(saveMapping(mine, sourceSample, targetSample));
   };
 
   useEffect(() => {

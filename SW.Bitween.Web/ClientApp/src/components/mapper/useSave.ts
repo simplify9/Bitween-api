@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api";
 import { useMappingEditorDispatch, useMappingEditorState } from "../../lib/mapping/mappingEditorHooks";
 import {
+  markSaved,
   setArrayMappings,
   setFieldMappings,
   setMode,
@@ -49,7 +50,11 @@ export function useSave(subscriptionId: number): UseSaveResult {
         mapperId: NATIVE_JSON_MAPPER_ID,
         mapperProperties: kvpsToRecord(props),
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: keys.subscriptions.detail(subscriptionId) }),
+    onSuccess: async () => {
+      // What came back the same as before loads nothing, so the edits are marked saved here.
+      dispatch(markSaved());
+      await queryClient.invalidateQueries({ queryKey: keys.subscriptions.detail(subscriptionId) });
+    },
   });
   const isSaving = saveMapper.isPending;
   const [saveSuccess, setSaveSuccess] = useState(false);
