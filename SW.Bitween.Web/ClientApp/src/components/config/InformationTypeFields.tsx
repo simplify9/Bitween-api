@@ -15,6 +15,9 @@ import type { InformationTypeField } from "./informationTypeErrors";
 import { useInformationTypeMessages } from "./informationTypeDraft";
 import { hasPromotedRows } from "./informationTypeDraft";
 
+/** In minutes: ten years, as far back as the server looks. */
+const LONGEST_WINDOW = 5_256_000;
+
 /**
  * Everything about an information type that can be edited, as one component.
  *
@@ -156,7 +159,7 @@ export function InformationTypeFields({
           <Field
             label="Duplicate window (minutes)"
             htmlFor={`${idPrefix}-dup`}
-            hint="The same payload from the same partner again within this window is a duplicate. 0 turns it off."
+            hint="The same payload from the same partner again within this window is a duplicate. 0 turns it off; ten years is the longest."
           >
             <TextInput
               id={`${idPrefix}-dup`}
@@ -164,8 +167,8 @@ export function InformationTypeFields({
               min={0}
               value={draft.duplicateIntervalMinutes}
               disabled={!canEdit}
-              // Stored as a 32-bit number: more than that is refused without saying which box.
-              onChange={(e) => set("duplicateIntervalMinutes", Math.min(2147483647, Math.max(0, Math.floor(Number(e.target.value)))))}
+              max={LONGEST_WINDOW}
+              onChange={(e) => set("duplicateIntervalMinutes", Math.min(LONGEST_WINDOW, Math.max(0, Math.floor(Number(e.target.value)))))}
             />
           </Field>
           {draft.duplicateIntervalMinutes > 0 && (
