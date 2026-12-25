@@ -117,6 +117,7 @@ export function InformationTypeFields({
           <Field label="Name" htmlFor={`${idPrefix}-name`} error={errors.name}>
             <TextInput
               id={`${idPrefix}-name`}
+              maxLength={100}
               value={draft.name}
               disabled={!canEdit}
               placeholder="e.g. Purchase order"
@@ -131,6 +132,7 @@ export function InformationTypeFields({
           >
             <TextInput
               id={`${idPrefix}-code`}
+              maxLength={50}
               value={draft.code}
               disabled={!canEdit}
               onChange={(e) => set("code", e.target.value.toUpperCase())}
@@ -162,7 +164,8 @@ export function InformationTypeFields({
               min={0}
               value={draft.duplicateIntervalMinutes}
               disabled={!canEdit}
-              onChange={(e) => set("duplicateIntervalMinutes", Math.max(0, Number(e.target.value)))}
+              // Stored as a 32-bit number: more than that is refused without saying which box.
+              onChange={(e) => set("duplicateIntervalMinutes", Math.min(2147483647, Math.max(0, Math.floor(Number(e.target.value)))))}
             />
           </Field>
           {draft.duplicateIntervalMinutes > 0 && (
@@ -233,6 +236,7 @@ export function InformationTypeFields({
                 >
                   <TextInput
                     id={`${idPrefix}-bus`}
+                    maxLength={200}
                     value={draft.busMessageTypeName}
                     disabled={!canEdit}
                     // Kept as typed. It used to strip whitespace on the way in, so a
