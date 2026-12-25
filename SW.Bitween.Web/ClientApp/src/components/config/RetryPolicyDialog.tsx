@@ -29,7 +29,7 @@ export function CreateRetryPolicyDialog({
   const [name, setName] = useState("");
 
   const create = useMutation({
-    mutationFn: () => api.createRetryPolicy({ name }),
+    mutationFn: () => api.createRetryPolicy({ name: name.trim() }),
     onSuccess: (policy) => {
       void queryClient.invalidateQueries({ queryKey: keys.retryPolicies.all });
       if (onCreated) {
@@ -56,6 +56,7 @@ export function CreateRetryPolicyDialog({
             id="nrp-name"
             required
             autoFocus
+            maxLength={200}
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. Transient failures"
@@ -64,7 +65,7 @@ export function CreateRetryPolicyDialog({
         <FormError>{create.error?.message}</FormError>
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" busy={create.isPending}>
+          <Button type="submit" variant="primary" busy={create.isPending} disabled={!name.trim()}>
             Create policy
           </Button>
         </div>

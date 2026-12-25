@@ -531,7 +531,11 @@ export function RetryPolicyPage() {
           confirmLabel="Delete policy"
           onConfirm={async () => {
             await api.deleteRetryPolicy(policyId);
-            void queryClient.invalidateQueries({ queryKey: keys.retryPolicies.all });
+            // Not the deleted one's own read: this page is still on it, and asking again only finds nothing.
+            void queryClient.invalidateQueries({
+              queryKey: keys.retryPolicies.all,
+              predicate: (q) => q.queryKey[1] !== "detail",
+            });
             leave(() => navigate("/retry-policies", { replace: true }));
           }}
           onClose={() => setDeleting(false)}
