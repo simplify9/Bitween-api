@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
@@ -290,5 +290,33 @@ describe("a saved notification channel", () => {
 
     await waitFor(() => expect(updated).toHaveLength(1));
     expect(updated[0]).toMatchObject({ quietMinutes: null });
+  });
+});
+
+describe("leaving a new channel, and reading one without the permission to change it", () => {
+  it("asks before a half-filled channel is dropped", async () => {
+    const { user, router } = renderApp("/settings/notification-channels/new", { handlers: shared });
+    await user.type(await screen.findByLabelText("Channel name"), "Ops");
+    await act(() => router.navigate("/exchanges/new"));
+    expect(await screen.findByRole("dialog", { name: "Leave without saving?" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/settings/notification-channels/new");
+  });
+
+  it("shows a viewer how it sends, with no test and no choices", async () => {
+    renderApp("/settings/notification-channels/42", {
+      as: { permissions: ["notifiers.view"] },
+      handlers: [
+        ...shared,
+        http.get(apiPath("/notificationchannels/42"), () =>
+          HttpResponse.json({ id: 42, name: "Ops", handlerId: "NativeSlackMessageHandler", handlerProperties: {}, usedBy: [] }),
+        ),
+        http.get(apiPath("/notificationchannels/42/sends"), () => HttpResponse.json(none)),
+        http.get(apiPath("/notifications"), () => HttpResponse.json(none)),
+      ],
+    });
+    const types = await screen.findByRole("radiogroup", { name: "How it sends" });
+    expect(within(types).getAllByRole("radio")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Send a test message" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /Use another adapter/ })).not.toBeInTheDocument();
   });
 });
