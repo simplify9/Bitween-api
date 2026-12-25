@@ -15,7 +15,8 @@ once. Files an app reads go to that app and its AI provider, so turning it on is
 | Service-account token | Tools and scripts, in apps that take a request header: Claude Code, Cursor, VS Code | Send `Authorization: Bearer bwt_...`, a [service account](client-sdk.md#a-service-account)'s token |
 
 With OAuth the app acts as the person who allowed it, with their roles; with a token, as the service
-account, with its roles. Give either only what the app needs.
+account, with its roles. Give either only what the app needs. A partner's own people, who sign in to the
+[partner portal](security.md#partner-portal), can't use `/mcp`.
 
 Claude Code, with OAuth:
 
@@ -61,10 +62,10 @@ Each tool needs the permission the same screen needs.
 | `search_exchanges` | Exchanges by status, time, partner, subscription, information type, id, correlation id, arrival, error text, promoted properties, retries | `exchanges.view` or `dashboard.view` |
 | `summarize_exchanges` | How many match, by status | `exchanges.view` or `dashboard.view` |
 | `get_exchange` | One exchange, its retry chain, and the arrival it came from with how all its deliveries went | `exchanges.view` |
-| `read_exchange_file` | An exchange's input, output or response, up to 200,000 characters | `exchanges.view` |
+| `read_exchange_file` | An exchange's input, output or response: 20,000 characters unless asked for more, up to 200,000 | `exchanges.view` |
 | `retry_exchange` | Retries one exchange and answers with the new attempt | `exchanges.operate` |
 | `preview_retry_exchanges`, `retry_exchanges` | Retries what filters match, at most 500, at least one filter | `exchanges.operate` |
-| `list_scheduled_retries`, `run_scheduled_retry_now` | Automatic retries waiting, and running one now | `exchanges.view`, `exchanges.operate` |
+| `list_scheduled_retries`, `run_scheduled_retry_now` | Automatic retries waiting, and running one now | `exchanges.view` or `dashboard.view`; `exchanges.operate` |
 | `queue_health` | Queue totals, alerts, dead letters and queues nothing reads | `monitoring.view` or `dashboard.view` |
 | `dashboard` | The Dashboard's numbers | `dashboard.view` |
 | `list_subscriptions`, `get_subscription` | Subscriptions, and one's setup, private adapter settings hidden | `subscriptions.view` |
