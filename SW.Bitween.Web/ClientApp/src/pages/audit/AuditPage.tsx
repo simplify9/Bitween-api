@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { api, type AuditQuery } from "../../api";
+import { useSessionCan } from "../../auth/useSessionCan";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { Button, EmptyState, LoadingBlock } from "../../components/ui/basics";
 import { TextInput } from "../../components/ui/forms";
@@ -111,7 +112,9 @@ export function AuditPage() {
     placeholderData: keepPreviousData,
   });
 
-  const users = useQuery({ queryKey: keys.users.list, queryFn: () => api.listUsers() }).data ?? [];
+  // The member list needs its own permission; without it, the people to pick are those on screen.
+  const canListMembers = useSessionCan("users.view");
+  const users = useQuery({ queryKey: keys.users.list, queryFn: () => api.listUsers(), enabled: canListMembers }).data ?? [];
 
   const setParam = (key: string, value: string | null, resetOffset = true) => {
     const next = new URLSearchParams(searchParams);
@@ -125,6 +128,9 @@ export function AuditPage() {
 
   const rows = data?.result ?? [];
   const total = data?.total ?? 0;
+  const people = canListMembers
+    ? users.map((u) => ({ value: u.id, label: u.displayName }))
+    : [...new Map(rows.flatMap((r) => (r.byUserId ? [[r.byUserId, { value: r.byUserId, label: r.by }] as const] : []))).values()];
 
   // The scheduler writes a job's next run back after every run; back-to-back writes like that fold
   // into one line, opened on request, as on the History cards (see `collapseMachineRuns`).
@@ -181,7 +187,7 @@ export function AuditPage() {
           clearLabel="Anyone"
           value={query.userId ?? ""}
           onChange={(v) => setParam("userId", v || null)}
-          options={users.map((u) => ({ value: u.id, label: u.displayName }))}
+          options={people}
         />
         <TextInput
           aria-label="Filter by entity id"
