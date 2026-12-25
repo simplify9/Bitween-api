@@ -105,7 +105,7 @@ Placeholders are written `@name`. `Schema` and `SnapshotIsolation` each add a ro
 | `Schema` | | Only the schema browser's default. It does not change how unqualified names resolve. |
 | `AsSysDba` | false | |
 | `WalletDirectory` | | Applies to the whole adapter process |
-| `FetchSize` | 100 | The fetch buffer in KB, at least 1 MB. Applies to the whole adapter process |
+| `FetchSize` | 100 | The fetch buffer in KB. Applies to the whole adapter process |
 | `BindByName` | true | |
 
 Placeholders are written `:name`.

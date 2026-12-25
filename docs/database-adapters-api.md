@@ -121,7 +121,7 @@ asks `sys.sp_describe_undeclared_parameters`, which parses the batch and binds e
 | `Schema` | login's own | Default schema for the schema browser only. It does not change how unqualified names resolve. |
 | `AsSysDba` | false | Almost never right for an integration login. |
 | `WalletDirectory` | - | Holds `cwallet.sso`, for mTLS or Autonomous Database. Pair with `ConnectDescriptor`. |
-| `FetchSize` | 100 | The driver's fetch buffer in KB, at least 1 MB (it is not a row count). |
+| `FetchSize` | 100 | The driver's fetch buffer in KB (it is not a row count). |
 | `BindByName` | true | **Leave it on.** Off, ODP.NET binds by position, so a statement using `:id` twice - or listing parameters in a different order than the caller supplies them - silently binds the wrong values. |
 
 Parameters are written `:name`.
