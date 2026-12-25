@@ -73,7 +73,7 @@ marked `CLI`; signing in with `--email` or a service account's token isn't marke
 ### As a service account
 
 A job with no one to sign in, such as a pipeline or a Kubernetes CronJob, signs in as a **service account**
-instead (Team > Service accounts in Bitween). Issue the account a token there, then give the job:
+instead (Administration > Service accounts in Bitween). Issue the account a token there, then give the job:
 
 ```sh
 export BITWEEN_URL=https://bitween.example.com
