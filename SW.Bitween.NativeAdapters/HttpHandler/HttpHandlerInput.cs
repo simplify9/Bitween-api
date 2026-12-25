@@ -5,12 +5,12 @@ namespace SW.Bitween.NativeAdapters;
 
 public class HttpHandlerInput
 {
-    [Description("Authentication type (e.g. ApiKey, Basic, OAuth2, Bearer).")]
+    [Description("How to sign in to the endpoint: ApiKey, Basic, Bearer, OAuth2 (client credentials) or Login (a sign-in request that answers with a token). Empty sends no credentials.")]
     public string? AuthType { get; set; }
     [Secure]
     [Description("API key, sent as the ApiKey header with the ApiKey authentication type.")]
     public string? ApiKey { get; set; }
-    [Description("URL used to obtain a login token for OAuth2 or Basic auth flows.")]
+    [Description("Address the token is asked from, with the OAuth2 and Login authentication types.")]
     public string? LoginUrl { get; set; }
 
     [DefaultValue("post")]
@@ -44,9 +44,9 @@ public class HttpHandlerInput
     public string ContentType { get; set; } = "application/json";
 
     [Secure]
-    [Description("Additional HTTP headers as key=value pairs separated by newlines.")]
+    [Description("Additional HTTP headers, one Name: value per line.")]
     public string? Headers { get; set; }
-    [Description("Field name or JSON path used to extract a correlation ID from the response.")]
+    [Description("Sent with the request as the request-context-correlation-id header. Empty sends none.")]
     public string? CorrelationId { get; set; }
     [Description("Seconds to wait for the endpoint to answer before the delivery fails. Default 100.")]
     public int TimeoutSeconds { get; set; } = 100;

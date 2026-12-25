@@ -5,12 +5,12 @@ namespace SW.Bitween.NativeAdapters.HttpReceiver;
 
 public class HttpReceiverInput
 {
-    [Description("Authentication type used to call the source endpoint (e.g. ApiKey, Basic, OAuth2, Bearer).")]
+    [Description("How to sign in to the endpoint: ApiKey, Basic, Bearer, OAuth2 (client credentials) or Login (a sign-in request that answers with a token). Empty sends no credentials.")]
     public string? AuthType { get; set; }
     [Secure]
     [Description("API key, sent as the ApiKey header with the ApiKey authentication type.")]
     public string? ApiKey { get; set; }
-    [Description("URL used to obtain a login token for OAuth2 or Basic auth flows.")]
+    [Description("Address the token is asked from, with the OAuth2 and Login authentication types.")]
     public string? LoginUrl { get; set; }
     [Description("Username for Basic and Login authentication.")]
     public string? LoginUsername { get; set; }
@@ -35,7 +35,7 @@ public class HttpReceiverInput
     public string Url { get; set; } = string.Empty;
 
     [Secure]
-    [Description("Additional HTTP headers as key=value pairs separated by newlines.")]
+    [Description("Additional HTTP headers, one Name: value per line.")]
     public string? Headers { get; set; }
     [Description("OAuth2 client ID.")]
     public string? ClientId { get; set; }
