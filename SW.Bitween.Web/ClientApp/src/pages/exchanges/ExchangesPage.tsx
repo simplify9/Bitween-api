@@ -50,6 +50,7 @@ import {
   withParams,
   type ParamChanges,
 } from "./exchangeFilters";
+import { useInformationTypeChoices, usePartnerChoices } from "./useNames";
 
 /**
  * The most exchanges one files export takes: `XchangeExportController.MaxInBackground` on the server,
@@ -242,13 +243,8 @@ export function ExchangesPage() {
   const subscriptions = partner
     ? (portalSubscriptions ?? []).map((s) => ({ id: Number(s.id), name: s.name }))
     : (staffSubscriptions ?? []);
-  const partners =
-    useQuery({ queryKey: keys.partners.list, queryFn: () => api.listPartners(), enabled: !partner }).data ?? [];
-  const staffInfoTypes = useQuery({
-    queryKey: keys.informationTypes.list,
-    queryFn: () => api.listInformationTypes(),
-    enabled: !partner,
-  }).data;
+  const partners = usePartnerChoices(!partner) ?? [];
+  const staffInfoTypes = useInformationTypeChoices(!partner);
   const portalInfoTypes = useQuery({
     queryKey: keys.portal.informationTypes,
     queryFn: () => api.listPortalInformationTypes(),

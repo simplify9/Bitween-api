@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { api, ApiRequestError } from "../../api";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { FormatButton } from "../../components/ui/FormatButton";
@@ -8,9 +8,9 @@ import { Button, FormError, ProblemText } from "../../components/ui/basics";
 import { Field } from "../../components/ui/forms";
 import { SearchSelect } from "../../components/ui/SearchSelect";
 import { useSubscriptionsCache } from "../../components/config/lookups";
-import { keys } from "../../api/queryKeys";
 import { payloadProblem } from "../../lib/payloadCheck";
 import { useLeaveGuard } from "../../lib/useLeaveGuard";
+import { useInformationTypeChoices } from "./useNames";
 
 /**
  * Manually inject a payload - useful for testing a pipeline without waiting
@@ -32,8 +32,7 @@ export function ExchangeNewPage() {
   const [error, setError] = useState<string | null>(null);
 
   const subscriptions = useSubscriptionsCache().data ?? [];
-  const infoTypes =
-    useQuery({ queryKey: keys.informationTypes.list, queryFn: () => api.listInformationTypes() }).data ?? [];
+  const infoTypes = useInformationTypeChoices() ?? [];
 
   // The format the payload has to be in: the information type's, picked directly or behind the
   // subscription chosen.
