@@ -452,3 +452,23 @@ describe("Send in", () => {
     expect(router.state.location.pathname).toBe("/exchanges/new");
   });
 });
+
+describe("a role without the Partners permission", () => {
+  it("can still filter by partner, by name", async () => {
+    const { user } = renderApp("/exchanges?group=flat", {
+      as: { permissions: ["exchanges.view"] },
+      handlers: [
+        http.get(apiPath("/partners"), ({ request }) =>
+          new URL(request.url).searchParams.has("lookup")
+            ? HttpResponse.json({ 7: "Acme" })
+            : HttpResponse.json({ title: "Unauthorized", status: 401 }, { status: 403 }),
+        ),
+        ...backend().handlers.filter((h) => !String(h.info.path).endsWith("/partners")),
+        http.get(apiPath("/documents"), () => HttpResponse.json({})),
+      ],
+    });
+    await user.click(await screen.findByRole("button", { name: /Filter/ }));
+    await user.click(await screen.findByRole("menuitem", { name: /Partner/ }));
+    expect(await screen.findByText("Acme")).toBeVisible();
+  });
+});
