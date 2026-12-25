@@ -14,6 +14,7 @@ import { formatDate, formatDateTime, formatDurationMs, localTimes, timeAgo } fro
 import { bytes, compact, percent, whole } from "../../lib/numbers";
 import { subscriptionPath } from "../../lib/subscriptionPaths";
 import { StatusBadge, XchangeId } from "../exchanges/shared";
+import { toLocalInput } from "../exchanges/exchangeFilters";
 import { keys } from "../../api/queryKeys";
 import { ExceptionLine } from "../../components/ui/Exception";
 import { useSessionCan } from "../../auth/useSessionCan";
@@ -130,11 +131,14 @@ export function DashboardPage() {
     refetchInterval: 60_000,
     placeholderData: keepPreviousData,
   });
+  const canSeeSettings = useSessionCan("settings.view");
   const insights = useQuery({
     queryKey: keys.metrics.insights,
     queryFn: () => api.getInsights(),
     refetchInterval: 60_000,
   });
+  // The changed settings are on a page that only a role with Settings can open.
+  const housekeeping = (insights.data?.insights ?? []).filter((i) => i.kind !== "changed-settings" || canSeeSettings);
   const subscriptions = useQuery({
     queryKey: keys.subscriptions.rows,
     queryFn: () => api.listSubscriptionRows(),
@@ -188,6 +192,9 @@ export function DashboardPage() {
     values: { succeeded: d.succeeded, badResponse: d.badResponse, failed: d.failed },
   }));
   const moved30 = o?.daily.reduce((n, d) => n + d.bytes, 0);
+  // The server counts whole hours, the one under way among them, so a tile's list starts where its count did.
+  const from = (hours: number) => toLocalInput(new Date(Math.floor(Date.now() / 3_600_000 - hours + 1) * 3_600_000));
+  const last24h = `from=${from(24)}`;
   const since = o?.since && Date.now() - Date.parse(o.since) < 30 * 86_400_000 ? o.since : null;
   const waitingForMetrics = <Waiting failed={metrics.isError} />;
 
@@ -241,14 +248,20 @@ export function DashboardPage() {
               </>
             )
           }
-          to="/exchanges"
+          to={`/exchanges?${last24h}`}
           failed={metrics.isError}
         />
         <StatTile
           label="Failed or rejected, last 24 hours"
           value={failed24 === undefined ? undefined : compact(failed24)}
-          sub={o && (failed24 ? `${compact(o.last24h.badResponse)} bad responses` : "nothing failed")}
-          to="/exchanges?status=failed"
+          // Both figures: the list splits them into two tabs, and opens on one.
+          sub={
+            o &&
+            (failed24
+              ? `${compact(o.last24h.failed)} failed · ${compact(o.last24h.badResponse)} bad responses`
+              : "nothing failed")
+          }
+          to={`/exchanges?status=${o && !o.last24h.failed && o.last24h.badResponse ? "badResponse" : "failed"}&${last24h}`}
           accent={failed24 ? "danger" : undefined}
           failed={metrics.isError}
         />
@@ -256,7 +269,7 @@ export function DashboardPage() {
           label="Success rate, 7 days"
           value={o && percent(o.last7d.successRate)}
           sub={o && (o.last7d.total > 0 ? `of ${compact(o.last7d.total)} exchanges` : "nothing finished yet")}
-          to="/exchanges?status=success"
+          to={`/exchanges?status=success&from=${from(7 * 24)}`}
           failed={metrics.isError}
         />
         <StatTile
@@ -268,7 +281,7 @@ export function DashboardPage() {
               ? "from arriving to done"
               : `95% within; half within ${formatDurationMs(o.last24h.p50Ms)}`)
           }
-          to="/exchanges"
+          to={`/exchanges?${last24h}`}
           title="From an exchange arriving to its being finished, including any wait in the queue."
           failed={metrics.isError}
         />
@@ -613,11 +626,11 @@ export function DashboardPage() {
       >
         {!insights.data ? (
           <Waiting failed={insights.isError} label="Looking over the configuration…" />
-        ) : insights.data.insights.length === 0 ? (
+        ) : housekeeping.length === 0 ? (
           <EmptyState title="Nothing to tidy">Everything configured is in use.</EmptyState>
         ) : (
           <ul className="divide-y divide-ink-100">
-            {insights.data.insights.map((i) => (
+            {housekeeping.map((i) => (
               <li key={i.kind} className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2.5">
                 {i.severity === "warn" ? (
                   <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warn-700" aria-label="Worth acting on" />
@@ -631,7 +644,7 @@ export function DashboardPage() {
                   <p className="text-[13px] text-ink-500">{i.detail}</p>
                   <p className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[13px]">
                     {i.items.map((item) => (
-                      <Link key={item.href + item.label} to={item.href} className="link">
+                      <Link key={item.href + item.label} to={item.href} className="link max-w-full break-all">
                         {localTimes(item.label)}
                       </Link>
                     ))}
