@@ -29,7 +29,7 @@ public class Delete(BitweenDbContext dbContext, RequestContext requestContext, I
             return null;
         }
 
-        /// <summary>Refuses while a subscription or a notification channel names the set in a token.</summary>
+        /// <summary>Refuses while a subscription or a notification channel names the set in a token or a mapping rule.</summary>
         /// <remarks>
         /// A token whose set is gone is no error anywhere: it reaches the adapter as written, and the
         /// adapter fails at its next run on a password of <c>{{globals.smtp.password}}</c>, with
@@ -39,7 +39,7 @@ public class Delete(BitweenDbContext dbContext, RequestContext requestContext, I
         private async Task EnsureNothingReferencesIt(string setId)
         {
             bool References(params IReadOnlyDictionary<string, string>[] properties) =>
-                StartupValuesFiller.ReferencesIn(properties.Where(p => p != null).SelectMany(p => p.Values))
+                PartnerMappingRules.ReferencesIn(properties)
                     .Globals.Any(g => g.SetId.Equals(setId, StringComparison.OrdinalIgnoreCase));
 
             var subscriptions = (await dbContext.Set<Subscription>().AsNoTracking()

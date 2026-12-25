@@ -94,6 +94,10 @@ const OPERATOR_MAP: Record<FilterOperator, string> = {
 function renderFilter(alias: string, filter: ArrayMapping['filter']): string {
   if (!filter) return '';
   const op = OPERATOR_MAP[filter.operator] ?? filter.operator;
+  // Bigger and smaller than a number compare as numbers. Against a quoted value Scriban compares
+  // text, where "10" is before "5", and the entry was left out without a word.
+  if (/[<>]/.test(op) && String(filter.value).trim() !== '' && !isNaN(Number(filter.value)))
+    return `(${alias}.${filter.field} | to_float) ${op} ${Number(filter.value)}`;
   const val = typeof filter.value === 'number' ? filter.value : `"${filter.value}"`;
   return `${alias}.${filter.field} ${op} ${val}`;
 }
@@ -422,11 +426,7 @@ function renderRootArrayMapping(
   // (e.g. "items[*]" when source is "items", or just "[*]" when input is a root array)
   const itemPrefix = source ? `${source}[*]` : '[*]';
 
-  const filterExpr = am.filter
-    ? `${alias}.${am.filter.field} ${OPERATOR_MAP[am.filter.operator] ?? am.filter.operator} ${
-        typeof am.filter.value === 'number' ? am.filter.value : `"${am.filter.value}"`
-      }`
-    : '';
+  const filterExpr = renderFilter(alias, am.filter ?? undefined);
 
   const lines: string[] = ['['];
 

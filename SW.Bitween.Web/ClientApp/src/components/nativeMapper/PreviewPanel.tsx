@@ -75,9 +75,11 @@ export function PreviewPanel({ isPreviewing }: { isPreviewing: boolean }) {
         {previewOutput === null ? (
           <div className="flex h-full items-center justify-center px-4 text-center">
             <p className="text-xs text-ink-500">
-              {sourceSample.trim()
-                ? "Add a rule to see the document it produces."
-                : "Paste a sample document on the left to see the preview."}
+              {!sourceSample.trim()
+                ? "Paste a sample document on the left to see the preview."
+                : failedCount > 0 || previewError
+                  ? "No document until that is put right."
+                  : "Add a rule to see the document it produces."}
             </p>
           </div>
         ) : (

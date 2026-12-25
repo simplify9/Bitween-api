@@ -268,10 +268,8 @@ describe("the toolbar actions", () => {
   });
 
   it("remembers which partner the preview runs as, without touching the mapping", () => {
-    const before = run([
-      { type: "ADD_FIELD", listId: null, target: ["customer"] },
-      { type: "SAVED" },
-    ]);
+    const edited = run([{ type: "ADD_FIELD", listId: null, target: ["customer"] }]);
+    const before = rulesEditorReducer(edited, { type: "SAVED", ...edited });
     const state = rulesEditorReducer(before, { type: "SET_TEST_PARTNER", partnerId: 7 });
 
     expect(state.testPartnerId).toBe(7);

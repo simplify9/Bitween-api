@@ -619,4 +619,11 @@ public class XmlFormatWriteTests
 
         StringAssert.Contains(message, "XML cannot be written from");
     }
+
+    /// <summary>A partner's attribute is optional: the rule written with it present must still find the text.</summary>
+    [TestMethod]
+    [DataRow("<Order><Customer vip=\"1\">Zed</Customer></Order>")]
+    [DataRow("<Order><Customer>Zed</Customer></Order>")]
+    public void An_elements_text_is_read_with_or_without_attributes(string document) =>
+        Assert.AreEqual("Zed", Values.ResolveScalar(new XmlFormat().Read(document), "Order.Customer.#text"));
 }
