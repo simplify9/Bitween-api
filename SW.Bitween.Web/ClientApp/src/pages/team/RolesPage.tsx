@@ -38,9 +38,9 @@ export function RolesPage() {
               all the permissions it grants.
             </p>
             <p>
-              A <strong>Built-in</strong> role always holds every permission, so there is always someone who
-              can manage the instance. It can't be edited or deleted, but you can{" "}
-              <strong>Duplicate</strong> it as a starting point for your own.
+              A <strong>Built-in</strong> role can't be edited or deleted, but you can{" "}
+              <strong>Duplicate</strong> it as a starting point for your own. Administrator always holds every
+              permission, so there is always someone who can manage the instance.
             </p>
           </>
         ),
