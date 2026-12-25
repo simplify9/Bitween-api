@@ -5,7 +5,7 @@ import { useSessionCan } from "../../../auth/useSessionCan";
 import { ConfirmDialog } from "../../../components/ui/overlays";
 import { RunStateControl, type RunStateOption } from "../../../components/layout/HeaderActions";
 import { keys } from "../../../api/queryKeys";
-import { pauseHolds } from "./pauseHolds";
+import { holdsStepsOnly, pauseHolds } from "./pauseHolds";
 
 type RunState = "running" | "paused" | "off";
 
@@ -73,6 +73,8 @@ export function SubscriptionRunState({
   const paused = s.pausedOn !== null;
   // Where a pause does nothing it isn't offered, and one already there never claims to hold work.
   const holds = pauseHolds(s.type);
+  const stepsOnly = holdsStepsOnly(s.type);
+  const holding = stepsOnly ? "holds what a Then step hands it, while its own calls go ahead," : "holds every exchange";
   // Off wins over Paused: a disabled subscription is not matched at all, so whether
   // it would hold work is moot until it is turned back on.
   const runState: RunState = !s.enabled ? "off" : paused ? "paused" : "running";
@@ -88,7 +90,11 @@ export function SubscriptionRunState({
         label="Running state"
         // Still shown while one is paused, so it can be resumed.
         options={
-          holds
+          stepsOnly
+            ? runStates.map((o) =>
+                o.value === "paused" ? { ...o, caption: "Paused: holds what a Then step hands it. Its own calls go ahead." } : o,
+              )
+            : holds
             ? runStates
             : runState !== "paused"
               ? runStates.filter((o) => o.value !== "paused")
@@ -110,7 +116,7 @@ export function SubscriptionRunState({
               ? holds
                 ? `${s.name} releases its held exchanges and starts processing again.`
                 : `${s.name} reads as running again. Its calls and runs never stopped for the pause.`
-              : `${s.name} keeps accepting work but holds every exchange until you resume it.`
+              : `${s.name} keeps accepting work but ${holding} until you resume it.`
           }
           confirmLabel={moving === "running" ? "Resume" : "Pause"}
           confirmDisabled={!canOperate}
@@ -140,10 +146,10 @@ export function SubscriptionRunState({
                 <strong className="font-medium text-ink-800">{s.name}</strong> stops being matched
                 and stops being scheduled. Anything that arrives for it while it is off is{" "}
                 <strong className="font-medium text-ink-800">not kept</strong>
-                {holds ? " - pause it instead to hold that work and release it later." : "."}
+                {holds && !stepsOnly ? " - pause it instead to hold that work and release it later." : "."}
               </>
             ) : moving === "paused" ? (
-              `${s.name} starts being matched and scheduled again, and holds every exchange until you resume it.`
+              `${s.name} starts being matched and scheduled again, and ${holding} until you resume it.`
             ) : (
               `${s.name} starts being matched and scheduled again.`
             )

@@ -85,7 +85,7 @@ describe("a subscription's running state", () => {
     await waitFor(() => expect(writes).toEqual(["pause", "on"]));
   });
 
-  it.each(["Receiving", "Aggregation", "ApiCall"])("offers no Paused where a pause holds nothing (%s)", async (type) => {
+  it.each(["Receiving", "Aggregation"])("offers no Paused where a pause holds nothing (%s)", async (type) => {
     const { handlers } = withPause(sub({ type }));
     renderApp("/subscriptions/10", { handlers: [...quiet, ...handlers] });
 
@@ -94,7 +94,7 @@ describe("a subscription's running state", () => {
   });
 
   it("says of one already paused there that nothing is held, and lets it be resumed", async () => {
-    const { handlers, writes } = withPause(sub({ type: "ApiCall", pausedOn: "2026-10-01T10:00:00Z" }));
+    const { handlers, writes } = withPause(sub({ type: "GatewayApiCall", pausedOn: "2026-10-01T10:00:00Z" }));
     const { user } = renderApp("/subscriptions/10", { handlers: [...quiet, ...handlers] });
 
     expect(await screen.findByRole("radio", { name: "Paused" })).toBeChecked();
@@ -105,6 +105,17 @@ describe("a subscription's running state", () => {
     expect(dialog.queryByText(/releases its held exchanges/)).toBeNull();
     await user.click(dialog.getByRole("button", { name: "Resume" }));
     await waitFor(() => expect(writes).toEqual(["pause:false"]));
+  });
+
+  it("says of one called by id that only what a Then step hands it is held", async () => {
+    const { handlers, writes } = withPause(sub({ type: "ApiCall" }));
+    const { user } = renderApp("/subscriptions/10", { handlers: [...quiet, ...handlers] });
+
+    await user.click(await screen.findByRole("radio", { name: "Paused" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Pause this subscription?" }));
+    expect(dialog.getByText(/holds what a Then step hands it, while its own calls go ahead/)).toBeVisible();
+    await user.click(dialog.getByRole("button", { name: "Pause" }));
+    await waitFor(() => expect(writes).toEqual(["pause"]));
   });
 
   it("offers the aggregation and Delete behind More actions", async () => {

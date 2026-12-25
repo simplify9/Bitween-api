@@ -22,7 +22,7 @@ import { CategoryField } from "./CategoryField";
 import { HealthPanel } from "./HealthPanel";
 import { ExpectTrafficPanel } from "./ExpectTrafficPanel";
 import { VersionsPanel } from "./VersionsPanel";
-import { pauseHolds } from "./pauseHolds";
+import { holdsStepsOnly, pauseHolds } from "./pauseHolds";
 
 /** Who can feed this subscription. Shared with the Trigger stage, which is the same question. */
 export function EntryPointsTable({ rows, empty }: { rows: EntryPoint[]; empty: ReactNode }) {
@@ -321,7 +321,9 @@ export function Overview({
             ? // The count goes on rising after the pause, so it is today's and not what paused it.
               `Paused automatically on ${formatDate(s.pausedOn!)} after repeated failed deliveries (${s.consecutiveFailures} in a row so far)`
             : `Paused since ${formatDate(s.pausedOn!)}`}
-          {pauseHolds(s.type)
+          {holdsStepsOnly(s.type)
+            ? ". Its own calls go ahead all the same; what a Then step hands it is held and released on resume."
+            : pauseHolds(s.type)
             ? " - what reaches it by content, a bus route or a Then step is held and released on resume."
             : ". Nothing is held: its calls and runs go ahead all the same. Resume to clear the pause."}
         </p>
