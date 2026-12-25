@@ -234,6 +234,10 @@ describe("the dashboard", () => {
     // Named from the subscription rows, which answer apart from it.
     expect(await latest.findByRole("link", { name: "Health page 1" })).toBeVisible();
     expect(latest.getByText("Request failed with status NotFound")).toBeVisible();
+    expect(latest.getByRole("link", { name: `Open exchange ${failure.id}` })).toHaveAttribute(
+      "href",
+      `/exchanges?ids=${failure.id}&open=${failure.id}`,
+    );
     expect(within(screen.getByText("Exchanges, last 24 hours").closest("a")!).getByText("loading…")).toBeVisible();
   });
 
@@ -322,6 +326,32 @@ describe("the dashboard", () => {
     expect(link("Exchanges, last 24 hours")).toBe("/exchanges?from=2026-10-09T15:00");
     expect(link("Success rate, 7 days")).toBe("/exchanges?status=success&from=2026-10-03T15:00");
     vi.useRealTimers();
+  });
+
+  it("lists a paused, failing subscription once and calls adapters by name", async () => {
+    renderApp("/dashboard", {
+      handlers: [
+        http.get(apiPath("/adapters/Catalog"), ({ request }) =>
+          HttpResponse.json(
+            new URL(request.url).searchParams.get("prefix") === "handlers"
+              ? [{ key: "NativeEmailMessageHandler", displayName: "Email message", native: true }]
+              : [],
+          ),
+        ),
+        ...dashboard(
+          [subscription(0, { failures: 2, paused: true })],
+          metricsHandlers(
+            overview({ slowestAdapters: [{ adapterId: "nativeemailmessagehandler", calls: 9, p95Ms: 20, failureRate: 0 }] }),
+          ),
+        ),
+      ],
+    });
+
+    const health = within((await screen.findByRole("heading", { name: "Subscription health" })).closest("section")!);
+    expect(await health.findByText("Paused")).toBeVisible();
+    expect(health.getAllByRole("link", { name: "Health page 1" })).toHaveLength(1);
+    expect(health.getByText("2 consecutive failures")).toBeVisible();
+    expect(await screen.findByRole("link", { name: "Email message" })).toBeVisible();
   });
 
 });
