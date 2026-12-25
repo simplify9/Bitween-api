@@ -17,8 +17,8 @@ import { Maximize2, Minus, Plus } from "lucide-react";
  * between them, and two copies of this would start disagreeing on the first edit.
  */
 
-/** Below this text stops being readable; above it nodes are bigger than they were drawn for. */
-const MIN_ZOOM = 0.35;
+/** Low enough for a large map to fit whole; above the maximum nodes are bigger than they were drawn for. */
+const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 1.5;
 /** One click of − or +. */
 const STEP = 1.2;
