@@ -24,7 +24,7 @@ function MicrosoftMark() {
 export const OIDC_RETURN_KEY = "bitween_oidc_return";
 
 export function LoginPage() {
-  const { session, signIn, signInWithMicrosoft } = useSession();
+  const { session, signIn, signInWithMicrosoft, ended } = useSession();
   const navigate = useNavigate();
   const location = useLocation();
   const state = location.state as { from?: string; email?: string; notice?: string } | null;
@@ -98,6 +98,12 @@ export function LoginPage() {
       {state?.notice && (
         <p role="status" className="mb-4 rounded-md border border-ok-200 bg-ok-50 px-3 py-2 text-sm text-ok-800">
           {state.notice}
+        </p>
+      )}
+
+      {ended && !state?.notice && (
+        <p role="status" className="mb-4 rounded-md border border-ink-200 bg-ink-50 px-3 py-2 text-sm text-ink-700">
+          {ended}
         </p>
       )}
 
