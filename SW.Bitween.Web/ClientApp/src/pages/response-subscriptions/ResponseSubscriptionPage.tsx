@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { Link, Navigate, useParams } from "react-router";
 import { api } from "../../api";
 import { keys } from "../../api/queryKeys";
 import { Checkbox, Field, TextInput } from "../../components/ui/forms";
@@ -9,6 +9,8 @@ import type { StudioGateway, StudioKind, StudioPartProps } from "../bus-gateways
 import { RouteStudio } from "../bus-gateways/studio/RouteStudio";
 import { PanelSection } from "../bus-gateways/studio/PanelSection";
 import { BLANK_ONLY_ROUTE, NO_ROUTES, onlyRouteOf } from "../bus-gateways/studio/single";
+import { subscriptionPath } from "../../lib/subscriptionPaths";
+import { useSubscriptionsCache } from "../../components/config/lookups";
 
 /** A response subscription as its canvas reads it: itself, as the one route of a stand-in gateway. */
 interface ResponseStudio extends StudioGateway {
@@ -30,6 +32,10 @@ interface ResponseSettings {
  * Create - started from a Then step on another page (`?return=`), Create goes back there with it picked.
  */
 export function ResponseSubscriptionPage() {
+  const id = Number(useParams().id);
+  const type = useSubscriptionsCache().data?.find((s) => s.id === id)?.type;
+  // A typed or stale address: another type's subscription has a page of its own.
+  if (type && type !== "Response") return <Navigate to={subscriptionPath(id)} replace />;
   return <RouteStudio kind={responseKind} />;
 }
 
@@ -157,7 +163,7 @@ const responseKind: StudioKind<ResponseStudio, ResponseSettings> = {
     save: async () => {},
   },
   deleteText:
-    "is deleted, with its history. Subscriptions whose Then steps hand it their response lose those steps.",
+    "is deleted, with its history. While a subscription's Then step still hands it a response, this is refused: remove that step first.",
   source: (g, informationTypes, edited) => {
     const typeId = g.id === 0 ? (edited?.settings?.informationTypeId ?? null) : g.informationTypeId;
     const type = informationTypes?.find((t) => t.id === typeId);
