@@ -7,7 +7,7 @@ A data source is a connection to a system outside Bitween, held open by a long-r
 | Broker | RabbitMQ (`bitween.bus.rabbitmq`), Amazon SQS (`bitween.bus.sqs`) | Feeding bus gateways from a customer's broker, and publishing deliveries to it. See [External brokers](external-brokers.md). |
 | Relational | PostgreSQL, MySQL, SQL Server, Oracle (`bitween.db.*`) | Reading rows into Bitween, and writing exchanges to tables or procedures. See [Databases](databases.md). |
 
-Data sources are managed on **Configuration → Data sources**. A new one asks for the provider's required settings and its port, since Bitween connects as soon as it is saved. The other settings start at their defaults and are on the next screen. Creating, changing and deleting data sources and their statements is in the [audit trail](security.md#audit-trail), without the connection settings.
+Data sources are managed on **Configuration → Data sources**. A new one asks for the provider's required settings and its port, since Bitween connects as soon as it is saved. The other settings start at their defaults and are on the next screen. Creating, changing and deleting data sources and their statements is in the [audit trail](security.md#audit-trail), without the connection settings, and a data source's page shows its History.
 
 ## Turning them on
 
