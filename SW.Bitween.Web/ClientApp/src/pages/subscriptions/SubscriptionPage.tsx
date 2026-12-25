@@ -713,6 +713,7 @@ function SubscriptionStudio() {
             scheduled={isReceiver || isAggregation}
             onNewChannel={(index) => leave(() => detour.newChannel(draft, notificationSlot(index)))}
             onEditChannel={(channelId) => leave(() => detour.openChannel(draft, channelId))}
+            onRestored={() => setLoaded(false)}
           />
         )
       ) : (
