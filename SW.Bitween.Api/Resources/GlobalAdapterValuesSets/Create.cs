@@ -41,6 +41,9 @@ public class Create(BitweenDbContext dbContext, RequestContext requestContext, I
             public Validate()
             {
                 RuleFor(i => i.Id).NotEmpty().MaximumLength(200).WithName("ID");
+                // A dot or a brace ends the {{globals.<id>.<key>}} reference early, so nothing could use the set.
+                RuleFor(i => i.Id).Matches(@"^[^.{}]*$").WithName("ID")
+                    .WithMessage("The ID can't contain dots or braces: nothing could refer to the set.");
                 RuleFor(i => i.Name).NotEmpty();
                 RuleFor(i => i.Values).NotNull();
             }

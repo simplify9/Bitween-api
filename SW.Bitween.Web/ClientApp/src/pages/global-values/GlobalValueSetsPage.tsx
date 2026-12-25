@@ -25,6 +25,9 @@ function CreateValueSetDialog({ onClose }: { onClose: () => void }) {
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
 
+  // What a {{globals.<id>.<value>}} reference can spell, which the ID is only for.
+  const badSlug = slug !== "" && !/^[a-z0-9-]+$/.test(slug);
+
   const create = useMutation({
     mutationFn: () => api.createValueSet({ id: slug, name, values: {} }),
     onSuccess: (set) => {
@@ -37,7 +40,7 @@ function CreateValueSetDialog({ onClose }: { onClose: () => void }) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    create.mutate();
+    if (!badSlug) create.mutate();
   };
 
   return (
@@ -46,6 +49,7 @@ function CreateValueSetDialog({ onClose }: { onClose: () => void }) {
         <Field label="Name" htmlFor="nvs-name">
           <TextInput
             id="nvs-name"
+            maxLength={200}
             required
             autoFocus
             value={name}
@@ -60,9 +64,11 @@ function CreateValueSetDialog({ onClose }: { onClose: () => void }) {
           label="ID"
           htmlFor="nvs-id"
           hint="Used inside adapter references: {{globals.<id>.<value>}}. Lowercase letters, digits and dashes; can't change later."
+          error={badSlug ? "Use only lowercase letters, digits and dashes." : undefined}
         >
           <TextInput
             id="nvs-id"
+            maxLength={200}
             required
             value={slug}
             onChange={(e) => {
@@ -76,7 +82,7 @@ function CreateValueSetDialog({ onClose }: { onClose: () => void }) {
         <FormError>{create.error?.message}</FormError>
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" busy={create.isPending || create.isSuccess}>
+          <Button type="submit" variant="primary" disabled={badSlug} busy={create.isPending || create.isSuccess}>
             Create value set
           </Button>
         </div>
@@ -184,8 +190,8 @@ export function GlobalValueSetsPage() {
           minWidth="min-w-120"
           onRowClick={(s) => navigate(`/global-values/${s.id}`)}
           columns={[
-            { header: "ID", cell: (s) => <code className="font-mono text-xs text-ink-700">{s.id}</code> },
-            { header: "Name", cell: (s) => <span className="font-medium text-ink-900">{s.name}</span> },
+            { header: "ID", wrap: true, cell: (s) => <code className="font-mono text-xs wrap-anywhere text-ink-700">{s.id}</code> },
+            { header: "Name", wrap: true, cell: (s) => <span className="font-medium wrap-anywhere text-ink-900">{s.name}</span> },
             {
               header: "Values",
               align: "right",

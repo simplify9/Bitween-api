@@ -59,6 +59,17 @@ public class GlobalValueReferenceTests(BitweenFixture fixture)
     }
 
     [Fact]
+    public void A_set_whose_id_no_reference_could_spell_is_not_created()
+    {
+        var validator = (FluentValidation.IValidator<GlobalAdapterValuesSetCreate>)System.Activator.CreateInstance(
+            typeof(Resources.GlobalAdapterValuesSets.Create)
+                .GetNestedType("Validate", System.Reflection.BindingFlags.NonPublic)!, true)!;
+
+        foreach (var id in new[] { "sap.prod", "sap{prod}" })
+            Assert.False(validator.Validate(new GlobalAdapterValuesSetCreate { Id = id, Name = id, Values = new Dictionary<string, string>() }).IsValid);
+    }
+
+    [Fact]
     public async Task A_set_a_subscription_references_is_not_deleted()
     {
         var setId = await CreateSetAsync();
