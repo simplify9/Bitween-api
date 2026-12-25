@@ -8,10 +8,10 @@ import { ConfirmDialog } from "../../components/ui/overlays";
 import { HighlightedDocument } from "../../components/ui/HighlightedDocument";
 import { CopyButton } from "../../components/ui/CopyButton";
 import { ExceptionBlock } from "../../components/ui/Exception";
-import { formatDateTime, duration, timeUntil } from "../../lib/dates";
+import { formatDateTime, duration } from "../../lib/dates";
 import { formatDocument } from "../../lib/documentPreview";
 import { useSubscriptionsCache } from "../../components/config/lookups";
-import { RetryDialog, type JourneyStage } from "./shared";
+import { RetryDialog, type JourneyStage, AutoRetryBadge, isHeldRetry } from "./shared";
 import { journeyStages } from "./journey";
 import { RetryChain } from "./RetryChain";
 import { ExchangeCurl } from "./ExchangeCurl";
@@ -341,9 +341,11 @@ export function ExchangeDrawer({ x }: { x: ExchangeRow }) {
             </p>
           ) : x.scheduledRetryOn ? (
             <>
-              <Badge tone="warn">Auto-retry {timeUntil(x.scheduledRetryOn)}</Badge>
+              <AutoRetryBadge on={x.scheduledRetryOn} />
               <span className="text-[13px] text-ink-500">
-                scheduled for {formatDateTime(x.scheduledRetryOn)}
+                {isHeldRetry(x.scheduledRetryOn)
+                  ? "until the subscription succeeds"
+                  : `scheduled for ${formatDateTime(x.scheduledRetryOn)}`}
               </span>
               {/* Ours to hurry along, not a partner's. */}
               {!partner && (

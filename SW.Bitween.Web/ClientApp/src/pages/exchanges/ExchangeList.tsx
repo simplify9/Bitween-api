@@ -6,11 +6,11 @@ import { Badge } from "../../components/ui/basics";
 import { ExceptionLine } from "../../components/ui/Exception";
 import { PromotedProps } from "../../components/config/shared";
 import { clickableRow, clickableRowClass } from "../../components/ui/clickableRow";
-import { duration, formatDateTime, timeAgo, timeUntil } from "../../lib/dates";
+import { duration, formatDateTime, timeAgo } from "../../lib/dates";
 import { hasRetryChain, retryTreeQuery } from "./retryTree";
 import { OurPageLink, useExchangeSource } from "./exchangeSource";
 import { journeyStages, journeySummary } from "./journey";
-import { JourneyStrip, StatusBadge, WarningBadge } from "./shared";
+import { JourneyStrip, StatusBadge, WarningBadge, AutoRetryBadge } from "./shared";
 import { ROUTING_TITLE, routeName } from "./routing";
 
 /**
@@ -93,7 +93,7 @@ export function ExchangeList({
           Retry
         </Badge>
       )}
-      {x.scheduledRetryOn && <Badge tone="warn">Auto-retry {timeUntil(x.scheduledRetryOn)}</Badge>}
+      {x.scheduledRetryOn && <AutoRetryBadge on={x.scheduledRetryOn} />}
       {x.aggregationXchangeId && <Badge tone="neutral">Aggregated</Badge>}
     </>
   );
@@ -250,6 +250,8 @@ export function ExchangeList({
                         >
                           {x.subscriptionName}
                         </OurPageLink>
+                      ) : x.subscriptionId != null ? (
+                        <span className="text-ink-500">{routeName(x)}</span>
                       ) : x.arrivalId ? (
                         <span className="text-ink-600" title={ROUTING_TITLE}>
                           Routing

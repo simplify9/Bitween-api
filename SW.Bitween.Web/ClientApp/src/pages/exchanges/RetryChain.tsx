@@ -4,8 +4,8 @@ import { type RetryTree, type RetryTreeNode } from "../../api";
 import { Badge } from "../../components/ui/basics";
 import { PromotedProps } from "../../components/config/shared";
 import { namesSomething } from "../../components/config/subscriptionLabels";
-import { timeAgo, timeUntil } from "../../lib/dates";
-import { StatusBadge } from "./shared";
+import { timeAgo } from "../../lib/dates";
+import { StatusBadge, AutoRetryBadge } from "./shared";
 import { retryTreeQuery } from "./retryTree";
 import { useExchangeSource } from "./exchangeSource";
 
@@ -85,9 +85,7 @@ function Attempt({
           </Badge>
         )}
         {node.scheduledRetryOn && (
-          <Badge tone="warn" title={`An auto-retry is scheduled for this attempt`}>
-            Auto-retry {timeUntil(node.scheduledRetryOn)}
-          </Badge>
+          <AutoRetryBadge on={node.scheduledRetryOn} title="An auto-retry is scheduled for this attempt" />
         )}
         <span className="text-[13px] text-ink-500" title={node.startedOn}>
           {timeAgo(node.startedOn)}

@@ -723,3 +723,26 @@ describe("the exchanges list", () => {
     });
   });
 });
+
+describe("a flat list's row", () => {
+  const open = (row: object) =>
+    renderApp("/exchanges?flat=1&ids=" + exchange(1).id, {
+      handlers: [
+        http.get(apiPath("/xchanges"), () => HttpResponse.json({ result: [{ ...exchange(1), ...row }], totalCount: 1 })),
+        http.get(apiPath("/arrivals/:id"), () => new HttpResponse(null, { status: 404 })),
+        ...filterOptions,
+      ],
+    });
+
+  it("says Held for a retry that is waiting for the subscription to succeed", async () => {
+    open({ scheduledRetryOn: "9999-12-31T00:00:00Z" });
+    expect((await screen.findAllByText("Held"))[0]).toBeVisible();
+    expect(screen.queryByText(/Auto-retry in/)).not.toBeInTheDocument();
+  });
+
+  it("says a deleted subscription was deleted, not Routing", async () => {
+    open({ subscriptionId: 171, subscriptionName: null, arrivalId: "a".repeat(32) });
+    expect((await screen.findAllByText("Deleted subscription #171"))[0]).toBeVisible();
+    expect(screen.queryByText("Routing")).not.toBeInTheDocument();
+  });
+});

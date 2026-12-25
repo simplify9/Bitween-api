@@ -7,6 +7,7 @@ import { namesSomething } from "../../components/config/subscriptionLabels";
 import { Checkbox } from "../../components/ui/forms";
 import { Dialog } from "../../components/ui/overlays";
 import { STATUS_LABELS, journeyStages } from "./journey";
+import { timeUntil } from "../../lib/dates";
 
 export function StatusBadge({ status }: { status: ExchangeStatus }) {
   const tone =
@@ -18,6 +19,21 @@ export function StatusBadge({ status }: { status: ExchangeStatus }) {
           ? ("warn" as const)
           : ("neutral" as const);
   return <Badge tone={tone}>{STATUS_LABELS[status]}</Badge>;
+}
+
+/** A retry a group holds is stored as due in the year 9999 (`DelayedRetry.HeldOn`): no time to count down to. */
+export const isHeldRetry = (on: string) => new Date(on).getUTCFullYear() >= 9999;
+
+export function AutoRetryBadge({ on, title }: { on: string; title?: string }) {
+  return isHeldRetry(on) ? (
+    <Badge tone="warn" title="Its retry is held until the subscription succeeds">
+      Held
+    </Badge>
+  ) : (
+    <Badge tone="warn" title={title}>
+      Auto-retry {timeUntil(on)}
+    </Badge>
+  );
 }
 
 /**
