@@ -360,7 +360,7 @@ export function KeyValueEditor({
                       onChange={(e) => update(i, { key: e.target.value })}
                       aria-label={`${keyLabel} ${i + 1}`}
                       title={row.key || undefined}
-                      className={`${cellInput} min-w-24 font-medium`}
+                      className={`${cellInput} min-w-20 font-medium`}
                     />
                     {i === 0 && reorderable?.first && (
                       <span
