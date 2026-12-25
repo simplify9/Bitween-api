@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, within, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
@@ -122,4 +122,22 @@ describe("an exchange's document", () => {
     expect(asked).toBe(1);
     server.events.removeAllListeners();
   });
+
+  it("says a document couldn't be read, rather than showing the error as the document", async () => {
+    const { user } = openExchanges();
+    let broken = true;
+    server.use(
+      http.get(apiPath("/bitweendocs"), () =>
+        broken ? new HttpResponse("boom", { status: 500 }) : HttpResponse.json({ key: "out-1", data: "{}" }),
+      ),
+    );
+
+    // Asked a few times before it gives up.
+    const alert = await screen.findByRole("alert", {}, { timeout: 12_000 });
+    expect(alert).toHaveTextContent("Couldn't read this document.");
+    broken = false;
+    await user.click(within(alert).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(document.querySelector(".doc-hl-dark")).toBeInTheDocument());
+  }, 20_000);
+
 });
