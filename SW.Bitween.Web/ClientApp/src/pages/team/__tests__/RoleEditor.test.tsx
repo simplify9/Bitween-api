@@ -232,3 +232,13 @@ describe("deleting a role", () => {
     expect(askedAfter).toBe(0);
   });
 });
+
+describe("the roles list", () => {
+  it("is searched by name", async () => {
+    const custom = role(5, "Night shift", ["partners.view"]);
+    const { user } = renderApp("/team/roles", { handlers: roles(custom).handlers });
+    await user.type(await screen.findByRole("searchbox", { name: "Search roles" }, { timeout: 5000 }), "night");
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Administrator" })).not.toBeInTheDocument());
+    expect(screen.getByRole("heading", { name: "Night shift" })).toBeVisible();
+  });
+});
