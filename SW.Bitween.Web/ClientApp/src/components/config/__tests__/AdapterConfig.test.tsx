@@ -318,10 +318,12 @@ it("asks for a stored secret again once the address changes", async () => {
     json("/partners", { result: [], totalCount: 0 }),
     json("/connections", { result: [], totalCount: 0 }),
   );
-  const Form = () => {
-    const [properties, setProperties] = useState<Record<string, string>>({ Url: "http://a", LoginPassword: "__private__" });
+  const stored: Record<string, string> = { Url: "http://a", LoginPassword: "__private__" };
+  const Form = ({ changed = stored }) => {
+    const [properties, setProperties] = useState<Record<string, string>>(changed);
     return (
       <AdapterConfig
+        saved={stored}
         kind="handler"
         adapterId="NativeHttpHandler"
         properties={properties}
@@ -330,12 +332,17 @@ it("asks for a stored secret again once the address changes", async () => {
       />
     );
   };
-  render(
+  const form = (changed?: Record<string, string>) => (
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <Form />
-    </QueryClientProvider>,
+      <Form changed={changed} />
+    </QueryClientProvider>
   );
+  // Opened again with the change already made, on another stage and back, it still says so.
+  const { unmount } = render(form({ ...stored, Url: "http://b" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Enter LoginPassword again.");
+  unmount();
 
+  render(form());
   const url = await screen.findByRole("textbox", { name: /Url/i });
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   await userEvent.type(url, "b");

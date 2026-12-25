@@ -465,10 +465,13 @@ export function SubscriptionBody({
 /** The validator: checks a call before anything is delivered, and refuses it with its reasons. */
 export function ValidationBody({
   draft,
+  saved,
   onChange,
   disabled,
 }: {
   draft: SubscriptionDraft;
+  /** As stored, for the secrets a change would lose. */
+  saved?: SubscriptionDraft;
   onChange: (patch: Partial<SubscriptionDraft>) => void;
   disabled: boolean;
 }) {
@@ -477,6 +480,7 @@ export function ValidationBody({
       kind="validator"
       adapterId={draft.validatorId}
       properties={draft.validatorProperties}
+      saved={saved?.validatorProperties}
       // A pinned version belongs to the adapter it was made on, so choosing another clears it.
       onChange={(validatorId, validatorProperties) =>
         onChange({ validatorId, validatorProperties, ...(validatorId !== draft.validatorId && { validatorVersion: null }) })
@@ -489,11 +493,14 @@ export function ValidationBody({
 
 export function TransformationBody({
   draft,
+  saved,
   onChange,
   disabled,
   mapperEditorHref,
 }: {
   draft: SubscriptionDraft;
+  /** As stored, for the secrets a change would lose. */
+  saved?: SubscriptionDraft;
   onChange: (patch: Partial<SubscriptionDraft>) => void;
   disabled: boolean;
   mapperEditorHref?: string | null;
@@ -503,6 +510,7 @@ export function TransformationBody({
       kind="mapper"
       adapterId={draft.mapperId}
       properties={draft.mapperProperties}
+      saved={saved?.mapperProperties}
       onChange={(mapperId, mapperProperties) =>
         onChange({ mapperId, mapperProperties, ...(mapperId !== draft.mapperId && { mapperVersion: null }) })
       }
@@ -515,11 +523,14 @@ export function TransformationBody({
 
 export function DeliveryBody({
   draft,
+  saved,
   onChange,
   disabled,
   sourceValues,
 }: {
   draft: SubscriptionDraft;
+  /** As stored, for the secrets a change would lose. */
+  saved?: SubscriptionDraft;
   onChange: (patch: Partial<SubscriptionDraft>) => void;
   disabled: boolean;
   /** Set on a hop whose handler can read the delivered document. */
@@ -530,6 +541,7 @@ export function DeliveryBody({
       kind="handler"
       adapterId={draft.handlerId}
       properties={draft.handlerProperties}
+      saved={saved?.handlerProperties}
       onChange={(handlerId, handlerProperties) =>
         onChange({ handlerId, handlerProperties, ...(handlerId !== draft.handlerId && { handlerVersion: null }) })
       }
