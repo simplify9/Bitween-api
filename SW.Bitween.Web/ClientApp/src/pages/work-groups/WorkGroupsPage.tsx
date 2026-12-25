@@ -161,7 +161,7 @@ export function WorkGroupsPage() {
             />
           }
           columns={[
-            { header: "Name", cell: (g) => <span className="font-medium text-ink-900">{g.name}</span> },
+            { header: "Name", wrap: true, cell: (g) => <span className="font-medium text-ink-900">{g.name}</span> },
             {
               // The queue rather than the bare bus message name: nothing stops two groups
               // sharing both a name and a bus message name, and then neither column tells

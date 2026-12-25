@@ -7,7 +7,7 @@ import { Field, TextInput } from "../ui/forms";
 import { ConfirmDialog, Dialog } from "../ui/overlays";
 import { suggestSlug } from "../../lib/identifiers";
 import { keys } from "../../api/queryKeys";
-import { workGroupDraftOf, useQueuedMessages, renamesQueues } from "./workGroupDraft";
+import { workGroupDraftOf, workGroupFaults, useQueuedMessages, renamesQueues } from "./workGroupDraft";
 
 /**
  * A work group's editable settings, as one component.
@@ -32,7 +32,10 @@ export function WorkGroupFields({
   /** The page edits the name in its own title; a dialog has to ask for it. */
   showName = false,
   idPrefix = "wg",
+  saved,
 }: {
+  /** What the group has now, when it exists. */
+  saved?: WorkGroupDraft;
   draft: WorkGroupDraft;
   onChange: (draft: WorkGroupDraft) => void;
   canEdit: boolean;
@@ -42,6 +45,9 @@ export function WorkGroupFields({
   const [busNameTouched, setBusNameTouched] = useState(false);
   const set = <K extends keyof WorkGroupDraft>(key: K, value: WorkGroupDraft[K]) =>
     onChange({ ...draft, [key]: value });
+  const faults = workGroupFaults(draft, saved);
+  // Empty is NaN in the draft, so it can be typed over and is refused rather than replaced.
+  const shown = (n: number) => (Number.isNaN(n) ? "" : n);
 
   return (
     <div className="space-y-4">
@@ -69,7 +75,8 @@ export function WorkGroupFields({
         <Field
           label="Bus message name"
           htmlFor={`${idPrefix}-busname`}
-          hint="Combined with the group's id to form its queue name. No spaces."
+          hint="Combined with the group's id to form its queue name. Lowercase, no spaces."
+          error={faults.busMessageName}
         >
           <TextInput
             id={`${idPrefix}-busname`}
@@ -77,49 +84,65 @@ export function WorkGroupFields({
             disabled={!canEdit}
             className="font-mono"
             placeholder="priority-lane"
+            maxLength={100}
             onChange={(e) => {
               setBusNameTouched(true);
-              set("busMessageName", e.target.value.toLowerCase().replace(/\s+/g, ""));
+              set("busMessageName", e.target.value.toLowerCase());
             }}
           />
         </Field>
       </div>
       <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Prefetch" htmlFor={`${idPrefix}-prefetch`} hint="Messages pulled per consumer at once.">
+        <Field
+          label="Prefetch"
+          htmlFor={`${idPrefix}-prefetch`}
+          hint="Messages pulled per consumer at once."
+          error={faults.prefetch}
+        >
           <TextInput
             id={`${idPrefix}-prefetch`}
             type="number"
             min={1}
-            value={draft.prefetch}
+            max={65535}
+            value={shown(draft.prefetch)}
             disabled={!canEdit}
-            onChange={(e) => set("prefetch", Math.max(1, Number(e.target.value)))}
+            onChange={(e) => set("prefetch", e.target.value === "" ? NaN : Number(e.target.value))}
           />
         </Field>
         <Field
           label="Parallel exchanges"
           htmlFor={`${idPrefix}-concurrency`}
-          hint="Run at once on each node, up to the prefetch. 1 keeps their order and limits a partner to one call at a time per node. Empty takes the prefetch."
+          hint={
+            draft.concurrency !== null && draft.concurrency > draft.prefetch
+              ? `Only ${draft.prefetch} run at once on each node: the prefetch caps it.`
+              : "Run at once on each node, up to the prefetch. 1 keeps their order and limits a partner to one call at a time per node. Empty takes the prefetch."
+          }
+          error={faults.concurrency}
         >
           <TextInput
             id={`${idPrefix}-concurrency`}
             type="number"
             min={1}
-            value={draft.concurrency ?? ""}
-            placeholder={`${draft.prefetch}`}
+            max={65535}
+            value={draft.concurrency === null ? "" : shown(draft.concurrency)}
+            placeholder={`${shown(draft.prefetch)}`}
             disabled={!canEdit}
-            onChange={(e) =>
-              set("concurrency", e.target.value === "" ? null : Math.max(1, Number(e.target.value)))
-            }
+            onChange={(e) => set("concurrency", e.target.value === "" ? null : Number(e.target.value))}
           />
         </Field>
-        <Field label="Priority" htmlFor={`${idPrefix}-priority`} hint="Higher runs before lower.">
+        <Field
+          label="Priority"
+          htmlFor={`${idPrefix}-priority`}
+          hint="Higher runs before lower."
+          error={faults.priority}
+        >
           <TextInput
             id={`${idPrefix}-priority`}
             type="number"
             min={0}
-            value={draft.priority}
+            value={shown(draft.priority)}
             disabled={!canEdit}
-            onChange={(e) => set("priority", Math.max(0, Number(e.target.value)))}
+            onChange={(e) => set("priority", e.target.value === "" ? NaN : Number(e.target.value))}
           />
         </Field>
       </div>
@@ -222,6 +245,8 @@ export function WorkGroupDialog({
     },
   });
 
+  const saved = existing.data ? workGroupDraftOf(existing.data) : undefined;
+
   const renaming =
     groupId !== null && !!existing.data && !!draft && renamesQueues(existing.data.busMessageName, draft.busMessageName);
 
@@ -241,7 +266,14 @@ export function WorkGroupDialog({
           <p className="text-[13px] text-ink-500">
             Gives its own queue, priority and prefetch to whatever subscriptions you assign to it.
           </p>
-          <WorkGroupFields draft={draft} onChange={setDraft} canEdit={canEdit} showName idPrefix="wgd" />
+          <WorkGroupFields
+            draft={draft}
+            saved={saved}
+            onChange={setDraft}
+            canEdit={canEdit}
+            showName
+            idPrefix="wgd"
+          />
           <FormError>{save.error?.message}</FormError>
           <div className="flex items-center justify-end gap-3">
             {missing.length > 0 && (
@@ -251,7 +283,7 @@ export function WorkGroupDialog({
             <Button
               variant="primary"
               busy={save.isPending}
-              disabled={missing.length > 0}
+              disabled={missing.length > 0 || Object.keys(workGroupFaults(draft, saved)).length > 0}
               onClick={() => (renaming ? setConfirmingRename(true) : save.mutate())}
             >
               {groupId === null ? "Create work group" : "Save changes"}
