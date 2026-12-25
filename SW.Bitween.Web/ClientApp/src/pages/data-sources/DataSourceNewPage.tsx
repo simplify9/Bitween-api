@@ -17,7 +17,9 @@ import { SettingHint } from "../../components/config/SettingsSections";
  * The connection settings depend on the provider - RabbitMQ wants a virtual host, SQS wants a
  * region - so they appear once it is chosen. Only the required ones are asked here: a data source
  * created without them sat on its page with a red error and twenty fields, none of which said
- * which to fill in first. The rest keep their defaults and are on the next screen.
+ * which to fill in first. The rest keep their defaults and are on the next screen, but for the
+ * port: Bitween connects as soon as this is saved, so a server on another port than the usual one
+ * would have its password sent to whatever listens there.
  *
  * Which providers exist, and what each one starts with, comes from the adapters themselves.
  */
@@ -55,7 +57,7 @@ export function DataSourceNewPage() {
       setError(e instanceof ApiRequestError ? e.message : "Could not create this data source."),
   });
 
-  const required = provider?.settings.filter((s) => s.required) ?? [];
+  const asked = provider?.settings.filter((s) => s.required || s.name.toLowerCase() === "port") ?? [];
   const valueOf = (setting: string) =>
     typed[provider?.adapterId ?? ""]?.[setting] ?? provider?.settings.find((s) => s.name === setting)?.default ?? "";
   const setValue = (setting: string, value: string) =>
@@ -68,7 +70,7 @@ export function DataSourceNewPage() {
       message: "Give the data source a name, e.g. Acme's RabbitMQ.",
       focus: "ds-name",
     },
-    ...required.map((s) => ({
+    ...asked.map((s) => ({
       field: `setting:${s.name}`,
       failing: !valueOf(s.name).trim(),
       needs: s.name,
@@ -135,12 +137,12 @@ export function DataSourceNewPage() {
           />
         </Field>
 
-        {required.length > 0 && (
+        {asked.length > 0 && (
           <div className="flex flex-col gap-4 border-t border-ink-100 pt-4">
             <p className="text-[13px] text-ink-600">
               What {provider.label} needs to connect. Everything else starts at its default, on the next screen.
             </p>
-            {required.map((s) => (
+            {asked.map((s) => (
               <Field
                 key={`${provider.adapterId}-${s.name}`}
                 label={settingLabel(s.name)}
