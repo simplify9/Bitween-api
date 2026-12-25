@@ -240,7 +240,7 @@ export interface ApiClient {
   inviteUser(id: string): Promise<InviteResult>;
   /** Sets someone else's password, for when they can't reset it themselves. */
   setUserPassword(id: string, password: string): Promise<void>;
-  updateUserRoles(id: string, roleIds: string[]): Promise<User>;
+  updateUserRoles(id: string, roleIds: string[]): Promise<void>;
   /** The other partners a partner's person also works for, with their role at each. */
   listUserPartnerAccess(id: string): Promise<UserPartnerAccess[]>;
   /** Adds another partner they work for, or changes their role there. */

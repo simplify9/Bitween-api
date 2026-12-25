@@ -204,7 +204,11 @@ describe("changing your own role", () => {
       });
     });
     const catalog = http.get(apiPath("/permissions"), () => HttpResponse.json([]));
-    const { user, router } = renderApp(`/team/members/${ADMIN.id}`, { handlers: [profile, catalog, ...handlers] });
+    // The server refuses the member's record to someone who just gave up seeing members.
+    const refused = http.get(apiPath(`/accounts/${ADMIN.id}`), () =>
+      sent.setRoles.length > 0 ? new HttpResponse(null, { status: 403 }) : undefined,
+    );
+    const { user, router } = renderApp(`/team/members/${ADMIN.id}`, { handlers: [profile, catalog, refused, ...handlers] });
 
     const panel = within(await screen.findByRole("dialog", { name: "Member details" }, { timeout: 5000 }));
     await user.click(await panel.findByRole("radio", { name: /^Viewer/ }));
