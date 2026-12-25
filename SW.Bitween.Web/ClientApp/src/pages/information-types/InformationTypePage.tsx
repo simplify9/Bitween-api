@@ -240,10 +240,15 @@ export function InformationTypePage() {
         <UnsavedBar
           busy={save.isPending}
           error={refused.rest || undefined}
-          // Only what the server would take and should not have; its own refusals it says itself.
+          // Only what the server would take and should not have; its own refusals it says itself. A type
+          // already saved that way is not stopped from changing something else.
           blocked={stillNeeds(
             draft
-              ? informationTypeMissing(draft).filter((m) => m.startsWith("a bus message") || m === "a usable schema")
+              ? informationTypeMissing(draft).filter(
+                  (m) =>
+                    (m.startsWith("a bus message") || m === "a usable schema") &&
+                    !informationTypeMissing(informationTypeDraftOf(t)).includes(m),
+                )
               : [],
           )}
           onSave={() =>
