@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { api, ApiRequestError } from "../../api";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { FormatButton } from "../../components/ui/FormatButton";
@@ -8,8 +8,9 @@ import { Button, FormError, ProblemText } from "../../components/ui/basics";
 import { Field } from "../../components/ui/forms";
 import { SearchSelect } from "../../components/ui/SearchSelect";
 import { useSubscriptionsCache } from "../../components/config/lookups";
-import { keys } from "../../api/queryKeys";
 import { payloadProblem } from "../../lib/payloadCheck";
+import { useLeaveGuard } from "../../lib/useLeaveGuard";
+import { useInformationTypeChoices } from "./useNames";
 
 /**
  * Manually inject a payload - useful for testing a pipeline without waiting
@@ -31,8 +32,7 @@ export function ExchangeNewPage() {
   const [error, setError] = useState<string | null>(null);
 
   const subscriptions = useSubscriptionsCache().data ?? [];
-  const infoTypes =
-    useQuery({ queryKey: keys.informationTypes.list, queryFn: () => api.listInformationTypes() }).data ?? [];
+  const infoTypes = useInformationTypeChoices() ?? [];
 
   // The format the payload has to be in: the information type's, picked directly or behind the
   // subscription chosen.
@@ -42,6 +42,7 @@ export function ExchangeNewPage() {
       : (subscriptions.find((s) => String(s.id) === subscriptionId)?.informationTypeId ?? null);
   const expectedFormat = infoTypes.find((t) => t.id === expectedTypeId)?.format ?? null;
   const problem = payloadProblem(data, expectedFormat);
+  const { leave, dialog: leaveDialog } = useLeaveGuard(!!data.trim());
 
   const create = useMutation({
     mutationFn: () =>
@@ -52,11 +53,26 @@ export function ExchangeNewPage() {
         data,
       }),
     // To what came in, opened, with every exchange it led to under it.
-    onSuccess: ({ arrivalId }) => navigate(`/exchanges?group=arrival&arrivalId=${encodeURIComponent(arrivalId)}`, { replace: true }),
-    onError: (e) => setError(e instanceof ApiRequestError ? e.message : "It could not be sent in."),
+    onSuccess: ({ arrivalId }) =>
+      leave(() => navigate(`/exchanges?group=arrival&arrivalId=${encodeURIComponent(arrivalId)}`, { replace: true })),
+    onError: (e) => {
+      // About what was sent, and shown whatever was typed while it was on its way.
+      setComplainedAbout(latest.current);
+      setError(e instanceof ApiRequestError ? e.message : "It could not be sent in.");
+    },
   });
 
+  // What "Pick the..." asked for has been given, or the form changed under a refusal.
+  const [complainedAbout, setComplainedAbout] = useState("");
+  const form = JSON.stringify([target, subscriptionId, informationTypeId, data]);
+  const latest = useRef(form);
+  useEffect(() => {
+    latest.current = form;
+  }, [form]);
+  if (error && complainedAbout !== form) setError(null);
+
   const submit = () => {
+    setComplainedAbout(form);
     setError(null);
     if (target === "subscription" && !subscriptionId) return setError("Pick the subscription to run.");
     if (target === "informationType" && !informationTypeId)
@@ -68,6 +84,7 @@ export function ExchangeNewPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
+      {leaveDialog}
       <PageHeader
         title="Send in"
         description="Send a document into Bitween by hand. It arrives like real traffic: routed, delivered, and listed on Exchanges as one arrival."
@@ -106,7 +123,9 @@ export function ExchangeNewPage() {
               value={subscriptionId}
               onChange={setSubscriptionId}
               placeholder="Pick a subscription…"
-              options={subscriptions.map((i) => ({ value: String(i.id), label: i.name }))}
+              options={subscriptions
+                .map((i) => ({ value: String(i.id), label: i.name }))
+                .sort((a, b) => a.label.localeCompare(b.label))}
             />
           </Field>
         ) : (
@@ -155,7 +174,7 @@ export function ExchangeNewPage() {
         <FormError>{error}</FormError>
 
         <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => navigate("/exchanges", { replace: true })}>
+          <Button variant="ghost" onClick={() => leave(() => navigate("/exchanges", { replace: true }))}>
             Cancel
           </Button>
           <Button variant="primary" busy={create.isPending} onClick={submit} disabled={!!problem}>

@@ -1669,7 +1669,7 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
             var subscription = await BitweenCache.SubscriptionByIdAsync(subscriptionId);
             if (subscription.PausedOn != null && !rehearsing)
             {
-                await CreateOnHoldXchange(subscription, inputFile, arrivalId: xchange.ArrivalId);
+                await CreateOnHoldXchange(subscription, inputFile, correlationId: xchange.CorrelationId, arrivalId: xchange.ArrivalId);
             }
             else
             {
@@ -1703,7 +1703,7 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
             var source = await SourceFor(subscription);
             if (subscription.PausedOn != null && !rehearsing)
             {
-                await CreateOnHoldXchange(subscription, inputFile, partnerId: hit.PartnerId, source: source,
+                await CreateOnHoldXchange(subscription, inputFile, partnerId: hit.PartnerId, correlationId: xchange.CorrelationId, source: source,
                     arrivalId: xchange.ArrivalId, routeId: hit.RouteId);
             }
             else
@@ -1986,7 +1986,10 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
     {
         var subscription = await BitweenCache.SubscriptionByIdAsync(message.Id);
 
-        if (subscription == null || subscription.Inactive || subscription.PausedOn != null) return;
+        // Whether it still runs is asked of the database: the cached copy can be the paused one from
+        // before, and going by it left everything on hold with nothing to release it later.
+        if (subscription == null || !await dbContext.Set<Subscription>()
+                .AnyAsync(s => s.Id == message.Id && !s.Inactive && s.PausedOn == null)) return;
 
         // In batches, each committed on its own. Loading the whole backlog - payloads and all - and
         // committing it in one go could run a pod out of memory on a long pause, and a failure

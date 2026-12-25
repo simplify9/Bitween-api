@@ -8,10 +8,10 @@ import { ConfirmDialog } from "../../components/ui/overlays";
 import { HighlightedDocument } from "../../components/ui/HighlightedDocument";
 import { CopyButton } from "../../components/ui/CopyButton";
 import { ExceptionBlock } from "../../components/ui/Exception";
-import { formatDateTime, duration, timeUntil } from "../../lib/dates";
+import { formatDateTime, duration } from "../../lib/dates";
 import { formatDocument } from "../../lib/documentPreview";
 import { useSubscriptionsCache } from "../../components/config/lookups";
-import { RetryDialog, type JourneyStage } from "./shared";
+import { RetryDialog, type JourneyStage, AutoRetryBadge, isHeldRetry } from "./shared";
 import { journeyStages } from "./journey";
 import { RetryChain } from "./RetryChain";
 import { ExchangeCurl } from "./ExchangeCurl";
@@ -81,6 +81,7 @@ function DocumentPreview({
   loading,
   errored,
   errorMessage,
+  onRetry,
 }: {
   name: string;
   size: number;
@@ -92,6 +93,8 @@ function DocumentPreview({
    * already deleted, which is expected rather than a fault and says so.
    */
   errorMessage?: string | null;
+  /** Absent where asking again can't help. */
+  onRetry?: () => void;
 }) {
   const [raw, setRaw] = useState(false);
 
@@ -100,11 +103,7 @@ function DocumentPreview({
   const head = clipped ? full.slice(0, MAX_PREVIEW_CHARS) : full;
   const formatted = useMemo(() => (clipped ? null : formatDocument(head)), [clipped, head]);
 
-  const body = loading
-    ? "Loading…"
-    : errored
-      ? (errorMessage ?? "Failed to load this document.")
-      : ((raw ? null : formatted) ?? head);
+  const body = loading ? "Loading…" : ((raw ? null : formatted) ?? head);
 
   // Some records store a size of 0, which reads as a lie sitting next to four
   // kilobytes of visible payload. Once the document is here, measure it.
@@ -154,12 +153,27 @@ function DocumentPreview({
           gets no colour, which is the point of asking for it; so does a payload that
           would not parse, where colouring the parts a grammar still recognises would
           dress up the very document someone opened this drawer to find fault with. */}
-      <HighlightedDocument
-        text={body}
-        format={!raw && formatted !== null ? undefined : null}
-        onInk
-        className="max-h-96 overflow-y-auto px-3 py-2.5 text-[11px] leading-relaxed wrap-anywhere text-ink-100"
-      />
+      {errored && !loading ? (
+        // Set apart from the document itself: a server's error text must not read as its content.
+        <div role="alert" className="space-y-2 px-3 py-2.5 text-xs text-ink-100">
+          {onRetry && <p className="font-medium">Couldn't read this document.</p>}
+          <p className="max-h-40 overflow-y-auto text-ink-300 wrap-anywhere">
+            {errorMessage ?? "Failed to load this document."}
+          </p>
+          {onRetry && (
+            <Button size="sm" onClick={onRetry}>
+              Try again
+            </Button>
+          )}
+        </div>
+      ) : (
+        <HighlightedDocument
+          text={body}
+          format={!raw && formatted !== null ? undefined : null}
+          onInk
+          className="max-h-96 overflow-y-auto px-3 py-2.5 text-[11px] leading-relaxed wrap-anywhere text-ink-100"
+        />
+      )}
       {clipped && (
         <p className="border-t border-white/10 px-3 py-1.5 text-[11px] text-ink-400">
           Showing the first 256 KB - download the document to read the rest.
@@ -206,6 +220,7 @@ export function ExchangeDrawer({ x }: { x: ExchangeRow }) {
     isLoading: activeLoading,
     isError: activeErrored,
     error: activeError,
+    refetch: reread,
   } = useQuery({
     queryKey: keys.exchanges.document(activeKey),
     queryFn: () => source.readDocument(activeKey!),
@@ -219,6 +234,11 @@ export function ExchangeDrawer({ x }: { x: ExchangeRow }) {
   // for at all when the row says there is a chain to read.
   const { data: chain } = useQuery({ ...retryTreeQuery(x.id, source), enabled: hasRetryChain(x) });
   const newest = chain ? newestAttempt(chain, x.id) : null;
+  // The list's id filter reaches an id's own retries and roll-up only, not the attempts before it
+  // or further down: the family is named in full, up to the newest of a very long chain, which would
+  // make an address the server refuses.
+  const attempts = chain?.attempts.slice(-150).map((a) => a.id) ?? [];
+  const family = [...new Set([x.id, ...attempts, x.aggregationXchangeId ?? x.id])];
 
   const [confirming, setConfirming] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -310,6 +330,9 @@ export function ExchangeDrawer({ x }: { x: ExchangeRow }) {
           loading={activeLoading}
           errored={activeErrored}
           errorMessage={activeError instanceof ApiRequestError ? activeError.message : null}
+          onRetry={
+            activeError instanceof ApiRequestError && GONE_FOR_GOOD.has(activeError.code) ? undefined : () => void reread()
+          }
         />
       )}
 
@@ -341,9 +364,11 @@ export function ExchangeDrawer({ x }: { x: ExchangeRow }) {
             </p>
           ) : x.scheduledRetryOn ? (
             <>
-              <Badge tone="warn">Auto-retry {timeUntil(x.scheduledRetryOn)}</Badge>
+              <AutoRetryBadge on={x.scheduledRetryOn} />
               <span className="text-[13px] text-ink-500">
-                scheduled for {formatDateTime(x.scheduledRetryOn)}
+                {isHeldRetry(x.scheduledRetryOn)
+                  ? "until the subscription succeeds"
+                  : `scheduled for ${formatDateTime(x.scheduledRetryOn)}`}
               </span>
               {/* Ours to hurry along, not a partner's. */}
               {!partner && (
@@ -437,7 +462,7 @@ export function ExchangeDrawer({ x }: { x: ExchangeRow }) {
         {x.arrivalId && !partner && <ArrivalMeta arrivalId={x.arrivalId} listPath={listPath} />}
         <MetaItem label="Related">
           <Link
-            to={`${listPath}?ids=${encodeURIComponent(x.id)}`}
+            to={`${listPath}?ids=${encodeURIComponent(family.join(","))}`}
             className="text-[13px] font-medium text-ink-700 hover:link"
           >
             {partner ? "Its retries" : <>Retries &amp; aggregation family</>}

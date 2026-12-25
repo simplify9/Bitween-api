@@ -51,4 +51,35 @@ public class UnpauseTests(BitweenFixture fixture)
         Assert.False(await checkDb.Set<OnHoldXchange>().AnyAsync(x => x.SubscriptionId == subscriptionId));
         Assert.Equal(held, await checkDb.Set<Xchange>().CountAsync(x => x.SubscriptionId == subscriptionId));
     }
+
+    /// <summary>
+    /// The message that a subscription was resumed can arrive before this node has dropped its cached,
+    /// still paused copy.
+    /// </summary>
+    [Fact]
+    public async Task What_was_held_is_released_though_the_cached_copy_is_still_paused()
+    {
+        await using var scope = fixture.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+        var cache = scope.ServiceProvider.GetRequiredService<IInfolinkCache>();
+        var document = new Document(null, $"Unpause {Guid.NewGuid():N}", DocumentFormat.Json);
+        db.Add(document);
+        await db.SaveChangesAsync();
+        var subscription = new Subscription($"Unpause {Guid.NewGuid():N}", document.Id) { Inactive = false };
+        subscription.Pause();
+        db.Add(subscription);
+        await db.SaveChangesAsync();
+        db.Add(new OnHoldXchange(subscription, "{}"));
+        await db.SaveChangesAsync();
+        cache.Revoke();
+        Assert.NotNull((await cache.SubscriptionByIdAsync(subscription.Id)).PausedOn);
+
+        await db.Set<Subscription>().Where(s => s.Id == subscription.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.PausedOn, (DateTime?)null));
+        await scope.ServiceProvider.GetRequiredService<XchangeService>()
+            .Process(new SubscriptionUnpausedEvent { Id = subscription.Id });
+
+        Assert.False(await db.Set<OnHoldXchange>().AnyAsync(x => x.SubscriptionId == subscription.Id));
+        Assert.Equal(1, await db.Set<Xchange>().CountAsync(x => x.SubscriptionId == subscription.Id));
+    }
 }

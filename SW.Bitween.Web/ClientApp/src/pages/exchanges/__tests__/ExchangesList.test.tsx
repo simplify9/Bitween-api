@@ -176,6 +176,37 @@ describe("the exchanges list", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
 
+    it("says once that a chain's newest attempt succeeded, and not that it runs instead", async () => {
+      const newest = exchange(3).id;
+      const { user } = renderApp("/exchanges?group=flat&status=failed", {
+        handlers: [
+          exchanges({ total: 60 }).handler,
+          ...filterOptions,
+          http.post(apiPath("/xchanges/bulkretrypreview"), () =>
+            HttpResponse.json({
+              selected: 3,
+              willRetry: 0,
+              limit: 500,
+              overLimit: false,
+              substituted: [1, 2].map((n) => ({ selectedId: exchange(n).id, retryId: newest })),
+              substitutedCount: 2,
+              skipped: [1, 2, 3].map(() => ({ id: newest, reason: "Its newest attempt succeeded, so there is nothing to retry." })),
+              skippedCount: 3,
+              properties: {},
+            }),
+          ),
+        ],
+      });
+
+      await selectAllMatching(user);
+      await user.click(screen.getByRole("button", { name: "Retry selected…" }));
+      const dialog = await screen.findByRole("dialog");
+      await within(dialog).findByText("Nothing here can be retried.");
+      expect(within(dialog).queryByText(/newest attempts? runs?/)).not.toBeInTheDocument();
+      expect(within(dialog).getByText(/will be skipped/)).toHaveTextContent("1 will be skipped.");
+      expect(within(dialog).getAllByText(/Its newest attempt succeeded/)).toHaveLength(1);
+    });
+
     it("stays up while the next page loads, and what acts on it waits for the number", async () => {
       let pageIn!: () => void;
       const nextPage = new Promise<void>((resolve) => (pageIn = resolve));
@@ -690,5 +721,52 @@ describe("the exchanges list", () => {
       expect(button).toBeDisabled();
       expect(button).toHaveAttribute("title", expect.stringContaining("at most 50,000 exchanges"));
     });
+  });
+});
+
+describe("a flat list's row", () => {
+  const open = (row: object) =>
+    renderApp("/exchanges?flat=1&ids=" + exchange(1).id, {
+      handlers: [
+        http.get(apiPath("/xchanges"), () => HttpResponse.json({ result: [{ ...exchange(1), ...row }], totalCount: 1 })),
+        http.get(apiPath("/arrivals/:id"), () => new HttpResponse(null, { status: 404 })),
+        ...filterOptions,
+      ],
+    });
+
+  it("says Held for a retry that is waiting for the subscription to succeed", async () => {
+    open({ scheduledRetryOn: "9999-12-31T00:00:00Z" });
+    expect((await screen.findAllByText("Held"))[0]).toBeVisible();
+    expect(screen.queryByText(/Auto-retry in/)).not.toBeInTheDocument();
+  });
+
+  it("says a deleted subscription was deleted, not Routing", async () => {
+    open({ subscriptionId: 171, subscriptionName: null, arrivalId: "a".repeat(32) });
+    expect((await screen.findAllByText("Deleted subscription #171"))[0]).toBeVisible();
+    expect(screen.queryByText("Routing")).not.toBeInTheDocument();
+  });
+});
+
+describe("an exchange's family link", () => {
+  it("names every attempt of the chain, not only this one", async () => {
+    const attempt = (n: number, retryFor: number | null) => ({
+      ...exchange(n),
+      retryFor: retryFor === null ? null : exchange(retryFor).id,
+      manualRetry: false,
+      retryBlockedReason: null,
+    });
+    renderApp(`/exchanges?flat=1&ids=${exchange(3).id}&open=${exchange(3).id}`, {
+      handlers: [
+        http.get(apiPath("/xchanges"), () => HttpResponse.json({ result: [attempt(3, 2)], totalCount: 1 })),
+        http.get(apiPath("/xchanges/retrytree"), () =>
+          HttpResponse.json({ rootId: exchange(1).id, truncated: false, nodes: [attempt(1, null), attempt(2, 1), attempt(3, 2)] }),
+        ),
+        ...filterOptions,
+      ],
+    });
+
+    const link = await screen.findByRole("link", { name: "Retries & aggregation family" });
+    const ids = [3, 1, 2].map((n) => exchange(n).id).join(",");
+    await waitFor(() => expect(decodeURIComponent(link.getAttribute("href")!)).toBe(`/exchanges?ids=${ids}`));
   });
 });

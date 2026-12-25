@@ -13,6 +13,7 @@ import {
   resolveRange,
   searchSuggestions,
   timeLabel,
+  timeSentence,
   viewSearch,
   withParams,
   withPropertyFilters,
@@ -283,5 +284,14 @@ describe("keeping what was counted", () => {
   it("takes the later answer whole once it has counted it all, an empty chart included", () => {
     const later = { counts: { processing: 0, success: 101, badResponse: 0, failed: 4 }, buckets: [], bucketMinutes: 0, counting: false };
     expect(keepCounted(counted, later)).toEqual(later);
+  });
+});
+
+describe("the count line's time", () => {
+  it("keeps the month's capital and reads as a sentence", () => {
+    expect(timeSentence(sp("range=1h"))).toBe("in the last hour");
+    expect(timeSentence(sp("range=today"))).toBe("today");
+    expect(timeSentence(sp("from=2026-12-24T09:00&to=2026-12-24T10:00"))).toMatch(/^from .*Dec.* 09:00 to .*10:00$/);
+    expect(timeSentence(sp("from=2026-12-24T09:00"))).toMatch(/^since .*Dec/);
   });
 });
