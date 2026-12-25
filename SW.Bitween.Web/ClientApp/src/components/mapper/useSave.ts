@@ -11,7 +11,7 @@ import {
 } from "../../lib/mapping/mappingEditorActions";
 import { NATIVE_JSON_MAPPER_ID, type ValidationError, type KeyValuePair } from "../../lib/mapping/types";
 import { generateScriban, parseScriban, resolveParentArrayIds } from "../../lib/mapping/scribanGenerator";
-import { getFullTargetPrefix } from "../../lib/mapping/mappingTreeUtils";
+import { allFieldMappings } from "../../lib/mapping/mappingTreeUtils";
 import { kvpsToRecord, useValuesSetMap } from "./data";
 import { keys } from "../../api/queryKeys";
 
@@ -60,12 +60,7 @@ export function useSave(subscriptionId: number): UseSaveResult {
 
   const handleValidate = useCallback(() => {
     const errors: ValidationError[] = [];
-    // A field inside a list that an array mapping writes is that mapping's, not one left unassigned.
-    const lists = arrayMappings
-      .filter((am) => am.isRootOutput || am.target)
-      .map((am) => (am.isRootOutput ? "[*]." : `${getFullTargetPrefix(am.id, arrayMappings)}[*].`));
-    for (const m of fieldMappings) {
-      if (lists.some((prefix) => m.target.startsWith(prefix))) continue;
+    for (const m of allFieldMappings(fieldMappings, arrayMappings)) {
       if (!m.target.trim()) {
         errors.push({ type: "error", message: `Mapping has no target field`, path: m.id });
       }

@@ -159,7 +159,7 @@ export const ArrayMappingFieldRow: React.FC<ArrayMappingFieldRowProps> = ({
           <div className="flex-1 relative min-w-0">
             <input
               list={`partner-props-am-${m.id}`}
-              className="w-full border-0 bg-transparent font-mono text-xs focus:outline-none text-ok-600 placeholder-ok-100"
+              className="w-full border-0 bg-transparent font-mono text-xs focus:outline-none text-ok-600"
               placeholder="property key…"
               value={m.partnerPropKey ?? ''}
               onChange={(e) => onPatch({ partnerPropKey: e.target.value })}
