@@ -69,6 +69,16 @@ describe("editing the rules", { timeout: 20000 }, () => {
     expect(preview()).toHaveTextContent(/^\{\}$/);
   });
 
+  it("says when two rules write the same name", async () => {
+    const { user } = await openWithSample(mapperBackend({ preview: () => ({ outputDocument: "{}" }) }));
+
+    await addPathRule(user, "customer", "order.customer");
+    expect(screen.queryByText(/Only one of them is written/)).toBeNull();
+    await addPathRule(user, "customer", "order.customer");
+
+    expect(screen.getAllByText(/Only one of them is written/)).toHaveLength(2);
+  });
+
   it("puts back a removed rule on undo", async () => {
     const backend = mapperBackend({
       preview: ({ rules }) => ({

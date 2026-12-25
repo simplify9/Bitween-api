@@ -164,7 +164,12 @@ function ResultRow({ result }: { result: MappingCheckResult }) {
         <span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${outcome.tone}`} title={outcome.title}>
           {outcome.label}
         </span>
-        <span className="font-mono text-xs text-ink-700">{formatDateTime(result.startedOn)}</span>
+        <span className="font-mono text-xs text-ink-700">
+          {formatDateTime(result.startedOn)}{" "}
+          <span className="text-ink-500" title={result.xchangeId}>
+            {result.xchangeId.slice(0, 8)}
+          </span>
+        </span>
         <a
           href={`/exchanges?ids=${encodeURIComponent(result.xchangeId)}`}
           target="_blank"

@@ -3,7 +3,7 @@ import { useNavigate } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, RefreshCw, Trash2, Undo2, Redo2 } from "lucide-react";
 import { useMappingEditorState, useMappingEditorDispatch } from "../../lib/mapping/mappingEditorHooks";
-import { autoMatch, clearAll, redo, undo, setSelectedPartner } from "../../lib/mapping/mappingEditorActions";
+import { autoMatch, clearAll, redo, undo, setSelectedPartner, togglePreview } from "../../lib/mapping/mappingEditorActions";
 import { api } from "../../api";
 import { keys } from "../../api/queryKeys";
 
@@ -36,7 +36,7 @@ export interface MappingEditorToolbarProps {
   isSaving: boolean;
   saveSuccess: boolean;
   handleModeChange: (mode: 'visual' | 'manual') => void;
-  handleValidate: () => void;
+  handleValidate: () => number;
   handleSave: () => void | Promise<void>;
 }
 
@@ -50,7 +50,15 @@ const MappingEditorToolbar: React.FC<MappingEditorToolbarProps> = ({
 }) => {
   const navigate = useNavigate();
   const dispatch = useMappingEditorDispatch();
-  const { mode, fieldMappings, arrayMappings, past, future, selectedPartnerId } = useMappingEditorState();
+  const { mode, fieldMappings, arrayMappings, past, future, selectedPartnerId, showPreview } = useMappingEditorState();
+  const [nothingWrong, setNothingWrong] = React.useState(false);
+  // The findings are listed in the preview panel, so it is opened to show them.
+  const validate = () => {
+    const found = handleValidate();
+    if (found > 0 && !showPreview) dispatch(togglePreview());
+    setNothingWrong(found === 0);
+    if (found === 0) setTimeout(() => setNothingWrong(false), 3000);
+  };
 
   // Sync local dropdown state when selectedPartnerId changes (including reset to null)
   const { data: partners } = useQuery({ queryKey: keys.partners.list, queryFn: () => api.listPartners() });
@@ -172,11 +180,16 @@ const MappingEditorToolbar: React.FC<MappingEditorToolbarProps> = ({
       )}
 
       <button
-        onClick={handleValidate}
+        onClick={validate}
         className="text-xs border border-warn-100 text-warn-700 rounded px-2.5 py-1 hover:bg-warn-100 transition"
       >
         Validate
       </button>
+      {nothingWrong && (
+        <span role="status" className="text-xs text-ink-600">
+          No problems found
+        </span>
+      )}
 
       {/* Partner selector - visual mode only - for testing partner-scoped mappings */}
       {isVisualMode && (
