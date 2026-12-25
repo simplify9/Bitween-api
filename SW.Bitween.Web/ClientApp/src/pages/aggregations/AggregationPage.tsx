@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, Navigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Play } from "lucide-react";
 import { api, type SubscriptionInfo } from "../../api";
@@ -24,6 +24,7 @@ import { overdueMs, useFollowRun } from "../scheduled-jobs/followRun";
 import { StuckMark } from "../scheduled-jobs/StuckMark";
 import { PanelSection } from "../bus-gateways/studio/PanelSection";
 import { BLANK_ONLY_ROUTE, NO_ROUTES, onlyRouteOf } from "../bus-gateways/studio/single";
+import { subscriptionPath } from "../../lib/subscriptionPaths";
 
 /** An aggregation as its canvas reads it: itself, as the one route of a stand-in gateway. */
 interface AggregationStudio extends StudioGateway {
@@ -50,6 +51,10 @@ interface AggregationSettings {
  * a subscription's page (`?source=`), with that subscription already the one it rolls up.
  */
 export function AggregationPage() {
+  const id = Number(useParams().id);
+  const type = useSubscriptionsCache().data?.find((s) => s.id === id)?.type;
+  // A typed or stale address: another type's subscription has a page of its own.
+  if (type && type !== "Aggregation") return <Navigate to={subscriptionPath(id)} replace />;
   return <RouteStudio kind={aggregationKind} />;
 }
 
