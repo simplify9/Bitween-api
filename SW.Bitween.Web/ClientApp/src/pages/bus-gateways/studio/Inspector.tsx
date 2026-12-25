@@ -16,7 +16,7 @@ import { ResponseFields, type ThenCandidate } from "../../subscriptions/studio/R
 import { keys } from "../../../api/queryKeys";
 import { workGroupQueueName } from "../../../lib/busMessageName";
 import { ExceptionBlock } from "../../../components/ui/Exception";
-import { conditionText, OTHERWISE, type SubscriptionDraft, type RouteDraft } from "./model";
+import { conditionText, offeredText, OTHERWISE, type SubscriptionDraft, type RouteDraft } from "./model";
 import { HistoryCard } from "../../../components/config/HistoryCard";
 import { Overview } from "../../subscriptions/studio/Overview";
 import { Fact } from "../../subscriptions/studio/Fact";
@@ -773,7 +773,7 @@ export function GatewayPanels({
           {gateway.routes.length === 0 ? (
             <span className="text-ink-500">None - every message is ignored</span>
           ) : (
-            `${gateway.routes.length}, all offered every message`
+            offeredText(gateway.routes)
           )}
         </Fact>
         <Fact label="State">{gateway.inactive ? "Off" : "Running"}</Fact>
