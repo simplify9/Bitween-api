@@ -73,17 +73,19 @@ export default function AdapterEditorPage() {
   if (narrow) {
     const d = draft.data;
     return (
-      <DeskOnlyCard
-        title={d.adapterId}
-        what="The adapter editor"
-        status={<Badge>{d.baseVersion ? `from ${d.baseVersion}` : "Not published"}</Badge>}
-        facts={[
-          { label: "Language", value: d.language },
-          { label: "Kind", value: d.kind ?? "-", tone: d.kind ? undefined : "muted" },
-          { label: "Changed", value: timeAgo(d.modifiedOn ?? d.createdOn) },
-        ]}
-        back={{ to: "/adapters", label: "Adapters" }}
-      />
+      <div className="px-4 pt-4">
+        <DeskOnlyCard
+          title={d.adapterId}
+          what="The adapter editor"
+          status={<Badge>{d.baseVersion ? `from ${d.baseVersion}` : "Not published"}</Badge>}
+          facts={[
+            { label: "Language", value: d.language },
+            { label: "Kind", value: d.kind ?? "-", tone: d.kind ? undefined : "muted" },
+            { label: "Changed", value: timeAgo(d.modifiedOn ?? d.createdOn) },
+          ]}
+          back={{ to: "/adapters", label: "Adapters" }}
+        />
+      </div>
     );
   }
   return <Editor key={draft.data.id} draft={draft.data} />;
