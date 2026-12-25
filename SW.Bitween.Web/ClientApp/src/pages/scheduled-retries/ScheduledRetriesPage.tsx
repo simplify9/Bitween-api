@@ -182,7 +182,8 @@ export function ScheduledRetriesPage() {
               cell: (r) => (
                 <Link
                   to={`/information-types/${r.informationTypeId}`}
-                  className="font-mono text-xs text-ink-600 hover:link"
+                  title={r.informationTypeCode}
+                  className="block max-w-48 truncate font-mono text-xs text-ink-600 hover:link"
                 >
                   {r.informationTypeCode}
                 </Link>
@@ -194,7 +195,8 @@ export function ScheduledRetriesPage() {
                 r.subscriptionName ? (
                   <Link
                     to={`/subscriptions/${r.subscriptionId}`}
-                    className="text-[13px] font-medium text-ink-800 hover:link"
+                    title={r.subscriptionName}
+                    className="block max-w-56 truncate text-[13px] font-medium text-ink-800 hover:link"
                   >
                     {r.subscriptionName}
                   </Link>
@@ -218,12 +220,15 @@ export function ScheduledRetriesPage() {
                   can("retry-policies.view") ? (
                     <Link
                       to={`/retry-policies/${r.retryPolicyId}`}
-                      className="block text-[13px] font-medium link"
+                      title={r.retryPolicyName ?? undefined}
+                      className="block max-w-56 truncate text-[13px] font-medium link"
                     >
                       {r.retryPolicyName}
                     </Link>
                   ) : (
-                    <span className="block text-[13px] font-medium text-ink-700">{r.retryPolicyName}</span>
+                    <span title={r.retryPolicyName ?? undefined} className="block max-w-56 truncate text-[13px] font-medium text-ink-700">
+                      {r.retryPolicyName}
+                    </span>
                   )
                 ) : r.subscriptionId !== null ? (
                   <Link
