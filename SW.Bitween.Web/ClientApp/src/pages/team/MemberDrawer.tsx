@@ -475,7 +475,10 @@ export function MemberDrawer({ userId, onClose }: { userId: string; onClose: () 
           confirmLabel="Remove member"
           onConfirm={async () => {
             await (partner ? api.removePortalPerson(accountId) : api.deleteUser(userId));
-            invalidate();
+            // Everything but their own record, which this drawer would ask for again while closing.
+            const theirs = JSON.stringify(keys.users.detail(userId));
+            for (const key of source.keys.all)
+              void queryClient.invalidateQueries({ queryKey: key, predicate: (q) => q.queryHash !== theirs });
             onClose();
           }}
           onClose={() => setConfirming(null)}

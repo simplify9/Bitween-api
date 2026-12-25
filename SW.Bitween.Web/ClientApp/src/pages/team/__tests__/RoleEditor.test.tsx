@@ -204,3 +204,31 @@ describe("a built-in role's page", () => {
     expect(await screen.findByText(/This role is built in/, {}, { timeout: 5000 })).not.toHaveTextContent("every permission");
   });
 });
+
+describe("deleting a role", () => {
+  it("doesn't ask for the deleted role again on the way out", async () => {
+    const custom = role(5, "Night shift", ["partners.view"]);
+    let deleted = false;
+    let askedAfter = 0;
+    const { user, router } = renderApp("/team/roles/5", {
+      handlers: [
+        http.get(apiPath("/roles/5"), () => {
+          if (deleted) askedAfter++;
+          return HttpResponse.json(custom);
+        }),
+        http.delete(apiPath("/roles/5"), () => {
+          deleted = true;
+          return new HttpResponse(null, { status: 204 });
+        }),
+        ...roles(custom).handlers,
+      ],
+    });
+    await screen.findByDisplayValue("Night shift", {}, { timeout: 5000 });
+    await user.click(screen.getByRole("button", { name: /More/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    await user.click(screen.getByRole("button", { name: "Delete role" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/team/roles"));
+    await new Promise((r) => setTimeout(r, 200));
+    expect(askedAfter).toBe(0);
+  });
+});

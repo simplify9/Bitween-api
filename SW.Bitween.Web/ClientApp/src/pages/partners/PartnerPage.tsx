@@ -300,7 +300,8 @@ function OurPartnerPage() {
           confirmLabel="Delete partner"
           onConfirm={async () => {
             await api.deletePartner(partnerId);
-            void queryClient.invalidateQueries({ queryKey: keys.partners.all });
+            // Only marked stale: asked for now, the deleted partner is asked for too. The list asks as it opens.
+            void queryClient.invalidateQueries({ queryKey: keys.partners.all, refetchType: "none" });
             leave(() => navigate("/partners", { replace: true }));
           }}
           onClose={() => setDeleting(false)}
