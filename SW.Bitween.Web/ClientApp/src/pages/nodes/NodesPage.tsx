@@ -79,6 +79,8 @@ export function NodesPage() {
     return m.failed / m.exchanges > Math.max(0.05, 2 * otherRate);
   };
   const resident = (metrics.data?.nodes ?? []).flatMap((m) => m.resident.map((r) => ({ node: m.id, ...r })));
+  // A node that is gone says nothing more, so what it last reported is not how its processes are now.
+  const onlineNames = new Set(online.map((n) => n.name));
 
   return (
     <div>
@@ -202,7 +204,7 @@ export function NodesPage() {
                   <span className="text-[12px] text-ink-700">
                     {n.leases.map((l) => (
                       <span key={l.resource} className="block" title={`Term ${l.term}, since ${formatDateTime(l.acquiredOn)}`}>
-                        {l.resource}
+                        {n.holdsDataSources.find((d) => l.resource === `datasource.${d.id}`)?.name ?? l.resource}
                       </span>
                     ))}
                   </span>
@@ -231,7 +233,11 @@ export function NodesPage() {
                 header: "State",
                 cell: (r) => (
                   <span className="flex flex-wrap items-center gap-1">
-                    <Badge tone={r.q ? "danger" : r.s === "Ready" || r.s === "Busy" ? "ok" : "neutral"}>{r.q ? "Quarantined" : r.s}</Badge>
+                    {onlineNames.has(r.node) ? (
+                      <Badge tone={r.q ? "danger" : r.s === "Ready" || r.s === "Busy" ? "ok" : "neutral"}>{r.q ? "Quarantined" : r.s}</Badge>
+                    ) : (
+                      <Badge title="Its node is gone. These are the last figures it reported.">Node gone</Badge>
+                    )}
                     {r.e && (
                       <span className="flex max-w-60 min-w-0 items-center gap-1 text-[11.5px] text-danger-700" title={r.e}>
                         <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
