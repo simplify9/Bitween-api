@@ -103,7 +103,9 @@ export function InformationTypeDialog({
 
   const dirty = !!draft && !!saved && informationTypeDirty(draft, saved);
   const refused = splitErrors(save.error, INFORMATION_TYPE_ERRORS);
-  const missing = draft ? informationTypeMissing(draft) : [];
+  // A type already saved without one of these isn't stopped from changing something else.
+  const already = typeId !== null && saved ? informationTypeMissing(saved) : [];
+  const missing = draft ? informationTypeMissing(draft).filter((m) => !already.includes(m)) : [];
 
   return (
     <Dialog title={typeId === null ? "New information type" : "Information type"} onClose={onClose} wide>
