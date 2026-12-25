@@ -115,7 +115,7 @@ describe("a partner's admin's people, on our own Members page", () => {
 
     const lee = await screen.findByRole("dialog", { name: "Person details" });
     await user.click(await within(lee).findByRole("radio", { name: /Partner editor/ }));
-    await user.click(within(lee).getByRole("button", { name: "Save roles" }));
+    await user.click(within(lee).getByRole("button", { name: "Save role" }));
     await waitFor(() => expect(roleChanges).toEqual([{ accountId: 3, roleId: 3 }]));
     await user.click(within(lee).getByRole("button", { name: /Disable account/ }));
     await waitFor(() => expect(disabled).toEqual([{ accountId: 3, disabled: true }]));

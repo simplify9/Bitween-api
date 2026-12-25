@@ -68,8 +68,7 @@ export function RequirePartner({ children }: { children?: ReactNode }) {
 
 /** Full-page stop for routes the session's roles don't unlock. */
 export function AccessDenied({ permission }: { permission: PermissionKey }) {
-  // Falls back to the raw key until the catalog lands - never blocks the message.
-  const label = labelIn(usePermissionCatalog().data ?? [], permission);
+  const { session } = useSession();
   return (
     <div className="flex flex-col items-center justify-center gap-3 px-6 py-24 text-center">
       <span className="flex size-12 items-center justify-center rounded-full bg-ink-100 text-ink-500">
@@ -77,10 +76,25 @@ export function AccessDenied({ permission }: { permission: PermissionKey }) {
       </span>
       <h1 className="text-lg font-semibold text-ink-900">You don't have access to this page</h1>
       <p className="max-w-md text-sm text-ink-500">
-        Seeing it needs the <strong className="font-medium text-ink-700">{label}</strong>{" "}
-        permission, which none of your roles grant. An administrator can change that under Team → Roles.
+        {/* A partner's people may not read the catalog the name comes from. */}
+        {session?.partner ? (
+          "Your role doesn't include this page. Your company's admin, or we, can give you a role that does."
+        ) : (
+          <NeededPermission permission={permission} />
+        )}
       </p>
     </div>
+  );
+}
+
+function NeededPermission({ permission }: { permission: PermissionKey }) {
+  // Falls back to the raw key until the catalog lands - never blocks the message.
+  const label = labelIn(usePermissionCatalog().data ?? [], permission);
+  return (
+    <>
+      Seeing it needs the <strong className="font-medium text-ink-700">{label}</strong> permission, which none of your
+      roles grant. An administrator can change that under Team → Roles.
+    </>
   );
 }
 
