@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { hashKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Radar, Trash2 } from "lucide-react";
 import { api, type EntryChecks, type InlineSubscriptionDraft, type MatchGroup, type SubscriptionDetail } from "../../../api";
 import { useSessionCan } from "../../../auth/useSessionCan";
@@ -1506,7 +1506,9 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
           confirmLabel={`Delete ${kind.noun.split(" ").pop()}`}
           onConfirm={async () => {
             await kind.deleteGateway(gatewayId);
-            void queryClient.invalidateQueries({ queryKey: kind.keys.all });
+            // Everything but the gateway's own record, which this page would ask for again on the way out.
+            const gone = hashKey(kind.keys.detail(gatewayId));
+            void queryClient.invalidateQueries({ queryKey: kind.keys.all, predicate: (q) => q.queryHash !== gone });
             void queryClient.invalidateQueries({ queryKey: keys.subscriptions.all });
             leave(() => navigate(kind.listPath, { replace: true }));
           }}
