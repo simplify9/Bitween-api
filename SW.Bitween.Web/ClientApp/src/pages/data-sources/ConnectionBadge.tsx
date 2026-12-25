@@ -16,7 +16,7 @@ export function ConnectionBadge({
 }) {
   if (!state)
     return (
-      <Badge title="No adapter has reported on this connection yet. External bus providers are opt-in per node.">
+      <Badge title="No adapter has reported on this connection yet. Changes are picked up within about 30 seconds; only nodes that run data sources report.">
         Never started
       </Badge>
     );

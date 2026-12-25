@@ -117,6 +117,7 @@ export function DataSourceNewPage() {
         <Field label="Name" htmlFor="ds-name" error={check.errors.name}>
           <TextInput
             id="ds-name"
+            maxLength={200}
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Acme's RabbitMQ"

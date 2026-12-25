@@ -45,6 +45,7 @@ function backend() {
     http.get(apiPath("/datasourcestatements"), () => HttpResponse.json({ result: [], totalCount: 0 })),
     http.get(apiPath("/subscriptions"), () => HttpResponse.json({ result: [], totalCount: 0 })),
     http.get(apiPath("/busgateways"), () => HttpResponse.json({ result: [], totalCount: 0 })),
+    http.get(apiPath("/audit"), () => HttpResponse.json({ result: [], totalCount: 0 })),
   ];
   return { saves, handlers };
 }
@@ -93,5 +94,12 @@ describe("deleting a data source", () => {
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
 
     expect(await within(screen.getByRole("dialog")).findByText(/A subscription still reads it: Orders/)).toBeVisible();
+  });
+});
+
+describe("a data source not running yet", () => {
+  it("says it starts shortly, not that this is by design", async () => {
+    renderApp("/data-sources/5", { handlers: backend().handlers });
+    expect(await screen.findByText(/Not started yet/, undefined, { timeout: 5000 })).toBeVisible();
   });
 });
