@@ -153,9 +153,30 @@ export async function informationTypeLabels(): Promise<Map<number, string>> {
   return new Map(Object.entries(names).map(([id, name]) => [Number(id), name]));
 }
 
+type TypeList = SearchyResponse<RawDocument>;
+let listRead: Promise<TypeList> | null = null;
+
+/** One request for callers asking at the same moment: a list's rows and its filter load together. */
+function readList(): Promise<TypeList> {
+  if (!listRead) {
+    const read = get<TypeList>("/documents");
+    const done = () => {
+      if (listRead === read) listRead = null;
+    };
+    void read.then(done, done);
+    listRead = read;
+  }
+  return listRead;
+}
+
+/** A read begun before a change is not the answer to a read asked for after it. */
+const changed = () => {
+  listRead = null;
+};
+
 export const documentMethods = {
   async listInformationTypes(): Promise<InformationTypeRow[]> {
-    const res = await get<SearchyResponse<RawDocument>>("/documents");
+    const res = await readList();
     return (res.result ?? []).map((d) => ({ ...toInformationType(d), usedByCount: d.usedByCount }));
   },
 
@@ -188,6 +209,7 @@ export const documentMethods = {
     input: Omit<InformationType, "id" | "createdOn">,
   ): Promise<InformationType> {
     const id = await post<number>("/documents", documentBody(input));
+    changed();
     return fetchDetail(id);
   },
 
@@ -196,17 +218,20 @@ export const documentMethods = {
     changes: Omit<InformationType, "id" | "createdOn">,
   ): Promise<InformationType> {
     await post(`/documents/${id}`, { id, ...documentBody(changes) });
+    changed();
     return fetchDetail(id);
   },
 
   async deleteInformationType(id: number): Promise<void> {
     await request(`/documents/${id}`, { method: "DELETE" });
+    changed();
   },
 
   async retireInformationType(id: number): Promise<{ retiredOn: string | null }> {
     // Toggles server-side, so what comes back is the state it landed in rather than
     // one this caller chose.
     const res = await post<{ retiredOn: string | null }>(`/documents/${id}/retire`, {});
+    changed();
     return { retiredOn: res?.retiredOn ?? null };
   },
 } satisfies Partial<ApiClient>;
