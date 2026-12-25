@@ -462,8 +462,9 @@ export function LinkListCell({
         onClick={(e) => e.stopPropagation()}
         title={only.name}
         // Beside its note the name gets the room that is left, which in a tight table was one letter.
+        // A short one says nowrap too, or the table sizes the column as if it broke and cuts the note.
         className={`block text-[13px] text-ink-700 hover:link ${
-          !only.note ? "min-w-0" : only.name.length > 16 ? "min-w-28" : "shrink-0"
+          !only.note ? "min-w-0" : only.name.length > 16 ? "min-w-28" : "shrink-0 whitespace-nowrap"
         }`}
       >
         {only.name}
