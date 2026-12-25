@@ -98,7 +98,7 @@ function Editor({
   const navigate = useNavigate();
   const resolved: MappingTarget = target ?? { kind: "subscription", subscriptionId };
 
-  const { rules, sourceSample, selectedId, hoveredPath, loadError, dirty, match, testPartnerId, past, future } =
+  const { rules, sourceSample, selectedId, hoveredPath, loadError, dirty, match, testPartnerId, past, future, ruleErrors } =
     useRules();
   const dispatch = useRulesDispatch();
 
@@ -122,9 +122,12 @@ function Editor({
   // Everything that saves goes through here, so the keyboard cannot slip past the
   // question the Save button asks.
   const [confirming, setConfirming] = useState(false);
+  // What the preview could not apply fails an exchange the same way, so it is said before saving.
+  const failing = Object.entries(ruleErrors);
+  const ask = !!replacing || failing.length > 0;
   const requestSave = useCallback(
-    () => (replacing ? setConfirming(true) : void save()),
-    [replacing, save],
+    () => (ask ? setConfirming(true) : void save()),
+    [ask, save],
   );
   useMappingShortcuts(readOnly ? noop : requestSave);
 
@@ -374,18 +377,36 @@ function Editor({
           </p>
         </div>
 
-        {confirming && replacing && (
+        {confirming && ask && (
           <ConfirmDialog
-            title="Replace the mapping this subscription already has?"
+            title={replacing ? "Replace the mapping this subscription already has?" : "Save rules that can't be applied?"}
             body={
-              <>
-                This subscription maps with{" "}
-                <strong className="font-medium text-ink-800">{replacing}</strong>, and saving
-                here switches it to the new mapper. The mapping built in the other editor is
-                discarded, and nothing else holds a copy of it.
-              </>
+              <div className="space-y-2 wrap-anywhere">
+                {replacing && (
+                  <p>
+                    This subscription maps with{" "}
+                    <strong className="font-medium text-ink-800">{replacing}</strong>, and saving
+                    here switches it to the new mapper. The mapping built in the other editor is
+                    discarded, and nothing else holds a copy of it.
+                  </p>
+                )}
+                {failing.length > 0 && (
+                  <>
+                    <p>The preview could not apply these, and an exchange that can't apply them fails:</p>
+                    <ul className="list-disc pl-5">
+                      {failing.slice(0, 5).map(([target, reason]) => (
+                        <li key={target}>
+                          {target}: {reason}
+                        </li>
+                      ))}
+                    </ul>
+                    {failing.length > 5 && <p>And {failing.length - 5} more.</p>}
+                  </>
+                )}
+              </div>
             }
-            confirmLabel="Replace the mapping"
+            confirmLabel={replacing ? "Replace the mapping" : "Save anyway"}
+            confirmVariant={replacing ? "danger" : "primary"}
             onConfirm={async () => {
               await save();
             }}
