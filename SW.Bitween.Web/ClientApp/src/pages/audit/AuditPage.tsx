@@ -236,7 +236,7 @@ export function AuditPage() {
       {isLoading ? (
         <LoadingBlock />
       ) : rows.length === 0 ? (
-        <EmptyState title="Nothing recorded yet">
+        <EmptyState title={activeFilterCount > 0 ? "No matches" : "Nothing recorded yet"}>
           {activeFilterCount > 0
             ? "No changes match these filters."
             : "Once someone creates or edits a subscription, partner or any other configuration, it appears here."}
@@ -304,7 +304,17 @@ export function AuditPage() {
               header: "Changed",
               headerTitle: "The fields this change touched. Open one to see the values.",
               wrap: true,
-              cell: ({ entry: r }) => <ChangedCell changes={r.changes} entity={r.entityName} action={r.action} />,
+              cell: ({ entry: r }) =>
+                r.action === "Modified" && r.changes.length === 0 ? (
+                  <span
+                    className="text-[13px] text-ink-500"
+                    title="Something the trail doesn't keep the value of, such as a credential, or something listed under it, such as an API key. See Saved together."
+                  >
+                    Nothing to show
+                  </span>
+                ) : (
+                  <ChangedCell changes={r.changes} entity={r.entityName} action={r.action} />
+                ),
             },
             {
               header: "By",
