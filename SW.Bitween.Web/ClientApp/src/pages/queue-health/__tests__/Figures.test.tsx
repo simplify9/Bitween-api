@@ -73,7 +73,7 @@ describe("queue health's figures", () => {
 
     up = false;
     await act(() => queryClient.refetchQueries({ queryKey: keys.queueHealth }));
-    expect(screen.getByText(/Couldn't refresh · last updated/)).toBeVisible();
+    expect(await screen.findByText(/Couldn't refresh · last updated/)).toBeVisible();
     expect(screen.queryByText(/Live · updated/)).toBeNull();
   });
 
