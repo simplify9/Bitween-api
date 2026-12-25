@@ -50,7 +50,7 @@ function backend(problem: string | null = null) {
 describe("partner changes waiting for approval", () => {
   it("are listed, counted in the sidebar, and approved beside what the partner gets now", async () => {
     const { handlers, approved } = backend();
-    const { user } = renderApp("/partner-changes", { handlers });
+    const { user, router } = renderApp("/partner-changes", { handlers });
 
     const nav = await screen.findByRole("navigation", { name: "Main" });
     expect(await within(nav).findByTitle("1 waiting for approval")).toBeVisible();
@@ -64,6 +64,9 @@ describe("partner changes waiting for approval", () => {
     await waitFor(() => expect(approved).toHaveLength(1));
     expect(await screen.findByText("Nothing waits for approval")).toBeVisible();
     await waitFor(() => expect(within(nav).queryByTitle(/waiting for approval/)).not.toBeInTheDocument());
+    // Back doesn't open the one just decided.
+    await act(() => router.navigate(-1));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("open either side in the mapping editor, read only, and come back to decide", async () => {

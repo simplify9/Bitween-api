@@ -23,7 +23,7 @@ export function PartnerChangesPage() {
   const showing: Showing = params.get("show") === "decided" ? "decided" : "waiting";
   const [, kind, id] = /^(mapping|properties)-(\d+)$/.exec(params.get("change") ?? "") ?? [];
   const side = params.get("side");
-  const set = (changes: Record<string, string | null>) =>
+  const set = (changes: Record<string, string | null>, replace = false) =>
     setParams((prev) => {
       const next = new URLSearchParams(prev);
       for (const [key, value] of Object.entries(changes)) {
@@ -31,8 +31,9 @@ export function PartnerChangesPage() {
         else next.set(key, value);
       }
       return next;
-    });
-  const close = () => set({ change: null, side: null });
+    }, { replace });
+  // In place, or Back would open the change just decided.
+  const close = () => set({ change: null, side: null }, true);
   const waiting = showing === "waiting";
   const changes = useQuery({ queryKey: keys.portal.changes(waiting), queryFn: () => api.listPartnerChanges(waiting) });
 
