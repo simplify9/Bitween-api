@@ -1,3 +1,4 @@
+using FluentValidation;
 using SW.Bitween.Domain.Gateway;
 using SW.Bitween.Model;
 using SW.PrimitiveTypes;
@@ -32,6 +33,11 @@ public class Create(BitweenDbContext dbContext, RequestContext requestContext, E
             await dbContext.SaveChangesAsync();
             await (revisions?.RecordAsync(EntryPointKind.ApiGateway, entity.Id) ?? System.Threading.Tasks.Task.CompletedTask);
             return entity.Id;
+        }
+
+        private class Validate : AbstractValidator<ApiGatewayCreate>
+        {
+            public Validate() => RuleFor(i => i.Name).NotEmpty().MaximumLength(200);
         }
     }
 }

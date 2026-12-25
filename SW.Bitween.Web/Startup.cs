@@ -1212,6 +1212,7 @@ namespace SW.Bitween.Web
             // Next to the endpoints, so it sees a timeout before anything turns it into a plain 500,
             // and after the request context, so its log line carries the caller.
             app.UseMiddleware<SW.Bitween.Services.DatabaseTimeoutMiddleware>();
+            app.UseMiddleware<SW.Bitween.Services.TooLongTextMiddleware>();
 
             if (apiDocsExposed)
                 app.UseSwaggerUI(c => { c.SwaggerEndpoint("/api/swagger.json", "Bitween Api"); });
