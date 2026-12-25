@@ -39,7 +39,7 @@ public class ChangePassword(BitweenDbContext dbContext, RequestContext requestCo
         {
             throttle.RegisterFailure(accountId, address, nowUtc);
             throw new SWValidationException("AUTHENTICATION_ERROR",
-                "The Password entered does not match the user's password");
+                "That isn't your current password.");
         }
         throttle.Clear(accountId, address);
 

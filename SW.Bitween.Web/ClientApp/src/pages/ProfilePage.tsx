@@ -1,9 +1,11 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, ShieldCheck } from "lucide-react";
-import { api } from "../api";
-import { allKeysIn, usePermissionCatalog } from "../api/permissions";
+import { api, getAppConfig } from "../api";
+import { keys } from "../api/queryKeys";
+import { useLeaveGuard } from "../lib/useLeaveGuard";
+import { allKeysIn, areasFor, usePermissionCatalog } from "../api/permissions";
 import { useSession } from "../auth/useSession";
 import { PageHeader } from "../components/layout/PageHeader";
 import { Avatar } from "../components/ui/Avatar";
@@ -32,7 +34,10 @@ function SavedFlash({ show }: { show: boolean }) {
 
 export function ProfilePage() {
   const { session, refresh, can, changePassword } = useSession();
-  const totalPermissions = allKeysIn(usePermissionCatalog().data ?? []).length;
+  // Counted on their own side, as Roles counts: the portal's permissions are no part of a team role.
+  const catalog = usePermissionCatalog().data ?? [];
+  const sideKeys = new Set(allKeysIn(areasFor(catalog, !!session?.partner)));
+  const appConfig = useQuery({ queryKey: keys.appConfig, queryFn: getAppConfig });
 
   const [displayName, setDisplayName] = useState(session?.user.displayName ?? "");
   const [identitySaved, setIdentitySaved] = useState(false);
@@ -63,6 +68,8 @@ export function ProfilePage() {
     },
   });
 
+  const { dialog: leaveDialog } = useLeaveGuard(!!session && displayName !== session.user.displayName);
+
   if (!session) return null;
   const { user, roles, permissions } = session;
 
@@ -91,6 +98,7 @@ export function ProfilePage() {
 
   return (
     <div>
+      {leaveDialog}
       <PageHeader title="Your profile" description="How you appear to teammates, and how you sign in." />
 
       <div className="grid max-w-4xl gap-5 lg:grid-cols-2">
@@ -132,7 +140,7 @@ export function ProfilePage() {
               ))}
             </ul>
             <p className="mt-4 font-mono text-xs text-ink-500">
-              {permissions.length}/{totalPermissions} permissions via {roles.length} role
+              {permissions.filter((p) => sideKeys.has(p)).length}/{sideKeys.size} permissions via {roles.length} role
               {roles.length === 1 ? "" : "s"}
             </p>
             {can("roles.view") && (
@@ -187,6 +195,7 @@ export function ProfilePage() {
             </form>
           </Card>
 
+          {(appConfig.data?.msalClientId || user.microsoftLinked) && (
           <Card title="Connected sign-in">
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -200,6 +209,7 @@ export function ProfilePage() {
               {user.microsoftLinked ? <Badge tone="ok">Linked</Badge> : <Badge>Not linked</Badge>}
             </div>
           </Card>
+          )}
 
           <Card title="Connected apps">
             <ConnectedAppsList canDisconnect />
