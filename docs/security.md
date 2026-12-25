@@ -53,7 +53,7 @@ Register `https://<bitween host>/oidc-callback` as the redirect URI at the provi
 
 ### Service accounts
 
-A program signs in as a service account (**Team › Service accounts**) with one of its `bwt_` tokens: `POST /api/accounts/servicetoken` with `{ "token": "bwt_..." }` returns a session like a member's, without a refresh token. It holds one role, like a person. A token lasts 90 days unless issued for another length, up to 365; an account can have two active at once, so one can be replaced without an outage. It is shown only when issued, and only its hash is stored. Disabling the account or revoking the token stops it, and disabling also ends sessions already open. Wrong tokens count against the address they come from, as wrong passwords do.
+A program signs in as a service account (**Administration › Service accounts**) with one of its `bwt_` tokens: `POST /api/accounts/servicetoken` with `{ "token": "bwt_..." }` returns a session like a member's, without a refresh token. It holds one role, like a person. A token lasts 90 days unless issued for another length, up to 365; an account can have two active at once, so one can be replaced without an outage. It is shown only when issued, and only its hash is stored. Disabling the account or revoking the token stops it, and disabling also ends sessions already open. Wrong tokens count against the address they come from, as wrong passwords do.
 
 ### Break-glass login (removed)
 
