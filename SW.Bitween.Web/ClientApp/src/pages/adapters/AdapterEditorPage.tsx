@@ -432,7 +432,8 @@ function Editor({ draft }: { draft: AdapterDraft }) {
           confirmLabel="Delete draft"
           onConfirm={async () => {
             await api.deleteAdapterDraft(draft.id);
-            await queryClient.invalidateQueries({ queryKey: keys.adapterDrafts });
+            // Only marked stale: asked for now, the deleted draft is asked for too. The list asks as it opens.
+            await queryClient.invalidateQueries({ queryKey: keys.adapterDrafts, refetchType: "none" });
             setSavedFiles(files); // nothing left to warn about
             leave(() => navigate("/adapters?tab=installed"));
           }}
