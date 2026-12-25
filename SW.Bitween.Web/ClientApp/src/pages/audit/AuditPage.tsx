@@ -42,6 +42,8 @@ const ENTITY_NAMES = [
   "NotificationChannel",
   "GlobalAdapterValuesSet",
   "Connection",
+  "DataSource",
+  "DataSourceStatement",
   "Setting",
   "Account",
   "Role",
@@ -70,6 +72,7 @@ const ENTITY_LINK: Record<string, (key: string) => string> = {
   NotificationChannel: (k) => `/settings/notification-channels/${k}`,
   GlobalAdapterValuesSet: (k) => `/global-values/${k}`,
   Connection: (k) => `/connections/${k}`,
+  DataSource: (k) => `/data-sources/${k}`,
   Account: (k) => `/team/members/${k}`,
 };
 
