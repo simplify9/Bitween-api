@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { api, type PartnerChange } from "../../api";
 import { keys } from "../../api/queryKeys";
@@ -17,8 +17,22 @@ type Showing = "waiting" | "decided";
  * need it; and the latest decided. Opening one shows it beside what the partner gets now.
  */
 export function PartnerChangesPage() {
-  const [showing, setShowing] = useState<Showing>("waiting");
-  const [opened, setOpened] = useState<PartnerChange | null>(null);
+  // The tab, the open change and the side open in the editor are in the address: a reload keeps them,
+  // Back closes them, and a change can be sent as a link.
+  const [params, setParams] = useSearchParams();
+  const showing: Showing = params.get("show") === "decided" ? "decided" : "waiting";
+  const [, kind, id] = /^(mapping|properties)-(\d+)$/.exec(params.get("change") ?? "") ?? [];
+  const side = params.get("side");
+  const set = (changes: Record<string, string | null>) =>
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      for (const [key, value] of Object.entries(changes)) {
+        if (value === null) next.delete(key);
+        else next.set(key, value);
+      }
+      return next;
+    });
+  const close = () => set({ change: null, side: null });
   const waiting = showing === "waiting";
   const changes = useQuery({ queryKey: keys.portal.changes(waiting), queryFn: () => api.listPartnerChanges(waiting) });
 
@@ -51,7 +65,7 @@ export function PartnerChangesPage() {
         className="mb-4"
         label="Which changes"
         value={showing}
-        onChange={setShowing}
+        onChange={(value) => set({ show: value === "decided" ? value : null })}
         options={[
           { value: "waiting", label: "Waiting", title: "Changes waiting for approval, oldest first" },
           { value: "decided", label: "Decided", title: "The latest approved or rejected, newest first" },
@@ -72,7 +86,7 @@ export function PartnerChangesPage() {
         <Table
           rows={changes.data}
           rowKey={(c) => `${c.kind}-${c.id}`}
-          onRowClick={(c) => setOpened(c)}
+          onRowClick={(c) => set({ change: `${c.kind}-${c.id}` })}
           columns={[
             { header: "Partner", wrap: true, cell: (c) => <span className="font-medium text-ink-900">{c.partnerName}</span> },
             { header: "Subscription", wrap: true, cell: (c) => c.subscriptionName ?? "-" },
@@ -120,8 +134,16 @@ export function PartnerChangesPage() {
         />
       )}
 
-      {opened?.kind === "properties" && <PartnerPropertyChangeDialog changeId={opened.id} onClose={() => setOpened(null)} />}
-      {opened?.kind === "mapping" && <PartnerChangeDialog changeId={opened.id} onClose={() => setOpened(null)} />}
+      {kind === "properties" && <PartnerPropertyChangeDialog key={id} changeId={Number(id)} onClose={close} />}
+      {kind === "mapping" && (
+        <PartnerChangeDialog
+          key={id}
+          changeId={Number(id)}
+          onClose={close}
+          side={side === "now" || side === "change" ? side : null}
+          onSide={(value) => set({ side: value })}
+        />
+      )}
     </div>
   );
 }
