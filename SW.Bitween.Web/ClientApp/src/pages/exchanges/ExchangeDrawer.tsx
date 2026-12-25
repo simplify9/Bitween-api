@@ -81,6 +81,7 @@ function DocumentPreview({
   loading,
   errored,
   errorMessage,
+  onRetry,
 }: {
   name: string;
   size: number;
@@ -92,6 +93,8 @@ function DocumentPreview({
    * already deleted, which is expected rather than a fault and says so.
    */
   errorMessage?: string | null;
+  /** Absent where asking again can't help. */
+  onRetry?: () => void;
 }) {
   const [raw, setRaw] = useState(false);
 
@@ -100,11 +103,7 @@ function DocumentPreview({
   const head = clipped ? full.slice(0, MAX_PREVIEW_CHARS) : full;
   const formatted = useMemo(() => (clipped ? null : formatDocument(head)), [clipped, head]);
 
-  const body = loading
-    ? "Loading…"
-    : errored
-      ? (errorMessage ?? "Failed to load this document.")
-      : ((raw ? null : formatted) ?? head);
+  const body = loading ? "Loading…" : ((raw ? null : formatted) ?? head);
 
   // Some records store a size of 0, which reads as a lie sitting next to four
   // kilobytes of visible payload. Once the document is here, measure it.
@@ -154,12 +153,27 @@ function DocumentPreview({
           gets no colour, which is the point of asking for it; so does a payload that
           would not parse, where colouring the parts a grammar still recognises would
           dress up the very document someone opened this drawer to find fault with. */}
-      <HighlightedDocument
-        text={body}
-        format={!raw && formatted !== null ? undefined : null}
-        onInk
-        className="max-h-96 overflow-y-auto px-3 py-2.5 text-[11px] leading-relaxed wrap-anywhere text-ink-100"
-      />
+      {errored && !loading ? (
+        // Set apart from the document itself: a server's error text must not read as its content.
+        <div role="alert" className="space-y-2 px-3 py-2.5 text-xs text-ink-100">
+          {onRetry && <p className="font-medium">Couldn't read this document.</p>}
+          <p className="max-h-40 overflow-y-auto text-ink-300 wrap-anywhere">
+            {errorMessage ?? "Failed to load this document."}
+          </p>
+          {onRetry && (
+            <Button size="sm" onClick={onRetry}>
+              Try again
+            </Button>
+          )}
+        </div>
+      ) : (
+        <HighlightedDocument
+          text={body}
+          format={!raw && formatted !== null ? undefined : null}
+          onInk
+          className="max-h-96 overflow-y-auto px-3 py-2.5 text-[11px] leading-relaxed wrap-anywhere text-ink-100"
+        />
+      )}
       {clipped && (
         <p className="border-t border-white/10 px-3 py-1.5 text-[11px] text-ink-400">
           Showing the first 256 KB - download the document to read the rest.
@@ -206,6 +220,7 @@ export function ExchangeDrawer({ x }: { x: ExchangeRow }) {
     isLoading: activeLoading,
     isError: activeErrored,
     error: activeError,
+    refetch: reread,
   } = useQuery({
     queryKey: keys.exchanges.document(activeKey),
     queryFn: () => source.readDocument(activeKey!),
@@ -313,6 +328,9 @@ export function ExchangeDrawer({ x }: { x: ExchangeRow }) {
           loading={activeLoading}
           errored={activeErrored}
           errorMessage={activeError instanceof ApiRequestError ? activeError.message : null}
+          onRetry={
+            activeError instanceof ApiRequestError && GONE_FOR_GOOD.has(activeError.code) ? undefined : () => void reread()
+          }
         />
       )}
 
