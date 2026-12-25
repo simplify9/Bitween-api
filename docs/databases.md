@@ -105,7 +105,7 @@ Placeholders are written `@name`. `Schema` and `SnapshotIsolation` each add a ro
 | `Schema` | | Only the schema browser's default. It does not change how unqualified names resolve. |
 | `AsSysDba` | false | |
 | `WalletDirectory` | | Applies to the whole adapter process |
-| `FetchSize` | 100 | Applies to the whole adapter process |
+| `FetchSize` | 100 | The fetch buffer in KB, at least 1 MB. Applies to the whole adapter process |
 | `BindByName` | true | |
 
 Placeholders are written `:name`.
@@ -218,7 +218,7 @@ Without a statement, the content must be a request that names one, or carries ra
 | Operation | For | Rows returned |
 |---|---|---|
 | `query` | Selects | Up to `MaxRows` |
-| `execute` | Inserts, updates and deletes | `RETURNING` or `OUTPUT` rows on PostgreSQL, SQL Server and Oracle; only a count on MySQL |
+| `execute` | Inserts, updates and deletes | `RETURNING` or `OUTPUT` rows on PostgreSQL and SQL Server; only a count on MySQL and Oracle |
 | `call` | Stored procedures | Rows that a MySQL or SQL Server procedure selects. None from PostgreSQL procedures or Oracle REF CURSORs. |
 
 The response file is JSON with `rows`, `affectedRows`, `output`, `columns` and `elapsedMs`, plus `cursorId` and `hasMore` when rows were left over.
