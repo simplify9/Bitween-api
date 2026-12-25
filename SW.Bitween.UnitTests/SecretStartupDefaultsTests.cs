@@ -64,6 +64,8 @@ public class SecretStartupDefaultsTests
 
         Assert.AreEqual("Token (null)", labels["Token"]);
         Assert.AreEqual("Verb (post)", labels["Verb"]);
+        // What the class starts it at, not what a number starts at.
+        Assert.AreEqual("TimeoutSeconds (100)", labels["TimeoutSeconds"]);
     }
 
     private class FakeNativeAdapter : INativeAdapter
@@ -80,6 +82,8 @@ public class SecretStartupDefaultsTests
 
         [DefaultValue("post")]
         public string? Verb { get; set; }
+
+        public int TimeoutSeconds { get; set; } = 100;
     }
 
     /// <summary>

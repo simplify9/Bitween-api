@@ -176,7 +176,8 @@ export function WorkGroupPage() {
           confirmLabel="Delete work group"
           onConfirm={async () => {
             await api.deleteWorkGroup(groupId);
-            void queryClient.invalidateQueries({ queryKey: keys.workGroups.all });
+            // Only marked stale: asked for now, the deleted record is asked for too. The list asks as it opens.
+            void queryClient.invalidateQueries({ queryKey: keys.workGroups.all, refetchType: "none" });
             leave(() => navigate("/work-groups", { replace: true }));
           }}
           onClose={() => setDeleting(false)}

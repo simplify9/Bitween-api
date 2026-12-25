@@ -264,4 +264,17 @@ public class SettingsCatalogTests
         Assert.AreEqual("", options.Ai.ApiKey ?? "");
         Assert.AreEqual("OpenAI", options.Ai.Provider);
     }
+
+    [TestMethod]
+    [DataRow("Bitween.JwtExpiryMinutes", "0")]
+    [DataRow("Bitween.JwtExpiryMinutes", "-5")]
+    [DataRow("Bitween.JwtExpiryMinutes", "2000000000")]
+    [DataRow("Bitween.ApiCallSubscriptionResponseAcceptedStatusCode", "99999")]
+    [DataRow("Bitween.ApiCallSubscriptionResponseAcceptedStatusCode", "0")]
+    public void A_number_that_could_not_work_is_refused(string id, string value)
+    {
+        var target = new SettingsTarget(new BitweenOptions(), new ThemeOptions());
+
+        Assert.ThrowsException<System.FormatException>(() => SettingsCatalog.Find(id).Write(target, value));
+    }
 }

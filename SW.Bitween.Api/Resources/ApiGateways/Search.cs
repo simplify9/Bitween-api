@@ -35,7 +35,7 @@ namespace SW.Bitween.Resources.ApiGateways
                             PartnersCount = gateway.Callers.Count
                         };
 
-            query = query.AsNoTracking();
+            query = query.AsNoTracking().WhereNameContains(searchyRequest, r => r.Name);
 
             if (lookup)
             {

@@ -44,7 +44,8 @@ export function TimeBars({
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const totals = points.map((p) => series.reduce((n, s) => n + (p.values[s.key] ?? 0), 0));
-  const max = niceMax(Math.max(1, ...totals, ...(compare?.values.map((v) => v ?? 0) ?? [])));
+  // At least 2: counts are whole, and the line halfway up a chart of one read "1" as well.
+  const max = niceMax(Math.max(2, ...totals, ...(compare?.values.map((v) => v ?? 0) ?? [])));
   const y = (v: number) => (v / max) * height;
   const legend = [
     ...series.map((s) => ({
@@ -141,7 +142,8 @@ export function TimeBars({
           <svg
             aria-hidden
             className="pointer-events-none absolute top-0 right-0 left-9"
-            style={{ height }}
+            // An svg has a width of its own, from its viewBox, which `right-0` doesn't stretch.
+            style={{ height, width: "calc(100% - 2.25rem)" }}
             viewBox={`0 0 ${points.length} ${height}`}
             preserveAspectRatio="none"
           >

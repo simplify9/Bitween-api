@@ -31,7 +31,7 @@ public class Search(BitweenDbContext dbContext, RequestContext requestContext) :
                 MemberCount = dbContext.Set<AccountRoleLink>().Count(l => l.RoleId == role.Id)
             };
 
-        query = query.AsNoTracking();
+        query = query.AsNoTracking().WhereNameContains(searchyRequest, r => r.Name);
 
         if (lookup)
             return await query.Search(searchyRequest.Conditions)

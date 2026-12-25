@@ -146,14 +146,14 @@ public static class SettingsCatalog
             "Change this if a partner's API expects a different HTTP status code (instead of 202 Accepted) when their request has been queued for async processing.",
             SettingKind.Number, false,
             t => t.Bitween.ApiCallSubscriptionResponseAcceptedStatusCode?.ToString(CultureInfo.InvariantCulture),
-            (t, v) => t.Bitween.ApiCallSubscriptionResponseAcceptedStatusCode = NullableInt(v)),
+            (t, v) => t.Bitween.ApiCallSubscriptionResponseAcceptedStatusCode = StatusCode(v)),
 
         new("Bitween.JwtExpiryMinutes", "API behavior",
             "Sign-in session length (minutes)",
             "Shorten this for tighter session security, or lengthen it if teammates are being signed out more often than you'd like. Applies to sessions started after the change.",
             SettingKind.Number, false,
             t => t.Bitween.JwtExpiryMinutes.ToString(CultureInfo.InvariantCulture),
-            (t, v) => t.Bitween.JwtExpiryMinutes = Int(v)),
+            (t, v) => t.Bitween.JwtExpiryMinutes = SessionMinutes(v)),
 
         new("Bitween.PartnerKeyHeader", "API behavior",
             "Partner key header",
@@ -743,6 +743,17 @@ public static class SettingsCatalog
             ? parsed
             : throw new FormatException(
                 $"'{value}' is out of range. Use {SyncAnswerLevels.MinWaitSeconds} to {SyncAnswerLevels.MaxWaitSeconds} seconds.");
+
+    /// <summary>At least a minute: with none, every session is over before its first request, this page's too.</summary>
+    private static int SessionMinutes(string value) =>
+        Int(value) is var parsed and >= 1 and <= 525600
+            ? parsed
+            : throw new FormatException($"'{value}' is out of range. Use 1 to 525600 minutes, which is a year.");
+
+    private static int? StatusCode(string value) =>
+        NullableInt(value) is var parsed and (null or (>= 200 and <= 599))
+            ? parsed
+            : throw new FormatException($"'{value}' isn't a status code an answer can have. Use one from 200 to 599.");
 
     private static int NonNegativeInt(string value) =>
         Int(value) is var parsed and >= 0 ? parsed : throw new FormatException($"'{value}' can't be below 0.");

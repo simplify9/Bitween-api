@@ -19,6 +19,7 @@ import { Checkbox, Field, PasswordInput, Select, TextInput } from "../../compone
 import { DeleteDialog, counted } from "../../components/ui/DeleteDialog";
 import { MoreActionsMenu } from "../../components/layout/HeaderActions";
 import { BackLink } from "../../components/ui/BackLink";
+import { HistoryCard } from "../../components/config/HistoryCard";
 import { UnsavedBar } from "../../components/ui/Panel";
 import { keys } from "../../api/queryKeys";
 import { ConnectionBadge } from "./ConnectionBadge";
@@ -158,12 +159,9 @@ export function DataSourcePage() {
   const remove = useMutation({
     mutationFn: () => api.deleteDataSource(dataSourceId),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: keys.dataSources.all });
+      // Only marked stale: asked for now, the deleted record is asked for too. The list asks as it opens.
+      await queryClient.invalidateQueries({ queryKey: keys.dataSources.all, refetchType: "none" });
       leave(() => navigate("/data-sources"));
-    },
-    onError: (e) => {
-      setRemoving(false);
-      setError(e instanceof ApiRequestError ? e.message : "Could not delete this data source.");
     },
   });
 
@@ -413,7 +411,7 @@ export function DataSourcePage() {
               )}
             </p>
 
-            <LiveConnection dataSourceId={dataSourceId} knownError={d.lastException} />
+            <LiveConnection dataSourceId={dataSourceId} knownError={d.lastException} inactive={d.inactive} />
           </section>
 
           {/* Only a relational source runs SQL, and the server refuses a statement on anything else -
@@ -503,6 +501,7 @@ export function DataSourcePage() {
             <Field label="Name" htmlFor="ds-name">
               <TextInput
                 id="ds-name"
+                maxLength={200}
                 value={draft.name}
                 disabled={!canEdit}
                 onChange={(e) => setDraft({ ...draft, name: e.target.value })}
@@ -744,6 +743,8 @@ export function DataSourcePage() {
           </div>
         </section>
       </div>
+
+      <HistoryCard entityName="DataSource" entityKey={String(dataSourceId)} className="mt-4" />
 
       {canEdit && dirty && (
         <UnsavedBar
