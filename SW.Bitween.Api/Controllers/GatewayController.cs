@@ -195,10 +195,6 @@ public class GatewayController(
         }
         if (checks.Where(c => !c.Passed).SelectMany(c => c.Errors).ToList() is { Count: > 0 } ruleErrors)
             return ChecksFailed(ruleErrors);
-        // Read below, for the routes' conditions and its promoted properties: a body that is broken JSON
-        // or XML is the caller's to fix, not a fault of ours.
-        if (FilterService.WhyUnreadable(document, xchangeFile) is { } unreadable)
-            return ChecksFailed([$"The body can't be read: {unreadable}"]);
 
         // Every route for this caller whose condition the call meets runs - side by side, under the
         // call's one arrival. Only subscriptions of the caller's type: they read what it sends.
@@ -214,8 +210,14 @@ public class GatewayController(
                 fallback = fallback.Route == null ? (route, runsSubscription) : fallback;
                 continue;
             }
-            if (route.MatchExpression != null
-                && !await filterService.Matches(caller.DocumentId, xchangeFile, route.MatchExpression)) continue;
+            if (route.MatchExpression != null)
+            {
+                // Only here is the body read: with no condition to meet, a broken one is still taken.
+                // Broken JSON or XML is the caller's to fix, not a fault of ours.
+                if (FilterService.WhyUnreadable(document, xchangeFile) is { } unreadable)
+                    return ChecksFailed([$"The body can't be read: {unreadable}"]);
+                if (!await filterService.Matches(caller.DocumentId, xchangeFile, route.MatchExpression)) continue;
+            }
             runs.Add((route, runsSubscription));
         }
         // The caller's fallback takes the call only when no other of its routes did.
