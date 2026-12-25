@@ -18,3 +18,11 @@ export function rowsProblem(rows: KvRow[]): string | undefined {
   const twice = names.find((n, i) => n && names.findIndex((x) => x.toLowerCase() === n.toLowerCase()) !== i);
   return twice ? `${twice} is there twice. Rename or remove one.` : undefined;
 }
+
+/** The same, for rows being edited: a pair already stored that way stops no other change. */
+export const newRowsProblem = (rows: KvRow[], saved: KvRow[]): string | undefined => {
+  const problem = rowsProblem(rows);
+  const names = rows.map((r) => r.key.trim()).filter(Boolean);
+  // Stored ones differ in case alone, and both are kept; the same name twice would lose a value.
+  return problem === rowsProblem(saved) && new Set(names).size === names.length ? undefined : problem;
+};
