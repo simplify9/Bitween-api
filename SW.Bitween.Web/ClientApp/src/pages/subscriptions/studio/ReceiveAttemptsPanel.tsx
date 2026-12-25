@@ -13,6 +13,7 @@ import { PromotedProps } from "../../../components/config/shared";
 import { StatusBadge } from "../../exchanges/shared";
 import { formatDateTime, timeAgo } from "../../../lib/dates";
 import { keys } from "../../../api/queryKeys";
+import { summarizeException } from "../../../lib/exceptionSummary";
 
 const PAGE_SIZE = 25;
 
@@ -98,7 +99,26 @@ function CopyErrorButton({ text }: { text: string }) {
   );
 }
 
-function ErrorText({ text }: { text: string }) {
+/** A run that names the items it could not take: what that was, and why, per item. */
+const ITEMS = /^SW\.Bitween\.(ReceiverPartlyFailed|NoRouteForItems)Exception: (\d+) item\(s\) ([^\n]*):\n/;
+
+function itemsNotTaken(error: string): { label: string; message: string } | null {
+  const text = error.replace(/\r\n/g, "\n");
+  const m = ITEMS.exec(text);
+  if (!m) return null;
+  const count = Number(m[2]);
+  const rest = text.slice(m[0].length).split("\n");
+  const trace = rest.findIndex((line) => /^\s*(at |---)/.test(line));
+  const what =
+    m[1] === "ReceiverPartlyFailed" ? "left at the source" : m[3].includes("skipped") ? "skipped: no route" : "left: no route";
+  return {
+    label: `${count} item${count === 1 ? "" : "s"} ${what}`,
+    message: rest.slice(0, trace < 0 ? rest.length : trace).filter(Boolean).join("; "),
+  };
+}
+
+/** The message in plain words; the whole record, trace and all, only when opened or copied. */
+function ErrorText({ text, message }: { text: string; message: string }) {
   const [expanded, setExpanded] = useState(false);
   return (
     <span className="flex items-start gap-1">
@@ -119,8 +139,8 @@ function ErrorText({ text }: { text: string }) {
           {text}
         </pre>
       ) : (
-        <span className="block max-w-xs truncate font-mono text-[11px] text-danger-700" title={text}>
-          {text}
+        <span className="block max-w-md truncate text-[12px] text-danger-700" title={message}>
+          {message}
         </span>
       )}
       <CopyErrorButton text={text} />
@@ -130,18 +150,25 @@ function ErrorText({ text }: { text: string }) {
 
 function AttemptResult({ attempt, kind }: { attempt: ReceiveAttemptRow; kind: AttemptKind }) {
   const w = WORDING[kind];
-  if (attempt.outcome === "Failed")
+  if (attempt.outcome === "Failed") {
+    const items = attempt.errorMessage ? itemsNotTaken(attempt.errorMessage) : null;
     return (
-      <span className="flex flex-col gap-0.5">
-        <Badge tone="danger" title={w.failedHint}>
-          {w.failed}
+      <span className="flex flex-col items-start gap-0.5">
+        <Badge tone="danger" title={items ? "The run failed for these. Anything else it read was taken as usual." : w.failedHint}>
+          {items?.label ?? w.failed}
         </Badge>
-        {attempt.errorMessage && <ErrorText text={attempt.errorMessage} />}
+        {attempt.errorMessage && (
+          <ErrorText
+            text={attempt.errorMessage}
+            message={items?.message || summarizeException(attempt.errorMessage).summary}
+          />
+        )}
       </span>
     );
+  }
   const unrouted = attempt.unrouted.length > 0 && (
     <Badge tone="warn" title={`No route took these, so they weren't delivered: ${attempt.unrouted.join(", ")}`}>
-      {attempt.unrouted.length} left: no route
+      {attempt.unrouted.length} with no route
     </Badge>
   );
   if (attempt.outcome === "NoNewData")
