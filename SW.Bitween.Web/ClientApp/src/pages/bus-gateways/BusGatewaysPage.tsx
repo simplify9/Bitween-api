@@ -17,7 +17,7 @@ import { useSubscriptionRowsById } from "../../components/config/lookups";
 import { matchSummary } from "../../lib/match";
 import { keys } from "../../api/queryKeys";
 import { ConnectionBadge } from "../data-sources/ConnectionBadge";
-import { useListParams } from "../../lib/listParams";
+import { useFirstPagePastTheEnd, useListParams } from "../../lib/listParams";
 import { NONE } from "../../lib/none";
 import { SearchBox } from "../../components/ui/SearchBox";
 
@@ -64,6 +64,7 @@ export function BusGatewaysPage() {
 
   const rows = gateways.data?.result ?? [];
   const total = gateways.data?.total ?? 0;
+  useFirstPagePastTheEnd(offset, total);
 
   // In the header, and in the empty list where there is nothing else to do.
   const createAction = (

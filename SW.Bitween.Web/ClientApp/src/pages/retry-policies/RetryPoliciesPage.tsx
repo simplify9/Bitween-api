@@ -12,7 +12,7 @@ import { UsedByCell } from "../../components/config/shared";
 import { useSubscriptionsCache } from "../../components/config/lookups";
 import { CreateRetryPolicyDialog } from "../../components/config/RetryPolicyDialog";
 import { keys } from "../../api/queryKeys";
-import { useListParams } from "../../lib/listParams";
+import { useFirstPagePastTheEnd, useListParams } from "../../lib/listParams";
 import { SearchBox } from "../../components/ui/SearchBox";
 
 const PAGE_SIZE = 25;
@@ -34,6 +34,7 @@ export function RetryPoliciesPage() {
 
   const rows = policies.data?.result ?? [];
   const total = policies.data?.total ?? 0;
+  useFirstPagePastTheEnd(offset, total);
 
   // In the header, and in the empty list where there is nothing else to do.
   const createAction = (

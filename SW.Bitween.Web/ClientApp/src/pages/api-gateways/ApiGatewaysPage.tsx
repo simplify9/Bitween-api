@@ -12,7 +12,7 @@ import { Table } from "../../components/ui/Table";
 import { keys } from "../../api/queryKeys";
 import { LinkListCell, WiredHealthBadge } from "../../components/config/shared";
 import { useSubscriptionRowsById } from "../../components/config/lookups";
-import { useListParams } from "../../lib/listParams";
+import { useFirstPagePastTheEnd, useListParams } from "../../lib/listParams";
 import { SearchBox } from "../../components/ui/SearchBox";
 import { FilterSelect } from "../../components/ui/SearchSelect";
 
@@ -49,6 +49,7 @@ export function ApiGatewaysPage() {
 
   const rows = gateways.data?.result ?? [];
   const total = gateways.data?.total ?? 0;
+  useFirstPagePastTheEnd(offset, total);
 
   // In the header, and in the empty list where there is nothing else to do.
   const createAction = (

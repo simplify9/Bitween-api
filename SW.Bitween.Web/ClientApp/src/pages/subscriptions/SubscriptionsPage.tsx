@@ -20,7 +20,7 @@ import { NewSubscriptionDialog } from "./NewSubscriptionDialog";
 import { HealthBadge, SubscriptionStatusBadges, LinkListCell, TypeBadge } from "../../components/config/shared";
 import { SUBSCRIPTION_TYPE_LABELS, isLegacyType } from "../../components/config/subscriptionLabels";
 import { useGatewayPartners, useSubscriptionsCache } from "../../components/config/lookups";
-import { useListParams } from "../../lib/listParams";
+import { useFirstPagePastTheEnd, useListParams } from "../../lib/listParams";
 import { NONE } from "../../lib/none";
 import { subscriptionPath } from "../../lib/subscriptionPaths";
 import { SearchBox } from "../../components/ui/SearchBox";
@@ -122,6 +122,7 @@ export function SubscriptionsPage() {
   const healthFilter = searchParams.get("health") as HealthStatus | null;
   const filtered = rows.data?.result ?? [];
   const total = rows.data?.total ?? 0;
+  useFirstPagePastTheEnd(offset, total);
 
   return (
     <div>

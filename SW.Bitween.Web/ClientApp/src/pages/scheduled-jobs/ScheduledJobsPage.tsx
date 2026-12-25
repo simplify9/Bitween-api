@@ -18,7 +18,7 @@ import { scheduleFault } from "../../components/config/subscriptionLabels";
 import { formatDateTime, formatDurationMs, timeAgo, timeUntil } from "../../lib/dates";
 import { keys } from "../../api/queryKeys";
 import { ExceptionLine } from "../../components/ui/Exception";
-import { useListParams } from "../../lib/listParams";
+import { useFirstPagePastTheEnd, useListParams } from "../../lib/listParams";
 import { NONE } from "../../lib/none";
 import { schedulesSummary } from "../../lib/schedules";
 import { SearchBox } from "../../components/ui/SearchBox";
@@ -129,6 +129,7 @@ export function ScheduledJobsPage() {
       (inactiveParam === null || String(j.inactive) === inactiveParam) &&
       (!q || [j.name, ...routesText(j)].some((t) => t.toLowerCase().includes(q))),
   );
+  useFirstPagePastTheEnd(offset, filtered.length);
   const page = filtered.slice(offset, offset + PAGE_SIZE);
   const filtering = q !== "" || inactiveParam !== null;
 
