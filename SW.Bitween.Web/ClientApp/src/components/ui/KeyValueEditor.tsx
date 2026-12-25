@@ -26,12 +26,14 @@ function GrowingValueInput({
   disabled,
   placeholder,
   ariaLabel,
+  autoFocus,
   onChange,
 }: {
   value: string;
   disabled: boolean;
   placeholder?: string;
   ariaLabel: string;
+  autoFocus?: boolean;
   onChange: (value: string) => void;
 }) {
   return (
@@ -41,6 +43,7 @@ function GrowingValueInput({
         value={value}
         disabled={disabled}
         placeholder={placeholder}
+        autoFocus={autoFocus}
         onChange={(e) => onChange(e.target.value)}
         aria-label={ariaLabel}
         className={`${growBox} [grid-area:1/1] w-full resize-none overflow-hidden rounded-md border-ink-200 bg-white text-ink-900 placeholder:text-ink-400 focus:border-focus-400 focus:ring-2 focus:ring-focus-100 focus:outline-none disabled:border-transparent disabled:bg-transparent disabled:px-0`}
@@ -118,6 +121,7 @@ function SecretValueCell({
       disabled={disabled}
       placeholder={placeholder}
       ariaLabel={ariaLabel}
+      autoFocus={entering}
       onChange={emit}
     />
   );

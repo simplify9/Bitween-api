@@ -30,7 +30,7 @@ describe("the toolbar and the keyboard", { timeout: 20000 }, () => {
     await expectPreview('"customer": "Ali"');
 
     await user.click(screen.getByRole("button", { name: "Hide the preview" }));
-    expect(screen.queryByText("- what a partner would receive")).not.toBeInTheDocument();
+    expect(screen.queryByText("- what would be sent")).not.toBeInTheDocument();
 
     // Hidden, not switched off: the rules are untouched and it comes back as it was.
     await user.click(screen.getByRole("button", { name: "Show the preview" }));
