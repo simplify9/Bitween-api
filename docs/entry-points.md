@@ -28,7 +28,7 @@ One call runs every route for its caller whose condition it meets, side by side,
 
 ### Setting one up
 
-1. Create the gateway with a name and a URL name. The URL name must be lowercase letters and digits, optionally separated by single `-` or `_` characters.
+1. Create the gateway with a name and a URL name. The URL name must be lowercase letters and digits, optionally separated by single `-` or `_` characters. Use `/` to split it into parts, as in `logistics/orders`. It can't end in a `sync` or `async` part, and no two gateways can share one.
 2. On the gateway's page, under **Callers**, add each partner allowed to call it, with the information type it sends.
 3. On the canvas, **Add route**: pick or create the API gateway subscription it runs, which callers it is for, whether it answers them, and an optional condition. Add more routes to run beside it.
 4. Give the partner a way to prove who it is: an API key on its partner page, or its login server identity if the gateway takes tokens. See [Authentication](#authentication).
@@ -51,13 +51,14 @@ Bitween checks each call in this order.
 
 | Check | Response when it fails |
 |---|---|
+| The caller's address is within the [rate limit](security.md) | 429 |
 | A gateway with this URL name exists | 404 |
 | The caller proves who it is the way the gateway asks. See [Authentication](#authentication) | 401 |
 | That partner is a caller of this gateway | 401 |
 | The gateway is active | 503, saying the gateway is deactivated |
 | The body matches its information type's schema, unless the gateway or the caller switched it off. See [Checks](#checks) | 400 `SCHEMA_MISMATCH` |
 | The body meets the gateway's rules, as the caller has them | 400 `CHECKS_FAILED`, with each rule's message |
-| The body can be read, on a JSON or XML information type | 400 `CHECKS_FAILED`, saying where it breaks |
+| The body can be read, on a JSON or XML information type. A broken body is normally refused by the schema or the rules above first | 400 `CHECKS_FAILED`, saying where it breaks |
 | Some route runs: active, for this caller, of its type, its condition met, or else the caller's fallback route | The gateway's no-route answer, 422 `{"error":"NO_ROUTE"}` by default |
 | The validator of the route that answers the caller accepts the body | 400 `CHECKS_FAILED`, with what the validator says |
 
@@ -112,7 +113,7 @@ Each gateway decides how callers prove who they are, in its **How partners call 
 | `Authorization: Bearer` | The key |
 | Basic auth | Username: the key's name. Password: the key |
 
-The key header is `partnerkey` unless renamed. Set the name for every gateway in **Settings → API behavior**, or give one gateway its own in its **How partners call it** card. A gateway's own name replaces the system-wide one there. Renaming it cuts off partners sending the previous name, so the gateway page asks first.
+The key header is `partnerkey` unless renamed. Set the name for every gateway in **Settings → API behavior**, or give one gateway its own in its **How partners call it** card. A gateway's own name replaces the system-wide one there. Renaming it cuts off partners sending the previous name, unless that was `partnerkey`. The gateway page warns about it under the card before you save.
 
 A key whose name contains a colon can't be sent as Basic auth.
 
