@@ -219,6 +219,9 @@ export function ExchangeDrawer({ x }: { x: ExchangeRow }) {
   // for at all when the row says there is a chain to read.
   const { data: chain } = useQuery({ ...retryTreeQuery(x.id, source), enabled: hasRetryChain(x) });
   const newest = chain ? newestAttempt(chain, x.id) : null;
+  // The list's id filter reaches an id's own retries and roll-up only, not the attempts before it
+  // or further down: the family is named in full.
+  const family = [...new Set([x.id, ...(chain?.attempts.map((a) => a.id) ?? []), x.aggregationXchangeId ?? x.id])];
 
   const [confirming, setConfirming] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -439,7 +442,7 @@ export function ExchangeDrawer({ x }: { x: ExchangeRow }) {
         {x.arrivalId && !partner && <ArrivalMeta arrivalId={x.arrivalId} listPath={listPath} />}
         <MetaItem label="Related">
           <Link
-            to={`${listPath}?ids=${encodeURIComponent(x.id)}`}
+            to={`${listPath}?ids=${encodeURIComponent(family.join(","))}`}
             className="text-[13px] font-medium text-ink-700 hover:link"
           >
             {partner ? "Its retries" : <>Retries &amp; aggregation family</>}

@@ -746,3 +746,27 @@ describe("a flat list's row", () => {
     expect(screen.queryByText("Routing")).not.toBeInTheDocument();
   });
 });
+
+describe("an exchange's family link", () => {
+  it("names every attempt of the chain, not only this one", async () => {
+    const attempt = (n: number, retryFor: number | null) => ({
+      ...exchange(n),
+      retryFor: retryFor === null ? null : exchange(retryFor).id,
+      manualRetry: false,
+      retryBlockedReason: null,
+    });
+    renderApp(`/exchanges?flat=1&ids=${exchange(3).id}&open=${exchange(3).id}`, {
+      handlers: [
+        http.get(apiPath("/xchanges"), () => HttpResponse.json({ result: [attempt(3, 2)], totalCount: 1 })),
+        http.get(apiPath("/xchanges/retrytree"), () =>
+          HttpResponse.json({ rootId: exchange(1).id, truncated: false, nodes: [attempt(1, null), attempt(2, 1), attempt(3, 2)] }),
+        ),
+        ...filterOptions,
+      ],
+    });
+
+    const link = await screen.findByRole("link", { name: "Retries & aggregation family" });
+    const ids = [3, 1, 2].map((n) => exchange(n).id).join(",");
+    await waitFor(() => expect(decodeURIComponent(link.getAttribute("href")!)).toBe(`/exchanges?ids=${ids}`));
+  });
+});
