@@ -59,4 +59,22 @@ describe("a payload typed by hand", () => {
     expect(params.get("arrivalId")).toBe("a-77");
     expect(params.get("group")).toBe("arrival");
   });
+
+  it("drops what it asked for once that has been given", async () => {
+    const { user } = renderApp("/exchanges/new?target=informationType", {
+      handlers: [
+        http.get(apiPath("/documents"), () =>
+          HttpResponse.json({ result: [{ id: 3, name: "Order", code: "ORDER", documentFormat: "Json" }], totalCount: 1 }),
+        ),
+        http.get(apiPath("/subscriptions"), () => HttpResponse.json({ result: [], totalCount: 0 })),
+      ],
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Send in" }, { timeout: 5000 }));
+    expect(screen.getByText("Pick the information type to send.")).toBeVisible();
+
+    await user.click(screen.getByRole("combobox", { name: /Information type/ }));
+    await user.click(await screen.findByRole("option", { name: /Order/ }));
+    expect(screen.queryByText("Pick the information type to send.")).not.toBeInTheDocument();
+  });
 });

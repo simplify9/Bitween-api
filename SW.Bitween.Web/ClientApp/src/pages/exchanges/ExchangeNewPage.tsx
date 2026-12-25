@@ -56,7 +56,13 @@ export function ExchangeNewPage() {
     onError: (e) => setError(e instanceof ApiRequestError ? e.message : "It could not be sent in."),
   });
 
+  // What "Pick the..." asked for has been given, or the form changed under a refusal.
+  const [complainedAbout, setComplainedAbout] = useState("");
+  const form = JSON.stringify([target, subscriptionId, informationTypeId, data]);
+  if (error && complainedAbout !== form) setError(null);
+
   const submit = () => {
+    setComplainedAbout(form);
     setError(null);
     if (target === "subscription" && !subscriptionId) return setError("Pick the subscription to run.");
     if (target === "informationType" && !informationTypeId)
