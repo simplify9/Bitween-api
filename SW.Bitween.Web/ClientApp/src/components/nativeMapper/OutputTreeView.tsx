@@ -44,6 +44,10 @@ export function OutputTreeView({
   listDepth: number;
   indent: number;
 }) {
+  // Rules writing one name at one level: only one of them gets through, without a word.
+  const names = nodes.map((n) => (n.kind === "field" || n.kind === "list" ? n.name : ""));
+  const twice = new Set(names.filter((name, i) => name !== "" && names.indexOf(name) !== i));
+
   return (
     <>
       {nodes.map((node) => (
@@ -56,6 +60,7 @@ export function OutputTreeView({
           listId={listId}
           listDepth={listDepth}
           indent={indent}
+          duplicated={(node.kind === "field" || node.kind === "list") && twice.has(node.name)}
         />
       ))}
     </>
@@ -70,7 +75,9 @@ function TreeNode({
   listId,
   listDepth,
   indent,
+  duplicated,
 }: {
+  duplicated: boolean;
   node: OutputNode;
   scope: DocumentNode | null;
   root: DocumentNode | null;
@@ -95,6 +102,11 @@ function TreeNode({
     return (
       <div style={pad}>
         <OutputRow node={node} prefix={prefix} paths={paths} inList={listId !== null} />
+        {duplicated && node.kind === "field" && (
+          <p className="px-1.5 pb-1 text-[10px] text-warn-700">
+            Another rule writes "{node.name}" too. Only one of them is written.
+          </p>
+        )}
       </div>
     );
   }

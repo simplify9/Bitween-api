@@ -22,7 +22,8 @@ export interface UseSaveResult {
   saveSuccess: boolean;
   /** Why the last save didn't happen. */
   saveError: string | null;
-  handleValidate: () => void;
+  /** Returns how many problems it found. */
+  handleValidate: () => number;
   handleSave: () => Promise<void>;
   handleModeChange: (newMode: "visual" | "manual") => void;
 }
@@ -90,6 +91,7 @@ export function useSave(subscriptionId: number): UseSaveResult {
       }
     }
     dispatch(setValidationErrors(errors));
+    return errors.length;
   }, [fieldMappings, arrayMappings, dispatch]);
 
   // ── Persist ────────────────────────────────────────────────────────────────

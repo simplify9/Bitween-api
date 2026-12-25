@@ -200,7 +200,7 @@ const ArrayMappingModal: React.FC = () => {
               </span>
             </div>
             {isCreating && (
-              <p className="text-xs text-crimson-500 mb-2">
+              <p className="text-xs text-ink-500 mb-2">
                 Field mappings will be saved along with the array mapping.
               </p>
             )}
