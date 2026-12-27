@@ -21,7 +21,7 @@ In the API a schedule looks like this.
 
 The `backwards` flag, shown as *count from the end*, is stored and is part of the job key, but the cron conversion ignores it.
 
-Saving a scheduled job or an aggregation replaces its Quartz triggers, and switching it off removes them. A scheduled job's triggers are keyed by its id, which for a job made before jobs were their own is the id its subscription had, so triggers registered before still run it. The UI gives new scheduled jobs a daily schedule at 00:00 UTC.
+Saving a scheduled job or an aggregation replaces its Quartz triggers, and switching it off removes them. Turning a scheduled job on also turns on the subscription of its first route, which stands for the job; a later route's subscription keeps its own switch. A scheduled job's triggers are keyed by its id, which for a job made before jobs were their own is the id its subscription had, so triggers registered before still run it. The UI gives new scheduled jobs a daily schedule at 00:00 UTC.
 
 ## Jobs
 
