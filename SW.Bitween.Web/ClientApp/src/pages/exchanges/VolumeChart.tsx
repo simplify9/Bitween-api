@@ -6,8 +6,8 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
 function tick(iso: string, bucketMinutes: number): string {
   const d = new Date(iso);
-  const day = d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
-  if (bucketMinutes >= 1440) return day;
+  // The server cuts days in UTC, so that is where a day's name is right.
+  if (bucketMinutes >= 1440) return d.toLocaleDateString(undefined, { day: "numeric", month: "short", timeZone: "UTC" });
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
@@ -15,7 +15,7 @@ function sliceLabel(b: ExchangeVolumeBucket, bucketMinutes: number): string {
   const d = new Date(b.start);
   const when =
     bucketMinutes >= 1440
-      ? d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })
+      ? d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })
       : `${d.toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   const n = total(b);
   const parts = [`${n.toLocaleString()} exchange${n === 1 ? "" : "s"}`];

@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { RetentionStatus, SettingRow } from "../../../api";
 import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
 import { server } from "../../../__tests__/support/server";
+import { keys } from "../../../api/queryKeys";
+import { formatDate } from "../../../lib/dates";
 import { settingsDraft } from "../../../lib/settingsDraft";
 
 /**
@@ -173,6 +175,7 @@ const retention = (overrides: Partial<RetentionStatus> = {}): RetentionStatus =>
 const pageHandlers = [
   http.get(apiPath("/settings"), () => HttpResponse.json(ROWS)),
   http.get(apiPath("/retention"), () => HttpResponse.json(retention())),
+  http.get(apiPath("/retention/run"), () => HttpResponse.json({ runningNow: false, lastRanOn: null, nextRunOn: null })),
   // The history card underneath; nothing has changed on this instance yet.
   http.get(apiPath("/audit"), () => HttpResponse.json({ result: [], totalCount: 0 })),
 ];
@@ -300,7 +303,7 @@ describe("the settings page", () => {
     expect(await screen.findByText("What these settings do")).toBeVisible();
     expect(screen.getByText(/nothing removes them from the database/)).toBeVisible();
     const oldest = screen.getByText("Oldest exchange").parentElement!;
-    expect(within(oldest).getByText(new Date("2026-01-01T00:00:00Z").toLocaleDateString(undefined, { dateStyle: "medium" }))).toBeVisible();
+    expect(within(oldest).getByText(formatDate("2026-01-01T00:00:00Z"))).toBeVisible();
     const rules = within(screen.getByRole("table"));
     expect(rules.getByText("temp30/")).toBeVisible();
     expect(rules.getByText("Exchange files")).toBeVisible();
@@ -324,6 +327,33 @@ describe("the settings page", () => {
     await user.click(dialog.getByRole("button", { name: "Save changes" }));
     await screen.findByText("What these settings do");
     expect(saved).toEqual({ value: "90" });
+  });
+
+  it("says when the retention job is running, and what is left once it ends", async () => {
+    let runningNow = true;
+    let loads = 0;
+    const { queryClient } = renderApp(`/settings?section=${encodeURIComponent("Documents & storage")}`, {
+      handlers: [
+        http.get(apiPath("/retention/run"), () =>
+          HttpResponse.json({ runningNow, lastRanOn: new Date(Date.now() - 5 * 60_000).toISOString(), nextRunOn: null }),
+        ),
+        http.get(apiPath("/retention"), () => {
+          loads++;
+          return HttpResponse.json(retention({ exchanges: { ...retention().exchanges, retentionDays: 7 } }));
+        }),
+        ...pageHandlers,
+      ],
+    });
+
+    const running = await screen.findByText("Running now");
+    expect(running.closest("div")).toHaveAttribute("title", "The retention job is removing old exchanges. It started 5m ago.");
+    const before = loads;
+
+    runningNow = false;
+    await queryClient.refetchQueries({ queryKey: keys.settings.retentionRun });
+    await waitFor(() => expect(screen.queryByText("Running now")).not.toBeInTheDocument());
+    expect(screen.getByText("Next run").parentElement).toHaveTextContent(/(Sep 30|Oct 1), \d{1,2}:\d{2}/);
+    await waitFor(() => expect(loads).toBeGreaterThan(before));
   });
 
   it("won't save a retention change until the preview answers for that change", async () => {

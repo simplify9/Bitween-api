@@ -49,6 +49,11 @@ export interface ListSelection {
   enabled: boolean;
   isSelected: (id: string) => boolean;
   toggle: (id: string) => void;
+  /**
+   * Off for a row that can't be ticked: with everything matching the filter selected, one the filter
+   * leaves out. Every row can be when not given.
+   */
+  selectable?: (id: string) => boolean;
   allOnPage: boolean;
   toggleAllOnPage: () => void;
 }
@@ -71,6 +76,7 @@ export function ExchangeList({
   const queryClient = useQueryClient();
   const narrow = useNarrow();
   const source = useExchangeSource();
+  const canTick = (id: string) => selection.enabled && (selection.selectable?.(id) ?? true);
 
   /* Hovering a row is most of a second's head start on opening it, which is enough that its
      retry chain is already there when the panel renders. Only for rows that have one - most
@@ -107,7 +113,7 @@ export function ExchangeList({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="flex flex-wrap items-center gap-1.5">
-                  {selection.enabled && (
+                  {canTick(x.id) && (
                     <input
                       type="checkbox"
                       aria-label={`Select ${x.id}`}
@@ -176,7 +182,7 @@ export function ExchangeList({
                 } ${clickableRowClass}`}
               >
                 <td className="py-2.5 pl-4 align-top" onClick={(e) => e.stopPropagation()}>
-                  {selection.enabled && (
+                  {canTick(x.id) && (
                     <input
                       type="checkbox"
                       aria-label={`Select ${x.id}`}

@@ -89,7 +89,7 @@ internal sealed class BulkRetryPlanner
                     // upTo + 1 to notice it was too long without reading it all, so that one is
                     // counted properly now - the caller is told how far past the line it is rather
                     // than just "501", and never a count of rows it did not ask about.
-                    Selected = string.IsNullOrWhiteSpace(request.Filter)
+                    Selected = XchangeSelection.SearchOf(request) is null
                         ? selected.Count
                         : await selection.Count(request, upTo),
                     Limit = Limit,

@@ -55,14 +55,29 @@ export const timeUntil = (iso: string): string => {
 const timeFormatter = new Intl.DateTimeFormat("en", {
   day: "numeric",
   month: "short",
-  hour: "2-digit",
+  hour: "numeric",
   minute: "2-digit",
+  timeZoneName: "short",
 });
 
+/** "Dec 23, 12:40 PM GMT+3": in the viewer's own time zone, which it names, as people compare times across zones. */
 export const formatDateTime = (iso: string) => {
   const d = asDate(iso);
   return d ? timeFormatter.format(d) : "-";
 };
+
+const clockFormatter = new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit", timeZoneName: "short" });
+
+/** A time of day kept in UTC, as the viewer's own clock has it: "5:00 AM GMT+3". */
+export const formatUtcTime = (hours: number, minutes = 0): string => {
+  const at = new Date();
+  at.setUTCHours(hours, minutes, 0, 0);
+  return clockFormatter.format(at);
+};
+
+/** The times a message from the server gives in UTC ("2026-12-23 09:40 UTC"), in the viewer's own time zone. */
+export const localTimes = (text: string): string =>
+  text.replace(/(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) UTC/g, (_, day, time) => formatDateTime(`${day}T${time}Z`));
 
 /** "14ms", "1.1s", "2m 3s" - from an elapsed millisecond count. */
 export const formatDurationMs = (ms: number): string => {

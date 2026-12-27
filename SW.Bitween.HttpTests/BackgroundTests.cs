@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.EntityFrameworkCore;
 using Xunit;
 
 namespace SW.Bitween.HttpTests;
@@ -35,5 +36,31 @@ public class BackgroundTests(HttpFixture fixture)
         var outbox = body["outbox"]!;
         Assert.True((int)outbox["pending"]! >= 0);
         Assert.True((int)outbox["publishedLastHour"]! >= 0);
+    }
+
+    [Fact]
+    public async Task A_job_running_on_any_server_says_so()
+    {
+        using var admin = await fixture.AdminAsync();
+        async Task<bool> Listed() => (bool)(await Api.Json(await admin.GetAsync("/api/ops/background")))["jobs"]!.AsArray()
+            .Single(j => (string)j!["name"] == "Exchange retention")!["runningNow"]!;
+        async Task<bool> OnSettings() => (bool)(await Api.Json(await admin.GetAsync("/api/retention/run")))["runningNow"]!;
+        // What the scheduler does to a job's trigger on the server that starts it, and undoes when it ends.
+        Task<int> Trigger(string state) => fixture.InDbAsync(db => db.Database.ExecuteSqlAsync(
+            $"update infolink.qrtz_triggers set trigger_state = {state} where job_group like '%ExchangeRetentionJob%'"));
+
+        for (var i = 0; i < 40 && await Trigger("WAITING") == 0; i++) await Task.Delay(250);
+        Assert.False(await Listed());
+        Assert.False(await OnSettings());
+        try
+        {
+            Assert.Equal(1, await Trigger("BLOCKED"));
+            Assert.True(await Listed());
+            Assert.True(await OnSettings());
+        }
+        finally
+        {
+            await Trigger("WAITING");
+        }
     }
 }

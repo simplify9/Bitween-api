@@ -296,7 +296,9 @@ public class ExchangeRetentionTests(BitweenFixture fixture) : IAsyncLifetime
 
         var plan = await planner.Plan(new RetentionProposal { ExchangeRetentionDays = RetentionDays });
         Assert.True(plan.Exchanges.DueNow >= 1);
-        Assert.NotNull(plan.Exchanges.NextRun);
+        // In UTC whatever the server's own time zone, as the scheduler runs it.
+        Assert.Equal(4, (await planner.Plan(new RetentionProposal { ExchangeRetentionCron = "0 0 4 * * ?" }))
+            .Exchanges.NextRun!.Value.UtcDateTime.Hour);
 
         Assert.Null((await planner.Plan(new RetentionProposal { ExchangeRetentionDays = 0 })).Exchanges.DueNow);
     }

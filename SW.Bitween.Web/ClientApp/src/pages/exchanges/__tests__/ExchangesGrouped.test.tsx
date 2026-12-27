@@ -306,4 +306,163 @@ describe("grouping by arrival", () => {
 
     expect(await screen.findByText("AWB-2")).toBeTruthy();
   });
+
+  describe("selecting for a bulk action", () => {
+    const one = (arrivalId: string, id: string, ok: boolean) => ({ ...delivery(id, `Route ${id}`, ok), arrivalId });
+    /** Two arrivals and an exchange from before them: x-1 failed and x-2 delivered, x-3 failed, x-old failed. */
+    const page = [
+      arrival("a-1", { deliveries: 2, failed: 1 }),
+      arrival("a-2", { deliveries: 1, failed: 1, inputName: "second.json" }),
+      arrival("x-old", { kind: "Exchange", xchangeId: "x-old", deliveries: 1, failed: 1, inputName: "old.json" }),
+    ];
+    const latest = [one("a-1", "x-1", false), one("a-1", "x-2", true), one("a-2", "x-3", false)];
+    const handlers = (previews: unknown[] = [], failed = 30) => [
+      ...around.slice(0, 3),
+      http.get(apiPath("/xchanges/summary"), () =>
+        HttpResponse.json({ counts: { processing: 0, success: 2, badResponse: 0, failed }, buckets: [], bucketMinutes: 0 }),
+      ),
+      http.get(apiPath("/arrivals"), () => HttpResponse.json({ result: page, totalCount: 0 })),
+      http.get(/\/api\/xchanges(\?|$)/, ({ request }) => {
+        const filters = new URL(request.url).searchParams.getAll("filter");
+        const failedOnly = filters.includes("StatusFilter:1:3");
+        const mine = filters.find((f) => f.startsWith("ArrivalId:1:"))?.slice("ArrivalId:1:".length);
+        return HttpResponse.json({
+          result: latest.filter((x) => (!failedOnly || !x.status) && (!mine || x.arrivalId === mine)),
+          totalCount: 0,
+        });
+      }),
+      http.post(apiPath("/xchanges/bulkretrypreview"), async ({ request }) => {
+        previews.push(await request.json());
+        return HttpResponse.json({ selected: 3, willRetry: 3, limit: 500, overLimit: false, substituted: [], skipped: [], properties: {} });
+      }),
+    ];
+    const selectPage = async (user: ReturnType<typeof renderApp>["user"]) => {
+      const box = await screen.findByRole("checkbox", { name: "Select all on this page" });
+      await waitFor(() => expect(box).toBeEnabled());
+      await user.click(box);
+      return box;
+    };
+
+    it("ticks what the filter matches on the page, and retries just those", async () => {
+      const previews: unknown[] = [];
+      const { user } = renderApp("/exchanges?status=failed", { handlers: handlers(previews) });
+
+      expect(await selectPage(user)).toBeChecked();
+      // Not x-2: it was delivered, and only its arrival is on the Failed tab.
+      expect(screen.getByText("Only the 3 exchanges on this page.", { exact: false })).toBeVisible();
+      expect(screen.getByRole("checkbox", { name: "Select the deliveries of orders.json" })).toBeChecked();
+      expect(screen.getByRole("checkbox", { name: "Select x-3" })).toBeChecked();
+      expect(screen.getByRole("checkbox", { name: "Select x-old" })).toBeChecked();
+
+      await user.click(screen.getByRole("button", { name: "Retry selected…" }));
+      await vi.waitFor(() => expect(previews).toHaveLength(1));
+      expect((previews[0] as { ids: string[] }).ids.toSorted()).toEqual(["x-1", "x-3", "x-old"]);
+    });
+
+    it("goes on to everything matching, which an opened arrival's other deliveries are no part of", async () => {
+      const previews: unknown[] = [];
+      const { user } = renderApp("/exchanges?status=failed", { handlers: handlers(previews) });
+
+      await selectPage(user);
+      await user.click(screen.getByRole("button", { name: "Select all 30 matching this filter" }));
+      expect(screen.getByText(/everything this filter matches/)).toBeVisible();
+
+      await user.click(screen.getByRole("button", { name: "Show its deliveries" }));
+      expect(await screen.findByRole("checkbox", { name: "Select x-1" })).toBeChecked();
+      expect(screen.queryByRole("checkbox", { name: "Select x-2" })).toBeNull();
+
+      await user.click(screen.getByRole("checkbox", { name: "Select x-3" }));
+      expect(screen.getByText(/1 unticked/)).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "Retry selected…" }));
+      await vi.waitFor(() => expect(previews).toHaveLength(1));
+      expect(previews[0]).toMatchObject({ filters: ["StatusFilter:1:3"], excludeIds: ["x-3"] });
+    });
+
+    it("waits for the new filter's matches before an arrival can be ticked", async () => {
+      const previews: unknown[] = [];
+      let answer = () => {};
+      const waiting = new Promise<void>((resolve) => (answer = resolve));
+      const { user, router } = renderApp("/exchanges?status=failed", {
+        handlers: [
+          http.get(/\/api\/xchanges(\?|$)/, async ({ request }) => {
+            if (!new URL(request.url).searchParams.getAll("filter").includes("StatusFilter:1:1")) return;
+            await waiting;
+            return HttpResponse.json({ result: [latest[1]], totalCount: 0 });
+          }),
+          ...handlers(previews),
+        ],
+      });
+      const box = () => screen.queryByRole("checkbox", { name: "Select the deliveries of orders.json" });
+      await waitFor(() => expect(box()).toBeVisible());
+
+      await router.navigate("/exchanges?status=success");
+      // x-1 is all that is known to match, and it matched the filter before this one.
+      await waitFor(() => expect(box()).toBeNull());
+
+      answer();
+      await waitFor(() => expect(box()).toBeVisible());
+      await user.click(box()!);
+      await user.click(screen.getByRole("button", { name: "Retry selected…" }));
+      await vi.waitFor(() => expect(previews).toHaveLength(1));
+      expect((previews[0] as { ids: string[] }).ids).toEqual(["x-2"]);
+    });
+
+    it("keeps an arrival's box while the matches of one that just came in are read", async () => {
+      let arrived = false;
+      const { user } = renderApp("/exchanges?status=failed", {
+        handlers: [
+          http.get(apiPath("/arrivals"), () =>
+            HttpResponse.json({ result: arrived ? [arrival("a-0", { inputName: "new.json" }), ...page] : page, totalCount: 0 }),
+          ),
+          http.get(/\/api\/xchanges(\?|$)/, ({ request }) =>
+            new URL(request.url).searchParams.getAll("filter").some((f) => f.startsWith("ArrivalId:") && f.includes("a-0"))
+              ? new Promise<never>(() => {})
+              : undefined,
+          ),
+          ...handlers(),
+        ],
+      });
+      const box = await screen.findByRole("checkbox", { name: "Select the deliveries of orders.json" });
+      arrived = true;
+      await user.click(screen.getByRole("button", { name: "Refresh" }));
+
+      expect(await screen.findByText("new.json")).toBeVisible();
+      expect(box).toBeVisible();
+    });
+
+    it("ticks a delivery that matches even when older attempts fill the read of what matches", async () => {
+      const previews: unknown[] = [];
+      const older = Array.from({ length: 250 }, (_, i) => one("a-1", `older-${i}`, false));
+      const { user } = renderApp("/exchanges?status=failed", {
+        handlers: [
+          http.get(/\/api\/xchanges(\?|$)/, ({ request }) => {
+            const filters = new URL(request.url).searchParams.getAll("filter");
+            if (!filters.includes("StatusFilter:1:3") || filters.includes("LatestOnly:1:true")) return;
+            return HttpResponse.json({ result: older, totalCount: 0 });
+          }),
+          ...handlers(previews),
+        ],
+      });
+
+      await selectPage(user);
+      expect(screen.getByText("Only the 3 exchanges on this page.", { exact: false })).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "Retry selected…" }));
+      await vi.waitFor(() => expect(previews).toHaveLength(1));
+      expect((previews[0] as { ids: string[] }).ids.toSorted()).toEqual(["x-1", "x-3", "x-old"]);
+    });
+
+    it("ticks an arrival's deliveries together, with a dash when only some are", async () => {
+      const { user } = renderApp("/exchanges", { handlers: handlers([], 1) });
+
+      const box = await screen.findByRole<HTMLInputElement>("checkbox", { name: "Select the deliveries of orders.json" });
+      await user.click(box);
+      expect(box).toBeChecked();
+      expect(screen.getByText("2", { selector: "strong" })).toBeVisible();
+
+      await user.click(screen.getByRole("button", { name: "Show its deliveries" }));
+      await user.click(await screen.findByRole("checkbox", { name: "Select x-2" }));
+      expect(box).not.toBeChecked();
+      expect(box.indeterminate).toBe(true);
+    });
+  });
 });

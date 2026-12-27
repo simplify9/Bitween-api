@@ -54,7 +54,7 @@ describe("a new aggregation", () => {
     expect(await screen.findByText("Not created yet", undefined, { timeout: 5000 })).toBeVisible();
     // What it rolls up, on its first card; a daily run to start with.
     expect(await screen.findAllByText("Shipments to ERP")).not.toHaveLength(0);
-    expect(screen.getAllByText(/Daily at 00:00/)).not.toHaveLength(0);
+    expect(screen.getAllByText(/^Daily at \d{1,2}:\d{2}/)).not.toHaveLength(0);
     expect(screen.getByText(/Still needs a name and a delivery/)).toBeVisible();
 
     await user.type(screen.getByPlaceholderText("Name it"), "Daily manifest");

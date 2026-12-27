@@ -60,8 +60,9 @@ public class BackgroundRequestsController(BitweenDbContext db, BackgroundRequest
             r.Page,
             r.Path,
             Status = r.Status.ToString(),
-            r.StartedOn,
-            r.FinishedOn,
+            // Said to be UTC, which SQL Server and MySQL leave out: a browser took them for local time.
+            StartedOn = DateTime.SpecifyKind(r.StartedOn, DateTimeKind.Utc),
+            FinishedOn = r.FinishedOn is { } finished ? DateTime.SpecifyKind(finished, DateTimeKind.Utc) : (DateTime?)null,
             r.ResultStatus,
             r.Done,
             r.Total,

@@ -229,6 +229,7 @@ namespace SW.Bitween.Web
             serializer.Converters.Add(new MatcherJsonConverter());
             serializer.Converters.Add(new DelayStrategyJsonConverter());
             serializer.Converters.Add(new Newtonsoft.Json.Converters.StringEnumConverter());
+            serializer.Converters.Add(new SW.Bitween.Services.UtcDateTimeConverter());
             serializer.ContractResolver = new CamelCasePropertyNamesContractResolver
             {
                 NamingStrategy = new CamelCaseNamingStrategy

@@ -369,7 +369,7 @@ export function ScheduledJobsPage() {
             },
             {
               header: "Runs",
-              headerTitle: "Its schedule, and when it fires next.",
+              headerTitle: "Its schedule, and when it fires next, in your time zone.",
               className: "whitespace-nowrap",
               cell: (j) => (
                 <>

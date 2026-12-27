@@ -1,3 +1,4 @@
+import { localTimes } from "../../lib/dates";
 import { ApiRequestError } from "../types";
 import { carriedOn, currentPage, resetBackground, takeShown, WAIT_SECONDS, type BackgroundStatus } from "./background";
 
@@ -182,7 +183,7 @@ export function silentRefresh(): Promise<string | null> {
 
 /** Pull a human message + best-effort code out of a backend error response. */
 async function toApiError(res: Response): Promise<ApiRequestError> {
-  const text = await res.text().catch(() => "");
+  const text = localTimes(await res.text().catch(() => ""));
   let body: unknown = text;
   try {
     body = text ? JSON.parse(text) : "";

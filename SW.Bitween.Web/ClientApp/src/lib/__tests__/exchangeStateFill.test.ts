@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ExchangeStateFill } from "../../api/types";
+import { formatUtcTime } from "../dates";
 import { describeStateFill } from "../exchangeStateFill";
 
 const fill = (over: Partial<ExchangeStateFill>): ExchangeStateFill => ({
@@ -23,7 +24,7 @@ describe("the exchange status fill, in words", () => {
     expect(describeStateFill(fill({ phase: "NotStarted" }))).toBe("starting within a minute");
     expect(describeStateFill(fill({ phase: "BuildingIndex" }))).toBe("building the index");
     expect(describeStateFill(fill({ phase: "WaitingForQuietHour", quietHourUtc: 23 }))).toBe(
-      "waiting until 23:00 UTC to build the index",
+      `waiting until ${formatUtcTime(23)} to build the index`,
     );
     expect(describeStateFill(fill({ phase: "Rechecking" }))).toBe("checking the exchanges that ran meanwhile");
     expect(describeStateFill(fill({ phase: "Rechecking", estimatedFinishOn: inMinutes(40) }))).toBe(

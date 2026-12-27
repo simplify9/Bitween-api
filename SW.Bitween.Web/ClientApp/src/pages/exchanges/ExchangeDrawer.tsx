@@ -14,6 +14,7 @@ import { useSubscriptionsCache } from "../../components/config/lookups";
 import { RetryDialog, type JourneyStage } from "./shared";
 import { journeyStages } from "./journey";
 import { RetryChain } from "./RetryChain";
+import { ExchangeCurl } from "./ExchangeCurl";
 import { ExplainFailure } from "./ExplainFailure";
 import { hasRetryChain, newestAttempt, retryTreeQuery } from "./retryTree";
 import { useExchangeSource } from "./exchangeSource";
@@ -252,7 +253,10 @@ export function ExchangeDrawer({ x }: { x: ExchangeRow }) {
     <div className="space-y-4">
       {/* - journey: one card per stage, each opening its document below - */}
       <div>
-        <p className="mb-2 text-[11px] font-medium tracking-wide text-ink-500 uppercase">Journey and documents</p>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <p className="text-[11px] font-medium tracking-wide text-ink-500 uppercase">Journey and documents</p>
+          {!partner && <ExchangeCurl xchangeId={x.id} />}
+        </div>
         <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
         {stages.map((s) => {
           const tone = STAGE_TONES[s.state];
