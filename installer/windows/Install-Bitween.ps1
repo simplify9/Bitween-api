@@ -245,7 +245,9 @@ function Get-ConfigValue($Config, [string]$Path) {
 # it holds a ';', comes back whole.
 function ConvertFrom-ConnectionString([string]$Value) {
     $builder = New-Object System.Data.Common.DbConnectionStringBuilder
-    $builder.ConnectionString = $Value
+    # Through the method: the builder is a dictionary, so PowerShell takes "$builder.ConnectionString ="
+    # as adding an entry of that name, and every part then reads as empty.
+    $builder.set_ConnectionString($Value)
     $parts = @{}
     foreach ($key in $builder.Keys) { $parts[$key.ToLowerInvariant()] = [string]$builder[$key] }
     $parts
