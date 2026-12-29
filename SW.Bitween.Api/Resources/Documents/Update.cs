@@ -52,6 +52,9 @@ namespace SW.Bitween.Resources.Documents
                 throw new SWValidationException("INVALID_BUS_TYPE_NAME",
                     "Bus message type name cannot contain spaces.");
 
+            // Only a new name: one stored before the check must not stop the rest being saved.
+            if (!string.Equals(model.BusMessageTypeName, entity.BusMessageTypeName, System.StringComparison.Ordinal))
+                BusMessageTypeNames.EnsureFits(brokerQueues, model.BusMessageTypeName);
             await BusMessageTypeNames.EnsureFree(dbContext, model.BusMessageTypeName, key);
 
             PromotedPropertyValidation.Check(model.PromotedProperties, model.DocumentFormat);

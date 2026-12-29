@@ -1,7 +1,9 @@
 using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using SW.Bitween.Domain;
+using SW.Bitween.Resources.Ops;
 using SW.PrimitiveTypes;
 
 namespace SW.Bitween.Resources.Documents
@@ -11,6 +13,28 @@ namespace SW.Bitween.Resources.Documents
     /// </summary>
     public static class BusMessageTypeNames
     {
+        /// <summary>RabbitMQ holds a queue name in a short string.</summary>
+        private const int QueueNameBytes = 255;
+
+        /// <summary>For what the bus puts after the name: ".retry", ".bad" and the like.</summary>
+        private const int QueueSuffixBytes = 20;
+
+        /// <summary>
+        /// Refuses a name whose queue RabbitMQ couldn't declare. One such name stops the consumers being
+        /// refreshed for every queue, so it is checked before it is stored.
+        /// </summary>
+        public static void EnsureFits(BrokerQueues brokerQueues, string name)
+        {
+            if (string.IsNullOrEmpty(name)) return;
+
+            var room = QueueNameBytes - QueueSuffixBytes - Encoding.UTF8.GetByteCount(brokerQueues.InformationTypeQueue(""));
+            if (Encoding.UTF8.GetByteCount(name.ToLower()) <= room) return;
+
+            throw new SWValidationException("BUS_TYPE_NAME_TOO_LONG",
+                $"The bus message type name is too long: keep it to {room} characters or fewer " +
+                "(accented and non-Latin letters count for more than one).");
+        }
+
         /// <summary>
         /// Refuses a name another type holds. Compared lower-cased, because that is how the bus
         /// compares them: both BasicPublisher and ConsumerDefinition derive the routing key with

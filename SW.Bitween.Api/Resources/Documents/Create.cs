@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using SW.EfCoreExtensions;
 using SW.Bitween.Domain;
 using SW.Bitween.Model;
+using SW.Bitween.Resources.Ops;
 using SW.PrimitiveTypes;
 using System;
 using System.Collections.Generic;
@@ -13,7 +14,7 @@ using System.Threading.Tasks;
 namespace SW.Bitween.Resources.Documents
 {
     public class Create(BitweenDbContext dbContext, RequestContext requestContext, IBroadcast broadcast,
-        IInfolinkCache cache) : ICommandHandler<DocumentCreate,object>
+        IInfolinkCache cache, BrokerQueues brokerQueues) : ICommandHandler<DocumentCreate,object>
     {
         public async Task<object> Handle(DocumentCreate model)
         {
@@ -35,7 +36,10 @@ namespace SW.Bitween.Resources.Documents
             // Matching exactly here once let "Foo" and "foo" both exist, and then every message
             // published under either name reached both gateways, silently.
             if (model.BusEnabled)
+            {
+                BusMessageTypeNames.EnsureFits(brokerQueues, model.BusMessageTypeName);
                 await BusMessageTypeNames.EnsureFree(dbContext, model.BusMessageTypeName);
+            }
 
             PromotedPropertyValidation.Check(model.PromotedProperties, model.DocumentFormat);
             await DocumentSchema.EnsureUsable(model.DocumentFormat, model.ValidationSchema);

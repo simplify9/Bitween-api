@@ -160,6 +160,15 @@ export function InformationTypesPage() {
         <LoadingBlock label="Loading information types…" />
       ) : listQuery.isError ? (
         <LoadError error={listQuery.error} what="information types" onRetry={() => void listQuery.refetch()} />
+      ) : rows.length === 0 && offset > 0 && total > 0 ? (
+        // An old address, or items deleted since: there are types, just not this far down.
+        <EmptyState
+          icon={<FileText />}
+          title="Nothing on this page"
+          action={<Button onClick={() => setParam("offset", null)}>Go to the first page</Button>}
+        >
+          The list is shorter than this address expects.
+        </EmptyState>
       ) : rows.length === 0 ? (
         <EmptyState
           icon={<FileText />}

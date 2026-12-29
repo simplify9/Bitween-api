@@ -12,8 +12,10 @@ import {
   readsContent,
 } from "../../lib/informationTypeFormat";
 import type { InformationTypeField } from "./informationTypeErrors";
-import { useInformationTypeMessages } from "./informationTypeDraft";
-import { hasPromotedRows } from "./informationTypeDraft";
+import { hasPromotedRows, schemaProblem, useInformationTypeMessages } from "./informationTypeDraft";
+
+/** In minutes: ten years, as far back as the server looks. */
+const LONGEST_WINDOW = 5_256_000;
 
 /**
  * Everything about an information type that can be edited, as one component.
@@ -69,7 +71,7 @@ export function BusTypeRenameConfirm({
     <ConfirmDialog
       title="Change the bus message type name?"
       body={
-        <div className="space-y-2">
+        <div className="space-y-2 wrap-anywhere">
           <p>
             Messages sent as {name(to)} go to a new queue. The queue for {name(from)} is deleted, and
             anything still sent as {name(from)} is dropped.
@@ -106,6 +108,7 @@ export function InformationTypeFields({
   errors?: Partial<Record<InformationTypeField, string>>;
 }) {
   const storedName = saved?.busMessageTypeName?.trim() || null;
+  const badSchema = schemaProblem(draft);
   const waiting = useInformationTypeMessages(storedName && !draft.busEnabled ? saved!.id : null);
   const set = <K extends keyof InformationTypeDraft>(key: K, value: InformationTypeDraft[K]) =>
     onChange({ ...draft, [key]: value });
@@ -117,6 +120,7 @@ export function InformationTypeFields({
           <Field label="Name" htmlFor={`${idPrefix}-name`} error={errors.name}>
             <TextInput
               id={`${idPrefix}-name`}
+              maxLength={100}
               value={draft.name}
               disabled={!canEdit}
               placeholder="e.g. Purchase order"
@@ -131,6 +135,7 @@ export function InformationTypeFields({
           >
             <TextInput
               id={`${idPrefix}-code`}
+              maxLength={50}
               value={draft.code}
               disabled={!canEdit}
               onChange={(e) => set("code", e.target.value.toUpperCase())}
@@ -154,7 +159,7 @@ export function InformationTypeFields({
           <Field
             label="Duplicate window (minutes)"
             htmlFor={`${idPrefix}-dup`}
-            hint="The same payload from the same partner again within this window is a duplicate. 0 turns it off."
+            hint="The same payload from the same partner again within this window is a duplicate. 0 turns it off; ten years is the longest."
           >
             <TextInput
               id={`${idPrefix}-dup`}
@@ -162,7 +167,8 @@ export function InformationTypeFields({
               min={0}
               value={draft.duplicateIntervalMinutes}
               disabled={!canEdit}
-              onChange={(e) => set("duplicateIntervalMinutes", Math.max(0, Number(e.target.value)))}
+              max={LONGEST_WINDOW}
+              onChange={(e) => set("duplicateIntervalMinutes", Math.min(LONGEST_WINDOW, Math.max(0, Math.floor(Number(e.target.value)))))}
             />
           </Field>
           {draft.duplicateIntervalMinutes > 0 && (
@@ -233,6 +239,7 @@ export function InformationTypeFields({
                 >
                   <TextInput
                     id={`${idPrefix}-bus`}
+                    maxLength={200}
                     value={draft.busMessageTypeName}
                     disabled={!canEdit}
                     // Kept as typed. It used to strip whitespace on the way in, so a
@@ -331,6 +338,7 @@ export function InformationTypeFields({
             }
             className="w-full rounded-lg border border-ink-200 bg-white px-3 py-2 font-mono text-[12.5px] text-ink-800 focus:border-focus-500 focus:outline-none"
           />
+          {badSchema && <ProblemText>{badSchema}</ProblemText>}
         </Panel>
       ) : (
         draft.validationSchema.trim() !== "" && (

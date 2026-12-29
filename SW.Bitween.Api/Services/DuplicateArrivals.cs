@@ -43,12 +43,18 @@ public class DuplicateArrivals(BitweenDbContext dbContext)
     /// <summary>How long duplicates are kept for counting.</summary>
     public const int KeepDays = 30;
 
+    /// <summary>
+    /// Ten years. A longer window reaches back before the first date there is, which answered every
+    /// partner call of the type with an error.
+    /// </summary>
+    private const int LongestWindowMinutes = 5_256_000;
+
     /// <returns>Null when the payload isn't a duplicate, or the type has no window.</returns>
     public async Task<DuplicateVerdict> CheckAsync(Document document, int? partnerId, XchangeFile file)
     {
         if (document == null || document.DuplicateInterval <= 0 || file?.Data == null) return null;
 
-        var since = DateTime.UtcNow.AddMinutes(-document.DuplicateInterval);
+        var since = DateTime.UtcNow.AddMinutes(-Math.Min(document.DuplicateInterval, LongestWindowMinutes));
         var hash = file.Hash;
         var earlier = dbContext.Set<Xchange>().AsNoTracking()
             .Where(x => x.DocumentId == document.Id && x.InputHash == hash && x.RetryFor == null && x.StartedOn >= since);
