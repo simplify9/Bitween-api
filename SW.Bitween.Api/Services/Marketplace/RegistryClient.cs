@@ -29,6 +29,11 @@ public record RegistryVersion(string PackageId, string Version, string Status, s
 
 public record RegistrySignedDocument(string Payload, string KeyId, string Signature);
 
+public record RegistryKeysetKey(string KeyId, string PublicKey, DateTime NotBefore, DateTime? NotAfter);
+
+/// <summary>The registry's signing keys as it serves them, with its offline root's signature over them.</summary>
+public record RegistryKeyset(List<RegistryKeysetKey> Keys, string Active, string Message, string RootPublicKey, string RootSignature);
+
 public record RegistryRegistration(string InstanceId, string Token, string DisplayName, int CustomerId, string CustomerName);
 
 public record RegistryUsageLine(string PackageId, string Version, int Subscriptions, long Calls, long Failures);
@@ -78,6 +83,9 @@ public class RegistryClient(BitweenOptions options)
         GetAsync<RegistryVersion>($"/v1/packages/{Uri.EscapeDataString(id)}/versions/{Uri.EscapeDataString(version)}");
 
     public Task<RegistrySignedDocument> RevocationsAsync() => GetAsync<RegistrySignedDocument>("/v1/revocations");
+
+    /// <summary>The registry's signing keys. Trusted only as far as <see cref="RegistryTrust"/> checks the root's signature on them.</summary>
+    public Task<RegistryKeyset> KeysAsync() => GetAsync<RegistryKeyset>("/v1/keys");
 
     /// <summary>Whether this Bitween is registered: it has a token to send.</summary>
     public bool Registered => !string.IsNullOrWhiteSpace(options.RegistryInstanceToken);

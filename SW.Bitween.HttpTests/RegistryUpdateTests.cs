@@ -38,12 +38,15 @@ public class RegistryUpdateTests(HttpFixture fixture) : IDisposable
     string[] published = ["1.0.0"];
     object[] revoked = [];
     bool badRevocationSignature;
+    readonly Ed25519PrivateKeyParameters rootKey = new(new SecureRandom());
+    // Who signs the keyset the fake registry serves; null serves it unsigned, as a registry with no root does.
+    Ed25519PrivateKeyParameters keysetSigner;
 
     public void Dispose()
     {
         RegistryClient.HandlerOverride = null;
         using var admin = fixture.AdminAsync().GetAwaiter().GetResult();
-        foreach (var key in new[] { "Bitween.RegistryTrustedKeys", "Bitween.RegistryUrl", "Bitween.RegistryEnabled" })
+        foreach (var key in new[] { "Bitween.RegistryTrustedKeys", "Bitween.RegistryUrl", "Bitween.RegistryEnabled", "Bitween.RegistryRootKey" })
             admin.DeleteAsync($"/api/settings/{key}").GetAwaiter().GetResult();
     }
 
@@ -97,6 +100,12 @@ public class RegistryUpdateTests(HttpFixture fixture) : IDisposable
         RegistryClient.HandlerOverride = () => new FakeRegistry(request =>
         {
             var path = request.RequestUri!.AbsolutePath;
+            if (path == "/v1/keys")
+            {
+                var keys = new[] { new RegistryKeysetKey("test", PublicText(registryKey.GeneratePublicKey()), DateTime.UnixEpoch, null) };
+                var message = RegistrySignatures.KeysetMessage(keys);
+                return Ok(new { keys, active = "test", message, rootSignature = keysetSigner == null ? null : Sign(keysetSigner, message) });
+            }
             if (path == "/v1/revocations")
             {
                 var payload = JsonSerializer.Serialize(new { generatedOn = "2026-10-13T10:00:00Z", revoked });
@@ -185,6 +194,34 @@ public class RegistryUpdateTests(HttpFixture fixture) : IDisposable
         Assert.NotNull((string)stored["checkedOn"]);
         Assert.Single(Mine(stored)["revoked"]!.AsArray());
         Assert.Equal("1.0.0", (string)Mine(stored)["current"]);
+    }
+
+    [Fact]
+    public async Task With_a_root_key_pinned_an_install_needs_a_keyset_the_root_signed()
+    {
+        Serve();
+        using var admin = await fixture.AdminAsync();
+        async Task Save(string key, string value) =>
+            (await admin.PostAsJsonAsync($"/api/settings/{key}", new { value })).EnsureSuccessStatusCode();
+
+        // The root is pinned, and Settings names some other signing key: only the root's word counts now.
+        await Save("Bitween.RegistryRootKey", PublicText(rootKey.GeneratePublicKey()));
+        await Save("Bitween.RegistryTrustedKeys", PublicText(new Ed25519PrivateKeyParameters(new SecureRandom()).GeneratePublicKey()));
+
+        // A registry that serves its keys unsigned, or signed by someone else, installs nothing.
+        foreach (var signer in new[] { null, new Ed25519PrivateKeyParameters(new SecureRandom()) })
+        {
+            keysetSigner = signer;
+            var refused = await admin.PostAsJsonAsync("/api/marketplace/install", new { id, version = "1.0.0", current = true });
+            Assert.False(refused.IsSuccessStatusCode);
+            Assert.Contains("REGISTRY_KEYS", await refused.Content.ReadAsStringAsync());
+        }
+
+        // Signed by the root: the registry's key is trusted though Settings never named it, and the check reads the revocation list with it too.
+        keysetSigner = rootKey;
+        await Json(await admin.PostAsJsonAsync("/api/marketplace/install", new { id, version = "1.0.0", current = true }));
+        var check = await Json(await admin.PostAsync("/api/marketplace/check", JsonContent.Create(new { })));
+        Assert.Null((string)check["error"]);
     }
 
     [Fact]

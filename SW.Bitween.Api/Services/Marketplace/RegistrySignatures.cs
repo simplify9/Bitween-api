@@ -31,6 +31,12 @@ public static class RegistrySignatures
     /// <summary>What the registry signs over a licence: its JSON, as served.</summary>
     public static string LicenceMessage(string payload) => $"bitween-registry/v1/licence\n{payload}";
 
+    /// <summary>What the registry's offline root signs over its signing keys: one line per key, in key id order.</summary>
+    public static string KeysetMessage(IEnumerable<RegistryKeysetKey> keys) =>
+        "bitween-registry/v1/keyset\n" + string.Join("\n", keys
+            .OrderBy(k => k.KeyId, StringComparer.Ordinal)
+            .Select(k => $"{k.KeyId} {k.PublicKey} {Timestamp(k.NotBefore)} {(k.NotAfter is { } end ? Timestamp(end) : "-")}"));
+
     /// <summary>A time the registry sent is UTC even when it arrives without a zone; only a local time is converted.</summary>
     public static string Timestamp(DateTime value) =>
         (value.Kind == DateTimeKind.Local ? value.ToUniversalTime() : DateTime.SpecifyKind(value, DateTimeKind.Utc))

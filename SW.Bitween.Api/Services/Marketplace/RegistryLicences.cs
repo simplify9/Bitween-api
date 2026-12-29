@@ -1,8 +1,11 @@
+extern alias BouncyCastle2;
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
+using BouncyCastle2::Org.BouncyCastle.Crypto.Parameters;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using SW.Bitween.Domain.DataSources;
@@ -69,13 +72,11 @@ public class RegistryLicences(BitweenDbContext dbContext, RegistryClient registr
     public async Task<RegistryLicenceSummary> RefreshAsync()
     {
         if (!registry.Configured || !registry.Registered) return await ReadAsync();
-        var (trusted, _) = RegistrySignatures.TrustedKeys(options.RegistryTrustedKeys);
         var kept = new List<RegistryLicence>();
         string error = null;
         try
         {
-            if (trusted.Count == 0)
-                throw new SWValidationException("REGISTRY_KEYS", "No registry signing keys are set, so no licence can be checked. Add them under Settings, Marketplace.");
+            var trusted = await new RegistryTrust(options, registry).KeysAsync();
             var documents = await registry.EntitlementsAsync();
             var dropped = 0;
             foreach (var document in documents)
@@ -103,11 +104,9 @@ public class RegistryLicences(BitweenDbContext dbContext, RegistryClient registr
     /// Licences that arrived in a bundle rather than from the registry: each that verifies with the
     /// trusted keys is kept, replacing an older copy of the same licence; the rest are left alone.
     /// </summary>
-    public async Task<RegistryLicenceSummary> ImportAsync(IReadOnlyList<RegistrySignedDocument> documents)
+    /// <param name="trusted">The keys the bundle's own contents were checked with.</param>
+    public async Task<RegistryLicenceSummary> ImportAsync(IReadOnlyList<RegistrySignedDocument> documents, IReadOnlyList<Ed25519PublicKeyParameters> trusted)
     {
-        var (trusted, _) = RegistrySignatures.TrustedKeys(options.RegistryTrustedKeys);
-        if (trusted.Count == 0)
-            throw new SWValidationException("REGISTRY_KEYS", "No registry signing keys are set, so no licence can be checked. Add them under Settings, Marketplace.");
         var held = (await LoadAsync())?.Licences ?? [];
         var dropped = 0;
         foreach (var document in documents)
