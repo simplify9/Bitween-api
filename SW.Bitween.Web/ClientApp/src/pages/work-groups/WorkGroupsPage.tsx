@@ -16,7 +16,7 @@ import { useSubscriptionsCache } from "../../components/config/lookups";
 import { keys } from "../../api/queryKeys";
 import { useRabbitMqManagementConfigured } from "../../lib/appConfig";
 import { workGroupQueueName } from "../../lib/busMessageName";
-import { useListParams } from "../../lib/listParams";
+import { useFirstPagePastTheEnd, useListParams } from "../../lib/listParams";
 import { SearchBox } from "../../components/ui/SearchBox";
 
 /**
@@ -87,6 +87,7 @@ export function WorkGroupsPage() {
 
   const filtered = groups.data?.result ?? [];
   const total = groups.data?.total ?? 0;
+  useFirstPagePastTheEnd(offset, total);
 
   // In the header, and in the empty list where there is nothing else to do.
   const createAction = (

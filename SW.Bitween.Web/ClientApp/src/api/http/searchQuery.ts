@@ -46,6 +46,7 @@ export function buildListQuery(opts: {
 export const SEARCHY_RULE = {
   equalsTo: 1,
   contains: 4,
+  atLeast: 6,
 } as const;
 
 export const SEARCHY_SORT = {

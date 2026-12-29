@@ -3,13 +3,15 @@ import { Link, useSearchParams } from "react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { api, type AuditQuery } from "../../api";
+import { useSessionCan } from "../../auth/useSessionCan";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { Button, EmptyState, LoadingBlock } from "../../components/ui/basics";
 import { TextInput } from "../../components/ui/forms";
 import { SearchSelect } from "../../components/ui/SearchSelect";
 import { Table } from "../../components/ui/Table";
-import { ActionBadge, ChangedCell } from "../../components/config/shared";
+import { ActionBadge, Actor, ChangedCell } from "../../components/config/shared";
 import { formatDateTime, timeAgo } from "../../lib/dates";
+import { useFirstPagePastTheEnd } from "../../lib/listParams";
 import { keys } from "../../api/queryKeys";
 import { entityLabel } from "../../lib/auditLabels";
 import { actorName, collapseMachineRuns, isRun, type MachineRun } from "../../lib/auditSummary";
@@ -23,24 +25,33 @@ const PAGE_SIZE = 25;
  */
 const ENTITY_NAMES = [
   "Subscription",
+  "ScheduledJob",
   "Schedule",
   "SubscriptionCategory",
   "Partner",
   "ApiCredential",
+  "PartnerMapping",
   "Document",
   "ApiGateway",
-  "ApiGatewayPartner",
+  "ApiGatewayCaller",
   "BusGateway",
   "Route",
+  "RouteCaller",
   "WorkGroup",
   "RetryPolicy",
   "RetryAlertOverride",
   "Notifier",
+  "NotificationChannel",
   "GlobalAdapterValuesSet",
+  "Connection",
+  "DataSource",
+  "DataSourceStatement",
   "Setting",
   "Account",
   "Role",
   "AccountRoleLink",
+  "AccountPartnerAccess",
+  "ServiceToken",
   "OperatorAction",
   "AdapterDraft",
   "AdapterRelease",
@@ -58,7 +69,12 @@ const ENTITY_LINK: Record<string, (key: string) => string> = {
   BusGateway: (k) => `/bus-gateways/${k}`,
   WorkGroup: (k) => `/work-groups/${k}`,
   RetryPolicy: (k) => `/retry-policies/${k}`,
+  ScheduledJob: (k) => `/scheduled-jobs/${k}`,
   Notifier: (k) => `/notifiers/${k}`,
+  NotificationChannel: (k) => `/settings/notification-channels/${k}`,
+  GlobalAdapterValuesSet: (k) => `/global-values/${k}`,
+  Connection: (k) => `/connections/${k}`,
+  DataSource: (k) => `/data-sources/${k}`,
   Account: (k) => `/team/members/${k}`,
 };
 
@@ -97,7 +113,9 @@ export function AuditPage() {
     placeholderData: keepPreviousData,
   });
 
-  const users = useQuery({ queryKey: keys.users.list, queryFn: () => api.listUsers() }).data ?? [];
+  // The member list needs its own permission; without it, the people to pick are those on screen.
+  const canListMembers = useSessionCan("users.view");
+  const users = useQuery({ queryKey: keys.users.list, queryFn: () => api.listUsers(), enabled: canListMembers }).data ?? [];
 
   const setParam = (key: string, value: string | null, resetOffset = true) => {
     const next = new URLSearchParams(searchParams);
@@ -111,6 +129,10 @@ export function AuditPage() {
 
   const rows = data?.result ?? [];
   const total = data?.total ?? 0;
+  useFirstPagePastTheEnd(query.offset, total);
+  const people = canListMembers
+    ? users.map((u) => ({ value: u.id, label: u.displayName }))
+    : [...new Map(rows.flatMap((r) => (r.byUserId ? [[r.byUserId, { value: r.byUserId, label: r.by }] as const] : []))).values()];
 
   // The scheduler writes a job's next run back after every run; back-to-back writes like that fold
   // into one line, opened on request, as on the History cards (see `collapseMachineRuns`).
@@ -167,7 +189,7 @@ export function AuditPage() {
           clearLabel="Anyone"
           value={query.userId ?? ""}
           onChange={(v) => setParam("userId", v || null)}
-          options={users.map((u) => ({ value: u.id, label: u.displayName }))}
+          options={people}
         />
         <TextInput
           aria-label="Filter by entity id"
@@ -216,7 +238,7 @@ export function AuditPage() {
       {isLoading ? (
         <LoadingBlock />
       ) : rows.length === 0 ? (
-        <EmptyState title="Nothing recorded yet">
+        <EmptyState title={activeFilterCount > 0 ? "No matches" : "Nothing recorded yet"}>
           {activeFilterCount > 0
             ? "No changes match these filters."
             : "Once someone creates or edits a subscription, partner or any other configuration, it appears here."}
@@ -284,7 +306,17 @@ export function AuditPage() {
               header: "Changed",
               headerTitle: "The fields this change touched. Open one to see the values.",
               wrap: true,
-              cell: ({ entry: r }) => <ChangedCell changes={r.changes} entity={r.entityName} action={r.action} />,
+              cell: ({ entry: r }) =>
+                r.action === "Modified" && r.changes.length === 0 ? (
+                  <span
+                    className="text-[13px] text-ink-500"
+                    title="Something the trail doesn't keep the value of, such as a credential, or something listed under it, such as an API key. See Saved together."
+                  >
+                    Nothing to show
+                  </span>
+                ) : (
+                  <ChangedCell changes={r.changes} entity={r.entityName} action={r.action} />
+                ),
             },
             {
               header: "By",
@@ -303,19 +335,9 @@ export function AuditPage() {
                       {opened.includes(run.id) ? "Hide" : "Show each"}
                     </button>
                   </span>
-                ) : r.byUserId ? (
-                  <Link
-                    to={`/team/members/${r.byUserId}`}
-                    className="text-[13px] text-ink-600 hover:link"
-                  >
-                    {r.by}
-                  </Link>
                 ) : (
-                  <span
-                    className="text-[13px] text-ink-500"
-                    title="No signed-in user - a scheduled job or a bus consumer."
-                  >
-                    {actorName(r)}
+                  <span className="text-[13px]">
+                    <Actor entry={r} />
                   </span>
                 ),
             },
@@ -328,7 +350,8 @@ export function AuditPage() {
               cell: ({ entry: r }) => (
                 <button
                   type="button"
-                  onClick={() => setParam("correlationId", r.correlationId)}
+                  // On its own: any other filter would leave part of the save out.
+                  onClick={() => setSearchParams({ correlationId: r.correlationId }, { replace: true })}
                   className="rounded-md bg-ink-100 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-ink-700 hover:bg-ink-200 hover:text-ink-900"
                   title="Show every change saved at the same moment as this one: one edit often changes several rows."
                 >

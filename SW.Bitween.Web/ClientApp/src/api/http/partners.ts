@@ -120,6 +120,12 @@ const routeUse = (r: { id: number; name: string | null; subscriptionName: string
   fallback: r.fallback,
 });
 
+/** Every partner's name by id. Open to every member, where the list itself needs `partners.view`. */
+export async function partnerNameMap(): Promise<Map<number, string>> {
+  const names = await get<Record<string, string>>("/partners?lookup=true");
+  return new Map(Object.entries(names).map(([id, name]) => [Number(id), name]));
+}
+
 export const partnerMethods = {
   async listPartners(): Promise<PartnerRow[]> {
     const res = await get<SearchyResponse<RawPartnerRow>>("/partners");

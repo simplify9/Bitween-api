@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using SW.EfCoreExtensions;
 using SW.PrimitiveTypes;
 
@@ -42,7 +43,20 @@ public class AuditEntry : BaseEntity<string>
         EntityName = diff.EntityName;
         EntityKey = FlattenKey(diff.PrimaryKey);
         State = diff.State;
-        Changes = JsonConvert.SerializeObject(diff.Changes);
+        Changes = JsonConvert.SerializeObject(WithoutUnchanged(JObject.FromObject(diff.Changes), diff.State));
+    }
+
+    /// <summary>
+    /// A list or a set of values kept as JSON is replaced whole by every save, so the change tracker
+    /// calls it changed even when it holds what it did.
+    /// </summary>
+    private static JObject WithoutUnchanged(JObject changes, string state)
+    {
+        if (state != "Modified") return changes;
+        foreach (var change in changes.Properties().ToList())
+            if (JToken.DeepEquals(change.Value["Old"], change.Value["New"]))
+                change.Remove();
+        return changes;
     }
 
     /// <summary>Shared by every entry written by the same save, so one request reads as one change.</summary>

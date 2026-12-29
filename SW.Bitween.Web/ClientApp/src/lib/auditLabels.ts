@@ -11,6 +11,11 @@ export const ENTITY_LABEL: Record<string, string> = {
   Document: "Information type",
   ApiGateway: "API gateway",
   ApiGatewayPartner: "Gateway attachment",
+  ApiGatewayCaller: "Gateway caller",
+  RouteCaller: "Caller of a route",
+  PartnerMapping: "Partner's mapping",
+  AccountPartnerAccess: "Access to another partner",
+  ServiceToken: "Service account token",
   BusGateway: "Bus gateway",
   Route: "Route or Then step",
   WorkGroup: "Work group",
@@ -25,7 +30,11 @@ export const ENTITY_LABEL: Record<string, string> = {
   AdapterSourceAccess: "Adapter source read",
 };
 
-export const entityLabel = (entity: string): string => ENTITY_LABEL[entity] ?? humanize(entity);
+export const entityLabel = (recorded: string): string => {
+  // A row kept inside another's is recorded under both: "Subscription.Schedules#Schedule".
+  const entity = recorded.slice(recorded.lastIndexOf("#") + 1);
+  return ENTITY_LABEL[entity] ?? humanize(entity);
+};
 
 /** Names that say something different on screen than the property does, by kind; "*" for any. */
 const PROPERTY_LABEL: Record<string, Record<string, string>> = {

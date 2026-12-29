@@ -55,6 +55,10 @@ describe("journeyStages labels", () => {
     ]);
   });
 
+  it("tells a person who may not see documents the same stage as everyone else", () => {
+    expect(labels({ ...row("failed"), mappedUnseen: true })).toEqual(["Received:done", "Mapped:done", "Handled:failed"]);
+  });
+
   it("keeps the past tense for a delivery the response rejected", () => {
     // badResponse means it was handled - the far end just did not like it.
     expect(labels(row("badResponse", { mapped: true }))).toEqual([

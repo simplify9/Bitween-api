@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { useSearchParams } from "react-router";
 import { useSearchText } from "./useSearchText";
 
@@ -47,4 +47,24 @@ export function useListParams() {
     searchText,
     setSearchText,
   };
+}
+
+/**
+ * An old address can point past the end of a list that has shrunk since. Left there, the page said
+ * "nothing yet, create the first" of a list with plenty in it, so it goes back to the first page.
+ */
+export function useFirstPagePastTheEnd(offset: number, total: number) {
+  const [, setParams] = useSearchParams();
+  const pastTheEnd = offset > 0 && total > 0 && offset >= total;
+  useEffect(() => {
+    if (!pastTheEnd) return;
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("offset");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [pastTheEnd, setParams]);
 }

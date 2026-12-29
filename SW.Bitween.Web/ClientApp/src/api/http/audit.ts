@@ -8,6 +8,7 @@ interface RawAuditEntry {
   occurredOn: string;
   userId: string | null;
   userDisplayName: string | null;
+  byServiceAccount?: boolean;
   /** What the change came through, when not the account's own session: "Claude via MCP", say. */
   via?: string | null;
   entityName: string;
@@ -30,6 +31,7 @@ const toEntry = (r: RawAuditEntry): TrailEntry => ({
   // An AI app's changes say so beside its member's name.
   by: (r.userDisplayName ?? (r.userId ? `#${r.userId}` : "System")) + (r.via ? ` (${r.via})` : ""),
   byUserId: r.userDisplayName ? (r.userId ?? undefined) : undefined,
+  byServiceAccount: r.byServiceAccount,
   entityName: r.entityName,
   entityKey: r.entityKey,
   correlationId: r.correlationId,

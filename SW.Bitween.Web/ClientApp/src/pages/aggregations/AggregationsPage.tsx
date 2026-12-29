@@ -19,7 +19,7 @@ import { scheduleFault } from "../../components/config/subscriptionLabels";
 import { useSubscriptionsCache, useRetryPolicyNames, useWorkGroupNames } from "../../components/config/lookups";
 import { formatDateTime, formatDurationMs, timeAgo, timeUntil } from "../../lib/dates";
 import { keys } from "../../api/queryKeys";
-import { useListParams } from "../../lib/listParams";
+import { useFirstPagePastTheEnd, useListParams } from "../../lib/listParams";
 import { NONE } from "../../lib/none";
 import { subscriptionPath } from "../../lib/subscriptionPaths";
 import { SearchBox } from "../../components/ui/SearchBox";
@@ -127,6 +127,7 @@ export function AggregationsPage() {
 
   const filtered = rows.data?.result ?? [];
   const total = rows.data?.total ?? 0;
+  useFirstPagePastTheEnd(offset, total);
 
   // In the header, and in the empty list where there is nothing else to do.
   const createAction = (

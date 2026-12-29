@@ -39,7 +39,7 @@ public class PortalExchangeViewsTests(BitweenFixture fixture)
         {
             var x = await xs.CreateXchange(sub, new XchangeFile("{}"), gatewayPartner: partner);
             await db.SaveChangesAsync();
-            db.Add(new XchangeResult(x.Id, null, null, exception: "Connection refused by 10.0.0.7"));
+            db.Add(new XchangeResult(x.Id, null, new XchangeFile("{}"), exception: "Connection refused by 10.0.0.7"));
             await db.SaveChangesAsync();
             return x.Id;
         }
@@ -91,6 +91,9 @@ public class PortalExchangeViewsTests(BitweenFixture fixture)
         var plainRow = Assert.Single(plain.Result);
         Assert.Null(plainRow.Exception);
         Assert.Null(plainRow.InputUrl);
+        // It was mapped before its delivery failed: said, without the document or where it is kept.
+        Assert.Null(plainRow.OutputUrl);
+        Assert.Equal("hidden", plainRow.OutputKey);
     }
 
     [Fact]

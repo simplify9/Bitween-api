@@ -60,6 +60,7 @@ internal static class PortalExchangeViews
         row.AggregatedOn = null;
         row.RetryBlockedReason = null;
         row.Warning = null;
+        var mapped = row.OutputKey is not null;
         // Where storage keeps the files; the links below are what they open them with.
         row.InputKey = null;
         row.OutputKey = null;
@@ -73,6 +74,9 @@ internal static class PortalExchangeViews
             row.InputUrl = row.OutputUrl = row.ResponseUrl = null;
             row.InputFileName = row.OutputFileName = row.ResponseFileName = null;
             row.InputFileSize = row.OutputFileSize = row.ResponseFileSize = 0;
+            // That it was mapped is the exchange's story, which they may read; the page can't tell from a
+            // document it isn't given, and said "Failed while mapping" of a delivery that failed.
+            row.OutputKey = mapped ? "hidden" : null;
         }
         return row;
     }

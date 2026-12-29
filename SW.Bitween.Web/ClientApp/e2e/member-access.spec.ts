@@ -59,8 +59,8 @@ test("a custom role given to an existing member in the drawer lets them create a
 
   await openMember(page, email);
   await drawer(page).getByRole("radio", { name: startsWith(roleName) }).check();
-  await drawer(page).getByRole("button", { name: "Save roles" }).click();
-  await expect(drawer(page).getByRole("button", { name: "Save roles" })).toHaveCount(0);
+  await drawer(page).getByRole("button", { name: "Save role" }).click();
+  await expect(drawer(page).getByRole("button", { name: "Save role" })).toHaveCount(0);
 
   // The list says so, and so does the server.
   await page.keyboard.press("Escape");
@@ -179,8 +179,8 @@ test("changing a member's roles in the drawer replaces them: the new role's page
   await signInAsAdmin(page);
   await openMember(page, email);
   await drawer(page).getByRole("radio", { name: startsWith("Member") }).check();
-  await drawer(page).getByRole("button", { name: "Save roles" }).click();
-  await expect(drawer(page).getByRole("button", { name: "Save roles" })).toHaveCount(0);
+  await drawer(page).getByRole("button", { name: "Save role" }).click();
+  await expect(drawer(page).getByRole("button", { name: "Save role" })).toHaveCount(0);
 
   // Reopened from scratch, the drawer shows what the server now holds.
   await page.reload();
@@ -306,7 +306,8 @@ test("the only administrator can't take Administrator off themselves: the drawer
   await openMember(page, ADMIN_EMAIL);
   await expect(drawer(page).getByText("You", { exact: true })).toBeVisible();
   await drawer(page).getByRole("radio", { name: startsWith("Viewer") }).check();
-  await drawer(page).getByRole("button", { name: "Save roles" }).click();
+  await drawer(page).getByRole("button", { name: "Save role" }).click();
+  await page.getByRole("button", { name: "Change my role" }).click();
 
   await expect(drawer(page).getByRole("alert")).toContainText(
     "This is the only member with the Administrator role. Give it to someone else first.",
@@ -353,7 +354,8 @@ test("a member who can edit members but isn't an administrator can't grant Admin
   for (const target of [peer, manager]) {
     await openMember(page, target);
     await drawer(page).getByRole("radio", { name: startsWith("Administrator") }).check();
-    await drawer(page).getByRole("button", { name: "Save roles" }).click();
+    await drawer(page).getByRole("button", { name: "Save role" }).click();
+    if (target === manager) await page.getByRole("button", { name: "Change my role" }).click();
     await expect(drawer(page).getByRole("alert")).toContainText("You can only grant permissions you hold yourself");
     await page.keyboard.press("Escape");
     await drawer(page).waitFor({ state: "detached" });
@@ -366,8 +368,8 @@ test("a member who can edit members but isn't an administrator can't grant Admin
   // What they hold themselves they can still hand out: the guard is about the excess, not the act.
   await openMember(page, peer);
   await drawer(page).getByRole("radio", { name: startsWith(lesserName) }).check();
-  await drawer(page).getByRole("button", { name: "Save roles" }).click();
-  await expect(drawer(page).getByRole("button", { name: "Save roles" })).toHaveCount(0);
+  await drawer(page).getByRole("button", { name: "Save role" }).click();
+  await expect(drawer(page).getByRole("button", { name: "Save role" })).toHaveCount(0);
   expect(await roleNamesOf(api, peer)).toEqual([lesserName]);
 
   await signOut(page);

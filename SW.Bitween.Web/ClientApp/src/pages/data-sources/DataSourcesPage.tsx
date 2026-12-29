@@ -11,7 +11,7 @@ import { keys } from "../../api/queryKeys";
 import { ConnectionBadge } from "./ConnectionBadge";
 import { providerOf, useDataSourceProviders } from "./providers";
 import { ExceptionLine } from "../../components/ui/Exception";
-import { useListParams } from "../../lib/listParams";
+import { useFirstPagePastTheEnd, useListParams } from "../../lib/listParams";
 import { SearchBox } from "../../components/ui/SearchBox";
 
 const PAGE_SIZE = 25;
@@ -42,6 +42,7 @@ export function DataSourcesPage() {
 
   const rows = sources.data?.result ?? [];
   const total = sources.data?.total ?? 0;
+  useFirstPagePastTheEnd(offset, total);
 
   // In the header, and in the empty list where there is nothing else to do.
   const createAction = (

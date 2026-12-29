@@ -32,6 +32,8 @@ export function ReadOnlyMapping({
       ...ADMIN_MAPPER_SERVICES,
       // A partner's mapping previews with that partner's values, so there is no one else to pick.
       choosePartner: partnerId === null,
+      // It is this partner's, whichever one the subscription itself names, or none.
+      ...(partnerId !== null ? { partnerPropertyKeys: () => ADMIN_MAPPER_SERVICES.partnerPropertyKeys(partnerId) } : {}),
       ...(canSeeExchanges ? { samples: staffSamples(subscriptionId, partnerId) } : {}),
     }),
     [canSeeExchanges, subscriptionId, partnerId],

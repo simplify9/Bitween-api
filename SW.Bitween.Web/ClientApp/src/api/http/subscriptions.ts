@@ -11,11 +11,9 @@ import {
   type SubscriptionRow,
   type SubscriptionRun,
   type SubscriptionType,
-  type InformationTypeRow,
   type MirrorListFilter,
   type ThenStep,
   type Paged,
-  type PartnerRow,
   type ReceiveAttemptRow,
   type ReceiveOutcome,
   type Schedule,
@@ -25,12 +23,12 @@ import {
   type SubscriptionRevisionDetail,
 } from "../types";
 import { schedulesSummary } from "../../lib/schedules";
-import { documentMethods } from "./documents";
+import { documentMethods, informationTypeLabels } from "./documents";
 import { deriveStatus, exchangeMethods } from "./exchanges";
-import { gatewayMethods } from "./gateways";
-import { partnerMethods } from "./partners";
+import { gatewayMethods, routeCallers } from "./gateways";
+import { partnerNameMap } from "./partners";
 import { referencesFrom, type RawReferences } from "./references";
-import { get, post, request } from "./request";
+import { enrichment, get, post, request } from "./request";
 import { buildListQuery, SEARCHY_RULE, SEARCHY_SORT } from "./searchQuery";
 import { toMatchGroup, toRawMatchExpression, type RawMatchSpec } from "./matchExpression";
 import {
@@ -345,21 +343,20 @@ async function applyChanges(id: number, current: RawSubscription, changes: Updat
 
 function toSubscriptionRow(
   raw: RawSubscription,
-  infoTypeById: Map<number, InformationTypeRow>,
-  partnerById: Map<number, PartnerRow>,
+  infoTypeLabels: Map<number, string>,
+  partnerNames: Map<number, string>,
 ): SubscriptionRow {
   const type = toSubscriptionType(raw.type);
-  const infoType = infoTypeById.get(raw.documentId);
-  const partner = raw.partnerId !== null ? partnerById.get(raw.partnerId) : undefined;
+  const partner = raw.partnerId !== null ? partnerNames.get(raw.partnerId) : undefined;
   const schedules = toSchedules(raw.schedules);
   return {
     id: raw.id!,
     name: raw.name,
     type,
     informationTypeId: raw.documentId,
-    informationTypeCode: infoType?.code ?? infoType?.name ?? "",
+    informationTypeCode: infoTypeLabels.get(raw.documentId) ?? "",
     // Gateway-derived partners (GatewayApiCall/BusGateway) land in Batch 3.
-    partners: partner ? [{ id: partner.id, name: partner.name }] : [],
+    partners: partner ? [{ id: raw.partnerId!, name: partner }] : [],
     enabled: !raw.inactive,
     paused: raw.pausedOn !== null,
     isRunning: raw.isRunning ?? false,
@@ -411,15 +408,13 @@ export const subscriptionMethods = {
   },
 
   async listSubscriptionRows(): Promise<SubscriptionRow[]> {
-    // Names only dress the rows up: without the permission to read them, the rows still come.
+    // Names only dress the rows up: without them, the rows still come.
     const [rows, infoTypes, partners] = await Promise.all([
       fetchAllRaw(),
-      documentMethods.listInformationTypes().catch(() => []),
-      partnerMethods.listPartners().catch(() => []),
+      informationTypeLabels().catch(() => new Map<number, string>()),
+      partnerNameMap().catch(() => new Map<number, string>()),
     ]);
-    const infoTypeById = new Map(infoTypes.map((t) => [t.id, t]));
-    const partnerById = new Map(partners.map((p) => [p.id, p]));
-    return rows.map((raw) => toSubscriptionRow(raw, infoTypeById, partnerById));
+    return rows.map((raw) => toSubscriptionRow(raw, infoTypes, partners));
   },
 
   async searchSubscriptionRows(query: {
@@ -429,6 +424,7 @@ export const subscriptionMethods = {
     partnerId?: number | null;
     categoryId?: number | null;
     inactive?: boolean | null;
+    paused?: boolean;
     /** On a mirror: only those prod has too, or only those whose test says this. */
     mirror?: MirrorListFilter | null;
     offset: number;
@@ -442,6 +438,8 @@ export const subscriptionMethods = {
         ["PartnerId", SEARCHY_RULE.equalsTo, query.partnerId ?? ""],
         ["CategoryId", SEARCHY_RULE.equalsTo, query.categoryId ?? ""],
         ["Inactive", SEARCHY_RULE.equalsTo, query.inactive == null ? "" : String(query.inactive)],
+        // Paused is having a time it was paused: any time at all.
+        ["PausedOn", SEARCHY_RULE.atLeast, query.paused ? "1900-01-01T00:00:00Z" : ""],
         ["Mirror", SEARCHY_RULE.equalsTo, query.mirror ?? ""],
       ],
       sort: ["Name", SEARCHY_SORT.asc],
@@ -450,23 +448,21 @@ export const subscriptionMethods = {
     });
     const [res, infoTypes, partners] = await Promise.all([
       get<SearchyResponse<RawSubscription>>(`/subscriptions?${qs}`),
-      documentMethods.listInformationTypes(),
-      partnerMethods.listPartners(),
+      informationTypeLabels(),
+      partnerNameMap(),
     ]);
-    const infoTypeById = new Map(infoTypes.map((t) => [t.id, t]));
-    const partnerById = new Map(partners.map((p) => [p.id, p]));
     return {
       total: res.totalCount,
-      result: (res.result ?? []).map((raw) => toSubscriptionRow(raw, infoTypeById, partnerById)),
+      result: (res.result ?? []).map((raw) => toSubscriptionRow(raw, infoTypes, partners)),
     };
   },
 
   async getSubscription(id: number): Promise<SubscriptionDetail> {
     const [raw, apiGateways, busGateways, recentExchanges] = await Promise.all([
       fetchRaw(id),
-      gatewayMethods.listApiGateways(),
-      gatewayMethods.listBusGateways(),
-      exchangeMethods.searchExchanges({ subscriptionIds: [id], offset: 0, limit: 8 }),
+      enrichment(gatewayMethods.listApiGateways(), []),
+      enrichment(gatewayMethods.listBusGateways(), []),
+      enrichment(exchangeMethods.searchExchanges({ subscriptionIds: [id], offset: 0, limit: 8 }), { result: [], total: 0 }),
     ]);
     const infoType = await documentMethods.getInformationType(raw.documentId).catch(() => null);
     return {
@@ -474,8 +470,8 @@ export const subscriptionMethods = {
       informationTypeCode: infoType?.code ?? infoType?.name ?? "",
       informationTypeName: infoType?.name ?? "",
       apiGatewayAttachments: apiGateways.flatMap((g) =>
-        g.attachments
-          .filter((a) => a.subscriptionId === id)
+        routeCallers(g)
+          .filter((a, i, all) => a.subscriptionId === id && all.findIndex((b) => b.subscriptionId === id && b.partnerId === a.partnerId) === i)
           .map((a) => ({
             gatewayId: g.id,
             gatewayName: g.name,

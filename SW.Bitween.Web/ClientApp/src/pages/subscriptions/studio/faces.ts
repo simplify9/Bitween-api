@@ -42,6 +42,8 @@ export interface FaceInput {
   /** Absent while creating - nothing is saved yet, so no node is "unsaved". */
   saved?: Draft;
   entryPoints?: EntryPoint[];
+  /** The viewer may not read the gateways, so an empty list of entry points says nothing. */
+  gatewaysUnseen?: boolean;
   /** Bitween's own next-fire computation, for the Schedule node's detail line. */
   nextRunOn?: string | null;
   /** Only ever set on the Schedule node - see `StageFace.fault`. */
@@ -67,7 +69,7 @@ export interface FaceInput {
  */
 export function faceOf(stageId: StageId, input: FaceInput): StageFace {
   const { type, draft: d, catalogs, saved, entryPoints = [], nextRunOn, fault, subscriptionNames,
-    aggregationForId, unsaved } = input;
+    aggregationForId, unsaved, gatewaysUnseen } = input;
   const dirty = saved ? stageDirty(stageId, d, saved) : false;
 
   switch (stageId) {
@@ -88,6 +90,8 @@ export function faceOf(stageId: StageId, input: FaceInput): StageFace {
           detail: d.runOnBadResponses ? "good and bad responses" : entryPoints[0]?.name,
           state: entryPoints.length ? "set" : "missing",
         };
+      if (gatewaysUnseen && !entryPoints.length)
+        return { id: stageId, dirty, title: "Behind a gateway", detail: "which you can't see", state: "none" };
       return {
         id: stageId,
         dirty,

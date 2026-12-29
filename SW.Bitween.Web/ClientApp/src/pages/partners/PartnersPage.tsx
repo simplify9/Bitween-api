@@ -13,7 +13,7 @@ import { Table } from "../../components/ui/Table";
 import { UsedByCell } from "../../components/config/shared";
 import { useSubscriptionsCache, usePartnerSubscriptions } from "../../components/config/lookups";
 import { keys } from "../../api/queryKeys";
-import { useListParams } from "../../lib/listParams";
+import { useFirstPagePastTheEnd, useListParams } from "../../lib/listParams";
 import { SearchBox } from "../../components/ui/SearchBox";
 import { timeAgo } from "../../lib/dates";
 import { compact, percent } from "../../lib/numbers";
@@ -79,6 +79,7 @@ export function PartnersPage() {
   const listQuery = filtering ? allPartners : serverSearch;
   const rows = filtering ? filteredSorted.slice(offset, offset + PAGE_SIZE) : (serverSearch.data?.result ?? []);
   const total = filtering ? filteredSorted.length : (serverSearch.data?.total ?? 0);
+  useFirstPagePastTheEnd(offset, total);
   const filtered = q || subscriptionIds.length > 0;
 
   // In the header, and in the empty list where there is nothing else to do.
