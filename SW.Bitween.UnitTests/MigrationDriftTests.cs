@@ -51,7 +51,7 @@ public class MigrationDriftTests
     // the naming convention and history table) all take part in the comparison, so a test that
     // configured them differently would be comparing something the app never builds.
 
-    private static PgSql.BitweenDbContext BuildPgSql()
+    internal static PgSql.BitweenDbContext BuildPgSql()
     {
         var options = new DbContextOptionsBuilder<PgSql.BitweenDbContext>()
             .UseSnakeCaseNamingConvention()
@@ -65,7 +65,7 @@ public class MigrationDriftTests
         return new PgSql.BitweenDbContext(options, new RequestContext(), null);
     }
 
-    private static MsSql.BitweenDbContext BuildMsSql()
+    internal static MsSql.BitweenDbContext BuildMsSql()
     {
         var options = new DbContextOptionsBuilder<MsSql.BitweenDbContext>()
             .UseSqlServer("Server=unused;Database=unused;Integrated Security=true",
@@ -75,7 +75,7 @@ public class MigrationDriftTests
         return new MsSql.BitweenDbContext(options, new RequestContext(), null);
     }
 
-    private static MySql.BitweenDbContext BuildMySql()
+    internal static MySql.BitweenDbContext BuildMySql()
     {
         // An explicit server version, never AutoDetect - the latter opens a connection.
         var options = new DbContextOptionsBuilder<MySql.BitweenDbContext>()
