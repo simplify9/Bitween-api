@@ -26,7 +26,7 @@ public class Delete(BitweenDbContext dbContext, RequestContext requestContext,
         var forSource = await usage.ForDataSourceAsync(statement.DataSourceId);
         if (forSource.TryGetValue(statement.Name, out var users) && users.Count > 0)
             throw new SWException(
-                $"'{statement.Name}' is named by {users.Count} subscription(s): "
+                $"'{statement.Name}' is named by {users.Count} {(users.Count == 1 ? "subscription" : "subscriptions")}: "
                 + string.Join(", ", users.Select(u => $"{u.SubscriptionName} ({u.Role})").Distinct())
                 + ". Point them elsewhere first, or mark the statement inactive to retire it while "
                 + "they are migrated.");

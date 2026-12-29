@@ -46,8 +46,8 @@ public class OracleOptions : DbOptionsBase
     public string Password { get; set; }
 
     [AdapterSetting(Hint =
-        "The schema unqualified object names resolve against. Defaults to the login's own. Set it "
-        + "when the login is a service account reading someone else's schema.")]
+        "The schema the browser opens on. Defaults to the login's own. It doesn't change which schema "
+        + "a statement's unqualified names mean: write SALES.ORDERS there.")]
     public string Schema { get; set; }
 
     [AdapterSetting(Default = "false", AllowedValues = new[] { "true", "false" }, Hint =
@@ -61,8 +61,8 @@ public class OracleOptions : DbOptionsBase
     public string WalletDirectory { get; set; }
 
     [AdapterSetting(Default = "100", Hint =
-        "Rows the driver fetches per round trip. The driver's own default is 100; raising it helps a "
-        + "large read over a slow link and costs client memory.")]
+        "The driver's fetch buffer in KB, not a number of rows. Raising it helps a large read over a "
+        + "slow link and costs client memory.")]
     public int FetchSize { get; set; } = 100;
 
     [AdapterSetting(Default = "true", AllowedValues = new[] { "true", "false" }, Hint =

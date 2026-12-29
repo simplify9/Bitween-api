@@ -29,7 +29,7 @@ public class Search(BitweenDbContext dbContext, RequestContext requestContext) :
                     .Count(subscription => subscription.RetryPolicyId == policy.Id)
             };
 
-        query = query.AsNoTracking();
+        query = query.AsNoTracking().WhereNameContains(searchyRequest, r => r.Name);
 
         if (lookup)
             return await query.Search(searchyRequest.Conditions)

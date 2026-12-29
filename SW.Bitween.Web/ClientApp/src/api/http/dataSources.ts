@@ -9,6 +9,7 @@ import type {
   Paged,
 } from "../types";
 import { get, post, request } from "./request";
+import { buildListQuery, SEARCHY_RULE, SEARCHY_SORT } from "./searchQuery";
 
 interface SearchyResponse<T> {
   result: T[];
@@ -100,13 +101,13 @@ export const dataSourceMethods = {
     offset: number;
     limit: number;
   }): Promise<Paged<DataSourceRow>> {
-    const params = new URLSearchParams({
-      offset: String(query.offset),
-      limit: String(query.limit),
+    const qs = buildListQuery({
+      filters: [["Name", SEARCHY_RULE.contains, query.search.trim()]],
+      sort: ["Name", SEARCHY_SORT.asc],
+      offset: query.offset,
+      limit: query.limit,
     });
-    if (query.search.trim()) params.set("name", query.search.trim());
-
-    const res = await get<SearchyResponse<RawDataSource>>(`/datasources?${params.toString()}`);
+    const res = await get<SearchyResponse<RawDataSource>>(`/datasources?${qs}`);
     return { total: res.totalCount, result: (res.result ?? []).map(toRow) };
   },
 

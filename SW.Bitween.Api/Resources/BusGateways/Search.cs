@@ -45,7 +45,7 @@ namespace SW.Bitween.Resources.BusGateways
                             RoutesCount = gateway.Routes.Count
                         };
 
-            query = query.AsNoTracking();
+            query = query.AsNoTracking().WhereNameContains(searchyRequest, r => r.Name);
 
             if (lookup)
             {

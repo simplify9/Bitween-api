@@ -27,7 +27,7 @@
     {
       "name": "AuthType",
       "type": "text",
-      "description": "Authentication type used to call the source endpoint (e.g. ApiKey, Basic, OAuth2, Bearer)."
+      "description": "How to sign in to the endpoint: ApiKey, Basic, Bearer, OAuth2 (client credentials) or Login (a sign-in request that answers with a token). Empty sends no credentials."
     },
     {
       "name": "ApiKey",
@@ -38,7 +38,7 @@
     {
       "name": "LoginUrl",
       "type": "text",
-      "description": "URL used to obtain a login token for OAuth2 or Basic auth flows."
+      "description": "Address the token is asked from, with the OAuth2 and Login authentication types."
     },
     {
       "name": "LoginUsername",
@@ -92,7 +92,7 @@
       "name": "Headers",
       "type": "text",
       "secret": true,
-      "description": "Additional HTTP headers as key=value pairs separated by newlines."
+      "description": "Additional HTTP headers, one Name: value per line."
     },
     {
       "name": "ClientId",

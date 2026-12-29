@@ -20,9 +20,11 @@ import { formatDateTime } from "../../lib/dates";
 export function LiveConnection({
   dataSourceId,
   knownError,
+  inactive,
 }: {
   dataSourceId: number;
   knownError?: string | null;
+  inactive?: boolean;
 }) {
   const telemetry = useQuery({
     queryKey: keys.dataSources.telemetry(dataSourceId),
@@ -71,7 +73,9 @@ export function LiveConnection({
         <p className="text-sm text-ink-600">
           {t.ownedByNode
             ? `Held by ${t.ownedByNode}, which is not this node - a broker connection is exclusive, so only that node can see its live figures.`
-            : "Not running on any node. External bus providers are opt-in per node, so this is a setting rather than a fault."}
+            : inactive
+              ? "Switched off, so no node runs it."
+              : "Not started yet. Bitween picks up changes within about 30 seconds. If it stays like this, no node runs data sources: check the Bitween:BusProvidersEnabled setting."}
         </p>
       ) : (
         <div className="flex flex-col gap-4">

@@ -225,7 +225,8 @@ export function GlobalValueSetPage() {
           confirmLabel="Delete value set"
           onConfirm={async () => {
             await api.deleteValueSet(id);
-            void queryClient.invalidateQueries({ queryKey: keys.valueSets.all });
+            // Only marked stale: asked for now, the deleted record is asked for too. The list asks as it opens.
+            void queryClient.invalidateQueries({ queryKey: keys.valueSets.all, refetchType: "none" });
             leave(() => navigate("/global-values", { replace: true }));
           }}
           onClose={() => setDeleting(false)}

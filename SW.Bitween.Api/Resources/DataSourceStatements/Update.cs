@@ -35,7 +35,7 @@ public class Update(BitweenDbContext dbContext, RequestContext requestContext,
 
             if (usage.TryGetValue(entity.Name, out var users) && users.Count > 0)
                 throw new SWException(
-                    $"'{entity.Name}' cannot be renamed while {users.Count} subscription(s) name it: "
+                    $"'{entity.Name}' cannot be renamed while {users.Count} {(users.Count == 1 ? "subscription names" : "subscriptions name")} it: "
                     + string.Join(", ", users.Select(u => u.SubscriptionName).Distinct())
                     + ". Point them at the new name first, or add a statement and retire this one.");
         }

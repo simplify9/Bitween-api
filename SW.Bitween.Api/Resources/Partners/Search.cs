@@ -39,7 +39,7 @@ namespace SW.Bitween.Resources.Partners
                             AdapterProperties = subscriber.AdapterProperties,
                         };
 
-            query = query.AsNoTracking();
+            query = query.AsNoTracking().WhereNameContains(searchyRequest, r => r.Name);
 
             if (lookup)
             {

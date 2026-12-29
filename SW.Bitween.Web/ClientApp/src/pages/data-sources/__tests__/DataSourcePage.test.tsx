@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
@@ -45,6 +45,7 @@ function backend() {
     http.get(apiPath("/datasourcestatements"), () => HttpResponse.json({ result: [], totalCount: 0 })),
     http.get(apiPath("/subscriptions"), () => HttpResponse.json({ result: [], totalCount: 0 })),
     http.get(apiPath("/busgateways"), () => HttpResponse.json({ result: [], totalCount: 0 })),
+    http.get(apiPath("/audit"), () => HttpResponse.json({ result: [], totalCount: 0 })),
   ];
   return { saves, handlers };
 }
@@ -73,5 +74,32 @@ describe("saving a data source", () => {
 
     await waitFor(() => expect(saves).toHaveLength(1));
     expect(saves[0].placement).toBe("PerNode");
+  });
+});
+
+describe("deleting a data source", () => {
+  it("shows why the server refused, in the dialog", async () => {
+    const { handlers } = backend();
+    const { user } = renderApp("/data-sources/5", {
+      handlers: [
+        http.delete(apiPath("/datasources/5"), () =>
+          HttpResponse.json({ IN_USE: ["A subscription still reads it: Orders."] }, { status: 400 }),
+        ),
+        ...handlers,
+      ],
+    });
+
+    await user.click(await screen.findByRole("button", { name: "More actions" }, { timeout: 5000 }));
+    await user.click(screen.getByRole("menuitem", { name: "Delete" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+
+    expect(await within(screen.getByRole("dialog")).findByText(/A subscription still reads it: Orders/)).toBeVisible();
+  });
+});
+
+describe("a data source not running yet", () => {
+  it("says it starts shortly, not that this is by design", async () => {
+    renderApp("/data-sources/5", { handlers: backend().handlers });
+    expect(await screen.findByText(/Not started yet/, undefined, { timeout: 5000 })).toBeVisible();
   });
 });

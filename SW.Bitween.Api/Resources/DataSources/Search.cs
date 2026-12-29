@@ -47,7 +47,7 @@ public class Search(BitweenDbContext dbContext, RequestContext requestContext) :
                     .Count(subscription => subscription.DataSourceId == dataSource.Id)
             };
 
-        query = query.AsNoTracking();
+        query = query.AsNoTracking().WhereNameContains(searchyRequest, r => r.Name);
 
         // Properties are deliberately absent from the list: it is a table of connections, and
         // sending every credential - even masked - to render a row is not worth the exposure.
