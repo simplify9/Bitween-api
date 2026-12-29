@@ -56,6 +56,9 @@ namespace SW.Bitween.Web
 
         public void ConfigureServices(IServiceCollection services)
         {
+            // Before anything else: nothing this host issues or accepts can be trusted without it.
+            SigningKeyGuard.Check(Configuration["Token:Key"]);
+
             var bitweenOptions = new BitweenOptions();
             var themeOptions = new ThemeOptions();
             Configuration.GetSection(BitweenOptions.ConfigurationSection).Bind(bitweenOptions);
