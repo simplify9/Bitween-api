@@ -3,18 +3,18 @@
 ## Prerequisites
 
 - .NET 10 SDK
-- Node 22 and Yarn 1
+- Node 22 (22.22.2 or later), 24.15 or later, or 26 or later, as the UI's packages require, and Yarn 1
 - Python 3.12 or later as `python3`, and Node 22 or later as `node`, on the `PATH`: the integration and HTTP tests build and run Python and Node adapters, and the adapter editor runs them on a local instance
 - Docker, for local dependencies and the integration tests
-- `dotnet-ef` 9, for migrations
+- `dotnet-ef` 9.0.20 (the EF Core version the projects use), for migrations
 
-SW-Serverless's tooling and runtime come from NuGet (`SimplyWorks.Serverless` and `SimplyWorks.Serverless.Tooling`). To work against an SW-Serverless that isn't published yet, pack it to a local folder and add that folder as a package source in a `NuGet.config` at the repository root, kept out of git (for example in `.git/info/exclude`).
+SW-Serverless's tooling and runtime come from NuGet (`SimplyWorks.Serverless` and `SimplyWorks.Serverless.Tooling`). To work against an SW-Serverless that isn't published yet, pack it to a local folder, then add that folder to `nuget.config` as a package source, with a `packageSourceMapping` entry for `SimplyWorks.*`, because the file sends every package to nuget.org. Don't commit that change.
 
 ## Running locally
 
 Follow the [quick start](../README.md#quick-start). Keep local configuration in environment variables or in `SW.Bitween.Web/appsettings.Development.json`, which git ignores.
 
-The launch profile serves `https://localhost:5000` and `http://localhost:5003`, with Swagger UI at `/swagger`.
+The launch profile serves `https://localhost:5000` and `http://localhost:5003`, with Swagger UI at `/swagger` when `Bitween__ExposeApiDocs=true` is set (it is off by default).
 
 To work on the UI, run `yarn build` in `SW.Bitween.Web/ClientApp` and refresh the browser. `dotnet publish` builds the UI itself unless you pass `-p:SkipClientBuild=true`.
 
@@ -31,13 +31,13 @@ To work on the UI, run `yarn build` in `SW.Bitween.Web/ClientApp` and refresh th
 | Python contract package | `PYTHONPATH=src:<SW-Serverless>/sdk/python/src python3 -m unittest discover -s tests` in `sdk/python` | A checkout of SW-Serverless |
 | Node contract package | `node --test` in `sdk/node` | A checkout of SW-Serverless beside this repository, or `SW_SERVERLESS_NODE` set to its `sdk/node/src` |
 
-- The integration tests start PostgreSQL, RabbitMQ and MailHog with Testcontainers. They run migrations, use local-disk storage and the real serverless runner, and replace Quartz with a recording fake. The build publishes the sample adapters and the tests install them into local storage, so custom adapters run for real. Tests run one at a time.
+- The integration tests start PostgreSQL, RabbitMQ, ElasticMQ (for SQS) and MailHog with Testcontainers. They run migrations, use local-disk storage and the real serverless runner, and replace Quartz with a recording fake. The build publishes the sample adapters and the tests install them into local storage, so custom adapters run for real. Tests run one at a time.
 - `MigrationDriftTests` fails when the model changed without a migration for all three providers.
 - The Rebex POP3 tests are inconclusive unless `Bitween__RebexLicenseKey` is set.
 - The database adapter tests start PostgreSQL 16, MySQL 8.4, SQL Server 2022 and Oracle Free 23 containers, and the broker adapter tests run against containers too. The first run downloads large images.
 - The integration tests use their own local storage bucket, `bitween-integration-tests`, so they leave a local instance's adapters alone.
 - The integration tests also build Python and JavaScript adapters with SW-Serverless's tooling, publish them and run them through subscriptions, and drive the adapter editor's server side.
-- The HTTP tests host the whole application in-process against PostgreSQL and RabbitMQ containers and call it over HTTP. `BitweenCliTests` runs the `bitween` CLI against it: sign-in, writing, checking and publishing a Python adapter, and listing, promoting and withdrawing its versions.
+- The HTTP tests host the whole application in-process against PostgreSQL and RabbitMQ containers and call it over HTTP. A fresh install is also started on MySQL and SQL Server; the SQL Server one is skipped where its image can't run, as on Apple silicon. `BitweenCliTests` runs the `bitween` CLI against it: sign-in, writing, checking and publishing a Python adapter, and listing, promoting and withdrawing its versions.
 - The transport tests run the native file transfer adapters against S3 (SeaweedFS), Azure Blob (Azurite), SFTP and FTP containers.
 - UI unit tests and Playwright specs are type-checked through `tsconfig.test.json`.
 - The Playwright suite runs against a real instance. See [End-to-end tests](#end-to-end-tests).
@@ -85,7 +85,7 @@ Two retention tests need the storage bucket to have a `temp30/` deletion rule. L
 Each provider project has a design-time factory, so no startup project or running database is needed. Add the migration to all three providers with the same name.
 
 ```bash
-dotnet tool install -g dotnet-ef --version 9.0.19
+dotnet tool install -g dotnet-ef --version 9.0.20
 (cd SW.Bitween.PgSql && dotnet ef migrations add <Name>)
 (cd SW.Bitween.MySql && dotnet ef migrations add <Name>)
 (cd SW.Bitween.MsSql && dotnet ef migrations add <Name>)

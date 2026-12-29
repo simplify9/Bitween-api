@@ -5,7 +5,7 @@ Adapters do the work at each stage of a subscription. Bitween has four kinds.
 | Kind | Stage | Methods |
 |---|---|---|
 | Receiver | Pulls items for a scheduled job | `Initialize`, `ListFiles`, `GetFile(id)`, `DeleteFile(id)`, `Finalize` |
-| Validator | Checks API input before an exchange is created | `Validate(file)` returns success or a list of errors |
+| Validator | Checks a document before it is delivered, at [some entry points](entry-points.md) | `Validate(file)` returns success or a list of errors |
 | Mapper | Transforms the input | `Handle(file)` returns the output |
 | Handler | Delivers and returns an optional response | `Handle(file)` returns the response |
 
@@ -78,6 +78,8 @@ Nothing that uses a built-in one changes: it keeps running, and its editor keeps
 
 ## Handlers
 
+The Email, Microsoft Teams and Slack handlers (`NativeEmailMessageHandler`, `NativeTeamsMessageHandler`, `NativeSlackMessageHandler`) are offered only as notification channel types; see [Retries and alerts](retries-and-alerts.md).
+
 ### NativeHttpHandler
 
 Sends the payload to an HTTP endpoint.
@@ -85,7 +87,7 @@ Sends the payload to an HTTP endpoint.
 | Property | Default | Notes |
 |---|---|---|
 | `Url` *(required)* | | When the payload is present and the URL contains `{{`, it is rendered as a Liquid template over the payload, so `https://api.example.com/orders/{{ order.id }}` works. |
-| `Verb` | `post` | `get`, `put` or `delete`. Any other value, including `patch`, sends a POST. GET sends no body. |
+| `Verb` | `post` | `get`, `put`, `patch` or `delete`, ignoring case. Any other value sends a POST. GET sends no body. |
 | `AuthType` | | `ApiKey`, `Bearer`, `Basic`, `Login` or `OAuth2`, matched case-sensitively. Empty means no authentication. |
 | `ApiKey` *(secret)* | | Used by `ApiKey`. |
 | `LoginUsername` | | Used by `Basic` and `Login`. |
@@ -94,7 +96,8 @@ Sends the payload to an HTTP endpoint.
 | `LoginBody`, `LoginContentType`, `LoginTokenPath`, `LoginExpiresInPath`, `LoginTokenLifetimeSeconds`, `LoginTokenHeader` | | `Login` only, see [Login settings](#login-settings). |
 | `ClientId`, `ClientSecret` *(secret)* | | Used by `OAuth2`. |
 | `ContentType` | `application/json` | `application/x-www-form-urlencoded` form-encodes a flat JSON object. `multipart/form-data` sends the payload as one part named `file`. Other types send the payload as text. |
-| `Headers` *(secret)* | | Extra headers as `Name:Value` pairs separated by commas. A value cannot contain a colon. |
+| `Headers` *(secret)* | | Extra headers as `Name:Value`, separated by commas or new lines. `Name=Value` is read too when the entry has no colon. A value may contain colons, such as a URL, but not a comma. |
+| `TimeoutSeconds` | `100` | How long to wait for the endpoint to answer before the delivery fails. |
 | `CorrelationId` | | Sent as the `request-context-correlation-id` request header. |
 | `DefaultRequest` | | Body to send when the payload is empty. |
 | `SuccessPath` | | For APIs that answer errors with 200 and say so in the body. The path in the reply that says whether the call worked, e.g. `success` or `data.ok`. When set, a 2xx reply whose value there isn't `SuccessValue`, or that isn't JSON, is a bad response, as a 4xx is. |
@@ -114,6 +117,8 @@ Sends the payload to an HTTP endpoint.
 | 4xx other than 408 and 429 | Bad response. The body is kept and flagged, and retry policies see it as a `BadResult`. |
 | 5xx, 408, 429, or below 200 | The exchange fails with the status and body, so retry policies see it as an `Error`. A `Retry-After` the partner sent is in the error text, and Bitween's next retry waits at least that long ([details](retries-and-alerts.md#when-an-adapter-says-when-to-try-again)). |
 | A redirect that turned the POST, PUT, PATCH or DELETE into a GET | The exchange fails, naming the page it landed on. A partner that answers a refused call by redirecting to a sign-in or error page answering 200 would otherwise look delivered. |
+
+Neither HTTP adapter, nor a `Login` or `OAuth2` sign-in, connects to link-local or cloud metadata addresses. With `Bitween:BlockPrivateNetworkAddresses` on, private and loopback addresses are refused too.
 
 #### Login settings
 
@@ -165,7 +170,7 @@ The exception is a `CircuitOpenException`. The `503:` prefix is the one the hand
 
 The circuit opening is logged as a warning, with the destination and the time it will try again, and closing as information. The `bitween.circuits.opened` counter, tagged with the destination, is exported with Bitween's other metrics.
 
-Each replica learns on its own, from its own calls, and forgets on restart. `Bitween:CircuitBreakerFailures` set to `0` switches the breaker off. See [Configuration](configuration.md).
+Each replica learns on its own, from its own calls, and forgets on restart. `Bitween:CircuitBreakerFailures` set to `0` switches the breaker off. With `Bitween:CircuitBreakerPerEndpoint` on, HTTP destinations get a circuit per endpoint (host and path, up to the first template placeholder) instead of one per host. See [Configuration](configuration.md).
 
 ### NativeSmtpHandler
 
@@ -252,7 +257,7 @@ FTP connection properties, shared with `NativeFtpReceiver`:
 
 ### NativeRebexFtpUploadHandler
 
-Uploads over SFTP or plain FTP with Rebex, shown as "(Rebex)". Needs a Rebex license, and is [offered only while in use](#moved-to-the-marketplace): new work uses `s9.rebex.ftp.upload`. Its `Protocol` property picks the protocol, where the open-source adapters are split by protocol instead: `sftp` and `sftpssh` map to `NativeSftpUploadHandler`, `ftp` to `NativeFtpUploadHandler` with `Encryption` `none`. Every other property has the same name.
+Uploads over SFTP or plain FTP with Rebex, shown as "(Rebex)". Needs a Rebex license, and is [offered only while in use](#moved-to-the-marketplace): new work uses `s9.rebex.ftp.upload`. Its `Protocol` property picks the protocol, where the open-source adapters are split by protocol instead: `sftp` and `sftpssh` map to `NativeSftpUploadHandler`, `ftp` to `NativeFtpUploadHandler` with `Encryption` `none`. Every other property has the same name. It has no `FileName`.
 
 | Property | Default | Notes |
 |---|---|---|
@@ -262,7 +267,6 @@ Uploads over SFTP or plain FTP with Rebex, shown as "(Rebex)". Needs a Rebex lic
 | `Password` *(secret)* | | Required for `sftp` and `ftp`. The key passphrase for `sftpssh`. |
 | `PrivateKey` *(secret)* | | Required for `sftpssh`. A PEM key pasted onto one line is re-wrapped. |
 | `TargetPath` | | Remote directory. |
-| `FileName` | | The file's name, in place of the message's own. For a JSON message it can use the message's fields, as `order-{{ orderId }}.json`, so each message gets its own file. Only the last path segment is kept. Empty keeps the message's name, or the time when it has none. Messages through a gateway are all named `{urlName}.json`, so without this each upload replaces the one before. |
 | `FileNamePrefix` | | Prepended as `{prefix}_`. |
 | `DataEncoding` | `utf8` | `base64` decodes the payload into bytes before uploading. |
 
@@ -274,13 +278,14 @@ The file is named after the exchange file, or a UTC timestamp when it has no nam
 
 ### NativeHttpReceiver
 
-Calls an HTTP endpoint once per run and turns the JSON reply into items. Its properties match the HTTP handler's, with these differences: `Verb` defaults to `get`, there is no URL templating or multipart, `Login` posts `UserName` rather than `Email`, and there is one extra property.
+Calls an HTTP endpoint once per run and turns the JSON reply into items. Its properties match the HTTP handler's, with these differences: `Verb` defaults to `get`, there is no URL templating, multipart, `CorrelationId`, `SuccessPath` or `SuccessValue`, `Login` posts `UserName` rather than `Email`, and it has these as well.
 
 | Property | Notes |
 |---|---|
 | `ArrayPath` | JSON path to the array of items. Without it, a root array is split into items and any other reply is a single item. |
 | `NextLinkPath` | For an API that pages its results: the path to the next page's address in each reply, such as `next`, `links.next` or `@odata.nextLink`. It can be relative. Pages are followed until it is empty or missing, and only on the `Url`'s own server: a link elsewhere fails the run rather than be sent the credentials. |
-| `PageParameter` | For an API that numbers its pages: the query parameter that does it, such as `page`. Pages are asked for from `PageStart` (1) up, until one has no items. |
+| `PageParameter` | For an API that numbers its pages: the query parameter that does it, such as `page`. Pages are asked for from `PageStart` up, until one has no items. |
+| `PageStart` | The first page's number with `PageParameter`, 1 by default. |
 | `MaxPages` | The most pages one run reads with either, 20 by default. The next run starts from the first page again. |
 
 The reply must be JSON, and a status of 400 or above fails the run. Without `NextLinkPath` or `PageParameter` it makes one request per run, as before. Items have no file name, and nothing is removed at the source.
@@ -376,7 +381,7 @@ What Bitween calls on an adapter of each kind, and what it passes, is the [adapt
 
 A .NET adapter is a console application that references `SimplyWorks.Serverless.Sdk`, and `SimplyWorks.Bitween.Adapters` for the contract's interfaces. `bitween adapter init AcmeOrders --kind handler` (`--lang dotnet` is the default) writes one targeting .NET 10, declared with `[AdapterKind("handler")]` and `[AdapterContract("bitween", 1)]` and implementing `IBitweenHandler`.
 
-Adapters written before `SimplyWorks.Bitween.Adapters` existed use the `SimplyWorks.PrimitiveTypes` interfaces and keep working. This is the repository's sample handler, written that way.
+Adapters written before `SimplyWorks.Bitween.Adapters` existed use the `SimplyWorks.PrimitiveTypes` interfaces and keep working. This is a short handler written that way, after the repository's sample.
 
 ```csharp
 using SW.PrimitiveTypes;
@@ -552,7 +557,7 @@ still read). Saving a subscription that changes a stage to such an adapter, or p
 an older Bitween is refused with `ADAPTER_NEEDS_NEWER_BITWEEN`. A Bitween's own version is
 [`Bitween:Version`](configuration.md#bitween-section), shown under **Settings, About**.
 
-A custom adapter may run for `Bitween:ServerlessCommandTimeout` seconds, 300 by default.
+A custom adapter may run for `Bitween:ServerlessCommandTimeout` seconds, 300 by default. One call to a built-in adapter may take `Bitween:NativeAdapterTimeout` seconds, 900 by default, before it fails as a timeout that a retry policy can retry; `0` sets no limit.
 
 The **Adapters** page names what each custom adapter runs on (.NET, Python, Node.js or a native
 binary), from its current version's manifest, with a Runtime column in its Versions table and a runtime

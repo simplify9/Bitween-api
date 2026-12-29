@@ -7,7 +7,7 @@ A data source is a connection to a system outside Bitween, held open by a long-r
 | Broker | RabbitMQ (`bitween.bus.rabbitmq`), Amazon SQS (`bitween.bus.sqs`) | Feeding bus gateways from a customer's broker, and publishing deliveries to it. See [External brokers](external-brokers.md). |
 | Relational | PostgreSQL, MySQL, SQL Server, Oracle (`bitween.db.*`) | Reading rows into Bitween, and writing exchanges to tables or procedures. See [Databases](databases.md). |
 
-Data sources are managed on **Configuration → Data sources**.
+Data sources are managed on **Configuration → Data sources**. A new one asks for the provider's required settings and its port, since Bitween connects as soon as it is saved. The other settings start at their defaults and are on the next screen. Creating, changing and deleting data sources and their statements is in the [audit trail](security.md#audit-trail), without the connection settings, and a data source's page shows its History.
 
 ## Turning them on
 
@@ -54,7 +54,9 @@ Every stage of the pipeline goes through the same invoker, so any role (receiver
 
 A value of 0 for a ceiling means the host's default. The soft limit cannot exceed the hard limit, and the CPU limit cannot exceed 100.
 
-Secrets are masked as `__private__` in responses, and sending the sentinel back keeps the stored value. A setting counts as secret if the adapter declares it, or if its name contains words such as password, secret, token, key or connection string. **Data source settings, including secrets, are stored unencrypted in the database.**
+Secrets are masked as `__private__` in responses, and sending the sentinel back keeps the stored value. A setting counts as secret if the adapter declares it, or if its name contains words such as password, secret, token, key or connection string. **The settings, secrets included, are encrypted in the database only when `Bitween:SettingsEncryptionKey` is set.** Without it they are stored in plain text, and startup logs a warning.
+
+Stored secrets are not carried to a new destination. When you change the provider, or a setting that says where it connects, such as the host, port or URL, enter the password and other secrets again.
 
 ## Placement
 
@@ -79,6 +81,7 @@ Changes made in the UI take effect on the next reconcile, not immediately. Resta
 ## Testing and inspecting
 
 - **Test connection** (`data-sources.operate`) starts a throwaway instance with the saved settings, runs the adapter's own checks and stops it. The result lists each stage. When the adapter fails to start, the message shown is the adapter's own error, taken from its output.
+- A database source checks a quiet connection every 15 seconds, so its state shows when the database stops answering and when it is back.
 - **Discover** and **Stats** ask the running instance on the node that serves the request. Discover is not offered for databases, which have a schema browser instead.
 - The **Connection** panel shows who holds the connection, the last heartbeat, restarts and the last error. When the adapter runs on the node serving the page, a live panel refreshes every 3 seconds with process memory, CPU, threads, uptime and the adapter's own counters.
 
@@ -86,7 +89,7 @@ Test, Discover, Stats and the live panel all run on whichever replica served the
 
 ## Deleting
 
-A data source cannot be deleted while a bus gateway uses it. Deleting one that subscriptions are bound to also fails, but with a raw database error rather than a clear message. Deleting a data source deletes its deduplication keys and statements.
+A data source cannot be deleted while a bus gateway uses it. Nor while a subscription is bound to it. Either way the refusal names up to five of what still uses it. Deleting a data source deletes its deduplication keys and statements.
 
 ## Permissions
 

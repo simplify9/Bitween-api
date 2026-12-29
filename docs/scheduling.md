@@ -30,19 +30,23 @@ Saving a scheduled job or an aggregation replaces its Quartz triggers, and switc
 | Receiving job | Each scheduled job's schedules | Runs the receiver. See [Scheduled jobs](entry-points.md#scheduled-jobs). |
 | Aggregation job | Each aggregation's schedules | Rolls up finished exchanges. See [Aggregation](exchange-pipeline.md#aggregation). |
 | Retry job | The **Retry poll schedule** setting, every minute by default | Runs due automatic retries, dropping any whose exchange was already retried |
-| Receive attempt cleanup | `Bitween:ReceiveAttemptCleanupCron`, 03:00 UTC daily by default | Deletes receive attempts older than `Bitween:ReceiveAttemptRetentionDays`, 30 days by default |
+| Receive attempt cleanup | `Bitween:ReceiveAttemptCleanupCron`, 03:00 UTC daily by default | Deletes receive attempts older than `Bitween:ReceiveAttemptRetentionDays`, 30 days by default, duplicate records older than 30 days, and audit entries older than `Bitween:AuditRetentionDays` when that is set |
 | Inbound message prune | `Bitween:InboundMessagePruneCron`, 03:30 UTC daily by default | Deletes broker deduplication keys older than each data source's window |
 | Exchange retention | The **Retention schedule** setting, 04:00 UTC daily by default | Archives and removes exchanges older than **Keep exchanges (days)**. Does nothing while that is 0. See [Data retention](operations.md#data-retention). |
+| Quiet subscriptions | `Bitween:QuietSubscriptionsCron`, every 5 minutes by default | Marks subscriptions that expected traffic and got none. See [When traffic stops](entry-points.md#when-traffic-stops). |
+| Exchange status fill | `Bitween:XchangeStateFillCron`, every minute by default | Fills in old exchanges once after an upgrade. See [Exchange status fill](operations.md#exchange-status-fill). |
+| Metrics prune | `Bitween:MetricsPruneCron`, 03:15 UTC daily by default | Deletes dashboard metrics and queue snapshots past their keeping |
+| Queue snapshot | `Bitween:QueueSnapshotCron`, every 5 minutes by default | Records queue totals for the backlog trend, when the RabbitMQ management API is set up |
 
 A job never runs concurrently with itself on one scheduler, and missed fires are skipped rather than caught up.
 
-At startup, a background service registers the retry, cleanup and retention jobs, then the triggers of every scheduled job that is on and every active aggregation. Registration is idempotent.
+At startup, a background service registers these system jobs, then the triggers of every scheduled job that is on and every active aggregation. Registration is idempotent.
 
 ### Running flag
 
-Before a scheduled job runs, it sets a running flag on the job with a conditional database update, and it clears the flag when it ends. If the flag is already set, the run is skipped. This stops two instances receiving for the same job at once.
+Before a scheduled job or an aggregation runs, it sets a running flag with a conditional database update, and it clears the flag when it ends. If the flag is already set, the run is skipped. This stops two runs of the same job or aggregation working at once.
 
-If a run is killed before it finishes, the flag stays set and every later run is skipped. Schedule health reports this as **Stuck**. No API clears the flag, so it has to be reset in the database. Aggregations do not use the flag.
+If a run is killed before it finishes, the flag stays set and later runs are skipped. Schedule health reports this as **Stuck**. The flag goes stale after `Bitween:StaleRunAfterMinutes`, 120 by default, and the next run then takes it over. To clear it sooner, use **Clear the running mark** on a scheduled job's page, or `POST /api/subscriptions/{id}/clearrunning`, which works for a job or an aggregation and needs `subscriptions.operate`. It is refused while the run is going on the node that serves the request.
 
 ## Manual runs
 
@@ -74,9 +78,9 @@ Schedule health reports the worst state across a subscription's triggers.
 
 Saving the subscription again recreates missing triggers.
 
-Bitween never pauses or deactivates a subscription because of repeated failures. The failure count is for information only.
+Repeated failures pause a subscription only when its **Auto-pause** is set. It is off by default. See [Auto-pause alerts](retries-and-alerts.md#auto-pause-alerts). A scheduled job has no pause, and its failed runs never switch it off.
 
 ## Caveats
 
-- Deleting a subscription does not remove its Quartz triggers. They keep firing, and the job exits because the subscription is gone.
 - Quartz runs clustered, so each fire runs on one replica. Two schedules of one subscription, or a schedule and **Receive now**, are separate jobs and can overlap; the running flag makes the second one skip.
+- Scheduled runs ignore a [pause](exchange-pipeline.md#pausing). Only a staging set up as a [prod mirror](prod-mirror.md) holds them.
