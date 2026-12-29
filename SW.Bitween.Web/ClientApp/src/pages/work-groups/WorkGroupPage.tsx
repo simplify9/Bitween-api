@@ -16,7 +16,7 @@ import {
   WorkGroupFields,
   type WorkGroupDraft,
 } from "../../components/config/WorkGroupDialog";
-import { renamesQueues, workGroupDraftOf } from "../../components/config/workGroupDraft";
+import { renamesQueues, workGroupDraftOf, workGroupFaults } from "../../components/config/workGroupDraft";
 import { EditableTitle, Panel, UnsavedBar } from "../../components/ui/Panel";
 import { SetupList } from "../../components/config/shared";
 import { LiveQueueStats } from "./LiveQueueStats";
@@ -132,7 +132,9 @@ export function WorkGroupPage() {
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0 space-y-5">
           <Panel title="Queue settings" description="Groups get their own queue, priority and prefetch.">
-            {draft && <WorkGroupFields draft={draft} onChange={setDraft} canEdit={canEdit} />}
+            {draft && (
+              <WorkGroupFields draft={draft} saved={workGroupDraftOf(g)} onChange={setDraft} canEdit={canEdit} />
+            )}
           </Panel>
         </div>
 
@@ -152,6 +154,11 @@ export function WorkGroupPage() {
         <UnsavedBar
           busy={save.isPending}
           error={save.error?.message}
+          blocked={
+            draft && Object.keys(workGroupFaults(draft, workGroupDraftOf(g))).length > 0
+              ? "Fix the fields marked above."
+              : undefined
+          }
           onSave={() =>
             draft && renamesQueues(g.busMessageName, draft.busMessageName) ? setConfirmingRename(true) : save.mutate()
           }

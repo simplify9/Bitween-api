@@ -76,6 +76,22 @@ const roleOf = (c: ConsumerHealth): string => {
   return LANES[c.lane].role;
 };
 
+/** A rate as the broker averages it, to one decimal: 0.2 + 0.2 + 0.2 is 0.6, not 0.6000000000000001. */
+const rate = (perSecond: number) => Math.round(perSecond * 10) / 10;
+
+/**
+ * An alert names its queue by consumer class and message type - "XchangeService / 34ex-dl" - which
+ * nobody chose. The lane table's name for it goes there instead.
+ */
+const inLaneNames = (text: string, consumers: ConsumerHealth[]) =>
+  consumers.reduce((out, c) => {
+    const name = c.lane === "Notifications" ? `${c.title} (notifications)` : c.title;
+    // Followed by nothing that would make it the start of a longer message name.
+    return out.replace(new RegExp(`${escaped(`${c.name} / ${c.messageName}`)}(?![\\w-])`, "gi"), () => name);
+  }, text);
+
+const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /** Work groups drill to their group; front doors to the information type they listen for. */
 const linkFor = (c: ConsumerHealth): string | null => {
   if (c.workGroupId !== null) return `/work-groups/${c.workGroupId}`;
@@ -154,7 +170,8 @@ function StatTile({ label, value, sub }: { label: string; value: ReactNode; sub?
 export function QueueHealthPage() {
   const rabbitMqConfigured = useRabbitMqManagementConfigured();
   const phone = usePhone();
-  const { data, isLoading, isError, dataUpdatedAt } = useQuery({
+  // errorUpdatedAt is read so each failed poll redraws the page, and the age of what's shown with it.
+  const { data, isError, dataUpdatedAt, errorUpdatedAt } = useQuery({
     queryKey: keys.queueHealth,
     queryFn: () => api.getQueueHealth(),
     refetchInterval: POLL_MS,
@@ -177,7 +194,8 @@ export function QueueHealthPage() {
       </div>
     );
 
-  if (isError && !data)
+  // Stays up while it tries again: a retry with nothing to show yet reads as loading otherwise.
+  if (!data && (isError || errorUpdatedAt > 0))
     return (
       <EmptyState title="Couldn't load queue statistics">
         Something went wrong reaching the RabbitMQ management API. It'll keep retrying in the
@@ -185,7 +203,7 @@ export function QueueHealthPage() {
       </EmptyState>
     );
 
-  if (isLoading || !data) return <LoadingBlock label="Reading queue statistics…" />;
+  if (!data) return <LoadingBlock label="Reading queue statistics…" />;
 
   const { summary, consumers, retryBacklog, deadLetters, unattended, alerts } = data;
 
@@ -233,10 +251,17 @@ export function QueueHealthPage() {
           ),
         }}
         actions={
-          <span className="flex items-center gap-1.5 text-[13px] text-ink-500">
-            <span className="inline-block size-1.5 animate-pulse rounded-full bg-ok-600" aria-hidden />
-            Live · updated {timeAgo(new Date(dataUpdatedAt).toISOString())}
-          </span>
+          isError ? (
+            <span role="alert" className="flex items-center gap-1.5 text-[13px] font-medium text-warn-700">
+              <AlertTriangle className="size-3.5 shrink-0" aria-hidden />
+              Couldn't refresh · last updated {timeAgo(new Date(dataUpdatedAt).toISOString())}
+            </span>
+          ) : (
+            <span className="flex items-center gap-1.5 text-[13px] text-ink-500">
+              <span className="inline-block size-1.5 animate-pulse rounded-full bg-ok-600" aria-hidden />
+              Live · updated {timeAgo(new Date(dataUpdatedAt).toISOString())}
+            </span>
+          )
         }
       />
 
@@ -272,8 +297,8 @@ export function QueueHealthPage() {
             )
           }
         />
-        <StatTile label="Incoming" value={`${summary.totalIncomingRate}/s`} sub="across all queues" />
-        <StatTile label="Acknowledged" value={`${summary.totalAckRate}/s`} sub="across all queues" />
+        <StatTile label="Incoming" value={`${rate(summary.totalIncomingRate)}/s`} sub="across all queues" />
+        <StatTile label="Acknowledged" value={`${rate(summary.totalAckRate)}/s`} sub="across all queues" />
       </div>
 
       {/* - active alerts - */}
@@ -292,8 +317,8 @@ export function QueueHealthPage() {
                 <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warn-700" aria-hidden />
               )}
               <div className="min-w-0">
-                <p className="text-sm font-medium text-ink-900">{a.title}</p>
-                <p className="text-[13px] text-ink-600">{a.detail}</p>
+                <p className="text-sm font-medium break-words text-ink-900">{inLaneNames(a.title, consumers)}</p>
+                <p className="text-[13px] break-words text-ink-600">{inLaneNames(a.detail, consumers)}</p>
                 <code className="font-mono text-[11px] text-ink-500">{a.queueName}</code>
               </div>
             </div>
@@ -324,7 +349,7 @@ export function QueueHealthPage() {
             <thead>
               <tr className="border-b border-ink-100 text-[11px] font-medium tracking-wide text-ink-500 uppercase">
                 <th className="py-2 pr-2">Lane</th>
-                <th className="px-2 py-2">Queue</th>
+                <th className="min-w-45 px-2 py-2">Queue</th>
                 <th className="px-2 py-2 text-right">Nodes</th>
                 <th className="px-2 py-2 text-right">In flight</th>
                 <th className="px-2 py-2 text-right">Queued</th>
@@ -357,8 +382,9 @@ export function QueueHealthPage() {
                       <LaneName c={c} />
                       <span className="block text-xs text-ink-500">{roleOf(c)}</span>
                     </td>
-                    <td className="px-2 py-2">
-                      <code className="font-mono text-xs wrap-anywhere text-ink-500">{c.queueName}</code>
+                    {/* Kept wide enough to read: a narrow window scrolls the table instead. */}
+                    <td className="min-w-45 px-2 py-2">
+                      <code className="block min-w-41 font-mono text-xs wrap-anywhere text-ink-500">{c.queueName}</code>
                     </td>
                     <td className="px-2 py-2 text-right text-ink-700">{c.totalNodes}</td>
                     <td className="px-2 py-2 text-right text-ink-700">{c.processingCount}</td>
@@ -371,8 +397,8 @@ export function QueueHealthPage() {
                     </td>
                     <td className="px-2 py-2 text-right text-ink-500">{c.prefetch}</td>
                     <td className="px-2 py-2 text-right text-ink-500">{c.concurrency}</td>
-                    <td className="px-2 py-2 text-right text-ink-700">{c.incomingRate}</td>
-                    <td className="px-2 py-2 text-right text-ink-700">{c.ackRate}</td>
+                    <td className="px-2 py-2 text-right text-ink-700">{rate(c.incomingRate)}</td>
+                    <td className="px-2 py-2 text-right text-ink-700">{rate(c.ackRate)}</td>
                     <td className="px-2 py-2">
                       <span className="inline-flex items-center gap-1">
                         <LaneBadges c={c} />
@@ -391,8 +417,8 @@ export function QueueHealthPage() {
       {unattended.length > 0 && <UnattendedPanel unattended={unattended} />}
 
       {/* - backlogs - */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Retry backlog" description="Messages queued for another attempt.">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Panel title="Retry backlog" description="Messages queued for another attempt." className="min-w-0">
           {retryBacklog.length === 0 ? (
             <EmptyState title="No retries pending">Every lane is keeping up.</EmptyState>
           ) : (
@@ -404,7 +430,7 @@ export function QueueHealthPage() {
                     <code className="block truncate font-mono text-[11px] text-ink-500">{r.queueName}</code>
                   </span>
                   <span className="text-xs text-ink-500">
-                    in {r.incomingRate}/s · ack {r.ackRate}/s
+                    in {rate(r.incomingRate)}/s · ack {rate(r.ackRate)}/s
                   </span>
                   <Badge tone={r.severity === "critical" ? "danger" : "warn"}>{r.retryBacklog} waiting</Badge>
                 </li>
@@ -413,7 +439,7 @@ export function QueueHealthPage() {
           )}
         </Panel>
 
-        <Panel title="Dead letters" description="Messages that exhausted their retries.">
+        <Panel title="Dead letters" description="Messages that exhausted their retries." className="min-w-0">
           {deadLetters.length === 0 ? (
             <EmptyState title="No dead letters">Nothing has been abandoned.</EmptyState>
           ) : (

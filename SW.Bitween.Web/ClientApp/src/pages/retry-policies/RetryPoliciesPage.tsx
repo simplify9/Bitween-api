@@ -97,7 +97,7 @@ export function RetryPoliciesPage() {
               />
             }
             columns={[
-              { header: "Policy", cell: (p) => <span className="font-medium text-ink-900">{p.name}</span> },
+              { header: "Policy", wrap: true, cell: (p) => <span className="font-medium text-ink-900">{p.name}</span> },
               {
                 header: "Groups",
                 align: "right",
