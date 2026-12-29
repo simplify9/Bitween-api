@@ -16,14 +16,15 @@ namespace SW.Bitween.Model.AutoRetry
     /// it for you.
     /// </para>
     /// <para>
-    /// Read only at the start of an exception's message - right after its type name - so a partner's
-    /// response body quoted later in a message can't set it. And it only ever makes a retry the
+    /// Read only where an exception's own message starts (<see cref="AdapterErrorMarker.MessageStart"/>), so
+    /// a partner's response body quoted in a message can't set it. And it only ever makes a retry the
     /// policy already allowed come later, up to a cap: it never makes one sooner, or makes one at all.
     /// </para>
     /// </remarks>
     public static class RetryAfterHint
     {
-        static readonly Regex Marker = new(@"(?:Exception|Error): \{\{retryAfter:(\d{1,9})\}\}", RegexOptions.Compiled, TimeSpan.FromMilliseconds(200));
+        static readonly Regex Marker = new(AdapterErrorMarker.MessageStart + @"\{\{retryAfter:(\d{1,9})\}\}",
+            RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(200));
 
         /// <summary>What an adapter starts its error message with to ask for <paramref name="after"/>.</summary>
         public static string Prefix(TimeSpan after) =>

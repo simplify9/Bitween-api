@@ -126,10 +126,10 @@ const versionOne = {
   },
 };
 
-function withVersions(handlers: ReturnType<typeof backend>["handlers"]) {
+function withVersions(handlers: ReturnType<typeof backend>["handlers"], version: { configuration: object } = versionOne) {
   return [
     http.get(apiPath("/subscriptions/history"), () => HttpResponse.json(history)),
-    http.get(apiPath("/subscriptions/revision"), () => HttpResponse.json(versionOne)),
+    http.get(apiPath("/subscriptions/revision"), () => HttpResponse.json(version)),
     ...handlers,
   ];
 }
@@ -175,5 +175,25 @@ describe("a subscription's versions", () => {
       inactive: false,
       documentId: 3,
     });
+  });
+
+  // The server keeps what it isn't sent, so a version without a match has to say that it has none.
+  it.each([
+    ["one that finds no partner by a value clears it", undefined, { partnerMatch: {}, partnerId: 7 }],
+    [
+      "one that does takes the place of the partner",
+      { partnerProperty: "Vessel ID", documentProperty: "vesselId" },
+      { partnerMatch: { partnerProperty: "Vessel ID", documentProperty: "vesselId" }, partnerId: null },
+    ],
+  ])("restoring %s", async (_, partnerMatch, expected) => {
+    const { handlers, saves } = backend([sub({ partnerId: 7 })]);
+    const version = { ...versionOne, configuration: { ...versionOne.configuration, partnerMatch } };
+    const { user } = renderApp("/subscriptions/10", { handlers: withVersions(handlers, version) });
+
+    await user.click(await screen.findByRole("button", { name: "Restore" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Restore" }));
+
+    await waitFor(() => expect(saves).toHaveLength(1));
+    expect(saves[0]).toMatchObject(expected);
   });
 });

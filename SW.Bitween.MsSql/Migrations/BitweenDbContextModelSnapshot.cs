@@ -1563,6 +1563,9 @@ namespace SW.Bitween.MsSql.Migrations
                     b.Property<int?>("PartnerId")
                         .HasColumnType("int");
 
+                    b.Property<string>("PartnerMatch")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<int>("PassOn")
                         .HasColumnType("int");
 

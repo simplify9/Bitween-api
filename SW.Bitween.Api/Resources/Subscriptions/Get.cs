@@ -67,6 +67,7 @@ namespace SW.Bitween.Resources.Subscriptions
 
                     Name = subscriber.Name,
                     PartnerId = subscriber.PartnerId,
+                    PartnerMatch = job == null ? null : await ScheduledJobs.JobLinks.PartnerMatchOf(dbContext, job.Id, key),
                     MapperProperties = subscriber.MapperProperties.ToKeyAndValueCollection(),
                     HandlerProperties = subscriber.HandlerProperties.ToKeyAndValueCollection(),
                     ReceiverProperties = (job?.ReceiverProperties ?? new Dictionary<string, string>()).ToKeyAndValueCollection(),

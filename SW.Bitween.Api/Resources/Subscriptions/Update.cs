@@ -50,8 +50,22 @@ namespace SW.Bitween.Resources.Subscriptions
             // Its partner, set the old way, is what its job routes run as, as it was before routes.
             if (entity.Type == SubscriptionType.Receiving && entity.PartnerId != oldPartnerId)
                 await _dbContext.Set<Route>()
-                    .Where(r => r.ScheduledJobId != null && r.SubscriptionId == key && r.PartnerId == oldPartnerId)
+                    .Where(r => r.ScheduledJobId != null && r.SubscriptionId == key && r.PartnerId == oldPartnerId && r.PartnerMatch == null)
                     .ForEachAsync(r => r.PartnerId = entity.PartnerId);
+            if (job != null && model.PartnerMatch != null)
+            {
+                var routes = await _dbContext.Set<Route>().Where(r => r.ScheduledJobId == job.Id).OrderBy(r => r.Id).ToListAsync();
+                if (routes[0].SubscriptionId == key)
+                {
+                    // Named without a partner, it takes the place of the one the route had.
+                    if (model.PartnerId == null && !string.IsNullOrWhiteSpace(model.PartnerMatch.PartnerProperty))
+                        routes[0].PartnerId = null;
+                    // One sent back as it was read is the subscription's own, which such a route doesn't use.
+                    var partnerId = model.PartnerId != entity.PartnerId ? model.PartnerId : routes[0].PartnerId;
+                    routes[0].PartnerMatch = await Services.PartnerMatching.Check(_dbContext, model.PartnerMatch, partnerId, job.DocumentId);
+                    RouteFallbacks.Check(routes[0], routes, "This job");
+                }
+            }
 
             if (model.CustomRetryPolicy == null && model.RetryPolicyId != null &&
                 !await _dbContext.Set<RetryPolicy>().AnyAsync(p => p.Id == model.RetryPolicyId))

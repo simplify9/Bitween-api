@@ -218,7 +218,7 @@ public class NotificationChannels : Kind
     public override string Resource => "notificationchannels";
 
     public override IReadOnlyList<Field> Fields { get; } =
-        [Same("name"), new("handler", "handlerId"), new("properties", "handlerProperties", FieldMode.Dictionary)];
+        [Same("name"), new("handler", "handlerId"), new("properties", "handlerProperties", FieldMode.Dictionary), Same("quietMinutes")];
 }
 
 /// <summary>
@@ -371,7 +371,8 @@ public class DataSourceStatements : Kind
 /// <summary>
 /// Subscriptions. Each adapter is a block: handler: { adapter, version, properties }; no version
 /// follows whatever is current. paused: true pauses one and false resumes it. notifications are rows of
-/// { channel, onFailure, onBadResult, onSuccess, onQuiet }, a tick left out being off. What kind it is, its
+/// { channel, onFailure, onBadResult, onSuccess, onQuiet }, a tick left out being off. partnerMatch, for a
+/// scheduled one, is { partnerProperty, documentProperty }: each item runs as the partner with its value. What kind it is, its
 /// information type, partner and what it aggregates are fixed once it exists.
 /// </summary>
 public class Subscriptions : Kind
@@ -399,7 +400,7 @@ public class Subscriptions : Kind
         Same("schedules"),
         Reference("responseSubscription", "responseSubscriptionId", "subscriptions"),
         Same("responseMessageTypeName"), Same("runOnBadResponses"), Same("autoPauseAfterFailures"), Same("aggregationTarget"),
-        Same("expectTraffic"),
+        Same("expectTraffic"), Same("partnerMatch"),
     ];
 
     public override IReadOnlyList<string> Fixed => ["type", "informationType", "partner", "aggregationFor"];
@@ -529,6 +530,12 @@ public class Subscriptions : Kind
             differ.Remove("expectTraffic");
             if (!Values.Same(want["expectTraffic"], have.File["expectTraffic"], exactKeys: true)) differ.Add("expectTraffic");
         }
+        // An empty one clears it, which is a difference from the one Bitween has.
+        if (want.ContainsKey("partnerMatch"))
+        {
+            differ.Remove("partnerMatch");
+            if (!Values.Same(want["partnerMatch"], have.File["partnerMatch"], exactKeys: true)) differ.Add("partnerMatch");
+        }
         if (want.ContainsKey("notifications") && !Rows(want["notifications"]).SequenceEqual(Rows(have.File["notifications"])))
             differ.Add("notifications");
         // Against every step Bitween has, a single plain one included, which the file may name either way.
@@ -555,6 +562,8 @@ public class Subscriptions : Kind
         if (want["customRetryPolicy"] != null) api["retryPolicyId"] = null;
         if (api["customRetryPolicy"] is JsonObject inline && inline.ContainsKey("groups"))
             inline["groups"] = RetryPolicies.GroupsToApi(ctx, inline["groups"]);
+        // Bitween keeps what it has when it is sent nothing, and clears it for one with nothing in it.
+        if (want.ContainsKey("partnerMatch")) api["partnerMatch"] = want["partnerMatch"]?.DeepClone() ?? new JsonObject();
         // Left out, Bitween keeps the steps it has; said, even empty, they replace them.
         if (want.ContainsKey("then"))
             api["then"] = new JsonArray((want["then"] as JsonArray ?? []).OfType<JsonObject>().Select(s => (JsonNode)new JsonObject

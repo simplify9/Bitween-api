@@ -61,4 +61,16 @@ public class HttpHandlerInput
     public string? SuccessPath { get; set; }
     [Description("The value at SuccessPath that means the call worked, compared as text ignoring case. Default true.")]
     public string? SuccessValue { get; set; }
+
+    [Secure]
+    [Description("Signs each request as Standard Webhooks do, with webhook-id, webhook-timestamp and webhook-signature headers: the receiver's secret, whsec_ followed by base64. While a secret is being replaced, give both separated by a space and each signs. Empty sends no signature.")]
+    public string? SigningSecret { get; set; }
+    [Description("With SigningSecret: the path in the message of its own id (e.g. id), sent as webhook-id, so every attempt at one message carries the same id and the receiver can tell a retry from a new message. Empty sends the exchange's id, which a retry changes.")]
+    public string? MessageIdPath { get; set; }
+    [Description("Every answer other than a 2xx fails the delivery, so the retry policy tries it again, as webhook receivers expect. Off, a 4xx is recorded as a bad response and is not retried.")]
+    public bool FailUnlessSuccess { get; set; }
+    [Description("A 410 Gone pauses the subscription at once: the receiver asked for nothing more. What arrives meanwhile waits on hold until the subscription is resumed.")]
+    public bool PauseOnGone { get; set; }
+    [Description("For addresses somebody else gives you: https only, never a private, loopback or link-local address whatever the installation allows, and a redirect fails the delivery instead of being followed.")]
+    public bool PublicHttpsOnly { get; set; }
 }

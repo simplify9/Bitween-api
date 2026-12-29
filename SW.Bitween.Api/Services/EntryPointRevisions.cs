@@ -211,6 +211,7 @@ public class EntryPointRevisions(BitweenDbContext dbContext, AdapterStartupValue
             NamePattern = r.NamePattern,
             MatchExpression = r.MatchExpression,
             PartnerId = r.PartnerId,
+            PartnerMatch = r.PartnerMatch,
             Fallback = r.Fallback,
             Inactive = r.Inactive,
         }, "newIntegration"));

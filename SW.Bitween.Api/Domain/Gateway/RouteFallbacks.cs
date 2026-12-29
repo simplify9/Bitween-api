@@ -18,9 +18,9 @@ public static class RouteFallbacks
     public static void Check(Route route, IEnumerable<Route> others, string where)
     {
         if (!route.Fallback) return;
-        if (route.MatchExpression != null || !string.IsNullOrWhiteSpace(route.NamePattern))
+        if (route.MatchExpression != null || !string.IsNullOrWhiteSpace(route.NamePattern) || route.PartnerMatch != null)
             throw new SWValidationException(HasCondition,
-                "A fallback route takes what no other route took, so it has no condition of its own.");
+                "A fallback route takes what no other route took, so it has no condition of its own, and can't find its partner by a value.");
         if (others.Any(r => r != route && r.Fallback))
             throw new SWValidationException(TwoFallbacks,
                 $"{where} already has a fallback route. Only one can take what nothing else took.");

@@ -58,6 +58,21 @@ public static class MatchSpecValueConverter
                 rules => (SerializeRules(rules) ?? "").GetHashCode(),
                 rules => DeserializeRules(SerializeRules(rules))));
 
+    /// <summary>How a job's route finds its partner, stored as one JSON text: null for a route that doesn't.</summary>
+    public static PropertyBuilder<PartnerMatch> HasPartnerMatchConversion(this PropertyBuilder<PartnerMatch> builder) =>
+        builder.HasConversion(
+            match => SerializePartnerMatch(match),
+            text => DeserializePartnerMatch(text),
+            new ValueComparer<PartnerMatch>(
+                (a, b) => SerializePartnerMatch(a) == SerializePartnerMatch(b),
+                match => (SerializePartnerMatch(match) ?? "").GetHashCode(),
+                match => DeserializePartnerMatch(SerializePartnerMatch(match))));
+
+    static string SerializePartnerMatch(PartnerMatch match) => match == null ? null : JsonConvert.SerializeObject(match);
+
+    static PartnerMatch DeserializePartnerMatch(string text) =>
+        string.IsNullOrWhiteSpace(text) ? null : JsonConvert.DeserializeObject<PartnerMatch>(text);
+
     public static string SerializeRules(List<CheckRule> rules)
     {
         if (rules == null || rules.Count == 0) return null;

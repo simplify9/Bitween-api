@@ -93,6 +93,7 @@ It changes only when a retry runs, never whether one does:
 
 - the policy decides as before: the group, the block, both budgets;
 - a retry it allows runs no sooner than the wait asked for, and up to a tenth later, so a crowd told the same thing doesn't come back at once; a shorter wait than the policy's delay changes nothing;
+- the marker counts only at the start of the exception's message, never quoted in a partner's reply;
 - the wait is cut to **Longest wait an adapter can ask for** (`Bitween:MaxRetryAfterSeconds`, six hours by default), so no partner can park retries for days; 0 ignores what adapters ask.
 
 Only the start of an exception's message is read, right after its type name, so a partner's answer quoted later in an error asks for nothing.
@@ -200,6 +201,7 @@ An automatic retry waits as a *delayed retry* until its time comes.
 - A due retry creates a new exchange from the original input with the subscription's **current** configuration, then deletes the waiting record. If the new exchange fails too, it is evaluated with the next attempt number.
 - When the original exchange, its subscription or its input file is gone, or the exchange has already been retried, the waiting record is dropped and the reason is written on the original result.
 - A retry that throws is logged and removed, so one bad record cannot block the rest.
+- A due retry of a paused subscription waits: it is looked at again 5 minutes later, and runs at the first look after the subscription is resumed. It isn't dropped, and it spends no attempt.
 
 The Scheduled retries page lists waiting retries. **Run now**, `POST /api/delayedretries/{exchangeId}/runnow`, runs one straight away and needs `exchanges.operate`.
 
@@ -240,6 +242,8 @@ A subscription with **Auto-pause** set pauses itself after that many failures in
 
 - its shared retry policy's policy-wide alert channel;
 - each of its [notifications](#subscription-notifications) ticked **Fails**.
+
+An HTTP handler with `PauseOnGone` pauses its subscription the same way on a 410, at the first one, whether or not **Auto-pause** is set, and the same alert is sent. An adapter can ask for this too: an exception whose message starts with `{{pauseSubscription}}` pauses the subscription it ran for. The marker counts only at the start of the exception's message, never quoted in a partner's reply.
 
 A channel that is both hears once, and a redelivered event doesn't send again to a channel that already heard. With neither, the pause is logged and shown on the subscription's page, and nothing is sent. An Email, Teams or Slack channel sends a message Bitween writes. Any other adapter receives a JSON document with `Kind` (`SubscriptionAutoPaused`), `SubscriptionId`, `SubscriptionName`, `Failures`, `XchangeId`, `Exception` and `OccurredOn`.
 

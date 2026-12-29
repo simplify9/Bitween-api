@@ -6,7 +6,7 @@ const subscription = (id: number, name: string, fields: Partial<SubscriptionInfo
   id,
   name,
   type: "Internal",
-  partnerIds: [],
+  partnerIds: [], jobPartnerIds: [], readPartnerIds: [],
   informationTypeId: 1,
   workGroupId: null,
   categoryId: null,

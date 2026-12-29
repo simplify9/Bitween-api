@@ -96,6 +96,10 @@ interface RawSubscription {
   validatorProperties: RawKeyAndValue[] | null;
   /** List rows only: what the withheld adapter properties reference. */
   references?: RawReferences | null;
+  /** List rows only: the partners its scheduled job runs it as. */
+  jobPartnerIds?: number[] | null;
+  /** List rows only: the partners it reads a value of. */
+  readPartnerIds?: number[] | null;
   documentFilter: RawKeyAndValue[] | null;
   matchExpression: RawMatchSpec | null;
   workGroupId: number | null;
@@ -388,6 +392,8 @@ export const subscriptionMethods = {
       name: raw.name,
       type: toSubscriptionType(raw.type),
       partnerIds: raw.partnerId !== null ? [raw.partnerId] : [],
+      jobPartnerIds: raw.jobPartnerIds ?? [],
+      readPartnerIds: raw.readPartnerIds ?? [],
       informationTypeId: raw.documentId,
       workGroupId: raw.workGroupId ?? null,
       categoryId: raw.categoryId ?? null,
@@ -625,10 +631,14 @@ export const subscriptionMethods = {
       fetchRaw(id),
       get<SubscriptionRevisionDetail>(`/subscriptions/revision?subscriptionId=${id}&number=${number}`),
     ]);
+    // Sent as null it is kept, so one without it says so with an empty one.
+    const partnerMatch = revision.configuration.partnerMatch ?? {};
     await post(`/subscriptions/${id}`, {
       ...revision.configuration,
+      partnerMatch,
       documentId: current.documentId,
-      partnerId: current.partnerId,
+      // Its route runs as a partner or finds one, not both.
+      partnerId: Object.keys(partnerMatch).length > 0 ? null : current.partnerId,
       aggregationForId: current.aggregationForId,
       inactive: current.inactive,
       // A revision from before Then steps has only the link: it is the steps it had.

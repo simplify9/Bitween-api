@@ -24,6 +24,7 @@ An id starting with `native`, ignoring case, is a native adapter. For any other 
 Each adapter declares its properties. The UI shows which are required, which are secret, and each one's description and default.
 
 - **Tokens.** Values can contain `{{partner.KEY}}` and `{{globals.SET.KEY}}`. Bitween substitutes them ignoring case, global values first, when an exchange is created. Unresolved tokens stay as written, so a value set can't be deleted while a subscription or notification channel references it. Receivers only get global values. Notification channels get both on each send, with the partner of the exchange being reported, and legacy notifiers get neither. A response or bus gateway subscription's handler can also use `{{source.PATH}}`, a value from the original document; see [Response routing](exchange-pipeline.md#6-response-routing).
+- **A value of every partner.** `{{partners.KEY}}`, with an *s*, becomes a JSON list of what each partner has under `KEY`, such as `["NORTH","SOUTH"]`: one entry per partner that has it, so partners with the same value repeat it, and `[]` when none has it. Use it for an adapter that has to look beyond the partner it runs as: a new partner is in the list without anyone editing it. It is filled in receivers' and handlers' properties only, written there directly rather than inside a global value. A mapping never gets it, as a partner's people can write their own. A property marked secret is left out.
 - **Connections.** `{{connections.NAME.accessToken}}` is an OAuth2 access token Bitween keeps fresh, and `{{connections.NAME.authorization}}` is `Bearer` and the token, for a header. Unlike the tokens above, they are filled in as the adapter starts, for every adapter and every kind (handlers, mappers, validators, receivers, notification channels and legacy notifiers), so a token is never stored on an exchange. Only a reference your team wrote is filled in: one in the setting itself, in a global value, or in a partner property the partner's people can't change. Text that reads like one in a `{{source.PATH}}` value, or in a partner property they may change from the portal, is passed on as written. See [Connections](#connections).
 - **Secrets.** Secret values are never sent to the browser. The API returns `__private__` instead, and sending `__private__` back keeps the stored value. A value that is a reference and nothing else (`{{partner.KEY}}`, `{{globals.SET.KEY}}`, `{{source.PATH}}`, `{{connections.NAME.accessToken}}`) isn't a secret and is returned as written, in versions too. If Bitween cannot describe an adapter, it masks every property. A property is secret only if its adapter says so: `[Secure]` on a native adapter, and on a published one `isPrivate: true` in `Runner.Expect` (.NET), `secret=True` in `sw.expect` (Python) or `secret: true` in `expect` (JavaScript and TypeScript), which `bitween adapter build` writes into the manifest. Anything else is returned as stored. A secret property's default is never sent either, but the adapter still applies it when the value is left empty.
 - **Required properties** are checked when a subscription is saved. A blank value counts as missing.
@@ -99,6 +100,11 @@ Sends the payload to an HTTP endpoint.
 | `DefaultRequest` | | Body to send when the payload is empty. |
 | `SuccessPath` | | For APIs that answer errors with 200 and say so in the body. The path in the reply that says whether the call worked, e.g. `success` or `data.ok`. When set, a 2xx reply whose value there isn't `SuccessValue`, or that isn't JSON, is a bad response, as a 4xx is. |
 | `SuccessValue` | `true` | The value at `SuccessPath` that means the call worked, compared as text ignoring case, e.g. `200` for `code`. |
+| `SigningSecret` | | Secret. Signs each request as [Standard Webhooks](https://www.standardwebhooks.com) do: `whsec_` followed by base64. Two separated by a space while one replaces the other. See [Sending webhooks](#sending-webhooks). |
+| `MessageIdPath` | | With `SigningSecret`: the path in the message of its own id, sent as `webhook-id`. Empty sends the exchange's id, which a retry changes. |
+| `FailUnlessSuccess` | `False` | Any answer but a 2xx fails the exchange, so retry policies see it as an `Error` and try again. |
+| `PauseOnGone` | `False` | A 410 pauses the subscription at once. |
+| `PublicHttpsOnly` | `False` | https only, no private, loopback or link-local address, no redirects followed and no proxy used. |
 
 | `AuthType` | Behaviour |
 |---|---|
@@ -114,6 +120,18 @@ Sends the payload to an HTTP endpoint.
 | 4xx other than 408 and 429 | Bad response. The body is kept and flagged, and retry policies see it as a `BadResult`. |
 | 5xx, 408, 429, or below 200 | The exchange fails with the status and body, so retry policies see it as an `Error`. A `Retry-After` the partner sent is in the error text, and Bitween's next retry waits at least that long ([details](retries-and-alerts.md#when-an-adapter-says-when-to-try-again)). |
 | A redirect that turned the POST, PUT, PATCH or DELETE into a GET | The exchange fails, naming the page it landed on. A partner that answers a refused call by redirecting to a sign-in or error page answering 200 would otherwise look delivered. |
+
+With `FailUnlessSuccess`, every reply other than a 2xx fails the exchange with its status and body, a 4xx included. With `PauseOnGone`, a 410 pauses the subscription before any of the rows above apply. With `PublicHttpsOnly`, a 3xx fails the exchange instead of being followed.
+
+#### Sending webhooks
+
+The settings for posting messages to addresses your own partners register, as a webhook sender does:
+
+- **`SigningSecret`** adds three headers: `webhook-id`, `webhook-timestamp` (Unix seconds) and `webhook-signature`, which is `v1,` and the base64 HMAC-SHA256 of `{id}.{timestamp}.{body}`, keyed with the secret's base64 after `whsec_`. The body signed is the exact bytes sent. While a receiver moves to a new secret, give both secrets separated by a space: each signs, and the header carries both signatures separated by a space, so the receiver accepts either. A secret that isn't base64 fails the exchange without the secret appearing in the error.
+- **`MessageIdPath`** names where the message carries its own id, e.g. `id`. Every attempt at that message, retries included, then sends the same `webhook-id`, and the receiver can drop a repeat. Without it the exchange's id is sent, and a retry is a new exchange with a new id.
+- **`FailUnlessSuccess`**: receivers answer 2xx once they have the message, and anything else means *try again*. Pair it with a retry policy that retries `Error`.
+- **`PauseOnGone`**: a receiver answers 410 when it wants nothing more. The subscription pauses at once, without waiting for **Auto-pause**, and the auto-pause alert is sent. What arrives meanwhile waits on hold, and retries already scheduled wait too, until the subscription is resumed. See [Auto-pause alerts](retries-and-alerts.md#auto-pause-alerts).
+- **`PublicHttpsOnly`**: for an address someone outside gave you. The URL must start with `https://`, both as written and after its placeholders are filled, the connection is refused if the host resolves to a private, loopback, link-local or other non-public address, whatever `Bitween:BlockPrivateNetworkAddresses` says, and a redirect fails the exchange instead of being followed. The address is checked when the connection is made, so a name that resolves to an internal address later is refused too. It is made directly, never through the proxy set for the machine (`HTTPS_PROXY`), as only the proxy's address could be checked then: Bitween needs to reach the internet itself for these deliveries.
 
 #### Login settings
 

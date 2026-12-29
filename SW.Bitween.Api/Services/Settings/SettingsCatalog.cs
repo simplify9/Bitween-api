@@ -342,6 +342,13 @@ public static class SettingsCatalog
             t => t.Bitween.RegistryTrustedKeys,
             (t, v) => t.Bitween.RegistryTrustedKeys = v),
 
+        new("Bitween.RegistryRootKey", "Marketplace",
+            "Registry root key",
+            "The registry's offline root public key. Leave it empty to trust the signing keys above. Once set, those are no longer used: the registry's signing keys are read from the registry, or from a bundle, and accepted only when this root key signed them, so the registry can change its signing keys without this setting changing. Set it only for a registry that publishes a root signature.",
+            SettingKind.String, false,
+            t => t.Bitween.RegistryRootKey,
+            (t, v) => t.Bitween.RegistryRootKey = v),
+
         new("Bitween.RegistryAllowCommunity", "Marketplace",
             "Allow Community connectors",
             "Turn this on to install connectors from Community publishers, which Simplify9 hasn't vetted. Official and Verified connectors can always be installed.",

@@ -41,6 +41,7 @@ interface RawScheduledJobRoute {
   matchExpression: RawMatchSpec | null;
   partnerId: number | null;
   partnerName: string | null;
+  partnerMatch?: { partnerProperty: string | null; documentProperty: string | null } | null;
   fallback: boolean;
   inactive: boolean;
   ownMapping?: boolean;
@@ -82,6 +83,9 @@ const toScheduledJob = (raw: RawScheduledJob): ScheduledJob => ({
     matchExpression: toMatchGroup(r.matchExpression),
     partnerId: r.partnerId,
     partnerName: r.partnerName,
+    partnerMatch: r.partnerMatch
+      ? { partnerProperty: r.partnerMatch.partnerProperty ?? "", documentProperty: r.partnerMatch.documentProperty ?? "" }
+      : null,
     fallback: r.fallback,
     inactive: r.inactive,
     ownMapping: r.ownMapping ?? false,
@@ -114,6 +118,7 @@ const routeBody = (input: ScheduledJobRouteInput) => ({
   namePattern: input.namePattern?.trim() || null,
   matchExpression: input.fallback ? null : toRawMatchExpression(input.matchExpression),
   partnerId: input.partnerId,
+  partnerMatch: input.partnerMatch,
   fallback: input.fallback,
   inactive: input.inactive,
 });

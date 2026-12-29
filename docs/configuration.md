@@ -125,6 +125,7 @@ applications the same `Token` values. Until they match, `Bus:OnInvalidUserToken`
 | `OidcAuthority`, `OidcClientId`, `OidcClientSecret`, `OidcDisplayName`, `OidcScopes`, `OidcRedirectUri` | | First values of the OpenID Connect sign-in settings. See [Security](security.md#openid-connect). |
 | `RebexLicenseKey` | | First value of the runtime setting. |
 | `RegistryEnabled`, `RegistryUrl`, `RegistryTrustedKeys`, `RegistryAllowCommunity` | `true`, Simplify9's registry and its keys, `false` | First values of the Marketplace settings. See [Adapters](adapters.md#installing-from-the-marketplace). |
+| `RegistryRootKey` | empty | The registry's offline root public key. Empty, the keys in `RegistryTrustedKeys` are trusted. Set, they are not: the registry's signing keys are read from the registry (or a bundle's `keys.json`) and accepted only when this key signed them. Set it only for a registry that publishes a root signature. |
 | `RegistryInstanceId`, `RegistryInstanceToken`, `RegistryUsageReports` | empty, empty, `false` | First values of the registration settings: set by **Register** under Settings, Marketplace rather than by hand. See [Paid connectors and licences](adapters.md#paid-connectors-and-licences). |
 | `RetryJobCron` | `0 * * * * ?` | First value of the runtime setting. |
 | `MaxRetryAfterSeconds` | `21600` | First value of the runtime setting: the longest an adapter's [try again after](retries-and-alerts.md#when-an-adapter-says-when-to-try-again) can push back a retry. |
@@ -201,6 +202,7 @@ Settings are stored in the `Settings` table and edited on the Settings page.
 | `Bitween.RegistryEnabled` | Marketplace | Yes | `true` |
 | `Bitween.RegistryUrl` | Marketplace | Yes | `https://registry.bitween.io` |
 | `Bitween.RegistryTrustedKeys` | Marketplace | Yes | Simplify9's registry's keys |
+| `Bitween.RegistryRootKey` | Marketplace | Yes | empty |
 | `Bitween.RegistryAllowCommunity` | Marketplace | Yes | `false` |
 | `Bitween.RegistryInstanceId` | Marketplace | Yes | empty, set by registering |
 | `Bitween.RegistryInstanceToken` | Marketplace | Yes, secret | empty, set by registering |

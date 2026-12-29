@@ -169,10 +169,7 @@ public class RegistryUpdates(BitweenDbContext dbContext, RegistryClient registry
     /// <summary>The registry's revocation list, once its signature has been checked.</summary>
     async Task<IReadOnlyList<JsonElement>> RevocationsAsync()
     {
-        var (trusted, _) = RegistrySignatures.TrustedKeys(options.RegistryTrustedKeys);
-        if (trusted.Count == 0)
-            throw new SWValidationException("REGISTRY_KEYS",
-                "No registry signing keys are set, so the revocation list can't be checked. Add them under Settings, Marketplace.");
+        var trusted = await new RegistryTrust(options, registry).KeysAsync();
 
         var document = await registry.RevocationsAsync();
         if (!RegistrySignatures.VerifyAny(trusted, RegistrySignatures.RevocationsMessage(document.Payload), document.Signature))

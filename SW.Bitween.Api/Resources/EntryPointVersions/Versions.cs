@@ -300,7 +300,8 @@ public class Restore(BitweenDbContext dbContext, RequestContext requestContext, 
             await Handler<ScheduledJobs.UpdateRoute>().Handle(id, new ScheduledJobRouteUpdate
             {
                 RouteId = route.RouteId, Name = route.Name, SubscriptionId = route.SubscriptionId, NamePattern = route.NamePattern,
-                MatchExpression = route.MatchExpression, PartnerId = route.PartnerId, Fallback = false, Inactive = route.Inactive,
+                MatchExpression = route.MatchExpression, PartnerId = route.PartnerId, PartnerMatch = route.PartnerMatch,
+                Fallback = false, Inactive = route.Inactive,
             });
         foreach (var route in routes.OrderBy(r => r.Fallback))
             if (existing.Contains(route.RouteId)) await Handler<ScheduledJobs.UpdateRoute>().Handle(id, route);

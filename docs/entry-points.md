@@ -250,6 +250,8 @@ A job reads one information type. Each route runs a scheduled job's (`Receiving`
 
 An item goes to every route it meets, side by side. A route can run as a partner (**Runs as**): its exchanges then belong to that partner, `{{partner.KEY}}` tokens in the mapper's and handler's properties are filled from its properties, and the partner's own mapping is used.
 
+**The partner of each item.** Instead of one partner, **Runs as** can be **The partner that matches the item**: the one whose property, say `VesselId`, equals a promoted property of the item, say `vesselId`, ignoring case and spaces around it. One route then serves every partner, and a new partner needs nothing but its own properties. The match is a condition of the route: an item no partner matches isn't taken, so it goes to the fallback or to what the job does when no route matches. An item two partners match isn't taken either, and the run fails, naming both. A fallback route can't find its partner this way.
+
 **Fallback route.** A route marked as the fallback takes only the items no other route took. A job has at most one, and it has no conditions of its own.
 
 **When no route matches.** Without a fallback, the job's setting decides what happens to an item no route takes:
@@ -343,4 +345,4 @@ In the admin UI, members with `exchanges.operate` can create an exchange from th
 { "option": "SubscriberId", "subscriberId": 42, "data": "{\"order\":{\"id\":\"SO-1001\"}}" }
 ```
 
-With `"option": "DocumentId"` and a `documentId`, the payload becomes a document-level exchange and fans out through the filter. The input file is named `manual.json`.
+With `"option": "DocumentId"` and a `documentId`, the payload becomes a document-level exchange and fans out through the filter. The input file is named `manual.json`. For a subscription whose job finds the partner of each item, the document runs as the partner it matches, and is refused with `PARTNER_NOT_FOUND` when there is none.

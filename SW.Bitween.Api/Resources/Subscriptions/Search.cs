@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Newtonsoft.Json;
 using SW.Bitween.Domain;
 using SW.Bitween.Model;
+using SW.Bitween.Services;
 using SW.Bitween.Services.Mirror;
 using Document = SW.Bitween.Domain.Document;
 
@@ -124,6 +125,7 @@ namespace SW.Bitween.Resources.Subscriptions
             var result = await query.Search(searchyRequest.Conditions, searchyRequest.Sorts, searchyRequest.PageSize,
                 searchyRequest.PageIndex).ToListAsync();
             await AttachSchedules(result);
+            await AttachReadPartners(result);
             StripAdapterProperties(result);
 
             return new SearchyResponse<SubscriptionSearch>
@@ -168,13 +170,47 @@ namespace SW.Bitween.Resources.Subscriptions
                     new[] { row.HandlerProperties, row.MapperProperties, row.ReceiverProperties, row.ValidatorProperties }
                         .Where(properties => properties != null)
                         .SelectMany(properties => properties)
-                        .Select(property => property.Value));
+                        .Select(property => property.Value)
+                        .Concat(ReadByRule(row)));
 
                 row.HandlerProperties = [];
                 row.MapperProperties = [];
                 row.ReceiverProperties = [];
                 row.ValidatorProperties = [];
             }
+        }
+
+        /// <summary>What a subscription reads without a token, as the tokens it stands for: a mapping's rules, and a job's partner match.</summary>
+        private static IEnumerable<string> ReadByRule(SubscriptionSearch row)
+        {
+            if (row.PartnerMatch != null) yield return $"{{{{partner.{row.PartnerMatch.PartnerProperty}}}}}";
+
+            var rules = row.MapperProperties?.FirstOrDefault(p => p.Key == PartnerMappingRules.RulesKey)?.Value;
+            HashSet<string> partnerKeys, globals;
+            try
+            {
+                (partnerKeys, globals) = (PartnerMappingRules.PartnerKeysIn(rules), PartnerMappingRules.GlobalsIn(rules));
+            }
+            catch (SWValidationException)
+            {
+                // Rules that can't be read use nothing.
+                yield break;
+            }
+            foreach (var key in partnerKeys) yield return $"{{{{partner.{key}}}}}";
+            foreach (var global in globals) yield return $"{{{{globals.{global}}}}}";
+        }
+
+        /// <summary>Fills in the partners each row reads a value of. After the job's receiver is filled in, and before the properties are stripped.</summary>
+        private async Task AttachReadPartners(List<SubscriptionSearch> rows)
+        {
+            // A mapper's and a validator's properties never get such a list.
+            var reading = rows.Select(row => (Row: row, Keys: StartupValuesFiller.EveryPartnerKeysIn(
+                    (row.HandlerProperties ?? []).Concat(row.ReceiverProperties ?? []).Select(p => p.Value))))
+                .Where(r => r.Keys.Count > 0).ToList();
+            if (reading.Count == 0) return;
+            var partners = await _dbContext.Set<Partner>().AsNoTracking().OrderBy(p => p.Id).ToListAsync();
+            foreach (var (row, keys) in reading)
+                row.ReadPartnerIds = partners.Where(p => keys.Any(key => StartupValuesFiller.SharedValue(p, key) != null)).Select(p => p.Id).ToList();
         }
 
         /// <summary>Fills in each returned row's schedules.</summary>
@@ -208,13 +244,26 @@ namespace SW.Bitween.Resources.Subscriptions
             // A scheduled job's subscription reads as its job, as it did when the job's receiver,
             // schedules and run were its own. Filled before the properties are stripped, so the
             // references they make still count.
-            var jobs = (await _dbContext.Set<Domain.Gateway.Route>().AsNoTracking()
+            var routes = (await _dbContext.Set<Domain.Gateway.Route>().AsNoTracking()
                     .Where(r => r.ScheduledJobId != null && ids.Contains(r.SubscriptionId))
                     .OrderBy(r => r.ScheduledJobId)
-                    .Select(r => new { r.SubscriptionId, Job = r.ScheduledJob })
+                    .Select(r => new { r.SubscriptionId, Job = r.ScheduledJob, r.PartnerId, r.PartnerMatch })
                     .ToListAsync())
-                .GroupBy(r => r.SubscriptionId)
-                .ToDictionary(g => g.Key, g => g.First().Job);
+                .ToLookup(r => r.SubscriptionId);
+            var jobs = routes.ToDictionary(g => g.Key, g => g.First().Job);
+            // A route that finds the partner by a value in the item runs as any partner that has one.
+            var partners = routes.Any(g => g.Any(r => r.PartnerMatch != null))
+                ? await _dbContext.Set<Partner>().AsNoTracking().OrderBy(p => p.Id).ToListAsync()
+                : [];
+            foreach (var row in rows)
+            {
+                row.PartnerMatch = routes[row.Id].Select(r => r.PartnerMatch).FirstOrDefault(m => m != null);
+                row.JobPartnerIds = routes[row.Id]
+                    .SelectMany(r => r.PartnerMatch is { } match
+                        ? partners.Where(p => !string.IsNullOrWhiteSpace(PartnerMatching.Value(p, match.PartnerProperty))).Select(p => p.Id)
+                        : new[] { r.PartnerId }.OfType<int>())
+                    .Distinct().ToList();
+            }
             foreach (var row in rows)
             {
                 row.DeliveryFailures = row.ConsecutiveFailures;
@@ -296,6 +345,7 @@ namespace SW.Bitween.Resources.Subscriptions
             var page = data.Skip(searchyRequest.PageSize * searchyRequest.PageIndex)
                 .Take(searchyRequest.PageSize).ToList();
             await AttachSchedules(page);
+            await AttachReadPartners(page);
             StripAdapterProperties(page);
 
             return new SearchyResponse<SubscriptionSearch>

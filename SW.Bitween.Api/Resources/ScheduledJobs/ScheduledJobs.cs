@@ -165,7 +165,7 @@ public class AddRoute(BitweenDbContext dbContext, RequestContext requestContext,
         Subscriptions.InlineIntegration.EnsureExactlyOne(model.SubscriptionId, model.NewIntegration);
 
         var route = new Route { ScheduledJobId = jobId };
-        await JobWrites.SetRoute(dbContext, route, model);
+        await JobWrites.SetRoute(dbContext, job, route, model);
         if (model.NewIntegration != null)
             // Staged, not saved: both go in on the one save below.
             route.Subscription = await Subscriptions.InlineIntegration.Stage(dbContext, adapterRequirements,
@@ -195,7 +195,7 @@ public class UpdateRoute(BitweenDbContext dbContext, RequestContext requestConte
             throw new SWValidationException(GatewayLinkTarget.NeitherGiven, "Pick the integration this route runs.");
 
         route.SubscriptionId = (await JobWrites.RunnableSubscription(dbContext, job, model.SubscriptionId.Value)).Id;
-        await JobWrites.SetRoute(dbContext, route, model);
+        await JobWrites.SetRoute(dbContext, job, route, model);
         RouteFallbacks.Check(route, job.Routes, "This job");
         await dbContext.SaveChangesAsync();
         await (revisions?.RecordAsync(EntryPointKind.ScheduledJob, jobId) ?? System.Threading.Tasks.Task.CompletedTask);
@@ -246,7 +246,7 @@ internal static class JobReads
                 route.ResponseMessageTypeName = s.ResponseMessageTypeName;
             }
             // A route with no partner of its own runs as its subscription's, mapping included.
-            var runsAs = route.PartnerId ?? (subscriptions.TryGetValue(id, out var sub) ? sub.PartnerId : null);
+            var runsAs = route.PartnerId ?? (route.PartnerMatch == null && subscriptions.TryGetValue(id, out var sub) ? sub.PartnerId : null);
             route.OwnMapping = runsAs is { } partnerId && own.Contains((id, partnerId));
             route.Then = (then.GetValueOrDefault(id) ?? []).Select(Subscriptions.ThenSteps.ToModel).ToList();
         }
@@ -292,6 +292,7 @@ internal static class JobReads
             MatchExpression = r.MatchExpression,
             PartnerId = r.PartnerId,
             PartnerName = r.Partner?.Name,
+            PartnerMatch = r.PartnerMatch,
             Fallback = r.Fallback,
             Inactive = r.Inactive,
         }).ToList(),
@@ -359,7 +360,7 @@ internal static class JobWrites
             throw new SWValidationException("NO_SCHEDULE", "A job that is on needs a schedule to run on.");
     }
 
-    public static async Task SetRoute(BitweenDbContext dbContext, Route route, ScheduledJobRouteCreate model)
+    public static async Task SetRoute(BitweenDbContext dbContext, ScheduledJob job, Route route, ScheduledJobRouteCreate model)
     {
         if (model.PartnerId is { } partnerId && !await dbContext.Set<Partner>().AnyAsync(p => p.Id == partnerId))
             throw new SWValidationException("INVALID_PARTNER", $"Partner {partnerId} was not found.");
@@ -368,11 +369,14 @@ internal static class JobWrites
             throw new SWValidationException("INVALID_NAME_PATTERN",
                 $"A name pattern can be at most {ScheduledJobRouteCreate.NamePatternMaxLength} characters.");
 
+        var partnerMatch = await Services.PartnerMatching.Check(dbContext, model.PartnerMatch, model.PartnerId, job.DocumentId);
+
         // Null keeps the name: callers that never send one don't wipe it.
         if (model.Name != null || route.Id == 0) route.Name = BusGateways.AddRoute.RouteName(model.Name);
         route.NamePattern = pattern;
         route.MatchExpression = model.MatchExpression;
         route.PartnerId = model.PartnerId;
+        route.PartnerMatch = partnerMatch;
         route.Fallback = model.Fallback;
         route.Inactive = model.Inactive;
     }

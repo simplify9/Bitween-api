@@ -208,12 +208,12 @@ adapters:
 | `partners` | `name` | `properties`, `secretProperties`, `loginIdentity`, `keys` as name: value |
 | `globalValues` | `id` | `values` as a mapping |
 | `connections` | `name` | `grant`, `authorizeUrl`, `tokenUrl`, `clientId`, `clientSecret`, `scopes`, `authorizeParameters`, `tokenAuth`, `username`, `password`; see [Connections](adapters.md#connections). An approve-once (`AuthorizationCode`) connection still has to be authorized in Bitween after apply makes it; plan says so. |
-| `notificationChannels` | `name` | `handler`, `properties` |
+| `notificationChannels` | `name` | `handler`, `properties`, `quietMinutes` ([its own quiet window](retries-and-alerts.md#delivery)) |
 | `retryPolicies` | `name` | `alertChannel`; `groups` as Bitween writes them, each with its own `alertChannel`; groups keep their ids by name |
 | `dataSources` | `name` | `adapter`, `kind`, `properties` |
 | `dataSourceStatements` | `dataSource` and `name` | `sql`, `workGroup` |
 | `adapters` | the package | `package:` a zip, published unless that version already is; or `install:` a connector's id with `version:`, installed from the [marketplace](adapters.md#installing-from-the-marketplace) unless this Bitween has that version. `current: true` makes it the one that runs. |
-| `subscriptions` | `name` | `type`, `informationType`, `partner`, `receiver`/`validator`/`mapper`/`handler` blocks, `paused`, `expectTraffic` compared whole (a member left out is unset), `notifications` compared whole (a tick left out is off), `then` compared whole: each step `{ subscription, name, passOn: original, partner, matchExpression }`, all but `subscription` optional. A single plain step (it passes on the reply, with no condition and no partner) is written as `responseSubscription`; any other step is written under `then`. A file can name a plain step either way, not both. |
+| `subscriptions` | `name` | `type`, `informationType`, `partner`, `receiver`/`validator`/`mapper`/`handler` blocks, `paused`, `expectTraffic` compared whole (a member left out is unset), `partnerMatch` for a scheduled one (`{ partnerProperty, documentProperty }`: each item [runs as the partner](entry-points.md#scheduled-jobs) with its value), `notifications` compared whole (a tick left out is off), `then` compared whole: each step `{ subscription, name, passOn: original, partner, matchExpression }`, all but `subscription` optional. A single plain step (it passes on the reply, with no condition and no partner) is written as `responseSubscription`; any other step is written under `then`. A file can name a plain step either way, not both. |
 | `apiGateways` | `urlName` | `partners` attached, each `{ partner, subscription }` |
 | `busGateways` | `name` | `routes`, each `{ name, subscription, partner, matchExpression }`. A route without `name` keeps the name it has. |
 | `notifiers` | `name` | legacy, kept for those still in use: `handler`, `properties`, `subscriptions` |
