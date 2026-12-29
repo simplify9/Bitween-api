@@ -109,6 +109,7 @@ A permission is written `area.action`. Every account, person or service account,
 | Partner portal | `portal-people` | view, edit |
 
 - `exchanges.operate` covers retrying and resubmitting exchanges, including running a scheduled retry now.
+- `settings.edit` changes the settings, except the ones that decide how people sign in: the Microsoft and OpenID Connect single sign-on settings, **Microsoft sign-in only**, and the mail server. Whoever sets those could sign in as anyone, so changing or resetting them takes an administrator, or a role holding every permission.
 - `subscriptions.operate` covers pause, resume, receive now, roll up now and resetting a retry budget.
 - `data-sources.operate` covers testing a connection. `data-source-statements` lets people write SQL for a database without the right to change its credentials.
 - `documents` is the information types area.
