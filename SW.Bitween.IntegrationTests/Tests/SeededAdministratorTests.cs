@@ -61,19 +61,71 @@ public class SeededAdministratorTests(BitweenFixture fixture)
         Assert.Contains("Bitween__InitialAdminPassword", refused.Message);
     }
 
+    /// <summary>Other accounts, none of them an administrator who could sign in and put it right.</summary>
     [Fact]
-    public async Task Without_one_an_installation_with_other_accounts_starts_unchanged()
+    public async Task Without_one_and_no_other_administrator_the_account_is_left_as_it_was()
     {
         await using var scope = fixture.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
         await using var transaction = await db.Database.BeginTransactionAsync();
 
+        // Other tests leave administrators behind.
+        await db.Set<AccountRoleLink>().Where(l => l.AccountId != SeededAdministrator.Id && l.RoleId == Role.AdministratorId)
+            .ExecuteDeleteAsync();
         db.Set<Account>().Add(new Account("Other", $"other-{Guid.NewGuid():N}@test.local", "hash", AccountRole.Member));
         await db.SaveChangesAsync();
 
         await SeededAdministrator.Secure(db, null, NullLogger.Instance);
 
-        Assert.True(SecurePasswordHasher.Verify(SeededAdministrator.PublishedPassword, (await Admin(db)).Password));
+        var admin = await Admin(db);
+        Assert.True(SecurePasswordHasher.Verify(SeededAdministrator.PublishedPassword, admin.Password));
+        Assert.False(admin.Disabled);
+    }
+
+    /// <summary>
+    /// Nobody chose a password for it, so nobody is using it: with another administrator to enable
+    /// it again, it is closed rather than left for whoever signs in first.
+    /// </summary>
+    [Fact]
+    public async Task Without_one_and_another_administrator_the_account_is_disabled_and_its_sessions_end()
+    {
+        await using var scope = fixture.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+
+        var other = new Account("Other admin", $"other-{Guid.NewGuid():N}@test.local", "hash", AccountRole.Admin);
+        db.Set<Account>().Add(other);
+        await db.SaveChangesAsync();
+        db.Set<AccountRoleLink>().Add(new AccountRoleLink(other.Id, Role.AdministratorId));
+        db.Set<RefreshToken>().Add(new RefreshToken(SeededAdministrator.Id, LoginMethod.EmailAndPassword));
+        await db.SaveChangesAsync();
+
+        await SeededAdministrator.Secure(db, null, NullLogger.Instance);
+
+        Assert.True((await Admin(db)).Disabled);
+        Assert.False(await db.Set<RefreshToken>().AnyAsync(t => t.AccountId == SeededAdministrator.Id));
+
+        // Configured later, the password is replaced and the account stays closed until someone enables it.
+        await SeededAdministrator.Secure(db, Chosen, NullLogger.Instance);
+        var admin = await Admin(db);
+        Assert.True(SecurePasswordHasher.Verify(Chosen, admin.Password));
+        Assert.True(admin.Disabled);
+    }
+
+    /// <summary>An administrator who can't sign in is nobody to count on.</summary>
+    [Fact]
+    public async Task A_disabled_administrator_does_not_count_as_another()
+    {
+        await using var scope = fixture.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+        await using var transaction = await db.Database.BeginTransactionAsync();
+
+        await db.Set<Account>().Where(a => a.Id != SeededAdministrator.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.Disabled, true));
+
+        await SeededAdministrator.Secure(db, null, NullLogger.Instance);
+
+        Assert.False((await Admin(db)).Disabled);
     }
 
     [Fact]

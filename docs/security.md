@@ -229,7 +229,8 @@ The trail is written in the same transaction as the change, and no API edits or 
 1. Set `Bitween__InitialAdminPassword` when installing; a new installation refuses to start
    without it ([details](configuration.md#bitweeninitialadminpassword-on-a-new-installation)). On an
    existing one still using the published default password, set it too, or change that password
-   yourself: until then, whoever signs in with it first chooses the new one.
+   yourself. Until then the account is disabled at startup when another administrator can sign
+   in; when none can, whoever signs in with it first chooses the new one.
 3. Replace or remove the SYSTEM partner's API key.
 4. Set `Token__Key` to a long random secret, and choose your own `Token__Issuer` and `Token__Audience`.
 5. Set `Bitween__SettingsEncryptionKey`, so credentials are encrypted at rest, and before saving a Rebex license key or an OpenID Connect client secret.
