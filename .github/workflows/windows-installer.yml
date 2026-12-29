@@ -77,6 +77,50 @@ jobs:
           name: Bitween-Setup
           path: dist/*.exe
 
+  # Runs the Setup just built on a server that has none of what Bitween needs, beside an IIS website:
+  # an installer that never finishes, or one that restarts the website, shows here and not at a customer's.
+  install:
+    if: github.event_name == 'pull_request'
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Bitween-Setup
+          path: dist
+      - name: A server without .NET 10, with a website in IIS
+        shell: powershell
+        run: |
+          Remove-Item "$env:ProgramFiles\dotnet\shared\*\10.*" -Recurse -Force
+          Install-WindowsFeature Web-Server | Out-Null
+          Start-Service W3SVC
+          Set-Content C:\inetpub\wwwroot\index.html 'up'
+          if ((Invoke-WebRequest http://localhost/index.html -UseBasicParsing).Content.Trim() -ne 'up') { throw "The website doesn't answer." }
+          (Get-Process w3wp).Id | Set-Content website.txt
+      - name: Install
+        shell: powershell
+        timeout-minutes: 20
+        run: |
+          $setup = Start-Process (Get-Item dist\*.exe).FullName -ArgumentList '/quiet', 'DATABASE=InstallPostgreSql' -PassThru
+          [void]$setup.Handle
+          $setup.WaitForExit()
+          Get-Content C:\ProgramData\Bitween\installer\install-*.log
+          if ($setup.ExitCode -ne 0) { throw "Setup ended with exit code $($setup.ExitCode)." }
+      - name: Bitween runs, and the website never stopped
+        shell: powershell
+        run: |
+          $config = Get-Content "$env:ProgramFiles\Bitween\appsettings.Production.json" -Raw | ConvertFrom-Json
+          if ((Invoke-WebRequest "$($config.Urls)/health/ready" -UseBasicParsing).StatusCode -ne 200) { throw "Bitween isn't ready." }
+          Get-Service Bitween, RabbitMQ
+          if ("$((Get-Process w3wp).Id)" -ne "$(Get-Content website.txt)") { throw 'The website was restarted.' }
+      - name: What Setup was doing
+        if: failure() || cancelled()
+        shell: powershell
+        run: |
+          Get-Content C:\ProgramData\Bitween\installer\install-*.log -ErrorAction SilentlyContinue
+          Get-CimInstance Win32_Process | Where-Object Name -match 'setup|rabbit|epmd|erl|powershell|postgres|hosting' | Format-Table Name, ProcessId, ParentProcessId, CreationDate -AutoSize
+
   release:
     if: github.event_name != 'pull_request'
     needs: build

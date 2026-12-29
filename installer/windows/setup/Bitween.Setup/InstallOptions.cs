@@ -35,6 +35,13 @@ namespace Bitween.Setup
             return args;
         }
 
+        public List<string> DatabaseArguments()
+        {
+            var args = new List<string> { "-CheckDatabase", "-Database", Database };
+            if (!string.IsNullOrEmpty(DatabaseType)) args.AddRange(new[] { "-DatabaseType", DatabaseType });
+            return args;
+        }
+
         public List<string> UninstallArguments()
         {
             var args = new List<string> { "-Force" };
