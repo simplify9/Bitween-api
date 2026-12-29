@@ -178,8 +178,8 @@ export function DataSourceNewPage() {
 
         <div className="flex items-center gap-2">
           <Button onClick={() => navigate("/data-sources")}>Cancel</Button>
-          <Button variant="primary" onClick={submit} disabled={create.isPending}>
-            {create.isPending ? "Creating…" : "Create"}
+          <Button variant="primary" onClick={submit} disabled={create.isPending || create.isSuccess}>
+            {create.isPending || create.isSuccess ? "Creating…" : "Create"}
           </Button>
           <StillNeeds missing={check.missing} />
         </div>

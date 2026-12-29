@@ -8,6 +8,7 @@ import { useFormCheck } from "../../components/ui/formCheck";
 import { keys } from "../../api/queryKeys";
 import { DraftStudio } from "./studio/DraftStudio";
 import { PanelSection } from "./studio/PanelSection";
+import { useLeaveGuard } from "../../lib/useLeaveGuard";
 
 interface Draft {
   name: string;
@@ -30,12 +31,14 @@ export function BusGatewayNewPage() {
   const informationTypes = useQuery({ queryKey: keys.informationTypes.list, queryFn: () => api.listInformationTypes() });
   const type = informationTypes.data?.find((t) => t.id === draft.informationTypeId);
 
+  const { leave, dialog: leaveDialog } = useLeaveGuard(JSON.stringify(draft) !== JSON.stringify(EMPTY));
+
   const create = useMutation({
     mutationFn: (_then: { addRoute: boolean }) =>
       api.createBusGateway({ name: draft.name, informationTypeId: draft.informationTypeId! }),
     onSuccess: (gateway, then) => {
       void queryClient.invalidateQueries({ queryKey: keys.busGateways.all });
-      navigate(`/bus-gateways/${gateway.id}${then.addRoute ? "?route=new&node=route" : ""}`, { replace: true });
+      leave(() => navigate(`/bus-gateways/${gateway.id}${then.addRoute ? "?route=new&node=route" : ""}`, { replace: true }));
     },
   });
 
@@ -72,7 +75,9 @@ export function BusGatewayNewPage() {
       description="What it is called, and the information type it listens for. Where it listens and its routes come next, here."
       missing={check.missing}
       error={create.error?.message}
-      busy={create.isPending}
+      // Made, the page it moves to is still loading: another click would make a second one.
+      busy={create.isPending || create.isSuccess}
+      leaveDialog={leaveDialog}
       onCreate={(then) => check.submit(() => create.mutate(then))}
     >
       <PanelSection title="The gateway" description="Where it listens and its routes are set here once it is made.">

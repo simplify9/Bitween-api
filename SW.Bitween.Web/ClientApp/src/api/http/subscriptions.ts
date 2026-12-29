@@ -170,7 +170,9 @@ const toSchedules = (raw: RawSchedule[] | null): Schedule[] =>
  * `ReceiveOn` for Receiving, `AggregateOn` for Aggregation - and only ever one of them is
  * set, so taking whichever exists lets every screen read one field.
  */
-const nextRunOf = (raw: RawSubscription): string | null => raw.receiveOn ?? raw.aggregateOn ?? null;
+// The server keeps the date while a schedule is switched off, but nothing will run then.
+const nextRunOf = (raw: RawSubscription): string | null =>
+  raw.inactive ? null : (raw.receiveOn ?? raw.aggregateOn ?? null);
 
 function toSubscription(raw: RawSubscription, idOverride?: number): Subscription {
   return {

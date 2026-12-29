@@ -275,7 +275,7 @@ function CreateConnectionDialog({ onClose }: { onClose: () => void }) {
         <FormError>{create.error?.message}</FormError>
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" busy={create.isPending}>
+          <Button type="submit" variant="primary" busy={create.isPending || create.isSuccess}>
             Create connection
           </Button>
         </div>

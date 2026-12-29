@@ -87,8 +87,11 @@ public static class ChannelMessages
     {
         Title = $"Retries stopped for {alert.SubscriptionName}",
         Tone = ChannelMessageTone.Failure,
-        Text = $"\"{alert.GroupName}\" used its whole budget of {alert.MaxAttemptsTotal} retries. Failures it " +
-               "matches aren't retried again until the budget is reset or the subscription succeeds.",
+        // Which the group does with them isn't in the alert, so both are said.
+        Text = $"\"{alert.GroupName}\" used its whole budget of {alert.MaxAttemptsTotal} " +
+               $"{(alert.MaxAttemptsTotal == 1 ? "retry" : "retries")}. Failures it matches aren't retried for now. A " +
+               "group set to hold them retries them when the subscription next succeeds; otherwise they are not " +
+               "retried, and new ones are again once the budget is reset or the subscription succeeds.",
         Facts =
         [
             new("Subscription", alert.SubscriptionName),
@@ -107,8 +110,9 @@ public static class ChannelMessages
     {
         Title = $"{paused.SubscriptionName} paused itself",
         Tone = ChannelMessageTone.Failure,
-        Text = $"It failed {paused.Failures} times in a row, so it stopped delivering. What arrives meanwhile " +
-               "waits on hold until someone resumes it.",
+        Text = $"It failed {paused.Failures} times in a row, so it paused itself. What reaches it by content, a bus " +
+               "route or a Then step waits on hold until someone resumes it. API calls, scheduled runs, retries and " +
+               "exchanges sent in by hand still go through.",
         Facts =
         [
             new("Subscription", paused.SubscriptionName),

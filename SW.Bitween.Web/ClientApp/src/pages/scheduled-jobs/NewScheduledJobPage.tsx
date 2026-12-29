@@ -16,6 +16,7 @@ import { DraftStudio } from "../bus-gateways/studio/DraftStudio";
 import { PanelSection } from "../bus-gateways/studio/PanelSection";
 import { schedulesSummary } from "../../lib/schedules";
 import { receiverLabel } from "./receivers";
+import { useLeaveGuard } from "../../lib/useLeaveGuard";
 
 interface Draft {
   name: string;
@@ -49,6 +50,8 @@ export function NewScheduledJobPage() {
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const update = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
 
+  const { leave, dialog: leaveDialog } = useLeaveGuard(JSON.stringify(draft) !== JSON.stringify(EMPTY));
+
   const create = useMutation({
     mutationFn: (_then: { addRoute: boolean }) =>
       api.createScheduledJob({
@@ -64,7 +67,7 @@ export function NewScheduledJobPage() {
       }),
     onSuccess: (id, then) => {
       void queryClient.invalidateQueries({ queryKey: keys.scheduledJobs.all });
-      navigate(`/scheduled-jobs/${id}${then.addRoute ? "?route=new&node=route" : ""}`, { replace: true });
+      leave(() => navigate(`/scheduled-jobs/${id}${then.addRoute ? "?route=new&node=route" : ""}`, { replace: true }));
     },
   });
 
@@ -125,13 +128,16 @@ export function NewScheduledJobPage() {
       description="What it reads, where from and when. Its routes - where each item goes and what it runs - come next, here."
       missing={check.missing}
       error={create.error?.message}
-      busy={create.isPending}
+      // Made, the page it moves to is still loading: another click would make a second one.
+      busy={create.isPending || create.isSuccess}
+      leaveDialog={leaveDialog}
       onCreate={(then) => check.submit(() => create.mutate(then))}
     >
       <PanelSection title="The job" description="Its routes are added here once it is made.">
         <Field inline label="Name" htmlFor="nj-name" error={check.errors.name}>
           <TextInput
             id="nj-name"
+            maxLength={100}
             required
             autoFocus
             value={draft.name}

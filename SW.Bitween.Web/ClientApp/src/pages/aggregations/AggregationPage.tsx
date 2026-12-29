@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, Navigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Play } from "lucide-react";
 import { api, type SubscriptionInfo } from "../../api";
@@ -20,8 +20,11 @@ import { timeUntil } from "../../lib/dates";
 import { ReceiveAttemptsPanel } from "../subscriptions/studio/ReceiveAttemptsPanel";
 import type { StudioGateway, StudioKind, StudioPartProps } from "../bus-gateways/studio/kind";
 import { RouteStudio } from "../bus-gateways/studio/RouteStudio";
+import { overdueMs, useFollowRun } from "../scheduled-jobs/followRun";
+import { StuckMark } from "../scheduled-jobs/StuckMark";
 import { PanelSection } from "../bus-gateways/studio/PanelSection";
 import { BLANK_ONLY_ROUTE, NO_ROUTES, onlyRouteOf } from "../bus-gateways/studio/single";
+import { subscriptionPath } from "../../lib/subscriptionPaths";
 
 /** An aggregation as its canvas reads it: itself, as the one route of a stand-in gateway. */
 interface AggregationStudio extends StudioGateway {
@@ -48,6 +51,10 @@ interface AggregationSettings {
  * a subscription's page (`?source=`), with that subscription already the one it rolls up.
  */
 export function AggregationPage() {
+  const id = Number(useParams().id);
+  const type = useSubscriptionsCache().data?.find((s) => s.id === id)?.type;
+  // A typed or stale address: another type's subscription has a page of its own.
+  if (type && type !== "Aggregation") return <Navigate to={subscriptionPath(id)} replace />;
   return <RouteStudio kind={aggregationKind} />;
 }
 
@@ -102,6 +109,7 @@ function AggregationPanels({ gateway, canEdit, settings, onSettings, pipeline }:
           <Field inline label="Name" htmlFor="ag-name" hint={isNew ? "At least two characters." : undefined}>
             <TextInput
               id="ag-name"
+              maxLength={100}
               value={draft.name}
               disabled={!canEdit}
               autoFocus={isNew}
@@ -209,29 +217,47 @@ function AggregationToolbar({ gateway, pipeline }: StudioPartProps<AggregationSt
   const queryClient = useQueryClient();
   const canOperate = useSessionCan("subscriptions.operate");
   const [confirming, setConfirming] = useState(false);
+  const isNew = !!pipeline?.isNew;
+  const health = useQuery({
+    queryKey: keys.subscriptions.scheduleHealth,
+    queryFn: () => api.listScheduleHealth(),
+    enabled: !isNew,
+  });
+  const stuck = health.data?.find((h) => h.subscriptionId === gateway.id)?.stuck ?? false;
+  // Everything about a subscription is under this one: the page, its runs and the scheduler's view.
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: keys.subscriptions.all });
   const aggregate = useMutation({
     mutationFn: () => api.aggregateNow(gateway.id),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: keys.subscriptions.all });
-    },
+    onSuccess: refresh,
   });
-  if (pipeline?.isNew || !canOperate) return null;
+  const clear = useMutation({ mutationFn: () => api.clearRunning(gateway.id), onSuccess: refresh });
+  useFollowRun(!isNew && !gateway.inactive && !stuck && (gateway.isRunning || overdueMs(gateway.nextRunOn) >= 0), refresh);
+  if (isNew) return null;
   return (
     <>
-      <Button
+      {stuck ? (
+        <StuckMark canClear={canOperate} onClear={() => clear.mutate()} />
+      ) : (
+        gateway.isRunning && <span className="shrink-0 text-[12px] text-ink-500">Running now</span>
+      )}
+      {canOperate && (
+        <Button
         size="sm"
         onClick={() => setConfirming(true)}
         // A disabled aggregation returns at once and records nothing, so the button would seem to work.
-        disabled={gateway.inactive}
+        disabled={gateway.inactive || stuck}
         title={
           gateway.inactive
             ? "Turn it on first - an aggregation that is off never runs, even by hand."
-            : "Collect everything outstanding now and run the delivery, without waiting for the schedule."
+            : stuck
+              ? "Clear the running mark first: a run asked for now would be skipped."
+              : "Collect everything outstanding now and run the delivery, without waiting for the schedule."
         }
       >
         <Play className="size-3.5" /> Roll up now
-      </Button>
-      <FormError>{aggregate.error?.message}</FormError>
+        </Button>
+      )}
+      <FormError>{aggregate.error?.message ?? clear.error?.message}</FormError>
       {confirming && (
         <ConfirmDialog
           title="Roll up now?"
@@ -289,7 +315,8 @@ const aggregationKind: StudioKind<AggregationStudio, AggregationSettings> = {
           : (g.sourceName ?? `#${g.aggregationForId}`),
       facts: [
         schedules.length ? schedulesSummary(schedules) : "No schedule yet",
-        ...(g.isRunning ? ["Running now"] : !g.inactive && g.nextRunOn ? [`Next run ${timeUntil(g.nextRunOn)}`] : []),
+        // Whether it is running is the toolbar's to say: only it knows a running mark left behind.
+        ...(!g.inactive && !g.isRunning && g.nextRunOn ? [`Next run ${timeUntil(g.nextRunOn)}`] : []),
       ],
     };
   },

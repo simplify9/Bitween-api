@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using SW.Bitween.Domain;
 using SW.Bitween.Model;
@@ -54,5 +55,13 @@ public class Update(BitweenDbContext dbContext, RequestContext requestContext)
 
         await transaction.CommitAsync();
         return null;
+    }
+
+    private class Validate : AbstractValidator<RetryPolicyUpdate>
+    {
+        public Validate()
+        {
+            RuleFor(i => i.Name).NotEmpty().WithMessage("Give the policy a name.");
+        }
     }
 }

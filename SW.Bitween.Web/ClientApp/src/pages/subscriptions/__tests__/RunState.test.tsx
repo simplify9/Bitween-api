@@ -14,6 +14,9 @@ globalThis.ResizeObserver ??= class {
   unobserve() {}
   disconnect() {}
 } as unknown as typeof ResizeObserver;
+// A scheduled type opens on a canvas, which scrolls; jsdom has no notion of it.
+Element.prototype.scrollTo ??= () => {};
+Element.prototype.scrollIntoView ??= () => {};
 
 /** The backend, plus every write in the order it arrived. */
 function withPause(subject: ReturnType<typeof sub>) {
@@ -39,6 +42,12 @@ function withPause(subject: ReturnType<typeof sub>) {
     ],
   };
 }
+
+/** What a scheduled type's page reads besides. */
+const quiet = [
+  http.get(apiPath("/subscriptions/schedulehealth"), () => HttpResponse.json([])),
+  http.get(apiPath("/subscriptions/receiveattempts"), () => HttpResponse.json({ result: [], totalCount: 0 })),
+];
 
 describe("a subscription's running state", () => {
   it("says what the current state means", async () => {
@@ -74,6 +83,39 @@ describe("a subscription's running state", () => {
     );
 
     await waitFor(() => expect(writes).toEqual(["pause", "on"]));
+  });
+
+  it.each(["Receiving", "Aggregation"])("offers no Paused where a pause holds nothing (%s)", async (type) => {
+    const { handlers } = withPause(sub({ type }));
+    renderApp("/subscriptions/10", { handlers: [...quiet, ...handlers] });
+
+    expect(await screen.findByRole("radio", { name: "Running" })).toBeChecked();
+    expect(screen.queryByRole("radio", { name: "Paused" })).toBeNull();
+  });
+
+  it("says of one already paused there that nothing is held, and lets it be resumed", async () => {
+    const { handlers, writes } = withPause(sub({ type: "GatewayApiCall", pausedOn: "2026-10-01T10:00:00Z" }));
+    const { user } = renderApp("/subscriptions/10", { handlers: [...quiet, ...handlers] });
+
+    expect(await screen.findByRole("radio", { name: "Paused" })).toBeChecked();
+    expect(screen.getByText(/Nothing is held/)).toBeVisible();
+    expect(screen.queryByText(/holds every exchange/)).toBeNull();
+    await user.click(screen.getByRole("radio", { name: "Running" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Resume this subscription?" }));
+    expect(dialog.queryByText(/releases its held exchanges/)).toBeNull();
+    await user.click(dialog.getByRole("button", { name: "Resume" }));
+    await waitFor(() => expect(writes).toEqual(["pause:false"]));
+  });
+
+  it("says of one called by id that only what a Then step hands it is held", async () => {
+    const { handlers, writes } = withPause(sub({ type: "ApiCall" }));
+    const { user } = renderApp("/subscriptions/10", { handlers: [...quiet, ...handlers] });
+
+    await user.click(await screen.findByRole("radio", { name: "Paused" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Pause this subscription?" }));
+    expect(dialog.getByText(/holds what a Then step hands it, while its own calls go ahead/)).toBeVisible();
+    await user.click(dialog.getByRole("button", { name: "Pause" }));
+    await waitFor(() => expect(writes).toEqual(["pause"]));
   });
 
   it("offers the aggregation and Delete behind More actions", async () => {

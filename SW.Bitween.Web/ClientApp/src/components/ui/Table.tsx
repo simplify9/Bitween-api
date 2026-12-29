@@ -64,6 +64,10 @@ const widthClass = <T,>(c: Column<T>, compact = false) =>
       ? `max-w-0 ${compact ? "min-w-16" : "min-w-20"}`
       : "w-px whitespace-nowrap";
 
+/** A header breaks between words, never inside one, however the names under it wrap. */
+const headerClass = <T,>(c: Column<T>) =>
+  `wrap-normal ${c.headerTitle ? "cursor-help decoration-ink-300 decoration-dotted underline-offset-4 hover:underline" : ""}`;
+
 const cellClass = <T,>(c: Column<T>) =>
   `px-2 py-1.5 ${widthClass(c)} ${c.align === "right" ? "text-right" : ""} ${c.className ?? ""}`;
 
@@ -110,7 +114,7 @@ export function Table<T>({
           <tr className="border-b border-ink-100 text-[11px] font-medium tracking-wide text-ink-500 uppercase">
             {columns.map((c, i) => (
               <th key={i} className={cellClass(c)} title={c.headerTitle}>
-                <span className={c.headerTitle ? "cursor-help decoration-ink-300 decoration-dotted underline-offset-4 hover:underline" : undefined}>
+                <span className={headerClass(c)}>
                   {c.header}
                 </span>
               </th>
@@ -241,7 +245,7 @@ export function MiniTable<T>({
               <tr className="border-b border-ink-100 text-[11px] font-medium tracking-wide text-ink-500 uppercase">
                 {columns.map((c, i) => (
                   <th key={i} className={`pb-1 ${cell(c)}`} title={c.headerTitle}>
-                    <span className={c.headerTitle ? "cursor-help decoration-ink-300 decoration-dotted underline-offset-4 hover:underline" : undefined}>
+                    <span className={headerClass(c)}>
                       {c.header}
                     </span>
                   </th>

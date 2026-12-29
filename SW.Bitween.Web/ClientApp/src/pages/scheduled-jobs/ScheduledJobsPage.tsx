@@ -137,16 +137,20 @@ export function ScheduledJobsPage() {
     const t = typeById.get(j.informationTypeId);
     return t?.code || t?.name || `#${j.informationTypeId}`;
   };
-  const statusOf = (j: ScheduledJob) => (
-    <span className="flex max-w-24 flex-wrap items-center gap-1">
-      <ScheduleFault health={healthById.get(j.id)} />
-      {j.inactive ? (
-        <Badge title="Off: never runs until turned back on.">Off</Badge>
-      ) : (
-        <HealthBadge isRunning={j.isRunning} consecutiveFailures={j.consecutiveFailures} />
-      )}
-    </span>
-  );
+  const statusOf = (j: ScheduledJob) => {
+    // A stuck job is only marked as running, so it says Stuck and not Running beside it.
+    const stuck = healthById.get(j.id)?.stuck ?? false;
+    return (
+      <span className="flex max-w-24 flex-wrap items-center gap-1">
+        <ScheduleFault health={healthById.get(j.id)} />
+        {j.inactive ? (
+          <Badge title="Off: never runs until turned back on.">Off</Badge>
+        ) : stuck && j.consecutiveFailures === 0 ? null : (
+          <HealthBadge isRunning={j.isRunning && !stuck} consecutiveFailures={j.consecutiveFailures} />
+        )}
+      </span>
+    );
+  };
 
   // In the header, and in the empty list where there is nothing else to do.
   const createAction = (
@@ -377,7 +381,7 @@ export function ScheduledJobsPage() {
                     {j.schedules.length ? schedulesSummary(j.schedules) : "Not scheduled"}
                   </span>
                   <span className="block text-xs text-ink-500">
-                    {j.nextReceiveOn ? `next ${timeUntil(j.nextReceiveOn)} · ${formatDateTime(j.nextReceiveOn)}` : "no next run"}
+                    {j.nextReceiveOn ? `next ${timeUntil(j.nextReceiveOn)} · ${formatDateTime(j.nextReceiveOn)}` : j.inactive ? "switched off" : "no next run"}
                   </span>
                 </>
               ),

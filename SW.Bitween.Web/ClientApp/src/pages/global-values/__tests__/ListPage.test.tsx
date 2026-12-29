@@ -19,4 +19,18 @@ describe("the global values list", () => {
     await expect.poll(() => screen.queryByRole("row", { name: /Acme endpoints/ })).toBeNull();
     expect(screen.getByRole("row", { name: /Beta endpoints/ })).toBeVisible();
   });
+
+  it("won't create a set whose ID no reference could spell", async () => {
+    const { user } = renderApp("/global-values?new=1", {
+      handlers: [recorded("/globaladaptervaluessets", page([])).handler, ...empty("/subscriptions")],
+    });
+
+    await user.type(await screen.findByLabelText("Name"), "SAP");
+    const id = screen.getByLabelText("ID");
+    await user.clear(id);
+    await user.type(id, "sap.prod");
+
+    expect(id).toBeInvalid();
+    expect(screen.getByRole("button", { name: "Create value set" })).toBeDisabled();
+  });
 });

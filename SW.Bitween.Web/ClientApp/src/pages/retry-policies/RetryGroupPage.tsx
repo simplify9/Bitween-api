@@ -209,9 +209,15 @@ const draftOf = (group: RetryGroup | undefined): GroupDraft => ({
   alert: { alertMode: group?.alertMode ?? "Inherit", alertChannelId: group?.alertChannelId ?? null },
 });
 
-type GroupField = "name" | "appliesTo" | "conditions" | "alert";
+type GroupField = "name" | "appliesTo" | "conditions" | "tries" | "total" | "delay" | "alert";
 
-/** Why the server would refuse this group, caught here so the save isn't a round trip to find out. */
+const atLeastOne = (n: number) => Number.isInteger(n) && n >= 1;
+
+/** A delay is never negative, and one that multiplies must not shrink. */
+const delayFits = (delay: RetryDelay) =>
+  Object.entries(delay).every(([key, value]) => key === "type" || Number(value) >= (key === "multiplier" ? 1 : 0));
+
+/** Why this group would be refused or could never retry, caught here so the save isn't made to find out. */
 const needsOf = (d: GroupDraft | null, isNew: boolean): FormNeed<GroupField>[] =>
   d === null
     ? []
@@ -239,6 +245,27 @@ const needsOf = (d: GroupDraft | null, isNew: boolean): FormNeed<GroupField>[] =
           needs: "at least one condition",
           message: "Add a condition, e.g. Error contains timeout.",
           focus: "rg-conditions-problem",
+        },
+        {
+          field: "tries",
+          failing: d.action === "Allow" && !atLeastOne(d.budget.maxAttemptsPerError),
+          needs: "at least one retry per message",
+          message: "Use a whole number, 1 or more.",
+          focus: "rg-per",
+        },
+        {
+          field: "total",
+          failing: d.action === "Allow" && !d.noTotal && !atLeastOne(d.budget.maxAttemptsTotal ?? 0),
+          needs: "a total budget of at least one",
+          message: "Use a whole number, 1 or more, or tick No limit.",
+          focus: "rg-total",
+        },
+        {
+          field: "delay",
+          failing: d.action === "Allow" && !delayFits(d.budget.delay),
+          needs: "a delay that isn't negative",
+          message: "Delays are 0 or more, and a multiplier 1 or more.",
+          focus: "rg-d1",
         },
         {
           field: "alert",
@@ -504,7 +531,12 @@ export function RetryGroupPage({ isNew = false }: { isNew?: boolean }) {
               {draft.action === "Allow" && (
                 <div className="space-y-3 rounded-xl bg-ink-50 p-4">
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <Field label="Retries per message" htmlFor="rg-per" hint="How often one failed message is tried again.">
+                    <Field
+                      label="Retries per message"
+                      htmlFor="rg-per"
+                      hint="How often one failed message is tried again."
+                      error={check.errors.tries}
+                    >
                       <TextInput
                         id="rg-per"
                         type="number"
@@ -516,6 +548,7 @@ export function RetryGroupPage({ isNew = false }: { isNew?: boolean }) {
                     <Field
                       label="Total budget"
                       htmlFor="rg-total"
+                      error={check.errors.total}
                       hint={
                         draft.noTotal
                           ? "No limit across messages - each message still stops after its own retries. With nothing to run out, there is no alert."
@@ -576,6 +609,7 @@ export function RetryGroupPage({ isNew = false }: { isNew?: boolean }) {
                       ]}
                     />
                   </Field>
+                  <FieldProblem id="rg-delay-problem">{check.errors.delay}</FieldProblem>
                   <div className="grid gap-3 sm:grid-cols-3">
                     {delay.type === "fixed" && (
                       <Field label="Delay (seconds)" htmlFor="rg-d1">
@@ -666,7 +700,7 @@ export function RetryGroupPage({ isNew = false }: { isNew?: boolean }) {
             <p className="mr-auto text-[13px] text-ink-500">Saving writes the policy straight away.</p>
             <StillNeeds missing={check.missing} />
             <Button onClick={() => leave(() => navigate(back, { replace: true }))}>Cancel</Button>
-            <Button variant="primary" busy={write.isPending} disabled={!dirty} onClick={save}>
+            <Button variant="primary" busy={write.isPending || write.isSuccess} disabled={!dirty} onClick={save}>
               {isNew ? "Add group" : "Save group"}
             </Button>
           </div>

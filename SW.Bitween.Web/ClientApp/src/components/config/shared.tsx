@@ -60,7 +60,7 @@ export function SubscriptionStatusBadges({
       {paused && (
         <Badge
           tone="warn"
-          title="Held without being disabled - its trigger still fires, but nothing runs until unpaused."
+          title="Paused, not off. What reaches it by content, a bus route or a Then step is held; API calls and scheduled runs go ahead all the same."
         >
           Paused
         </Badge>
@@ -461,7 +461,11 @@ export function LinkListCell({
         to={only.href}
         onClick={(e) => e.stopPropagation()}
         title={only.name}
-        className="block min-w-0 truncate text-[13px] text-ink-700 hover:link"
+        // Beside its note the name gets the room that is left, which in a tight table was one letter.
+        // A short one says nowrap too, or the table sizes the column as if it broke and cuts the note.
+        className={`block text-[13px] text-ink-700 hover:link ${
+          !only.note ? "min-w-0" : only.name.length > 16 ? "min-w-28" : "shrink-0 whitespace-nowrap"
+        }`}
       >
         {only.name}
       </Link>

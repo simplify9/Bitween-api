@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DownloadCloud } from "lucide-react";
 import { api, type NoRouteAction, type Schedule, type ScheduledJob } from "../../api";
@@ -21,6 +21,8 @@ import { DataSourceBinding } from "../subscriptions/studio/DataSourceBinding";
 import { ReceiveAttemptsPanel } from "../subscriptions/studio/ReceiveAttemptsPanel";
 import { JobRouteFields } from "./JobRouteFields";
 import { itemNameOf, itemNoun, readsForward, receiverLabel } from "./receivers";
+import { overdueMs, useFollowRun } from "./followRun";
+import { StuckMark } from "./StuckMark";
 
 /**
  * A scheduled job, in the route studio: each run reads its source, and every item it picks up goes to
@@ -51,11 +53,42 @@ const settingsOf = (j: ScheduledJob): JobSettings => ({
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-const NO_ROUTE: { value: NoRouteAction; label: string; title: string }[] = [
-  { value: "Leave", label: "Leave it", title: "Not taken: a file stays at the source, and every run shows a warning." },
-  { value: "Drop", label: "Drop it", title: "Taken and deleted at the source, recorded as an arrival with no route." },
-  { value: "Fail", label: "Fail the run", title: "Not taken, and the run counts as failed, so failure alerts go out." },
-];
+/**
+ * The choices for an item no route takes, in the words of what this receiver reads. A database only
+ * moves past a row it takes, so an unmatched one is in the way until it is dropped; a mailbox or an
+ * HTTP API kept by a bookmark moves past it whatever is chosen.
+ */
+const noRouteOptions = (receiverId: string | null, dataSourceId: number | null) => {
+  const database = dataSourceId !== null;
+  const stays = database || !readsForward(receiverId, dataSourceId);
+  const noun = database ? "row" : itemNoun(itemNameOf(receiverId, dataSourceId));
+  const theNoun = `the ${noun}`;
+  const blocks = database
+    ? " It is read again on every run, and once such rows fill a whole batch nothing after them is received."
+    : "";
+  const options: { value: NoRouteAction; label: string; title: string }[] = [
+    {
+      value: "Leave",
+      label: "Leave it",
+      title: stays
+        ? `Not taken: ${theNoun} stays at the source, and every run that reads it shows a warning.${blocks}`
+        : "The run shows a warning.",
+    },
+    {
+      value: "Drop",
+      label: "Drop it",
+      title: database
+        ? "Recorded as an arrival with no route and marked as done, so the job moves on past it."
+        : "Taken and deleted at the source, recorded as an arrival with no route.",
+    },
+    {
+      value: "Fail",
+      label: "Fail the run",
+      title: `${stays ? "Not taken, and the" : "The"} run counts as failed, so failure alerts go out.${blocks}`,
+    },
+  ];
+  return options;
+};
 
 /** Receive now and, when the job is stuck, the way out - the two things done to a job from its page. */
 function JobToolbar({ gateway: job }: StudioPartProps<ScheduledJob, JobSettings>) {
@@ -73,27 +106,14 @@ function JobToolbar({ gateway: job }: StudioPartProps<ScheduledJob, JobSettings>
   const receive = useMutation({ mutationFn: () => api.receiveScheduledJobNow(job.id), onSuccess: refresh });
   const clear = useMutation({ mutationFn: () => api.clearScheduledJobRunning(job.id), onSuccess: refresh });
 
-  // A run that is due or under way - Receive now makes one due at once - ends in moments: keep reading
-  // the job until it has, so the page shows the next run as the schedule has it, not "overdue". Two
-  // minutes at most: a run that takes longer, or a scheduler that is down, is for the Runs tab to show.
-  const overdueBy = job.nextReceiveOn ? Date.now() - new Date(job.nextReceiveOn).getTime() : -1;
-  const waiting = !job.inactive && (job.isRunning || overdueBy >= 0);
-  const polls = useRef(0);
-  useEffect(() => {
-    if (!waiting) {
-      polls.current = 0;
-      return;
-    }
-    const timer = setInterval(() => {
-      if (++polls.current > 40) return clearInterval(timer);
-      refresh();
-    }, 3000);
-    return () => clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh only invalidates; its identity doesn't matter.
-  }, [waiting]);
+  const overdueBy = overdueMs(job.nextReceiveOn);
+  useFollowRun(!job.inactive && !stuck && (job.isRunning || overdueBy >= 0), refresh);
+  // Stuck says it all: it isn't running, and no next run will happen until the mark is cleared.
   const nextRun = job.inactive
     ? "Off, never runs"
-    : job.isRunning
+    : stuck
+      ? null
+      : job.isRunning
       ? "Running now"
       : job.nextReceiveOn
         ? // Just come due, it is about to run; long overdue, something is keeping it from running.
@@ -107,29 +127,18 @@ function JobToolbar({ gateway: job }: StudioPartProps<ScheduledJob, JobSettings>
       <span className="shrink-0 text-[12px] text-ink-500" title="When the schedule runs it next">
         {nextRun}
       </span>
-      {stuck && (
-        <span
-          className="flex shrink-0 items-center gap-1.5 rounded-md bg-danger-50 px-1.5 py-0.5 text-[12px] font-medium text-danger-700"
-          title="Still marked as running from a run that didn't finish, so every run that comes due is skipped. The mark clears itself after a while."
-        >
-          Stuck: every run is skipped
-          {canOperate && (
-            <button
-              type="button"
-              className="underline"
-              title="Clear the running mark so the next run starts"
-              onClick={() => clear.mutate()}
-            >
-              Clear
-            </button>
-          )}
-        </span>
-      )}
+      {stuck && <StuckMark canClear={canOperate} onClear={() => clear.mutate()} />}
       {canOperate && (
         <Button
           size="sm"
-          disabled={job.inactive}
-          title={job.inactive ? "Turn the job on first." : "Check the source right now, outside the schedule."}
+          disabled={job.inactive || stuck}
+          title={
+            job.inactive
+              ? "Turn the job on first."
+              : stuck
+                ? "Clear the running mark first: a run asked for now would be skipped."
+                : "Check the source right now, outside the schedule."
+          }
           onClick={() => setConfirming(true)}
         >
           <DownloadCloud className="size-3.5" /> Receive now
@@ -171,7 +180,8 @@ function JobPanels({
   const [section, setSection] = useState<(typeof SECTIONS)[number]["id"]>("source");
   const bindsToDataSource = useBindsToDataSource();
   if (!settings) return null;
-  const name = itemNameOf(settings.receiverId, settings.dataSourceId);
+  const noRoute = noRouteOptions(settings.receiverId, settings.dataSourceId);
+  const noun = itemNoun(itemNameOf(settings.receiverId, settings.dataSourceId));
   const fallback = job.routes.find((r) => r.fallback && !r.inactive);
   return (
     <div className="space-y-4">
@@ -241,18 +251,19 @@ function JobPanels({
             value={settings.whenNoRoute}
             disabled={!canEdit}
             onChange={(whenNoRoute) => onSettings({ whenNoRoute })}
-            options={NO_ROUTE}
+            options={noRoute}
           />
-          <p className="text-[13px] text-ink-600">{NO_ROUTE.find((o) => o.value === settings.whenNoRoute)?.title}</p>
+          <p className="text-[13px] text-ink-600">{noRoute.find((o) => o.value === settings.whenNoRoute)?.title}</p>
           {fallback && (
             <p className="rounded-lg bg-ink-50 px-2.5 py-2 text-[12.5px] text-ink-600">
               The fallback route, "{fallback.name?.trim() || fallback.subscriptionName}", takes every item the others don't, so
               this only applies while it is off.
             </p>
           )}
-          {readsForward(settings.receiverId, settings.dataSourceId) && (
+          {/* A database says it in the choices themselves: it moves past only what it takes. */}
+          {settings.dataSourceId === null && readsForward(settings.receiverId, null) && (
             <p className="rounded-lg bg-warn-100 px-2.5 py-2 text-[12.5px] text-warn-700">
-              This receiver reads forward, so it can't leave a {itemNoun(name)} behind: one no route takes is skipped, and the
+              This receiver reads forward, so it can't leave {noun === "file" ? "a" : "an"} {noun} behind: one no route takes is skipped, and the
               next run carries on after it. Leave it shows the warning, Drop skips it quietly, and Fail the run still fails it.
             </p>
           )}
@@ -363,9 +374,8 @@ const jobKind: StudioKind<ScheduledJob, JobSettings> = {
     title: receiverLabel(job.receiverId, job.dataSourceId),
     detail: job.inactive ? "Off" : schedulesSummary(job.schedules),
     facts: [
-      ...(job.isRunning
-        ? ["Running now"]
-        : !job.inactive && job.nextReceiveOn
+      // Whether it is running is the toolbar's to say: only it knows a running mark left behind.
+      ...(!job.inactive && !job.isRunning && job.nextReceiveOn
           ? [`Next run ${timeUntil(job.nextReceiveOn)}`]
           : []),
       // Only failures: a job that hasn't run yet has no failures either, so none isn't a run that went through.

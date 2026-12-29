@@ -1,4 +1,5 @@
 using System.Threading.Tasks;
+using FluentValidation;
 using SW.Bitween.Domain;
 using SW.Bitween.Model;
 using SW.PrimitiveTypes;
@@ -24,5 +25,13 @@ public class Create(BitweenDbContext dbContext, RequestContext requestContext)
         dbContext.Add(entity);
         await dbContext.SaveChangesAsync();
         return entity.Id;
+    }
+
+    private class Validate : AbstractValidator<RetryPolicyCreate>
+    {
+        public Validate()
+        {
+            RuleFor(i => i.Name).NotEmpty().WithMessage("Give the policy a name.");
+        }
     }
 }
