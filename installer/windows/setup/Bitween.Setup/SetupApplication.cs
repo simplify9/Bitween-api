@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Threading.Tasks;
 using System.Windows;
@@ -168,9 +169,13 @@ namespace Bitween.Setup
             applied = true;
             applying = NewWait();
             LastError = null;
-            engine.Apply(window);
+            // Burn refuses to run without a window, and a silent install has none of its own.
+            engine.Apply(window == IntPtr.Zero ? GetDesktopWindow() : window);
             return applying.Task;
         }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetDesktopWindow();
 
         public static bool IsFailure(int status) => status < 0;
 

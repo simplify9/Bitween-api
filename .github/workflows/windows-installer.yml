@@ -84,7 +84,12 @@ jobs:
     needs: build
     runs-on: windows-2022
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [InstallPostgreSql, SqlServer]
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: Bitween-Setup
@@ -93,16 +98,26 @@ jobs:
         shell: powershell
         run: |
           Remove-Item "$env:ProgramFiles\dotnet\shared\*\10.*" -Recurse -Force
+          Get-Service postgresql* | ForEach-Object { sc.exe delete $_.Name }
           Install-WindowsFeature Web-Server | Out-Null
           Start-Service W3SVC
           Set-Content C:\inetpub\wwwroot\index.html 'up'
           if ((Invoke-WebRequest http://localhost/index.html -UseBasicParsing).Content.Trim() -ne 'up') { throw "The website doesn't answer." }
           (Get-Process w3wp).Id | Set-Content website.txt
+      - name: SQL Server, and what Setup says about its self-signed certificate
+        if: matrix.database == 'SqlServer'
+        shell: powershell
+        run: |
+          choco install sql-server-express -y --no-progress | Select-Object -Last 5
+          $env:BITWEEN_CONNECTION_STRING = 'Server=localhost\SQLEXPRESS;Database=master;Integrated Security=True;Encrypt=True;TrustServerCertificate=False'
+          $answer = ./installer/windows/Install-Bitween.ps1 -CheckDatabase -Database ConnectionString -DatabaseType MsSql
+          $answer
+          if ($answer -notmatch 'self-signed') { throw "It doesn't say to tick the self-signed certificate box." }
       - name: Install
         shell: powershell
         timeout-minutes: 20
         run: |
-          $setup = Start-Process (Get-Item dist\*.exe).FullName -ArgumentList '/quiet', '/log', "$PWD\setup.log", 'DATABASE=InstallPostgreSql' -PassThru
+          $setup = Start-Process (Get-Item dist\*.exe).FullName -ArgumentList '/quiet', '/log', "$PWD\setup.log", 'DATABASE=${{ matrix.database }}' -PassThru
           [void]$setup.Handle
           $setup.WaitForExit()
           Get-Content setup.log
