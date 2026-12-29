@@ -94,6 +94,21 @@ jobs:
         with:
           name: Bitween-Setup
           path: dist
+      - name: What Setup says about the password of a PostgreSQL that's already there
+        if: matrix.database == 'InstallPostgreSql'
+        shell: powershell
+        run: |
+          # The runner's own, whose password is 'root': https://github.com/actions/runner-images
+          Get-Service postgresql* | Set-Service -StartupType Manual -PassThru | Start-Service
+          $env:BITWEEN_DATABASE_ADMIN_PASSWORD = 'not-this'
+          $answer = powershell -NoProfile -File installer/windows/Install-Bitween.ps1 -CheckDatabase -Database PostgreSql
+          $answer
+          if ($answer -notmatch 'sign in to PostgreSQL') { throw "It takes a wrong password." }
+          $env:BITWEEN_DATABASE_ADMIN_PASSWORD = 'root'
+          $answer = powershell -NoProfile -File installer/windows/Install-Bitween.ps1 -CheckDatabase -Database PostgreSql
+          $answer
+          if ($answer -notmatch '"problem":null') { throw "It refuses the right password." }
+          Get-Service postgresql* | Stop-Service
       - name: A server without .NET 10, with a website in IIS
         shell: powershell
         run: |
@@ -109,7 +124,7 @@ jobs:
         shell: powershell
         run: |
           choco install sql-server-express -y --no-progress | Select-Object -Last 5
-          $env:BITWEEN_CONNECTION_STRING = 'Server=localhost\SQLEXPRESS;Database=master;Integrated Security=True;Encrypt=True;TrustServerCertificate=False'
+          $env:BITWEEN_CONNECTION_STRING = 'Server=localhost\SQLEXPRESS;Database=master;Integrated Security=True;TrustServerCertificate=False'
           $answer = ./installer/windows/Install-Bitween.ps1 -CheckDatabase -Database ConnectionString -DatabaseType MsSql
           $answer
           if ($answer -notmatch 'self-signed') { throw "It doesn't say to tick the self-signed certificate box." }

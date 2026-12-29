@@ -9,6 +9,7 @@ using SW.Bitween.Domain.Gateway;
 using SW.Bitween.Model;
 using SW.Bitween.NativeAdapters;
 using SW.Bitween.Resources.DataSources;
+using SW.Bitween.Services.Connections;
 
 namespace SW.Bitween.Services;
 
@@ -46,7 +47,9 @@ public static class ExchangeCurl
                 .Aggregate(value, (text, secret) => text.Replace(secret.Value, Placeholder(secret.Key)));
         }
 
-        var options = handlerProperties.ToDictionary(p => p.Key, p => Hide(p.Value)).ConvertTo<HttpHandlerInput>();
+        // A reference the partner wrote went out as the text it is, so it shows as that.
+        var options = ConnectionTokens.Restore(handlerProperties.ToDictionary(p => p.Key, p => Hide(p.Value)))
+            .ConvertTo<HttpHandlerInput>();
         document = Hide(document);
         // The handler sends anything it doesn't know as a POST.
         var verb = options.Verb.ToUpperInvariant();

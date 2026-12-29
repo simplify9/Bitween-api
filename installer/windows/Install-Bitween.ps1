@@ -519,8 +519,11 @@ function Install-RabbitMq {
 }
 
 function Read-AdminPassword([string]$Who) {
-    if ($DatabaseAdminPassword) { return ConvertTo-PlainText $DatabaseAdminPassword }
-    ConvertTo-PlainText (Read-Host "Password of $Who, to create Bitween's database and user" -AsSecureString)
+    if (-not $DatabaseAdminPassword) {
+        # Kept, so it is asked for once: the check before the installation and the database step both need it.
+        $script:DatabaseAdminPassword = Read-Host "Password of $Who, to create Bitween's database and user" -AsSecureString
+    }
+    ConvertTo-PlainText $DatabaseAdminPassword
 }
 
 # Runs a query that returns one value. Returns it, or why the database couldn't be opened.
@@ -551,7 +554,9 @@ function Get-DatabaseProblem {
     if ($Database -eq 'ConnectionString') {
         if (-not $ConnectionString -or -not $DatabaseType) { return '-Database ConnectionString needs -ConnectionString and -DatabaseType.' }
         if ($DatabaseType -eq 'MsSql') {
-            $result = Test-SqlServer $ConnectionString "SELECT HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'CREATE TABLE')"
+            # Bitween's client encrypts, and so checks the certificate, unless told not to; this one only when told to.
+            $encrypted = if ((ConvertFrom-ConnectionString $ConnectionString)['encrypt']) { $ConnectionString } else { "$ConnectionString;Encrypt=True" }
+            $result = Test-SqlServer $encrypted "SELECT HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'CREATE TABLE')"
             if ($result -and $result.Error) { return "couldn't open the database: $($result.Error)" }
             if ($result -and $result.Value -ne 1) { return "the database opens, but this login can't create tables in it. Add it to the database's db_owner role." }
             return $null
@@ -574,6 +579,22 @@ function Get-DatabaseProblem {
         if ($result.Value -ne 1) {
             return "the Windows user $env:USERNAME isn't a SQL Server administrator (sysadmin), so it can't create Bitween's database. Run Setup as one, or use an empty database and a login made for Bitween (Use a database on another server, or -Database ConnectionString)."
         }
+        return $null
+    }
+    $found = if ($Database -in 'Auto', 'PostgreSql') { Find-PostgreSql } else { $null }
+    if ($found) {
+        $env:PGPASSWORD = Read-AdminPassword "PostgreSQL's 'postgres' user"
+        try { $result = Invoke-Native (Join-Path $found.Bin 'psql.exe') @('-h', 'localhost', '-p', "$($found.Port)", '-U', 'postgres', '-d', 'postgres', '-tAc', 'SELECT 1') }
+        finally { Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue }
+        if ($result.ExitCode -ne 0) { return "couldn't sign in to PostgreSQL as 'postgres'. $($result.Output)" }
+        return $null
+    }
+    $found = if ($Database -in 'Auto', 'MySql') { Find-MySql } else { $null }
+    if ($found) {
+        $env:MYSQL_PWD = Read-AdminPassword "MySQL's 'root' user"
+        try { $result = Invoke-Native (Join-Path $found.Bin 'mysql.exe') @('--host=127.0.0.1', "--port=$($found.Port)", '--user=root', '--execute=SELECT 1') }
+        finally { Remove-Item Env:MYSQL_PWD -ErrorAction SilentlyContinue }
+        if ($result.ExitCode -ne 0) { return "couldn't sign in to MySQL as 'root'. $($result.Output)" }
     }
     $null
 }
