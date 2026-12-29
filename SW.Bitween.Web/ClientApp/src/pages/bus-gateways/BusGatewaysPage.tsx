@@ -198,6 +198,7 @@ export function BusGatewaysPage() {
             },
             {
               header: "Listens for",
+              headerTitle: "The information type of the messages it takes.",
               cell: (g) =>
                 canSeeInfoTypes ? (
                   <Link
@@ -221,6 +222,7 @@ export function BusGatewaysPage() {
                     // built from (`…busservice.<name>`) - the fact you need when
                     // a publisher says it sent something and nothing arrived.
                     header: "Message type",
+                    headerTitle: "Its name on the bus, which the inbound queue is named after.",
                     wrap: true,
                     cell: (g: BusGatewayRow) => {
                       const t = infoTypeById.get(g.informationTypeId);
@@ -240,6 +242,7 @@ export function BusGatewaysPage() {
                     // Routes match on promoted properties, so this is the set of
                     // keys a route on this gateway can actually filter by.
                     header: "Matchable on",
+                    headerTitle: "The promoted properties of its information type: what a route here can filter by.",
                     truncate: true,
                     cell: (g: BusGatewayRow) => {
                       const keys = (infoTypeById.get(g.informationTypeId)?.promotedProperties ?? []).map(
@@ -261,6 +264,7 @@ export function BusGatewaysPage() {
               : []),
             {
               header: "Routes to",
+              headerTitle: "The subscriptions its routes run, each with the condition a message has to meet.",
               wrap: true,
               cell: (g) => (
                 <LinkListCell
@@ -278,6 +282,7 @@ export function BusGatewaysPage() {
               // Which bus this gateway actually reads. Worth a column: an operator should be able
               // to see which of their gateways reach outside Bitween without opening each one.
               header: "Source",
+              headerTitle: "Where its messages come from: Bitween's internal bus, or a data source outside it.",
               wrap: true,
               cell: (g) =>
                 g.dataSourceId == null ? (
@@ -296,6 +301,7 @@ export function BusGatewaysPage() {
               // show an empty column and say nothing about what it does. The
               // route's target is the fact that always exists.
               header: "Health",
+              headerTitle: "The worst health among the subscriptions its routes run.",
               cell: (g) => {
                 // Nothing can reach this gateway at all if its type was taken off
                 // the bus - no queue is declared for it. That outranks anything

@@ -78,6 +78,7 @@ export function ApiGatewayNewPage() {
             id="nag-name"
             required
             autoFocus
+            maxLength={200}
             value={name}
             onChange={(e) => {
               setName(e.target.value);
@@ -96,6 +97,7 @@ export function ApiGatewayNewPage() {
           <TextInput
             id="nag-url"
             required
+            maxLength={200}
             value={urlName}
             className="font-mono"
             onChange={(e) => {

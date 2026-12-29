@@ -63,7 +63,7 @@ export function ApiGatewaysPage() {
     <div>
       <PageHeader
         title="API gateways"
-        description="URLs partners call to push documents in. Each attached partner is routed to one subscription."
+        description="URLs partners call to push documents in. Each call runs every route for its caller whose condition it meets."
         actions={
           <>
             <BringFromProd section="apiGateways" label="API gateways" />
@@ -76,13 +76,13 @@ export function ApiGatewaysPage() {
           body: (
             <>
               <p>
-                A gateway is one <strong>URL</strong>, <code>{"/api/gateway/<url name>"}</code>. Partners
-                are <strong>attached</strong> to it, each with the subscription that runs on what that
-                partner sends.
+                A gateway is one <strong>URL</strong>, <code>{"/api/gateway/<url name>"}</code>. The partners
+                allowed to call it are its <strong>callers</strong>. Each call runs every route for that caller
+                whose condition it meets.
               </p>
               <p>
                 The caller is identified by its <strong>API key</strong> (or by a token from a login
-                server, if the gateway is set to JWT), and that decides which attached partner the
+                server, if the gateway is set to JWT), and that decides which caller the
                 exchange runs as. Keys are issued on the partner's page.
               </p>
               <p>

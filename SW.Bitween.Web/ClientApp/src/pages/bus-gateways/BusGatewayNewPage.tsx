@@ -81,6 +81,7 @@ export function BusGatewayNewPage() {
             id="nbg-name"
             required
             autoFocus
+            maxLength={200}
             value={draft.name}
             onChange={(e) => update({ name: e.target.value })}
             placeholder="e.g. ERP events"

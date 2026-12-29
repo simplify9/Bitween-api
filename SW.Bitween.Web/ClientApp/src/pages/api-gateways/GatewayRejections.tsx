@@ -12,8 +12,8 @@ const REASON: Record<string, { label: string; meaning: string }> = {
     meaning: "No key, or one that isn't any partner's: a typo, a revoked key, or the wrong header.",
   },
   "not-attached": {
-    label: "Partner not attached",
-    meaning: "A valid key, but its partner isn't attached to this gateway.",
+    label: "Not a caller",
+    meaning: "A valid key, but its partner isn't a caller of this gateway.",
   },
   "gateway-off": { label: "Gateway switched off", meaning: "The gateway is inactive; callers got 503." },
   schema: {

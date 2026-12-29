@@ -5,7 +5,7 @@ import { NO_FILTERS, type RouteFilters, type RouteStateFilter } from "./model";
 
 const STATES: { value: RouteStateFilter; label: string; title: string }[] = [
   { value: "all", label: "All", title: "Every route" },
-  { value: "failing", label: "Failing", title: "Routes whose subscription's recent runs ended in errors" },
+  { value: "failing", label: "Failing", title: "Routes whose subscription's latest runs failed, or whose last 7 days fell under 90% success" },
   { value: "held", label: "Paused or off", title: "Routes that are off, or whose subscription is paused or off" },
 ];
 

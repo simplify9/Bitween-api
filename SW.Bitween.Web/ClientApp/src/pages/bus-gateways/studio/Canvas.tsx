@@ -6,6 +6,7 @@ import { keys } from "../../../api/queryKeys";
 import { conditionLines, thenStepWhen, type ConditionLines } from "../../../lib/match";
 import { ArrowUpRight, ChevronLeft, ChevronRight, Filter, Plus, Radio, Radar, ShieldCheck, Workflow } from "lucide-react";
 import type { SubscriptionRow, ThenStep } from "../../../api";
+import { useFailingSubscriptions } from "../../../components/metrics/useFailingSubscriptions";
 import { PanZoomCanvas } from "../../../components/ui/PanZoomCanvas";
 import { CanvasZoom, COMPACT_BELOW } from "../../../components/ui/canvasZoom";
 import { formatDateTime, hourAgo } from "../../../lib/dates";
@@ -895,7 +896,7 @@ function ExpandedHop({
   catalogs: AdapterCatalogs;
   subscriptionNames: { id: number; name: string }[];
 }) {
-  const health = routeHealth(hop.row);
+  const health = routeHealth(hop.row, useFailingSubscriptions().has(hop.subscriptionId));
   // The route's own new subscription, or a new response subscription further down.
   const isNew = hop.subscriptionId < 0;
   const headerDirty = hop.draft && hop.saved ? nodeDirty("subscription", hop.draft, hop.saved) : false;
