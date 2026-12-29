@@ -102,10 +102,10 @@ jobs:
         shell: powershell
         timeout-minutes: 20
         run: |
-          $setup = Start-Process (Get-Item dist\*.exe).FullName -ArgumentList '/quiet', 'DATABASE=InstallPostgreSql' -PassThru
+          $setup = Start-Process (Get-Item dist\*.exe).FullName -ArgumentList '/quiet', '/log', "$PWD\setup.log", 'DATABASE=InstallPostgreSql' -PassThru
           [void]$setup.Handle
           $setup.WaitForExit()
-          Get-Content C:\ProgramData\Bitween\installer\install-*.log
+          Get-Content setup.log
           if ($setup.ExitCode -ne 0) { throw "Setup ended with exit code $($setup.ExitCode)." }
       - name: Bitween runs, and the website never stopped
         shell: powershell
@@ -118,7 +118,7 @@ jobs:
         if: failure() || cancelled()
         shell: powershell
         run: |
-          Get-Content C:\ProgramData\Bitween\installer\install-*.log -ErrorAction SilentlyContinue
+          Get-Content setup.log -ErrorAction SilentlyContinue
           Get-CimInstance Win32_Process | Where-Object Name -match 'setup|rabbit|epmd|erl|powershell|postgres|hosting' | Format-Table Name, ProcessId, ParentProcessId, CreationDate -AutoSize
 
   release:
