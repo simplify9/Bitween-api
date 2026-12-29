@@ -7,6 +7,9 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     globals: true,
+    // Node 25 and later define a localStorage of their own, undefined without a file to keep it in,
+    // and it hides jsdom's: every page test failed reading it.
+    execArgv: ["--no-experimental-webstorage"],
     projects: [
       {
         extends: true,

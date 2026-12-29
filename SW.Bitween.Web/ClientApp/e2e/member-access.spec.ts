@@ -88,7 +88,7 @@ test("a custom role given to an existing member in the drawer lets them create a
   await dialog.locator("#pf-name").fill(partnerName);
   await dialog.getByRole("button", { name: "Create partner" }).click();
   // Made: the dialog stays open on it, to add its keys, and the list behind it has it.
-  await expect(page.getByText(/^Created and selected\./)).toBeVisible();
+  await expect(page.getByText(/^Created\. /)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByText(partnerName).first()).toBeVisible();
 

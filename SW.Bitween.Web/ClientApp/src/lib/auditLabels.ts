@@ -20,6 +20,8 @@ export const ENTITY_LABEL: Record<string, string> = {
   Account: "Member",
   AccountRoleLink: "Member's role",
   OperatorAction: "Operation",
+  DataSource: "Data source",
+  DataSourceStatement: "Data source statement",
   AdapterDraft: "Adapter draft",
   AdapterRelease: "Adapter release",
   AdapterSourceAccess: "Adapter source read",

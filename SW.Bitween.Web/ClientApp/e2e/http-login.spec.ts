@@ -65,6 +65,8 @@ test.beforeEach(async ({ page }) => signInAsAdmin(page));
 
 /** Fills the login settings the receiver and handler share. Only one stage is open at a time. */
 async function fillLogin(page: Page) {
+  const group = page.getByRole("button", { name: /^Authentication/ });
+  if ((await group.getAttribute("aria-expanded")) === "false") await group.click();
   await page.locator("#prop-AuthType").fill("Login");
   await page.locator("#prop-LoginUrl").fill(`${base}/login`);
   await page.locator("#prop-LoginUsername").fill("pw-user");
@@ -99,7 +101,8 @@ test("HTTP receiver and handler log in with a custom body and token path", async
     .toBe(true);
 
   const logins = hits.filter((h) => h.path === "/login");
-  expect(logins.length).toBeGreaterThanOrEqual(2);
+  // One login serves both: the token is reused while the settings are the same.
+  expect(logins.length).toBeGreaterThanOrEqual(1);
   for (const login of logins) expect(JSON.parse(login.body)).toEqual({ user: "pw-user", secret: "pw-pass" });
 
   const feed = hits.find((h) => h.path === "/feed")!;

@@ -59,6 +59,17 @@ public class GlobalValueReferenceTests(BitweenFixture fixture)
     }
 
     [Fact]
+    public void The_record_apply_keeps_of_what_it_manages_is_created()
+    {
+        var validator = (FluentValidation.IValidator<GlobalAdapterValuesSetCreate>)System.Activator.CreateInstance(
+            typeof(Resources.GlobalAdapterValuesSets.Create)
+                .GetNestedType("Validate", System.Reflection.BindingFlags.NonPublic)!, true)!;
+
+        var record = new GlobalAdapterValuesSetCreate { Id = "bitween-apply.shop", Name = "shop", Values = new Dictionary<string, string>() };
+        Assert.True(validator.Validate(record).IsValid);
+    }
+
+    [Fact]
     public async Task A_set_a_subscription_references_is_not_deleted()
     {
         var setId = await CreateSetAsync();

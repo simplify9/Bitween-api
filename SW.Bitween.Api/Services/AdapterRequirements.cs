@@ -42,6 +42,10 @@ public class AdapterRequirements(
         }
 
         if (catalog == null) return;
+        if (string.IsNullOrWhiteSpace(version) && !await catalog.HasCurrentAsync(adapterId))
+            throw new SWValidationException("ADAPTER_VERSION",
+                $"No version of the {slot} '{adapterId}' is current. Make one current on the Adapters page, or pick a version.");
+
         var manifest = await catalog.ManifestOf(SW.Serverless.Contract.Catalog.AdapterCatalogPaths.Ref(adapterId, version));
         var needs = manifest?.Compatibility?.MinVersionOf(Services.Adapters.AdapterCatalog.Application);
         if (!BitweenInfo.Satisfies(needs, bitweenOptions))
@@ -61,6 +65,7 @@ public class AdapterRequirements(
         var (id, version) = SW.Serverless.Contract.Catalog.AdapterCatalogPaths.Split(adapterId);
         if (version != null && catalog != null && !await catalog.HasVersionAsync(id, version))
             return Array.Empty<string>();
+        if (version == null && catalog != null && !await catalog.HasCurrentAsync(id)) return Array.Empty<string>();
 
         var required = (await startupValues.Describe(adapterId))
             .Where(p => !p.Value.Optional).Select(p => p.Key);

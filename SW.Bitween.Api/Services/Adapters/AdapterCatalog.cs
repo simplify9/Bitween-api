@@ -81,6 +81,20 @@ public class AdapterCatalog(
     }
 
     /// <summary>
+    /// Whether the adapter has a version that runs where none is pinned. One published from the
+    /// editor has none until someone makes it current, and there is then no package to run or describe.
+    /// </summary>
+    public async Task<bool> HasCurrentAsync(string adapterId)
+    {
+        var entry = await GetAsync(adapterId);
+        if (entry == null || !string.IsNullOrEmpty(entry.Current)) return true;
+
+        // An installer from before catalogs may have put one there.
+        var key = $"{serverlessOptions.AdapterRemotePath}/{adapterId}".ToLowerInvariant();
+        return (await cloudFiles.ListAsync(key)).Any(f => string.Equals(f.Key, key, StringComparison.OrdinalIgnoreCase) && f.Size > 0);
+    }
+
+    /// <summary>
     /// Whether <paramref name="version"/> of the adapter can be pinned: published and not withdrawn.
     /// Without a catalog entry, published means its package exists.
     /// </summary>

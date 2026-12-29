@@ -102,7 +102,7 @@ export function PartnerDialog({
         <div className="space-y-4">
           {justCreated && (
             <p className="rounded-lg bg-ok-100 px-3 py-2 text-[13px] text-ok-600">
-              Created and selected. Add its API keys below, or close - nothing else is waiting on you.
+              {onSaved ? "Created and selected" : "Created"}. Add its API keys below, or close - nothing else is waiting on you.
             </p>
           )}
 

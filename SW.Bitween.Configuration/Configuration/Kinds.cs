@@ -202,6 +202,8 @@ public class GlobalValues : Kind
     protected override JsonObject CreateBody(Context ctx, JsonObject want)
     {
         var body = ToApi(ctx, want);
+        // A file may leave the name out, but Bitween won't: its id stands in.
+        body["name"] ??= body["id"]?.DeepClone();
         body["values"] ??= new JsonObject();
         body["secretProperties"] ??= new JsonArray();
         return body;

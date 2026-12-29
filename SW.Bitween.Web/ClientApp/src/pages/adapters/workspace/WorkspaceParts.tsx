@@ -6,6 +6,8 @@ import { useModalFocus } from "../../../components/ui/useModalFocus";
 import { baseName, folderOf } from "./fileTree";
 import { fileTint, PALETTE, type WorkspaceTheme } from "./palette";
 
+const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+
 /** The open files, as tabs over the editor, with the open one's path as a breadcrumb under them. */
 export function EditorTabs({
   theme,
@@ -265,6 +267,10 @@ export function StatusBar({
       </button>
       <span className="px-1.5">{saving ? "Saving…" : dirty ? "Unsaved changes" : "All changes saved"}</span>
       <span className="ml-auto px-1.5">{cursor ? `Ln ${cursor.line}, Col ${cursor.column}` : ""}</span>
+      {/* The editor keeps Tab for indenting, so the way out by keyboard has to be written down. */}
+      <span className="px-1.5" title="Then Tab moves out of the editor instead of indenting. Press it again to undo.">
+        {isMac ? "⌃⇧M" : "Ctrl M"} lets Tab leave the editor
+      </span>
       <span className="px-1.5">UTF-8</span>
       <span className="px-1.5">{language}</span>
       <button

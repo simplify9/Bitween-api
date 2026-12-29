@@ -97,8 +97,12 @@ test("Viewer can read but not write", async ({ page }) => {
 
   // Administration is out of reach entirely.
   await expect(sidebarLinks(page).filter({ hasText: "Team" })).toHaveCount(0);
+  // Of Settings, only the notification channels its role may see.
   await page.goto("settings");
-  await expect(page.getByText("You don't have access to this page")).toBeVisible();
+  const sections = page.getByRole("navigation", { name: "Settings sections" });
+  await expect(sections.getByRole("link")).toHaveText(["Notification channels"]);
+  await expect(page.getByRole("button", { name: /^New channel/ })).toHaveCount(0);
+  expect(await apiStatus(page, "GET", "/settings")).toBe(403);
 
   // Writes are refused at the source, not just hidden.
   expect(await apiStatus(page, "POST", "/partners", { name: "nope" })).toBe(403);

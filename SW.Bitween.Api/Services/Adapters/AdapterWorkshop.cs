@@ -222,7 +222,7 @@ public class AdapterWorkshop(
             result.Checks = report.Checks.Select(c => new WorkshopCheck(c.Name, c.Outcome.ToString(), c.Detail)).ToList();
             if (!report.Passed) return (null, result);
 
-            var published = await PackagePublisher.PublishPackageAsync(cloudFiles, new PublishPackageRequest
+            var published = await PublishPackageAsync(new PublishPackageRequest
             {
                 PackagePath = built.ZipPath,
                 Version = string.IsNullOrWhiteSpace(version) ? "patch" : version.Trim(),
@@ -230,7 +230,7 @@ public class AdapterWorkshop(
                 ReleaseNotes = releaseNotes,
                 PublishedBy = publishedBy,
                 RemotePath = serverlessOptions.AdapterRemotePath,
-            }, _ => { });
+            });
 
             await changes.ForgetEverywhereAsync(draft.AdapterId);
             return (published.Version, result);
@@ -238,6 +238,24 @@ public class AdapterWorkshop(
         finally
         {
             Running.Release();
+        }
+    }
+
+    /// <summary>Publishes, refusing a version that isn't one, or is already published, as a field to correct.</summary>
+    private async Task<PublishResult> PublishPackageAsync(PublishPackageRequest request)
+    {
+        try
+        {
+            return await PackagePublisher.PublishPackageAsync(cloudFiles, request, _ => { });
+        }
+        catch (ArgumentException ex) when (ex.Message.StartsWith("Invalid mode", StringComparison.Ordinal))
+        {
+            throw new SWValidationException("Version",
+                $"'{request.Version}' isn't a version number. Write it like 1.2.0, or choose the next major, minor or patch.");
+        }
+        catch (ArgumentException ex) when (ex.Message.Contains("already been published", StringComparison.Ordinal))
+        {
+            throw new SWValidationException("Version", $"{ex.Message} Choose another version, or the next major, minor or patch.");
         }
     }
 
@@ -276,7 +294,12 @@ public class AdapterWorkshop(
             PublishResult published;
             try
             {
-                published = await PackagePublisher.PublishPackageAsync(cloudFiles, new PublishPackageRequest
+                using (var archive = System.IO.Compression.ZipFile.OpenRead(path))
+                    if (archive.GetEntry("adapter.json") == null)
+                        throw new SWValidationException("Package",
+                            "That package has no adapter.json: send the one bitween adapter build made.");
+
+                published = await PublishPackageAsync(new PublishPackageRequest
                 {
                     PackagePath = path,
                     Version = version,
@@ -284,7 +307,7 @@ public class AdapterWorkshop(
                     ReleaseNotes = releaseNotes,
                     PublishedBy = publishedBy,
                     RemotePath = serverlessOptions.AdapterRemotePath,
-                }, _ => { });
+                });
             }
             catch (InvalidDataException)
             {

@@ -56,7 +56,7 @@ test("builds a mapping, previews it, saves it, and reloads exactly what was buil
   await addPathRule(page, "total", "order.net");
   await openDetail(page, "total");
   await page.getByRole("combobox", { name: "Transform" }).last().selectOption("multiply");
-  await page.getByRole("textbox", { name: /Multiply.*By/ }).last().fill("1.16");
+  await page.getByRole("textbox", { name: "Fixed value" }).last().fill("1.16");
   await page.getByRole("combobox", { name: "Value type" }).last().selectOption("number");
   await openDetail(page, "total");
 

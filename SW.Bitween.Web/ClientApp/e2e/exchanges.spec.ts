@@ -104,7 +104,7 @@ test("exchanges list, filter, retry, bulk retry, create", async ({ page }) => {
   await expect(page.getByRole("listbox")).toHaveCount(0);
   await page.locator("textarea").fill('{"test": true}');
   await page.getByRole("button", { name: "Send in" }).click();
-  // To the arrival it made, opened: its row, and the exchange under it.
+  // To the arrival it made.
   await expect(page).toHaveURL(/\/exchanges\?group=arrival&arrivalId=/);
   const arrivalId = new URL(page.url()).searchParams.get("arrivalId")!;
   const row = page.locator(`tr[data-arrival-id="${arrivalId}"]`);
@@ -115,9 +115,8 @@ test("exchanges list, filter, retry, bulk retry, create", async ({ page }) => {
     await expect(page.locator("tbody tr").first()).toBeVisible({ timeout: 10000 });
     return;
   }
-  await expect(row).toHaveAttribute("aria-expanded", "true");
-  // Its deliveries, listed in the row under it.
-  await expect(row.locator("xpath=following-sibling::tr[1]").locator("tr").first()).toBeVisible({ timeout: 10000 });
+  // One delivery, so the row is that exchange, and opens it.
+  await expect(row).toHaveAttribute("aria-label", /^Open exchange /);
 });
 
 test("scheduled retries page loads", async ({ page }) => {

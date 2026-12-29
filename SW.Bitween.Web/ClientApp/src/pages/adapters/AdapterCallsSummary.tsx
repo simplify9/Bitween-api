@@ -24,7 +24,7 @@ export function AdapterCallsLine({ adapterId }: { adapterId: string }) {
     <span className="mt-0.5 flex items-center justify-end gap-2">
       <Sparkline values={calls.daily.map((d) => d.calls)} label={`Calls per day, last ${CALL_DAYS} days`} />
       <span className="tabular-nums">
-        {compact(calls.calls)} calls
+        {compact(calls.calls)} {calls.calls === 1 ? "call" : "calls"}
         {calls.failures > 0 && <span className="text-danger-700"> · {percent(calls.failureRate)} failed</span>}
         {calls.p95Ms !== null && <span title="95 of every 100 calls finished within this time"> · p95 time {formatDurationMs(calls.p95Ms)}</span>}
       </span>
@@ -74,7 +74,7 @@ export function AdapterCallsDetail({ adapterId }: { adapterId: string }) {
           </p>
         ) : (
           <p className="text-[13px] text-ink-700">
-            {compact(t.calls)} calls, {percent(t.failureRate)} failed
+            {compact(t.calls)} {t.calls === 1 ? "call" : "calls"}, {percent(t.failureRate)} failed
             {t.timeouts > 0 && `, ${compact(t.timeouts)} timed out`}
             {t.limitStops > 0 && `, ${compact(t.limitStops)} stopped for going over a limit`}
             {t.crashes > 0 && `, ${compact(t.crashes)} when its process died`}. Half took under{" "}

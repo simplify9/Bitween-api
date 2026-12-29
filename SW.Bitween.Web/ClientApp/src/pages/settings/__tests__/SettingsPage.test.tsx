@@ -329,6 +329,19 @@ describe("the settings page", () => {
     expect(saved).toEqual({ value: "90" });
   });
 
+  it("flags a number of days the server would refuse at the field, and holds the save", async () => {
+    server.use(http.post(apiPath("/retention/preview"), () => HttpResponse.json(retention())));
+    const { user } = openSettings("Documents & storage");
+
+    const daysBox = await screen.findByRole("spinbutton", { name: "Keep exchanges (days)" });
+    await user.clear(daysBox);
+    await user.type(daysBox, "-1");
+    await user.tab();
+
+    expect(daysBox).toBeInvalid();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  });
+
   it("says when the retention job is running, and what is left once it ends", async () => {
     let runningNow = true;
     let loads = 0;
