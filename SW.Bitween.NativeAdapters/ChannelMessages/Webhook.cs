@@ -47,7 +47,7 @@ internal static class Webhook
             var reply = await response.Content.ReadAsStringAsync();
             throw new InvalidOperationException(
                 $"{service} refused the message ({(int)response.StatusCode} {response.ReasonPhrase}). " +
-                ChannelMessage.Shorten(reply, 500));
+                ChannelMessage.Shorten(PartnerReply.Quoted(reply), 500));
         }
     }
 }

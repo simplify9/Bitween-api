@@ -293,14 +293,21 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
         return xchange;
     }
 
+    /// <summary>How much later a paused subscription's due retry is looked at again.</summary>
+    public static readonly TimeSpan PausedRetryWait = TimeSpan.FromMinutes(5);
+
     /// <summary>
     /// Executes a due or manually-triggered <see cref="DelayedRetry"/>: resubmits the original
     /// failed Xchange and removes the DelayedRetry record. Used by both <c>RetryJob</c> (scheduled)
     /// and the <c>DelayedRetries/RunNow</c> endpoint (immediate).
     /// </summary>
+    /// <param name="waitWhilePaused">
+    /// The scheduled run's: a paused subscription's retry is moved <see cref="PausedRetryWait"/> later
+    /// rather than sent, as the pause is there to stop sending. Someone running it by hand means it.
+    /// </param>
     /// <returns><c>false</c> if the original Xchange or its Subscription no longer exist (the
-    /// DelayedRetry record is removed as an orphan in that case); <c>true</c> on success.</returns>
-    public async Task<bool> ExecuteDelayedRetry(DelayedRetry delayedRetry)
+    /// DelayedRetry record is removed as an orphan in that case); <c>true</c> on success, or when it waits.</returns>
+    public async Task<bool> ExecuteDelayedRetry(DelayedRetry delayedRetry, bool waitWhilePaused = false)
     {
         var xchange = await dbContext.FindAsync<Xchange>(delayedRetry.Id);
         if (xchange == null)
@@ -322,6 +329,12 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
             orphaned?.SetRetryBlocked(
                 "The scheduled retry was dropped: the subscription it belonged to no longer exists.");
             return false;
+        }
+
+        if (waitWhilePaused && subscription.PausedOn != null)
+        {
+            delayedRetry.On = DateTime.UtcNow + PausedRetryWait;
+            return true;
         }
 
         var alreadyRetried = await FindRetryOf(xchange.Id);
@@ -1311,7 +1324,14 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
     /// </remarks>
     private async Task TrackDeliveryHealth(Xchange xchange, XchangeResult result, string exception)
     {
-        if (xchange.SubscriptionId is not { } subscriptionId || result.ConsecutiveFailures is not { } failures) return;
+        if (xchange.SubscriptionId is not { } subscriptionId) return;
+        // The destination asked for nothing more (PauseHint): paused now, whatever the limit, or with none.
+        if (PauseHint.Read(exception))
+        {
+            await PauseAtDestinationsRequest(xchange, subscriptionId, result.ConsecutiveFailures ?? 1, exception);
+            return;
+        }
+        if (result.ConsecutiveFailures is not { } failures) return;
         try
         {
             var subscription = await BitweenCache.SubscriptionByIdAsync(subscriptionId);
@@ -1324,34 +1344,62 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
             if (failures < threshold) return;
 
             // Only the one exchange whose failure crosses the line pauses it, and alerts.
-            var paused = await subscriptions
-                .Where(s => s.PausedOn == null)
-                .ExecuteUpdateAsync(u => u
-                    .SetProperty(s => s.PausedOn, DateTime.UtcNow)
-                    .SetProperty(s => s.PausedAutomatically, true));
-            if (paused == 0) return;
-
-            logger.LogWarning(
-                "Subscription {SubscriptionId} paused after {Threshold} failed deliveries in a row; the last was xchange {XchangeId}.",
-                subscriptionId, threshold, xchange.Id);
-            BitweenTelemetry.SubscriptionsAutoPaused.Add(1);
-
-            dbContext.Add(new OutboxMessage(nameof(SubscriptionAutoPausedEvent),
-                JsonConvert.SerializeObject(new SubscriptionAutoPausedEvent
-                {
-                    SubscriptionId = subscriptionId,
-                    XchangeId = xchange.Id,
-                    Failures = threshold,
-                    OccurredOn = DateTime.UtcNow
-                })));
-            await dbContext.SaveChangesAsync();
-            // What arrives next must see the pause, on every instance, not after the cache expires.
-            await BitweenCache.BroadcastRevoke();
+            if (await PauseAndAlert(xchange, subscriptionId, threshold))
+                logger.LogWarning(
+                    "Subscription {SubscriptionId} paused after {Threshold} failed deliveries in a row; the last was xchange {XchangeId}.",
+                    subscriptionId, threshold, xchange.Id);
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Could not track delivery health for subscription {SubscriptionId}.", subscriptionId);
         }
+    }
+
+    /// <summary>A failure that asked for the subscription to be paused: kept on it like any failure, then paused.</summary>
+    private async Task PauseAtDestinationsRequest(Xchange xchange, int subscriptionId, int failures, string exception)
+    {
+        try
+        {
+            await dbContext.Set<Subscription>().Where(s => s.Id == subscriptionId)
+                .ExecuteUpdateAsync(u => u
+                    .SetProperty(s => s.ConsecutiveFailures, failures)
+                    .SetProperty(s => s.LastException, exception));
+            if (await PauseAndAlert(xchange, subscriptionId, failures))
+                logger.LogWarning("Subscription {SubscriptionId} paused: its destination asked for nothing more (xchange {XchangeId}).",
+                    subscriptionId, xchange.Id);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Could not pause subscription {SubscriptionId} at its destination's request.", subscriptionId);
+        }
+    }
+
+    /// <summary>
+    /// Pauses the subscription unless it already is, and alerts; false when it already was. One
+    /// conditional update, so of several exchanges arriving at once only one pauses it and alerts.
+    /// </summary>
+    private async Task<bool> PauseAndAlert(Xchange xchange, int subscriptionId, int failures)
+    {
+        var paused = await dbContext.Set<Subscription>()
+            .Where(s => s.Id == subscriptionId && s.PausedOn == null)
+            .ExecuteUpdateAsync(u => u
+                .SetProperty(s => s.PausedOn, DateTime.UtcNow)
+                .SetProperty(s => s.PausedAutomatically, true));
+        if (paused == 0) return false;
+
+        BitweenTelemetry.SubscriptionsAutoPaused.Add(1);
+        dbContext.Add(new OutboxMessage(nameof(SubscriptionAutoPausedEvent),
+            JsonConvert.SerializeObject(new SubscriptionAutoPausedEvent
+            {
+                SubscriptionId = subscriptionId,
+                XchangeId = xchange.Id,
+                Failures = failures,
+                OccurredOn = DateTime.UtcNow
+            })));
+        await dbContext.SaveChangesAsync();
+        // What arrives next must see the pause, on every instance, not after the cache expires.
+        await BitweenCache.BroadcastRevoke();
+        return true;
     }
 
     /// <summary>
