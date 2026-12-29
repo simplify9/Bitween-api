@@ -31,6 +31,8 @@ public class Delete(
             throw new SWValidationException("SETTING_NOT_EDITABLE",
                 $"{definition.Label} comes from this instance's configuration, so there's nothing to reset.");
 
+        await SignInSettings.EnsureCallerMayChange(dbContext, requestContext, definition);
+
         if (!settings.CanStore(definition))
             throw new SWValidationException("SETTING_ENCRYPTION_UNAVAILABLE",
                 $"{definition.Label} is a secret that isn't stored, so there's nothing to reset.");

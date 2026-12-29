@@ -30,6 +30,8 @@ public class Update(
             throw new SWValidationException("SETTING_NOT_EDITABLE",
                 $"{definition.Label} comes from this instance's configuration and can't be changed here.");
 
+        await SignInSettings.EnsureCallerMayChange(dbContext, requestContext, definition);
+
         if (!settings.CanStore(definition))
             throw new SWValidationException("SETTING_ENCRYPTION_UNAVAILABLE",
                 $"{definition.Label} is a secret and can only be stored once " +
