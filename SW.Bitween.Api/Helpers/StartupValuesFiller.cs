@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using SW.Bitween.Domain;
+using SW.Bitween.Services.Connections;
 
 namespace SW.Bitween;
 
@@ -74,7 +75,10 @@ public static class StartupValuesFiller
         IReadOnlyDictionary<string, string> sourceValues) =>
         sourceValues == null
             ? properties
-            : properties.Fill(new Dictionary<string, string>(sourceValues), SourceVariableNamePrefix);
+            // A document's own values: whoever wrote the document wrote them, so a connection
+            // reference in one is text, never a token.
+            : properties.Fill(sourceValues.ToDictionary(v => v.Key, v => ConnectionTokens.Literal(v.Value)),
+                SourceVariableNamePrefix);
 
     /// <summary>The paths of every <c>{{source.PATH}}</c> token in <paramref name="values"/>.</summary>
     public static IEnumerable<string> SourcePathsIn(IEnumerable<string> values) =>
@@ -129,6 +133,14 @@ public static class StartupValuesFiller
         
         // Then fill partner templates using AdapterProperties
         var adapterProperties = partner?.AdapterProperties ?? new Dictionary<string, string>();
+
+        // A property the partner's people may change from the portal is theirs to write: a
+        // connection reference in one is text, never a token. One only our team sets may still
+        // name a connection, as a partner with a connection of its own does.
+        if (partner != null && PartnerPortalAccess.EditableKeys(partner) is { Count: > 0 } editable)
+            adapterProperties = adapterProperties.ToDictionary(p => p.Key,
+                p => editable.Contains(p.Key) ? ConnectionTokens.Literal(p.Value) : p.Value);
+
         var result = afterGlobals.Fill(adapterProperties, Partner.TemplateVariableNamePrefix);
 
         return result;

@@ -204,6 +204,42 @@ public class ConnectionTests : IDisposable
         Assert.Same(plain, runtime.Started);
     }
 
+    /// <summary>
+    /// A reference that came in with a partner's own property or a document's value reaches the
+    /// adapter as the text it is, beside the setting's own reference, which gets its token.
+    /// </summary>
+    [Fact]
+    public async Task A_reference_from_outside_the_configuration_reaches_the_adapter_as_text()
+    {
+        var c = await Create(ClientCredentials());
+        var reference = $"{{{{connections.{c.Name}.accessToken}}}}";
+        var partner = new SW.Bitween.Domain.Partner("p")
+        {
+            AdapterProperties = new Dictionary<string, string> { ["Note"] = reference },
+            PortalAccess = new Dictionary<string, string> { ["Note"] = SW.Bitween.Domain.PartnerPortalAccess.Editable },
+        };
+        var settings = new Dictionary<string, string>
+            {
+                ["Token"] = reference,
+                ["Note"] = "{{partner.Note}}",
+                ["Order"] = "{{source.order}}",
+            }
+            .Fill(partner, [])
+            .FillSource(new Dictionary<string, string> { ["order"] = $"{{{{connections.{c.Name}.authorization}}}}" });
+        var runtime = new Recording();
+
+        await As(async sp =>
+        {
+            var invoker = new AdapterInvoker([runtime], connections: sp.GetRequiredService<ConnectionTokens>());
+            await using var session = await invoker.BeginAsync("SomeHandler", AdapterRole.Handler, settings);
+            return true;
+        });
+
+        Assert.Equal("access-1", runtime.Started["Token"]);
+        Assert.Equal(reference, runtime.Started["Note"]);
+        Assert.Equal($"{{{{connections.{c.Name}.authorization}}}}", runtime.Started["Order"]);
+    }
+
     /// <summary>The invoker every pipeline step gets from DI resolves references, not only one built by hand.</summary>
     [Fact]
     public async Task The_pipeline_s_own_invoker_resolves_references()

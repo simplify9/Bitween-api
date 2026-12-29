@@ -37,6 +37,10 @@ public class AdapterInvoker(IEnumerable<IAdapterRuntime> runtimes, MetricsRecord
         // through this, so every adapter can use them.
         if (connections != null) properties = await connections.ResolveAsync(properties);
 
+        // What looked like a reference in a value from outside the configuration was kept apart
+        // from the real ones; now that those are resolved it goes on as the text it was.
+        properties = Connections.ConnectionTokens.Restore(properties);
+
         // A paid connector from the registry runs only on a licence that is live or in grace. Read
         // from the catalog's and the licence store's caches, so nothing is fetched on a call.
         if (licences != null) await licences.EnsureLicensedAsync(adapterId);
