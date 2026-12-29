@@ -125,6 +125,7 @@ namespace SW.Bitween.Resources.Subscriptions
             var result = await query.Search(searchyRequest.Conditions, searchyRequest.Sorts, searchyRequest.PageSize,
                 searchyRequest.PageIndex).ToListAsync();
             await AttachSchedules(result);
+            await AttachReadPartners(result);
             StripAdapterProperties(result);
 
             return new SearchyResponse<SubscriptionSearch>
@@ -197,6 +198,19 @@ namespace SW.Bitween.Resources.Subscriptions
             }
             foreach (var key in partnerKeys) yield return $"{{{{partner.{key}}}}}";
             foreach (var global in globals) yield return $"{{{{globals.{global}}}}}";
+        }
+
+        /// <summary>Fills in the partners each row reads a value of. After the job's receiver is filled in, and before the properties are stripped.</summary>
+        private async Task AttachReadPartners(List<SubscriptionSearch> rows)
+        {
+            // A mapper's and a validator's properties never get such a list.
+            var reading = rows.Select(row => (Row: row, Keys: StartupValuesFiller.EveryPartnerKeysIn(
+                    (row.HandlerProperties ?? []).Concat(row.ReceiverProperties ?? []).Select(p => p.Value))))
+                .Where(r => r.Keys.Count > 0).ToList();
+            if (reading.Count == 0) return;
+            var partners = await _dbContext.Set<Partner>().AsNoTracking().OrderBy(p => p.Id).ToListAsync();
+            foreach (var (row, keys) in reading)
+                row.ReadPartnerIds = partners.Where(p => keys.Any(key => StartupValuesFiller.SharedValue(p, key) != null)).Select(p => p.Id).ToList();
         }
 
         /// <summary>Fills in each returned row's schedules.</summary>
@@ -331,6 +345,7 @@ namespace SW.Bitween.Resources.Subscriptions
             var page = data.Skip(searchyRequest.PageSize * searchyRequest.PageIndex)
                 .Take(searchyRequest.PageSize).ToList();
             await AttachSchedules(page);
+            await AttachReadPartners(page);
             StripAdapterProperties(page);
 
             return new SearchyResponse<SubscriptionSearch>

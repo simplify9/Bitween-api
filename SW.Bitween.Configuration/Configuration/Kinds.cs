@@ -530,6 +530,12 @@ public class Subscriptions : Kind
             differ.Remove("expectTraffic");
             if (!Values.Same(want["expectTraffic"], have.File["expectTraffic"], exactKeys: true)) differ.Add("expectTraffic");
         }
+        // An empty one clears it, which is a difference from the one Bitween has.
+        if (want.ContainsKey("partnerMatch"))
+        {
+            differ.Remove("partnerMatch");
+            if (!Values.Same(want["partnerMatch"], have.File["partnerMatch"], exactKeys: true)) differ.Add("partnerMatch");
+        }
         if (want.ContainsKey("notifications") && !Rows(want["notifications"]).SequenceEqual(Rows(have.File["notifications"])))
             differ.Add("notifications");
         // Against every step Bitween has, a single plain one included, which the file may name either way.

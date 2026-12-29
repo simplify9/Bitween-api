@@ -276,6 +276,41 @@ public class JobRoutePartnerMatchTests(BitweenFixture fixture)
         var route = await db.Set<Route>().AsNoTracking().SingleAsync(r => r.SubscriptionId == id);
         Assert.Null(route.PartnerId);
         Assert.Equal("File", route.PartnerMatch.PartnerProperty);
+
+        // Read and saved as it is, as a screen does, it stays. Another partner beside the match is refused.
+        read = (SubscriptionGet)await ActivatorUtilities.CreateInstance<Resources.Subscriptions.Get>(scope.ServiceProvider).Handle(id);
+        await update.Handle(id, read);
+        db.ChangeTracker.Clear();
+        read.PartnerId = (await Partners(db, Unique(), "two")).Single().Id;
+        await Refused("PARTNER_AND_MATCH", () => update.Handle(id, read));
+    }
+
+    [Fact]
+    public async Task A_document_sent_by_hand_is_refused_when_routes_find_the_partner_by_different_values()
+    {
+        await using var scope = fixture.CreateScope();
+        scope.Superuser();
+        var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+        var property = Unique();
+        await Partners(db, property, "by hand");
+        var (job, subscription) = await Job(db, property);
+        var other = new Route
+        {
+            ScheduledJobId = job.Id, SubscriptionId = subscription.Id, Name = "Another",
+            PartnerMatch = new PartnerMatch { PartnerProperty = property.ToUpperInvariant(), DocumentProperty = "file" },
+        };
+        db.Add(other);
+        await db.SaveChangesAsync();
+        Task Send() => ActivatorUtilities.CreateInstance<Resources.Xchanges.Create>(scope.ServiceProvider).Handle(new CreateXchange
+        {
+            Option = CreateXchangeOption.SubscriberId, SubscriberId = subscription.Id, Data = "{\"file\":\"by hand\"}",
+        });
+
+        // The same rule twice is one rule.
+        await Send();
+        other.PartnerMatch = new PartnerMatch { PartnerProperty = Unique(), DocumentProperty = "file" };
+        await db.SaveChangesAsync();
+        await Refused("SEVERAL_PARTNER_MATCHES", Send);
     }
 
     static async Task Refused(string code, Func<Task> save)

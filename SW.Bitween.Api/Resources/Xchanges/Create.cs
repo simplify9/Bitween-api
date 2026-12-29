@@ -58,7 +58,13 @@ namespace SW.Bitween.Resources.Xchanges
         {
             var routes = await dbc.Set<Domain.Gateway.Route>().AsNoTracking()
                 .Where(r => r.SubscriptionId == subscription.Id && r.ScheduledJobId != null).ToListAsync();
-            if (routes.Select(r => r.PartnerMatch).FirstOrDefault(m => m != null) is not { } match) return null;
+            var matches = routes.Select(r => r.PartnerMatch).Where(m => m != null)
+                .DistinctBy(m => (m.PartnerProperty.ToLowerInvariant(), m.DocumentProperty.ToLowerInvariant())).ToList();
+            if (matches.Count == 0) return null;
+            if (matches.Count > 1)
+                throw new SWValidationException("SEVERAL_PARTNER_MATCHES",
+                    "The routes that run this subscription find the partner by different values, so it can't be told which partner this document is for.");
+            var match = matches[0];
 
             var value = await filterService.PromotedValue(subscription.DocumentId, file, match.DocumentProperty);
             return PartnerMatching.Find(await cache.ListPartnersAsync(), match, value)

@@ -242,6 +242,8 @@ export interface SubscriptionInfo {
   partnerIds: number[];
   /** The partners its scheduled job's routes run it as, matched by a value in the item included. */
   jobPartnerIds: number[];
+  /** The partners that have a value it reads from every partner, by `{{partners.KEY}}`. */
+  readPartnerIds: number[];
   informationTypeId: number;
   workGroupId: number | null;
   /** A label an operator files it under; null for none. */

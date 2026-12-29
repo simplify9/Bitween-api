@@ -60,7 +60,9 @@ namespace SW.Bitween.Resources.Subscriptions
                     // Named without a partner, it takes the place of the one the route had.
                     if (model.PartnerId == null && !string.IsNullOrWhiteSpace(model.PartnerMatch.PartnerProperty))
                         routes[0].PartnerId = null;
-                    routes[0].PartnerMatch = await Services.PartnerMatching.Check(_dbContext, model.PartnerMatch, routes[0].PartnerId, job.DocumentId);
+                    // One sent back as it was read is the subscription's own, which such a route doesn't use.
+                    var partnerId = model.PartnerId != entity.PartnerId ? model.PartnerId : routes[0].PartnerId;
+                    routes[0].PartnerMatch = await Services.PartnerMatching.Check(_dbContext, model.PartnerMatch, partnerId, job.DocumentId);
                     RouteFallbacks.Check(routes[0], routes, "This job");
                 }
             }

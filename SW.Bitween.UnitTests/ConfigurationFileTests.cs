@@ -218,6 +218,8 @@ public class ConfigurationFileTests
         Assert.IsFalse(new Subscriptions().Differences(ctx, Job(Match("Vessel ID")), job).Contains("partnerMatch"));
         Assert.IsTrue(new Subscriptions().Differences(ctx, Job(Match("Ship ID")), job).Contains("partnerMatch"));
         Assert.IsTrue(new Subscriptions().Differences(ctx, Job(null), job).Contains("partnerMatch"));
+        Assert.IsTrue(new Subscriptions().Differences(ctx, Job(new JsonObject()), job).Contains("partnerMatch"));
+        Assert.IsFalse(new Subscriptions().Differences(ctx, new JsonObject { ["name"] = "Orders" }, job).Contains("partnerMatch"));
 
         var channel = new NotificationChannels().ToExisting(ctx, "1", new JsonObject { ["name"] = "Ops email", ["handlerId"] = "NativeEmailMessageHandler", ["quietMinutes"] = 0 });
         Assert.IsFalse(new NotificationChannels().Differences(ctx, new JsonObject { ["name"] = "Ops email", ["quietMinutes"] = 0 }, channel).Contains("quietMinutes"));

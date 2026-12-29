@@ -99,6 +99,31 @@ public class GlobalValueReferenceTests(BitweenFixture fixture)
         Assert.Equal(new[] { "Code", property }, row.References.PartnerProperties.Order());
     }
 
+    /// <summary>What a job reads from every partner is in use on each that has it, whichever partner the job runs as.</summary>
+    [Fact]
+    public async Task The_list_names_the_partners_a_value_is_read_from()
+    {
+        var key = $"Code{Guid.NewGuid():N}";
+        var subscriptionId = await CreateSubscriptionAsync(receiver: new() { ["Codes"] = $"{{{{partners.{key}}}}}" });
+        int[] read;
+        await using (var scope = fixture.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+            Partner With(string value) => new($"P {Guid.NewGuid():N}") { AdapterProperties = new Dictionary<string, string> { [key] = value } };
+            var secret = With("3");
+            secret.SecretProperties = [key];
+            var partners = new[] { With("1"), With("2"), With(" "), secret };
+            db.AddRange(partners);
+            await db.SaveChangesAsync();
+            read = [partners[0].Id, partners[1].Id];
+        }
+
+        var row = await ListRowAsync(subscriptionId);
+
+        Assert.Equal(read, row.ReadPartnerIds);
+        Assert.Empty(row.JobPartnerIds);
+    }
+
     [Fact]
     public async Task A_set_a_subscription_references_is_not_deleted()
     {

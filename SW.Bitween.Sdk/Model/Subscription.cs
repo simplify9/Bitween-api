@@ -447,6 +447,11 @@ namespace SW.Bitween.Model
         /// value a route finds the partner by. Empty for any other subscription.
         /// </summary>
         public List<int> JobPartnerIds { get; set; } = new();
+
+        /// <summary>
+        /// The partners that have a value its <c>{{partners.KEY}}</c> tokens read, whether it runs as them or not.
+        /// </summary>
+        public List<int> ReadPartnerIds { get; set; } = new();
     }
 
     /// <summary>What a subscription's adapter properties reference, by name only.</summary>

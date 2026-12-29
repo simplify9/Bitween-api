@@ -73,7 +73,7 @@ export function usePartnerSubscriptions(): Map<number, SubscriptionInfo[]> {
       }
     };
     for (const s of subscriptions)
-      for (const pid of [...s.partnerIds, ...s.jobPartnerIds]) add(pid, s.id);
+      for (const pid of [...s.partnerIds, ...s.jobPartnerIds, ...s.readPartnerIds]) add(pid, s.id);
     for (const g of apiGateways)
       for (const a of g.attachments) add(a.partnerId, a.subscriptionId);
     for (const g of busGateways)

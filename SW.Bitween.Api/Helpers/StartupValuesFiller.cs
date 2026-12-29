@@ -126,6 +126,12 @@ public static class StartupValuesFiller
     /// <summary>The token prefix for a value of every partner: <c>{{partners.KEY}}</c>.</summary>
     public const string PartnersVariableNamePrefix = "partners";
 
+    private static readonly Regex EveryPartnerToken = new(@"\{\{partners\.([^}]+)\}\}", RegexOptions.IgnoreCase);
+
+    /// <summary>The keys named in the <c>{{partners.KEY}}</c> tokens of <paramref name="values"/>.</summary>
+    public static List<string> EveryPartnerKeysIn(IEnumerable<string> values) => values.Where(v => v != null)
+        .SelectMany(v => EveryPartnerToken.Matches(v).Select(m => m.Groups[1].Value)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
     /// <summary>Whether any of these properties names a value of every partner, so that the partners are needed.</summary>
     public static bool NamesEveryPartner(IDictionary<string, string> properties) =>
         properties?.Values.Any(v => v?.Contains($"{{{{{PartnersVariableNamePrefix}.", StringComparison.OrdinalIgnoreCase) == true) == true;
@@ -169,14 +175,16 @@ public static class StartupValuesFiller
     /// </summary>
     private static string ValuesOf(IReadOnlyCollection<Partner> partners, string key)
     {
-        var values = partners.OrderBy(p => p.Id)
-            .Where(p => p.SecretProperties?.Contains(key, StringComparer.OrdinalIgnoreCase) != true)
-            .Select(p => Services.PartnerMatching.Value(p, key)?.Trim())
-            .Where(v => !string.IsNullOrEmpty(v));
+        var values = partners.OrderBy(p => p.Id).Select(p => SharedValue(p, key)).Where(v => v != null);
         // A partner's person can write one of these in the portal. Without its braces it is never a
         // token, for the fills still to come, and reads the same to whoever parses the list.
         return Newtonsoft.Json.JsonConvert.SerializeObject(values).Replace("{", "\\u007b");
     }
+
+    /// <summary>What a partner gives to a <c>{{partners.KEY}}</c> list, or null when it has nothing there or it is secret.</summary>
+    public static string SharedValue(Partner partner, string key) =>
+        partner.SecretProperties?.Contains(key, StringComparer.OrdinalIgnoreCase) != true
+        && Services.PartnerMatching.Value(partner, key)?.Trim() is { Length: > 0 } value ? value : null;
 
     //{{partner.XY}} => input["XY"]
     private static Dictionary<string, string> Fill(this IDictionary<string, string> inputTemplated,

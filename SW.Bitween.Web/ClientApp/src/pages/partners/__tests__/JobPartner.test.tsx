@@ -8,7 +8,10 @@ import { page } from "../../../__tests__/support/listPage";
  * A scheduled job can find the partner by a value in each item, so nothing names the partner itself.
  * It used to read as unused, with every property "safe to change or remove".
  */
-it("lists a job that finds the partner by one of its values as a use of it", async () => {
+it.each([
+  ["finds the partner by one of its values", "jobPartnerIds"],
+  ["reads that value of every partner", "readPartnerIds"],
+])("lists a job that %s as a use of it", async (_, partners) => {
   renderApp("/partners/7", {
     handlers: [
       http.get(apiPath("/partners/generatekey"), () => HttpResponse.json("7f3a9c1e5b24d8")),
@@ -19,7 +22,7 @@ it("lists a job that finds the partner by one of its values as a use of it", asy
         HttpResponse.json(
           page([
             {
-              id: 3, name: "Orders to accounting", type: "Receiving", documentId: 1, partnerId: null, jobPartnerIds: [7],
+              id: 3, name: "Orders to accounting", type: "Receiving", documentId: 1, partnerId: null, [partners]: [7],
               handlerProperties: [], mapperProperties: [], receiverProperties: [], validatorProperties: [],
               references: { globals: [], partnerProperties: ["vessel id"] },
             },
