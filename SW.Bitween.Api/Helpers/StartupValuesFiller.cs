@@ -181,6 +181,18 @@ public static class StartupValuesFiller
         });
     }
      
+    /// <summary>
+    /// <paramref name="value"/> as it reads inside a JSON string: quotes, backslashes and control
+    /// characters escaped, without the quotes around it.
+    /// </summary>
+    internal static string JsonEscaped(string value) => Newtonsoft.Json.JsonConvert.ToString(value)[1..^1];
+
+    /// <remarks>
+    /// A native mapper's rules are JSON, read after they are filled. A value put in as it is could
+    /// close the string it sits in and add rules of its own - and a partner's person can change some
+    /// partner properties from the portal, so they could have read global values and properties
+    /// hidden from them that way. Into the rules a value goes escaped, and stays the text it is.
+    /// </remarks>
     private static Dictionary<string, string> FillTemplates(
         IDictionary<string, string> inputTemplated,
         string prefix,
@@ -191,6 +203,7 @@ public static class StartupValuesFiller
         foreach (var kvp in inputTemplated)
         {
             var value = kvp.Value;
+            var intoJson = string.Equals(kvp.Key, PartnerMappingRules.RulesKey, StringComparison.OrdinalIgnoreCase);
             
             if (value != null && value.Contains(prefix, StringComparison.OrdinalIgnoreCase))
             {
@@ -211,6 +224,7 @@ public static class StartupValuesFiller
                     
                     if (resolvedValue != null)
                     {
+                        if (intoJson) resolvedValue = JsonEscaped(resolvedValue);
                         var fullToken = current.Substring(start, end - start + 2);
                         sb.Replace(fullToken, resolvedValue, start, fullToken.Length);
                         searchFrom = start + resolvedValue.Length;
