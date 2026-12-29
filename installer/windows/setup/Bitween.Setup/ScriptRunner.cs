@@ -57,11 +57,17 @@ namespace Bitween.Setup
         }
 
         /// <summary>What Install-Bitween.ps1 -Check reports about this server.</summary>
-        public static async Task<IDictionary<string, object>> CheckAsync()
+        public static Task<IDictionary<string, object>> CheckAsync() => ReportAsync(new[] { "-Check" }, null);
+
+        /// <summary>Why Bitween can't use the chosen database, or null.</summary>
+        public static async Task<string> DatabaseProblemAsync(InstallOptions options) =>
+            (await ReportAsync(options.DatabaseArguments(), options.Environment())).Str("problem");
+
+        private static async Task<IDictionary<string, object>> ReportAsync(IEnumerable<string> arguments, IDictionary<string, string> environment)
         {
             string report = null;
             var lines = new StringBuilder();
-            var exit = await RunAsync(InstallScript, new[] { "-Check" }, null, null, line =>
+            var exit = await RunAsync(InstallScript, arguments, environment, null, line =>
             {
                 if (line.TrimStart().StartsWith("{")) report = line;
                 else lines.AppendLine(line);
