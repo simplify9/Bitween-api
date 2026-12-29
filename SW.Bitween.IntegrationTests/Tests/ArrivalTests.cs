@@ -91,10 +91,10 @@ public class ArrivalTests(BitweenFixture fixture)
     }
 
     [Fact]
-    public async Task A_delivery_held_for_a_paused_subscription_keeps_its_arrival()
+    public async Task A_delivery_held_for_a_paused_subscription_keeps_its_arrival_and_correlation_id()
     {
         var (docId, subs) = await Routes(2, paused: 1);
-        var arrival = await Submit(docId);
+        var arrival = await Submit(docId, "held-order-7");
 
         var held = await Row(arrival.Id);
         Assert.Equal(1, held.OnHold);
@@ -111,7 +111,7 @@ public class ArrivalTests(BitweenFixture fixture)
         }
 
         var released = await ExchangesOf(arrival.Id);
-        Assert.Contains(released, x => x.SubscriptionId == subs[1]);
+        Assert.Equal("held-order-7", released.Single(x => x.SubscriptionId == subs[1]).CorrelationId);
         Assert.Equal(0, (await Row(arrival.Id)).OnHold);
     }
 
@@ -284,13 +284,13 @@ public class ArrivalTests(BitweenFixture fixture)
     }
 
     /// <summary>A message for the type, as the bus hands it over, routed: the arrival it made.</summary>
-    private async Task<Arrival> Submit(int docId)
+    private async Task<Arrival> Submit(int docId, string correlationId = null)
     {
         await using (var scope = fixture.CreateScope())
         {
             scope.ServiceProvider.GetRequiredService<IInfolinkCache>().Revoke();
             await scope.ServiceProvider.GetRequiredService<XchangeService>()
-                .SubmitFilterXchange(docId, new XchangeFile(Payload));
+                .SubmitFilterXchange(docId, new XchangeFile(Payload), correlationId: correlationId);
         }
 
         Arrival arrival;

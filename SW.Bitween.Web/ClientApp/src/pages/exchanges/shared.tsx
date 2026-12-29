@@ -7,6 +7,7 @@ import { namesSomething } from "../../components/config/subscriptionLabels";
 import { Checkbox } from "../../components/ui/forms";
 import { Dialog } from "../../components/ui/overlays";
 import { STATUS_LABELS, journeyStages } from "./journey";
+import { timeUntil } from "../../lib/dates";
 
 export function StatusBadge({ status }: { status: ExchangeStatus }) {
   const tone =
@@ -18,6 +19,21 @@ export function StatusBadge({ status }: { status: ExchangeStatus }) {
           ? ("warn" as const)
           : ("neutral" as const);
   return <Badge tone={tone}>{STATUS_LABELS[status]}</Badge>;
+}
+
+/** A retry a group holds is stored as due in the year 9999 (`DelayedRetry.HeldOn`): no time to count down to. */
+export const isHeldRetry = (on: string) => new Date(on).getUTCFullYear() >= 9999;
+
+export function AutoRetryBadge({ on, title }: { on: string; title?: string }) {
+  return isHeldRetry(on) ? (
+    <Badge tone="warn" title="Its retry is held until the subscription succeeds">
+      Held
+    </Badge>
+  ) : (
+    <Badge tone="warn" title={title}>
+      Auto-retry {timeUntil(on)}
+    </Badge>
+  );
 }
 
 /**
@@ -185,6 +201,13 @@ export function RetryDialog({
   const [reset, setReset] = useState(false);
   const bulk = count !== 1;
   const nothingToDo = plan != null && !plan.overLimit && plan.willRetry === 0;
+  // Several ticked attempts of one chain come to the same newest one, and the plan says so once
+  // for each. Listed once here, and not as something that "runs instead" when it is skipped.
+  const skipped = plan ? [...new Map(plan.skipped.map((s) => [s.id, s])).values()] : [];
+  const skippedCount = plan ? plan.skippedCount - (plan.skipped.length - skipped.length) : 0;
+  const skippedIds = new Set(skipped.map((s) => s.id));
+  const substituted = plan ? plan.substituted.filter((s) => !skippedIds.has(s.retryId)) : [];
+  const substitutedCount = plan ? plan.substitutedCount - (plan.substituted.length - substituted.length) : 0;
 
   return (
     <Dialog
@@ -243,13 +266,13 @@ export function RetryDialog({
               </div>
             )}
 
-            {plan != null && plan.substitutedCount > 0 && (
+            {plan != null && substitutedCount > 0 && (
               <div className="rounded-lg border border-ink-200 bg-ink-50/60 px-3 py-2">
                 <p className="text-[13px] text-ink-700">
-                  <strong className="font-semibold">{plan.substitutedCount.toLocaleString()}</strong> of
-                  these {plan.substitutedCount === 1 ? "has" : "have"} already been retried. An
+                  <strong className="font-semibold">{substitutedCount.toLocaleString()}</strong> of
+                  these {substitutedCount === 1 ? "has" : "have"} already been retried. An
                   exchange is only retried once, so{" "}
-                  {plan.substitutedCount === 1 ? "its newest attempt runs" : "their newest attempts run"}{" "}
+                  {substitutedCount === 1 ? "its newest attempt runs" : "their newest attempts run"}{" "}
                   instead.
                 </p>
                 <details className="mt-1.5">
@@ -257,23 +280,23 @@ export function RetryDialog({
                     Show which
                   </summary>
                   <ul className="mt-1.5 max-h-40 space-y-1.5 overflow-y-auto">
-                    {plan.substituted.map((s) => (
+                    {substituted.map((s) => (
                       <li key={s.selectedId} className="flex items-center gap-1.5">
                         <ExchangeIdentity id={s.selectedId} properties={plan.properties[s.selectedId] ?? null} />
                         <ArrowRight className="size-3 shrink-0 text-ink-500" aria-hidden />
                         <ExchangeIdentity id={s.retryId} properties={plan.properties[s.retryId] ?? null} />
                       </li>
                     ))}
-                    <MoreNotListed listed={plan.substituted.length} count={plan.substitutedCount} />
+                    <MoreNotListed listed={substituted.length} count={substitutedCount} />
                   </ul>
                 </details>
               </div>
             )}
 
-            {plan != null && plan.skippedCount > 0 && (
+            {plan != null && skippedCount > 0 && (
               <div className="rounded-lg border border-ink-200 bg-ink-50/60 px-3 py-2">
                 <p className="text-[13px] text-ink-700">
-                  <strong className="font-semibold">{plan.skippedCount.toLocaleString()}</strong>{" "}
+                  <strong className="font-semibold">{skippedCount.toLocaleString()}</strong>{" "}
                   will be skipped.
                 </p>
                 <details className="mt-1.5">
@@ -281,13 +304,13 @@ export function RetryDialog({
                     Show why
                   </summary>
                   <ul className="mt-1.5 max-h-40 space-y-1 overflow-y-auto">
-                    {plan.skipped.map((s) => (
+                    {skipped.map((s) => (
                       <li key={s.id} className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-600">
                         <ExchangeIdentity id={s.id} properties={plan.properties[s.id] ?? null} />
                         <span>- {s.reason}</span>
                       </li>
                     ))}
-                    <MoreNotListed listed={plan.skipped.length} count={plan.skippedCount} />
+                    <MoreNotListed listed={skipped.length} count={skippedCount} />
                   </ul>
                 </details>
               </div>

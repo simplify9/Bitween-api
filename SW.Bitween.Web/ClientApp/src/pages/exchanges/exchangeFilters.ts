@@ -261,6 +261,17 @@ export function timeLabel(sp: URLSearchParams): string {
   return "Any time";
 }
 
+/** The time filter as the end of "304 exchanges ...". */
+export function timeSentence(sp: URLSearchParams): string {
+  const range = sp.get("range");
+  if (range === "today" || range === "yesterday") return range;
+  if (range) return `in the ${rangeLabel(range).toLowerCase()}`;
+  const label = timeLabel(sp);
+  if (sp.get("from") && sp.get("to")) return `from ${label}`;
+  // "Since Dec 24" and "Until Dec 24": only the first word, so the month keeps its capital.
+  return label.charAt(0).toLowerCase() + label.slice(1);
+}
+
 export const hasTimeFilter = (sp: URLSearchParams) => sp.has("range") || sp.has("from") || sp.has("to");
 
 // --- reading the URL ---

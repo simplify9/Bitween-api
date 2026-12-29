@@ -132,6 +132,8 @@ function TimePanel({
   const [customTo, setCustomTo] = useState(toDate ? toLocalInput(toDate) : "");
   const [typed, setTyped] = useState("");
   const typedRange = parseRelativeRange(typed);
+  const badRange = typed.trim() !== "" && !typedRange;
+  const backwards = !typed && !!customFrom && !!customTo && customFrom > customTo;
   const presetClass = (on: boolean) =>
     `flex h-8 w-full items-center rounded-lg px-2.5 text-left text-[13px] ${on ? "bg-ink-900 font-semibold text-white" : "text-ink-700 hover:bg-ink-50"}`;
 
@@ -162,9 +164,14 @@ function TimePanel({
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
             placeholder="2h, 90m or 3d"
-            aria-invalid={typed !== "" && !typedRange}
+            aria-invalid={badRange}
           />
         </label>
+        {badRange && (
+          <p role="alert" className="-mt-2 text-xs text-danger-700">
+            Type a number up to 9999 and m, h or d, such as 2h.
+          </p>
+        )}
         <label className={labelClass}>
           From
           <input type="datetime-local" className={inputClass} value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} />
@@ -173,8 +180,13 @@ function TimePanel({
           To
           <input type="datetime-local" className={inputClass} value={customTo} onChange={(e) => setCustomTo(e.target.value)} />
         </label>
+        {backwards && (
+          <p role="alert" className="-mt-2 text-xs text-danger-700">
+            From is after To.
+          </p>
+        )}
         <p className="text-xs text-ink-500">Times are in your timezone. Leave To empty for "until now".</p>
-        <Button type="submit" size="sm" variant="primary" className="self-end" disabled={!typedRange && !customFrom && !customTo}>
+        <Button type="submit" size="sm" variant="primary" className="self-end" disabled={badRange || backwards || (!typedRange && !customFrom && !customTo)}>
           Apply
         </Button>
       </form>
@@ -974,7 +986,12 @@ function ViewsMenu({ searchParams, apply }: { searchParams: URLSearchParams; app
                   }}
                   className="flex min-w-0 flex-1 flex-col px-2.5 py-2 text-left"
                 >
-                  <span className={`text-sm text-ink-900 ${v === currentView ? "font-semibold" : "font-medium"}`}>{v.name}</span>
+                  <span
+                    title={v.name}
+                    className={`truncate text-sm text-ink-900 ${v === currentView ? "font-semibold" : "font-medium"}`}
+                  >
+                    {v.name}
+                  </span>
                   <span className="truncate text-xs text-ink-500">{v.description ?? (v.search ? "Saved in this browser" : "No filters")}</span>
                 </button>
                 {!v.builtIn && (

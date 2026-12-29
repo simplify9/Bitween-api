@@ -141,6 +141,24 @@ test("a long payload doesn't stretch the exchanges table", async ({ page }) => {
   expect(await panelOverflow()).toBeLessThanOrEqual(1);
 });
 
+for (const group of ["flat", "arrival"])
+  test(`a long error beside an open exchange keeps every column in view (${group})`, async ({ page }) => {
+    // The narrowest window the panel sits beside the list in, rather than over it.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.route("**/api/xchanges?**", async (route) => {
+      const res = await route.fetch();
+      const body = await res.json();
+      for (const x of body.result ?? []) x.exception = `System.Exception: ${"AnUnbrokenErrorToken".repeat(40)}`;
+      await route.fulfill({ response: res, json: body });
+    });
+
+    await page.goto(`exchanges?status=failed&group=${group}`);
+    await expect(page.getByText(/^AnUnbrokenErrorToken/).first()).toBeVisible({ timeout: 15000 });
+    await page.locator("tbody tr").first().locator("td").last().click();
+    await expect(page.getByRole("button", { name: "Download this document" })).toBeVisible();
+    expect(await overflowing(page)).toEqual([]);
+  });
+
 test("a long panel list keeps its Type column inside the card", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.route("**/subscriptions?filter=DocumentId*", async (route) => {

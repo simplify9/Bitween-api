@@ -44,12 +44,13 @@ import {
   idsIn,
   keepCounted,
   readQuery,
-  timeLabel,
+  timeSentence,
   toLocalInput,
   viewSearch,
   withParams,
   type ParamChanges,
 } from "./exchangeFilters";
+import { useInformationTypeChoices, usePartnerChoices } from "./useNames";
 
 /**
  * The most exchanges one files export takes: `XchangeExportController.MaxInBackground` on the server,
@@ -242,13 +243,8 @@ export function ExchangesPage() {
   const subscriptions = partner
     ? (portalSubscriptions ?? []).map((s) => ({ id: Number(s.id), name: s.name }))
     : (staffSubscriptions ?? []);
-  const partners =
-    useQuery({ queryKey: keys.partners.list, queryFn: () => api.listPartners(), enabled: !partner }).data ?? [];
-  const staffInfoTypes = useQuery({
-    queryKey: keys.informationTypes.list,
-    queryFn: () => api.listInformationTypes(),
-    enabled: !partner,
-  }).data;
+  const partners = usePartnerChoices(!partner) ?? [];
+  const staffInfoTypes = useInformationTypeChoices(!partner);
   const portalInfoTypes = useQuery({
     queryKey: keys.portal.informationTypes,
     queryFn: () => api.listPortalInformationTypes(),
@@ -293,7 +289,9 @@ export function ExchangesPage() {
   }, [infoTypes, pickedTypes, onePickedType]);
 
   const filterOptions: FilterOptions = {
-    subscriptions: subscriptions.map((i) => ({ value: String(i.id), label: i.name })),
+    subscriptions: subscriptions
+      .map((i) => ({ value: String(i.id), label: i.name }))
+      .sort((a, b) => a.label.localeCompare(b.label)),
     partners: partners.map((p) => ({ value: String(p.id), label: p.name })),
     informationTypes: infoTypes.map((t) => ({ value: String(t.id), label: t.name, code: t.code })),
     propertyKeys: propertyKeyOptions,
@@ -548,6 +546,7 @@ export function ExchangesPage() {
               refreshMs={refreshMs}
               onChange={setRefreshMs}
               updatedAt={grouped ? arrivals.dataUpdatedAt : dataUpdatedAt}
+              stale={grouped ? arrivals.isError && !!arrivals.data : isError && !!data}
               onRefresh={refresh}
               fetching={grouped ? arrivals.isFetching : isFetching}
             />
@@ -594,7 +593,7 @@ export function ExchangesPage() {
           <VolumeChart
             buckets={volume.buckets}
             bucketMinutes={volume.bucketMinutes}
-            caption={timed ? timeLabel(searchParams).toLowerCase() : "in the last 24 hours"}
+            caption={timed ? timeSentence(searchParams) : "in the last 24 hours"}
             endsNow={timed ? rangeEndsNow : true}
             onSelect={(from, to) => apply({ range: null, from: toLocalInput(from), to: toLocalInput(to) })}
           />
@@ -935,12 +934,15 @@ function LiveControl({
   refreshMs,
   onChange,
   updatedAt,
+  stale,
   onRefresh,
   fetching,
 }: {
   refreshMs: number;
   onChange: (ms: number) => void;
   updatedAt: number;
+  /** The last refresh failed, so the rows on screen are older than they look. */
+  stale: boolean;
   onRefresh: () => void;
   fetching: boolean;
 }) {
@@ -950,11 +952,26 @@ function LiveControl({
     <span className="inline-flex h-9.5 items-stretch overflow-hidden rounded-full border border-ink-200 bg-white">
       <label
         className="flex items-center gap-2 pr-1 pl-3 text-[13px] text-ink-700"
-        title={live && updatedAt ? `Refreshed ${timeAgo(new Date(updatedAt).toISOString())}` : undefined}
+        title={
+          stale
+            ? `The last refresh failed. This list is from ${timeAgo(new Date(updatedAt).toISOString())}.`
+            : live && updatedAt
+              ? `Refreshed ${timeAgo(new Date(updatedAt).toISOString())}`
+              : undefined
+        }
       >
-        <span className={`size-2 rounded-full ${live ? "animate-pulse bg-ok-600" : "bg-ink-300"}`} aria-hidden />
+        <span
+          className={`size-2 rounded-full ${stale ? "bg-warn-400" : live ? "animate-pulse bg-ok-600" : "bg-ink-300"}`}
+          aria-hidden
+        />
         {/* Paused, the picker itself says so; saying it twice read as a stutter. */}
-        {live && <span className="font-semibold">Live</span>}
+        {stale ? (
+          <span role="status" className="font-semibold text-warn-700">
+            Couldn't refresh
+          </span>
+        ) : (
+          live && <span className="font-semibold">Live</span>
+        )}
         <select
           aria-label="Refresh interval"
           value={String(refreshMs)}

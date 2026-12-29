@@ -326,7 +326,8 @@ function ArrivalRowView({
             )}
           </span>
         </td>
-        <td className={`${cell} max-w-[24rem]`}>
+        {/* Beside the open exchange it takes what the other columns leave, however long the error. */}
+        <td className={`${cell} ${compact ? "w-full max-w-0" : "max-w-[24rem]"}`}>
           <span className="flex min-w-0 flex-col gap-0.5">
             {values ? (
               <PromotedProps properties={values} fallbackId={a.id} />
@@ -347,7 +348,7 @@ function ArrivalRowView({
                 </OurPageLink>
               )}
               {values && a.inputName && <span className="truncate" title={a.inputName}>· {a.inputName}</span>}
-              {compact && a.entryName && (
+              {compact && a.entryName && a.entryName !== KIND[a.kind] && (
                 <span className="truncate" title="The entry point it came through, and the partner it came from">
                   · {a.entryName}
                   {a.partnerName && ` · ${a.partnerName}`}

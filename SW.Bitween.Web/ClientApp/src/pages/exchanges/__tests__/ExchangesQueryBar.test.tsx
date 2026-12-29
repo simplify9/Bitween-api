@@ -1,7 +1,8 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { apiPath, renderApp } from "../../../__tests__/support/renderApp";
+import { server } from "../../../__tests__/support/server";
 
 /**
  * The exchanges page's controls: the status counts, the volume chart, the query bar and its
@@ -406,5 +407,68 @@ describe("turning a filter round, and picking several", () => {
       expect.arrayContaining(["ErrorContains:2:timeout", "PromotedProperty:2:orderNo:1001", "IsRetry:2:true"]),
     );
     expect(await screen.findByRole("button", { name: "How Error matches: does not contain" })).toBeVisible();
+  });
+});
+
+describe("the time menu and the count line", () => {
+  it("says what is wrong with a time it can't use", async () => {
+    const { user } = renderApp("/exchanges?group=flat", { handlers: backend().handlers });
+    await user.click(await screen.findByRole("button", { name: /^Time:/ }));
+    await user.type(screen.getByRole("textbox", { name: "Last..." }), "abc");
+    expect(screen.getByRole("alert")).toHaveTextContent("such as 2h");
+
+    await user.clear(screen.getByRole("textbox", { name: "Last..." }));
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-10-10T12:00" } });
+    fireEvent.change(screen.getByLabelText("To"), { target: { value: "2026-10-10T11:00" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("From is after To.");
+    expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+  });
+
+  it("reads as a sentence, and counts one exchange as one", async () => {
+    const api = backend({ buckets: [{ start: "2026-10-10T12:00:00Z", processing: 0, success: 1, badResponse: 0, failed: 0 }] });
+    renderApp("/exchanges?group=flat&range=1h", { handlers: api.handlers });
+    const chart = await screen.findByRole("region", { name: "Exchange volume over time" });
+    await waitFor(() => expect(chart).toHaveTextContent("1 exchange in the last hour"));
+  });
+});
+
+describe("a list that stops refreshing", () => {
+  it("says it couldn't refresh, rather than that it is live", async () => {
+    const api = backend();
+    const { user } = renderApp("/exchanges?group=flat", { handlers: api.handlers });
+    await screen.findAllByRole("row");
+    server.use(http.get(apiPath("/xchanges"), () => new HttpResponse(null, { status: 503 })));
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByText("Couldn't refresh", {}, { timeout: 12_000 })).toBeVisible();
+  }, 20_000);
+});
+
+describe("Send in", () => {
+  it("asks before a typed document is left behind", async () => {
+    const { user, router } = renderApp("/exchanges/new", { handlers: backend().handlers });
+    await user.type(await screen.findByPlaceholderText(/order/), "abc");
+    await act(() => router.navigate("/exchanges"));
+    expect(await screen.findByRole("dialog", { name: "Leave without saving?" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/exchanges/new");
+  });
+});
+
+describe("a role without the Partners permission", () => {
+  it("can still filter by partner, by name", async () => {
+    const { user } = renderApp("/exchanges?group=flat", {
+      as: { permissions: ["exchanges.view"] },
+      handlers: [
+        http.get(apiPath("/partners"), ({ request }) =>
+          new URL(request.url).searchParams.has("lookup")
+            ? HttpResponse.json({ 7: "Acme" })
+            : HttpResponse.json({ title: "Unauthorized", status: 401 }, { status: 403 }),
+        ),
+        ...backend().handlers.filter((h) => !String(h.info.path).endsWith("/partners")),
+        http.get(apiPath("/documents"), () => HttpResponse.json({})),
+      ],
+    });
+    await user.click(await screen.findByRole("button", { name: /Filter/ }));
+    await user.click(await screen.findByRole("menuitem", { name: /Partner/ }));
+    expect(await screen.findByText("Acme")).toBeVisible();
   });
 });
