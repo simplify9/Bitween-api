@@ -52,7 +52,8 @@ and `-ExecutionPolicy Bypass` lets this one run without changing the server's po
 
 It then:
 
-1. Installs the ASP.NET Core 10 runtime if it's missing.
+1. Checks that it can use the database, then installs the ASP.NET Core 10 runtime if it's missing,
+   without its module for IIS: the websites on the server aren't touched.
 2. Copies Bitween to `C:\Program Files\Bitween` and creates the `Bitween` service, running as
    `NT SERVICE\Bitween`, restarted by Windows if it fails.
 3. Creates `C:\BitweenData` for exchange files and adapter packages, open only to the service and

@@ -94,6 +94,33 @@ public class PasswordAndSecretTests(HttpFixture fixture)
         Assert.False(string.IsNullOrEmpty(await HttpFixture.SignInAsync(anonymous, email, "Chosen-By-Them-2026!")));
     }
 
+    /// <summary>
+    /// A session that still has to change its password reaches the change-password page's own calls
+    /// and nothing else: sending a document in by hand is refused before it gets to its handler.
+    /// </summary>
+    [Fact]
+    public async Task A_session_that_must_change_its_password_cannot_send_a_document_in()
+    {
+        const string password = "Must-Change-2026!";
+        var email = await NewMemberAsync(Email(), password);
+        Assert.Equal(1, await fixture.InDbAsync(db => db.Set<Account>().Where(a => a.Email == email)
+            .ExecuteUpdateAsync(a => a.SetProperty(x => x.MustChangePassword, true))));
+
+        using var member = fixture.Client();
+        member.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", await HttpFixture.SignInAsync(member, email, password));
+
+        // Refused before its handler, with nothing to read: 403 rather than 401, as every refusal
+        // of a signed-in caller is.
+        using var sent = await member.PostAsJsonAsync("/api/xchanges", new { option = 1, subscriberId = 1, data = "{}" });
+        Assert.Equal(System.Net.HttpStatusCode.Forbidden, sent.StatusCode);
+        Assert.Equal("", await sent.Content.ReadAsStringAsync());
+
+        // What the change-password page needs still answers.
+        using var profile = await member.GetAsync("/api/accounts/profile");
+        Assert.True(profile.IsSuccessStatusCode, await profile.Content.ReadAsStringAsync());
+    }
+
     [Fact]
     public async Task Guessing_the_old_password_locks_out_as_sign_in_does()
     {

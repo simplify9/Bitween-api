@@ -10,13 +10,21 @@ has the technical details behind each step.
   administrator account on it.
 - **Internet access**, to download what's missing (the .NET runtime, RabbitMQ, and PostgreSQL when
   there is no database) and to install from the Marketplace.
-- **A database:** SQL Server, PostgreSQL or MySQL on this server, or one on another server with an
-  empty database and a login that owns it. With none, Setup installs PostgreSQL.
+- **A database:** SQL Server, PostgreSQL or MySQL on this server, or one on another server. With
+  none, Setup installs PostgreSQL.
+  - **SQL Server on this server:** run Setup as a Windows user who is a SQL Server administrator
+    (*sysadmin*). Setup then creates the database itself.
+  - **On another server:** create the database there first, as in
+    [A database on another server](#a-database-on-another-server).
 - **A free port** for Bitween's web page. The default is 8080; on a server that runs Norming, 8080
   is taken, so choose another, such as 8081.
 - **The systems the integration talks to.** From this server, open the address of each one in a
   browser (for Sage 300, its Web API address) and check that it answers. If it doesn't, fix the
-  network first: the integration can't work without it.
+  network first: the integration can't work without it. If `https://` doesn't answer, try `http://`,
+  and note which one works: the integration needs the exact address.
+
+People can keep working on the server: Setup doesn't restart it, and doesn't touch IIS or other
+databases.
 
 ## 1. Install Bitween
 
@@ -26,18 +34,41 @@ has the technical details behind each step.
    anyway**.
 2. **This server:** Setup lists what the server has and what it will install. Nothing changes until
    you click **Install**.
-3. **Where Bitween keeps its data:** pick the database. Setup creates a database called `bitween`
-   and a login for it.
+3. **Where Bitween keeps its data:** pick the database. On this server, Setup creates a database
+   called `bitween` and a login for it. **Next** checks that Bitween can use the database, and says
+   what to fix if it can't.
 4. **Settings:**
    - **Administrator:** the first password for `admin@Bitween.systems`. Generate one and copy it.
    - **Port:** the free port you chose.
    - **Data folder:** where exchange files and adapter packages go. Use a permanent disk.
-5. Click **Install** and wait a few minutes.
+5. Click **Install** and wait 5 to 15 minutes; the message queue (RabbitMQ) takes the longest. If
+   Windows asks to let `erl` or `epmd` through the firewall, choose **Cancel**: Bitween uses them on
+   this server only.
 6. **Bitween is running:** the last screen shows the address, the email and the password. Save the
    password now. **Open Bitween** opens the web page.
 
 Setup also installs the **bitween CLI**, the command-line tool, at the same version. It's used to
 install integrations and adapters.
+
+### A database on another server
+
+For SQL Server, someone who manages that server runs this there once, with a strong password of
+their own:
+
+```sql
+CREATE DATABASE bitween;
+GO
+CREATE LOGIN bitween WITH PASSWORD = '<a strong password>';
+GO
+USE bitween;
+CREATE USER bitween FOR LOGIN bitween;
+ALTER ROLE db_owner ADD MEMBER bitween;
+```
+
+That server must allow SQL Server logins, and let this server in on its port (1433). In Setup,
+choose **Use a database on another server** and fill in its address, the database, the login and the
+password. If **Next** says the certificate isn't trusted and both servers are on your own network,
+tick **This server uses a self-signed certificate**.
 
 ## 2. First checks
 
@@ -52,7 +83,10 @@ install integrations and adapters.
    ```
 
    The version is Bitween's. `login` opens the browser: sign in, then confirm **Sign in the CLI**.
-3. **Other people's access:** to open Bitween from other computers, allow its port in the Windows
+3. **Backups:** add the `bitween` database to the server's backups, and keep a copy of
+   `C:\Program Files\Bitween\appsettings.Production.json` somewhere safe: it has the key that the
+   stored passwords are encrypted with.
+4. **Other people's access:** to open Bitween from other computers, allow its port in the Windows
    firewall. Setup doesn't open it.
 
 ## 3. Install the integration

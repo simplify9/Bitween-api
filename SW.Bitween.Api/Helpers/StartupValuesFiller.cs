@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using SW.Bitween.Domain;
+using SW.Bitween.Services.Connections;
 
 namespace SW.Bitween;
 
@@ -74,7 +75,10 @@ public static class StartupValuesFiller
         IReadOnlyDictionary<string, string> sourceValues) =>
         sourceValues == null
             ? properties
-            : properties.Fill(new Dictionary<string, string>(sourceValues), SourceVariableNamePrefix);
+            // A document's own values: whoever wrote the document wrote them, so a connection
+            // reference in one is text, never a token.
+            : properties.Fill(sourceValues.ToDictionary(v => v.Key, v => ConnectionTokens.Literal(v.Value)),
+                SourceVariableNamePrefix);
 
     /// <summary>The paths of every <c>{{source.PATH}}</c> token in <paramref name="values"/>.</summary>
     public static IEnumerable<string> SourcePathsIn(IEnumerable<string> values) =>
@@ -129,6 +133,14 @@ public static class StartupValuesFiller
         
         // Then fill partner templates using AdapterProperties
         var adapterProperties = partner?.AdapterProperties ?? new Dictionary<string, string>();
+
+        // A property the partner's people may change from the portal is theirs to write: a
+        // connection reference in one is text, never a token. One only our team sets may still
+        // name a connection, as a partner with a connection of its own does.
+        if (partner != null && PartnerPortalAccess.EditableKeys(partner) is { Count: > 0 } editable)
+            adapterProperties = adapterProperties.ToDictionary(p => p.Key,
+                p => editable.Contains(p.Key) ? ConnectionTokens.Literal(p.Value) : p.Value);
+
         var result = afterGlobals.Fill(adapterProperties, Partner.TemplateVariableNamePrefix);
 
         return result;
@@ -181,6 +193,18 @@ public static class StartupValuesFiller
         });
     }
      
+    /// <summary>
+    /// <paramref name="value"/> as it reads inside a JSON string: quotes, backslashes and control
+    /// characters escaped, without the quotes around it.
+    /// </summary>
+    internal static string JsonEscaped(string value) => Newtonsoft.Json.JsonConvert.ToString(value)[1..^1];
+
+    /// <remarks>
+    /// A native mapper's rules are JSON, read after they are filled. A value put in as it is could
+    /// close the string it sits in and add rules of its own - and a partner's person can change some
+    /// partner properties from the portal, so they could have read global values and properties
+    /// hidden from them that way. Into the rules a value goes escaped, and stays the text it is.
+    /// </remarks>
     private static Dictionary<string, string> FillTemplates(
         IDictionary<string, string> inputTemplated,
         string prefix,
@@ -191,6 +215,7 @@ public static class StartupValuesFiller
         foreach (var kvp in inputTemplated)
         {
             var value = kvp.Value;
+            var intoJson = string.Equals(kvp.Key, PartnerMappingRules.RulesKey, StringComparison.OrdinalIgnoreCase);
             
             if (value != null && value.Contains(prefix, StringComparison.OrdinalIgnoreCase))
             {
@@ -211,6 +236,7 @@ public static class StartupValuesFiller
                     
                     if (resolvedValue != null)
                     {
+                        if (intoJson) resolvedValue = JsonEscaped(resolvedValue);
                         var fullToken = current.Substring(start, end - start + 2);
                         sb.Replace(fullToken, resolvedValue, start, fullToken.Length);
                         searchFrom = start + resolvedValue.Length;
