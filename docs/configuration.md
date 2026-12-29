@@ -90,6 +90,8 @@ applications the same `Token` values. Until they match, `Bus:OnInvalidUserToken`
 | `Version` | | Leave it unset. A Bitween's release, as `10.0.93`, is stamped on its build by CI, so every image knows it wherever it runs: **Settings, About** shows it, with the commit as the build (`10.0.93+<commit>`), and an adapter's or connector's "needs Bitween X or later" is checked against it. A build CI didn't stamp, as a local one, is `10.0.0`. Set this only to override the stamped version. |
 | `AdapterPath` | `adapters` | Storage key prefix for custom adapter packages. |
 | `AdapterCachePath` | `adapters` in the install folder; `%ProgramData%\Bitween\adapters` under a Windows service | The local folder custom adapter packages are unpacked into and run from. A relative path is taken from the install folder. Bitween won't start if it can't write it. |
+| `AdapterEnvironment` | `Inherit` | What a custom adapter's process is given of the server's environment. `Minimal` passes only what a process needs to run (path, home and temp folders, locale, certificate and proxy variables, `DOTNET_*`), so the server's connection strings, token key and storage credentials stay out of adapters. `Inherit` passes everything, and the server says so in its log at every start. Before switching to `Minimal`, check what your adapters read: one that takes cloud credentials from the pod's identity needs those names in `AdapterEnvironmentAllow`. |
+| `AdapterEnvironmentAllow` | empty | More variables to pass under `Minimal`, by name; a name ending in `*` passes a family. Set as `Bitween__AdapterEnvironmentAllow__0` and so on, for example `AWS_*`. |
 | `ServerlessCommandTimeout` | `300` | Seconds a custom adapter may run. |
 | `NativeAdapterTimeout` | `900` | Seconds one call to a built-in adapter may take. Past it the exchange fails as a timeout, which a retry policy can retry, and the adapter's connection is closed. Without it, a server that accepts a connection and never answers held its place in the processing queue for good. The call can't be stopped, only left, so it may still finish: a retry can deliver twice what a hung partner did receive. `0` for no limit. |
 | `CircuitBreakerFailures` | `5` | Failures in a row (timeouts, refused or dropped connections, 429, any 5xx but 501) after which the built-in HTTP, SMTP, SFTP and FTP handlers stop calling that destination for a while and fail its deliveries at once, as a 503. Counted per destination (scheme, host and port) and per replica. `0` switches it off. See [Adapters](adapters.md#when-a-destination-keeps-failing). |
@@ -196,6 +198,8 @@ Settings are stored in the `Settings` table and edited on the Settings page.
 | `Bitween.OidcClientSecret` | Single sign-on (OpenID Connect) | Yes, secret | empty |
 | `Bitween.RebexLicenseKey` | Adapters | Yes, secret | empty |
 | `Bitween.AdapterPath` | Adapters | Read-only | `adapters` |
+| `Bitween.AdapterEnvironment` | Adapters | Read-only | `Inherit` |
+| `Bitween.AdapterEnvironmentAllow` | Adapters | Read-only | empty |
 | `Bitween.ServerlessCommandTimeout` | Adapters | Read-only | `300` |
 | `Bitween.NativeAdapterTimeout` | Adapters | Read-only | `900` |
 | `Bitween.CircuitBreakerFailures`, `CircuitBreakerWindowSeconds`, `CircuitBreakerOpenSeconds` | Adapters | Read-only | `5`, `60`, `60` |

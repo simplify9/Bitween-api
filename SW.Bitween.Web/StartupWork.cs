@@ -54,6 +54,7 @@ namespace SW.Bitween.Web
             if (host.CanReadStoredSecrets())
                 host.SecureSystemPartnerKey().HashStoredPartnerKeys().MoveRetryAlertsToChannels();
             host.ApplyStoredSettings().CheckBusEnvironment().CheckStorage();
+            host.WarnOfInheritedAdapterEnvironment();
 
             RefuseIfProblems();
             host.FindLegacyEventQueues();

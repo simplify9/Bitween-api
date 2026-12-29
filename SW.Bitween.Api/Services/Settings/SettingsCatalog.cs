@@ -300,6 +300,14 @@ public static class SettingsCatalog
             "The folder on this server custom adapter packages are unpacked into and run from. Under a Windows service it defaults to %ProgramData%\\Bitween\\adapters.",
             SettingKind.String, t => t.Bitween.AdapterCachePath),
 
+        View("Bitween.AdapterEnvironment", "Adapters", "Adapter environment",
+            "What a custom adapter's process is given of this server's environment: Minimal, only what a process needs to run, or Inherit, all of it, the server's own credentials included.",
+            SettingKind.String, t => t.Bitween.AdapterEnvironment),
+
+        View("Bitween.AdapterEnvironmentAllow", "Adapters", "Adapter environment, also passed",
+            "Environment variables custom adapters are given on top of the minimal set, by name.",
+            SettingKind.String, t => string.Join(", ", t.Bitween.AdapterEnvironmentAllow ?? [])),
+
         View("Bitween.ServerlessCommandTimeout", "Adapters", "Custom adapter timeout (seconds)",
             "How long a custom adapter may run before the serverless runner gives up on it.",
             SettingKind.Number, t => t.Bitween.ServerlessCommandTimeout.ToString(CultureInfo.InvariantCulture)),

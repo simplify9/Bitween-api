@@ -276,6 +276,12 @@ public sealed class BitweenFixture : IAsyncLifetime
                     // 'EntryAssembly'", which points nowhere near a test run.
                     services.AddLocalTestsCloudFiles(o => o.BucketName = "bitween-integration-tests");
 
+                    // Adapters here run without the host's environment, the way a server with
+                    // Bitween:AdapterEnvironment set to Minimal runs them, so one of Bitween's own
+                    // adapters that starts to depend on a host variable fails in this suite first.
+                    services.AddAdapterRuntimes(runtimes => SW.Bitween.Services.AdapterIsolation.Apply(
+                        new SW.Bitween.BitweenOptions { AdapterEnvironment = SW.Bitween.Services.AdapterIsolation.Minimal }, runtimes));
+
                     // Real serverless service pointing to local adapter extraction path
                     services.AddServerless(opts =>
                     {
