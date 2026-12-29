@@ -15,10 +15,11 @@ We welcome contributions from the community! This guide explains how to contribu
 
 ### Prerequisites
 
-- .NET 8.0 SDK or later
+- .NET 10 SDK
+- Node 22 and Yarn 1 for the admin UI, and Python 3.12 or later for some tests; see [Development](docs/development.md#prerequisites) for the exact versions
 - Git
 - IDE/Editor (Visual Studio, VS Code, or JetBrains Rider)
-- Docker (optional, for integration testing)
+- Docker, for local dependencies and every test suite but the unit tests
 - Database (PostgreSQL, MySQL, or SQL Server)
 
 ### Fork and Clone
@@ -27,14 +28,14 @@ We welcome contributions from the community! This guide explains how to contribu
 2. Clone your fork locally:
 
 ```bash
-git clone https://github.com/YOUR-USERNAME/bitween.git
-cd bitween
+git clone https://github.com/YOUR-USERNAME/Bitween-api.git
+cd Bitween-api
 ```
 
 3. Add the upstream remote:
 
 ```bash
-git remote add upstream https://github.com/simplify9/bitween.git
+git remote add upstream https://github.com/simplify9/Bitween-api.git
 ```
 
 ### Build and Test
@@ -46,12 +47,14 @@ dotnet restore
 # Build the solution
 dotnet build
 
-# Run tests
-dotnet test
+# Run the unit tests. They need nothing else.
+dotnet test SW.Bitween.UnitTests
 
-# Run the application
+# Run the application, once PostgreSQL, RabbitMQ and the settings from the quick start are in place
 dotnet run --project SW.Bitween.Web
 ```
+
+The settings are in the README's [quick start](README.md#quick-start). More on running and testing is in [Development](docs/development.md).
 
 ### NuGet Packages
 
@@ -88,9 +91,14 @@ public async Task<XchangeResult> ProcessXchange(Xchange xchange)
 
 - `SW.Bitween.Web/` - Main web application
 - `SW.Bitween.Api/` - Core business logic and domain models
-- `SW.Bitween.Sdk/` - Client SDK and shared models
+- `SW.Bitween.Web/ClientApp/` - The admin UI (React)
+- `SW.Bitween.NativeAdapters/` - Built-in adapters
+- `SW.Bitween.Adapters*/` - The adapter contract, and the broker and database adapters
+- `SW.Bitween.Sdk/` - Shared models
+- `SW.Bitween.Client/`, `sdk/` - Client libraries and adapter SDKs
+- `SW.Bitween.Cli/` - The `bitween` command line
 - `SW.Bitween.{Database}/` - Database-specific implementations
-- `SW.Bitween.UnitTests/` - Unit tests
+- `SW.Bitween.UnitTests/`, `IntegrationTests/`, `HttpTests/`, `TransportTests/` (each prefixed `SW.Bitween.`) - Tests
 - `docs/` - Documentation
 
 ### Commit Messages
@@ -151,8 +159,8 @@ If applicable, add screenshots to help explain your problem.
 
 **Environment:**
 - OS: [e.g. Windows 10, Ubuntu 20.04]
-- .NET Version: [e.g. 8.0]
-- Bitween Version: [e.g. v1.0.0]
+- .NET Version: [e.g. 10.0]
+- Bitween Version: [shown under Settings, About]
 - Database: [e.g. PostgreSQL 15]
 
 **Additional context**
@@ -187,7 +195,7 @@ Add any other context or screenshots about the feature request here.
 
 ### Before Submitting
 
-1. Create a feature branch from `main`
+1. Create a feature branch from `releases/r10.0-develop`, and open the pull request into that branch. `releases/r10.0`, the default branch, is what is released
 2. Make your changes
 3. Add tests for new functionality
 4. Update documentation if needed
@@ -198,7 +206,8 @@ Add any other context or screenshots about the feature request here.
 
 1. **Create a Branch**
    ```bash
-   git checkout -b feature/your-feature-name
+   git fetch upstream
+   git checkout -b feature/your-feature-name upstream/releases/r10.0-develop
    ```
 
 2. **Make Changes**
@@ -208,7 +217,7 @@ Add any other context or screenshots about the feature request here.
 
 3. **Test Your Changes**
    ```bash
-   dotnet test
+   dotnet test SW.Bitween.UnitTests
    dotnet run --project SW.Bitween.Web
    ```
 
@@ -224,10 +233,12 @@ Add any other context or screenshots about the feature request here.
    ```
 
 6. **Create Pull Request**
-   - Go to GitHub and create a pull request
-   - Use the pull request template
+   - Go to GitHub and create a pull request into `releases/r10.0-develop`
+   - Use the template below
    - Provide a clear description
    - Link related issues
+
+A pull request into a release branch builds the solution and runs the unit tests and the HTTP tests, plus one set of unit tests on Windows; a change to the UI runs its type check and Vitest tests. A change that only touches `docs/` or Markdown files skips the .NET checks.
 
 ### Pull Request Template
 
@@ -264,14 +275,14 @@ Fixes #(issue number)
 ### Running Tests
 
 ```bash
-# Run all tests
-dotnet test
-
-# Run specific test project
+# Unit tests: no Docker or database needed
 dotnet test SW.Bitween.UnitTests
 
-# Run tests with coverage
-dotnet test --collect:"XPlat Code Coverage"
+# One class of them
+dotnet test SW.Bitween.UnitTests --filter MigrationDriftTests
+
+# Every .NET test project. Needs Docker, python3 and node, and downloads large images.
+dotnet test
 
 # Frontend, from SW.Bitween.Web/ClientApp
 yarn test        # unit + component tests, no backend needed
@@ -280,12 +291,13 @@ yarn test:e2e    # end-to-end, against a running backend; tools/e2e.sh starts on
 
 ### Where a New Test Goes
 
-Four layers, fastest first. Put a test in the lowest layer that can see the bug it guards against.
+Five layers, fastest first. (`SW.Bitween.TransportTests` also runs the built-in file transfer adapters against real servers in Docker.) Put a test in the lowest layer that can see the bug it guards against.
 
 | Layer | Where | Use it for |
 |---|---|---|
 | Unit | `SW.Bitween.UnitTests` (MSTest); `ClientApp/src/**/__tests__/*.test.ts` (vitest) | Logic with no database, bus or screen: the mapping engine, transforms, schedules, parsing, the editor's reducer. |
 | Integration | `SW.Bitween.IntegrationTests` (xUnit, real Postgres and RabbitMQ in Docker) | Anything that crosses into the database, the bus, or a permission guard. |
+| HTTP | `SW.Bitween.HttpTests` (xUnit, the whole application over HTTP, in Docker) | Endpoints, permissions, the client library and the CLI as a caller sees them. |
 | Component | `ClientApp/src/**/__tests__/*.test.tsx` (vitest in jsdom, against a mock network - see `src/__tests__/support`) | What one page shows and does: which controls appear, what a click sends, how an error reads. |
 | End-to-end | `ClientApp/e2e` (Playwright, against the running backend) | A whole user journey through the real app, and what only a real browser can check: layout widths, drag and drop, two tabs. |
 
@@ -293,49 +305,11 @@ An end-to-end test that asserts what the engine returns, or what one page render
 
 ### Writing Tests
 
-#### Unit Tests
+Copy the shape of a test that is already there:
 
-```csharp
-[TestClass]
-public class XchangeServiceTests
-{
-    [TestMethod]
-    public async Task ProcessXchange_ValidInput_ReturnsSuccess()
-    {
-        // Arrange
-        var service = new XchangeService(mockRepo, mockLogger);
-        var xchange = new Xchange { /* test data */ };
-
-        // Act
-        var result = await service.ProcessXchange(xchange);
-
-        // Assert
-        Assert.IsTrue(result.Success);
-    }
-}
-```
-
-#### Integration Tests
-
-```csharp
-[TestClass]
-public class ApiIntegrationTests
-{
-    [TestMethod]
-    public async Task PostXchange_ValidData_ReturnsCreated()
-    {
-        // Arrange
-        using var factory = new WebApplicationFactory<Program>();
-        using var client = factory.CreateClient();
-
-        // Act
-        var response = await client.PostAsJsonAsync("/api/xchanges", testData);
-
-        // Assert
-        Assert.AreEqual(HttpStatusCode.Created, response.StatusCode);
-    }
-}
-```
+- Unit (MSTest): `SW.Bitween.UnitTests/AdapterContractTests.cs`
+- Integration (xUnit): `SW.Bitween.IntegrationTests/Tests/RetryJobTests.cs`
+- HTTP (xUnit): `SW.Bitween.HttpTests/BitweenCliTests.cs`
 
 ### Test Guidelines
 
@@ -350,7 +324,7 @@ public class ApiIntegrationTests
 ### Types of Documentation
 
 1. **API Documentation**: Inline XML comments
-2. **User Guides**: Markdown files in `docs/`
+2. **User Guides**: Markdown files in `docs/`. These and `README.md`, as on `releases/r10.0`, are what www.bitween.io/docs shows
 3. **Code Comments**: For complex logic
 4. **Examples**: Sample implementations
 
@@ -370,8 +344,6 @@ touch docs/new-feature.md
 # Update existing documentation
 vim docs/existing-file.md
 
-# Test documentation locally
-# (if using a static site generator)
 ```
 
 ## 🏗️ Architecture Decisions
@@ -422,7 +394,6 @@ Consider these questions:
 Contributors will be recognized in:
 
 - Release notes
-- Contributors section in README
 - GitHub contributors page
 - Project website (if applicable)
 
@@ -430,8 +401,7 @@ Contributors will be recognized in:
 
 If you need help with contributing:
 
-- 💬 **Discussions**: Use GitHub Discussions for questions
-- 🐛 **Issues**: Create an issue for bugs or feature requests
+- 🐛 **Issues**: Create an issue for questions, bugs or feature requests
 - 📧 **Email**: Contact maintainers directly for sensitive issues
 
 ## 📜 Code of Conduct

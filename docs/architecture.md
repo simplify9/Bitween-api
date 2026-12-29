@@ -9,7 +9,7 @@ Bitween runs as a single ASP.NET Core process built from `SW.Bitween.Web`. Every
 | Serves the admin UI | Static files from `wwwroot`, falling back to `index.html` for client-side routes |
 | Serves the REST API under `/api` | Handler classes in `SW.Bitween.Api/Resources`, exposed by the SimplyWorks CqApi library |
 | Serves partner gateways | `GatewayController`, at `/api/gateway/{urlName}/sync` and `/async` |
-| Serves Swagger UI and health | `/swagger`, with the spec at `/api/swagger.json`, and `/health` |
+| Serves health, and Swagger UI when `Bitween:ExposeApiDocs` is on | `/health`; `/swagger`, with the spec at `/api/swagger.json`, off by default |
 | Consumes RabbitMQ | Exchange processing, result notifications, bus front doors and alerts |
 | Runs scheduled jobs | Quartz, with its job store in Bitween's own database |
 | Holds data source connections | Resident adapters under a supervisor, on nodes with `Bitween:BusProvidersEnabled` |
@@ -46,12 +46,13 @@ flowchart TB
 | Project | Role | References |
 |---|---|---|
 | `SW.Bitween.Web` | Host, startup wiring, authentication, headers, admin UI | Api, PgSql, MySql, MsSql, NativeAdapters |
-| `SW.Bitween.Api` | Domain, `BitweenDbContext`, API handlers, pipeline, jobs, settings, the adapter editor's server side | NativeAdapters, Sdk, Adapters.Tooling |
+| `SW.Bitween.Api` | Domain, `BitweenDbContext`, API handlers, pipeline, jobs, settings, the adapter editor's server side | NativeAdapters, Sdk, Adapters.Tooling, Configuration |
 | `SW.Bitween.NativeAdapters` | Built-in adapters and the rules-based mapper | none |
 | `SW.Bitween.Sdk` | Request and response models, JSON converters, retry policy evaluator | none |
 | `SW.Bitween.Adapters` | The Bitween adapter contract: its JSON in `Contract/` and its .NET form (`IBitweenHandler`, `IBitweenMapper`, `IBitweenValidator`, `IBitweenReceiver`, `ExchangeFile`, `ValidationResult`). Targets netstandard2.0 with no dependencies; published to NuGet as `SimplyWorks.Bitween.Adapters` | none |
 | `SW.Bitween.Adapters.Tooling` | Bitween's adapters on SW-Serverless's tooling (`SimplyWorks.Serverless.Tooling`): the contract, the templates for the four kinds, and the Python and Node packages to vendor into builds, embedded from `SW.Bitween.Adapters/Contract` and `sdk/` | none |
-| `SW.Bitween.Cli` | The `bitween` command. See [The bitween CLI](cli.md) | Adapters.Tooling |
+| `SW.Bitween.Cli` | The `bitween` command. See [The bitween CLI](cli.md) | Adapters.Tooling, Configuration |
+| `SW.Bitween.Configuration` | Configuration files and kits: reading, planning and applying them through the REST API. Used by the CLI, and by Bitween to install a kit | Adapters.Tooling |
 | `SW.Bitween.Client` | The client SDK for .NET: exchanges from a client's own program, as a service account. Published to NuGet as `SimplyWorks.Bitween.Client`. See [Client SDK](client-sdk.md) | Sdk |
 | `SW.Bitween.PgSql`, `MySql`, `MsSql` | Provider contexts, migrations, design-time factories | Api |
 | `SW.Bitween.Adapters.Bus.RabbitMq`, `Bus.Sqs` | Resident broker adapters | none |
@@ -88,15 +89,19 @@ Bitween keeps configuration and runtime records in one relational database, thro
 - **Migrations** run automatically at startup, before the host starts serving.
 - **Quartz tables** live in the same database.
 - **Audit.** Saving a configuration entity writes audit rows in the same transaction. So does saving an adapter draft, a version published, promoted or withdrawn from Bitween, and each read of an adapter's source. Runtime rows such as exchanges are not audited. The synchronous `SaveChanges` throws, so no save can skip the audit.
-- **Domain events** are published to RabbitMQ after the transaction commits.
+- **Domain events** are written to the outbox table in the same transaction and published to RabbitMQ after it commits. Each replica publishes, every 5 seconds, what that missed, for example while the broker was down.
+
+The tables, by their PostgreSQL names; the other providers name them in PascalCase.
 
 | Area | Tables |
 |---|---|
-| Configuration | Documents, Partners, PartnerApiCredentials, Subscriptions, SubscriptionSchedules, SubscriptionCategories, WorkGroups, GlobalAdapterValuesSets, ApiGateways, ApiGatewayPartners, BusGateways, BusGatewayRoutes, RetryPolicies, RetryAlertOverrides, NotificationChannels, Notifiers, Settings, DataSources, DataSourceStatements |
-| Runtime | Xchanges, XchangeResults, XchangePromotedProperties, XchangeAggregations, XchangeNotifications, OnHoldXchanges, DelayedRetries, RetryGroupUsages, ReceiveAttempts, InboundMessages, AdapterStates, ClusterLeases, ClusterNodes |
-| Adapters | AdapterDrafts, AdapterReleases, AdapterSourceAccesses |
-| Identity | Accounts, Roles, AccountRoles, RefreshTokens |
-| Audit | AuditEntries |
+| Configuration | document, partner, partner_api_credential, partner_mapping, subscription, subscription_schedule, subscription_category, work_group, global_adapter_values_set, connections, api_gateway, api_gateway_caller, bus_gateway, scheduled_job, scheduled_job_schedule, route, route_caller, retry_policy, retry_alert_override, notification_channel, notifier, settings, data_source, data_source_statement |
+| History and approvals | subscription_revision, entry_point_revision, partner_mapping_change, partner_property_change |
+| Runtime | xchange, xchange_result, xchange_promoted_properties, xchange_aggregation, xchange_notification, xchange_retry_claim, on_hold_xchange, arrival, duplicate_arrival, idempotency_key, delayed_retry, retry_group_usage, receive_attempt, inbound_message, outbox_message, background_request, api_key_use, adapter_state, running_result, cluster_lease, cluster_node |
+| Metrics | exchange_stats, adapter_stats, error_stats, queue_snapshot, job_executions |
+| Adapters | adapter_draft, adapter_release, adapter_source_access |
+| Identity | accounts, roles, account_roles, account_links, account_partner_access, refresh_tokens, service_tokens, sign_in_code_uses |
+| Audit | audit_entries, operator_action |
 
 ## Messaging
 
@@ -109,7 +114,10 @@ RabbitMQ carries all asynchronous work. Queue names are lower-cased and built fr
 | Front door | `BusService` | Each bus-enabled information type's message type name | Documents from other systems |
 | Control | `XchangeService` | `SubscriptionUnpausedEvent` | Releasing on-hold exchanges |
 | Control | `RetryAlertService` | `RetryBudgetExhaustedEvent` | Budget alerts |
+| Control | `AutoPauseAlertService` | `SubscriptionAutoPausedEvent` | Alerts for a subscription paused after repeated failures |
 | Legacy | `XchangeService` | `ApiXchangeCreatedEvent` and four similar names | Only while their queues, left by a version before work groups, still hold something. Bitween looks for them at each start and removes them once empty |
+
+Besides these queues, broadcasts that every instance receives carry cache revokes, ready results for waiting sync calls, adapter changes and background request updates.
 
 Creating a work group or a bus-enabled information type asks every instance to refresh its consumers, so new queues are picked up without a restart. Queues left behind by deleted or renamed lanes appear on the Queue health page.
 
@@ -145,7 +153,7 @@ Every other key Bitween writes, the storage calls each feature makes, and what B
 
 ## Caching
 
-Information types, active subscriptions, notification channels, legacy notifiers, work groups, global value sets and bus gateway routes are cached in memory for 10 minutes. Every change made through the API broadcasts a revoke over the bus, and each instance then drops its cache and reloads settings. If the broadcast fails, the change is still saved, but other instances can serve old values until their cache expires.
+Information types, active subscriptions, notification channels, legacy notifiers, work groups, global value sets, partners, partner mappings, and API and bus gateway routes are cached in memory for 10 minutes. Every change made through the API broadcasts a revoke over the bus, and each instance then drops its cache and reloads settings. If the broadcast fails, the change is still saved, but other instances can serve old values until their cache expires.
 
 Inactive subscriptions are not cached, so no entry point can start them.
 
@@ -154,6 +162,6 @@ Inactive subscriptions are not cached, so no entry point can start them.
 Replicas share the database and RabbitMQ. Exchange processing scales out by adding replicas and tuning prefetch and parallel exchanges per work group. These points need care.
 
 - Quartz runs clustered on every database provider: each replica gets its own scheduler instance id, and a fire is claimed through row locks in the Quartz tables, so each fire runs on one replica only. Which replica runs a job is up to Quartz, and one replica often runs them all. If it stops, another picks the jobs up within about 30 seconds, Quartz's idle wait; a replica that dies without stopping misses its 10-second check-ins, and about 20 seconds later the others release what it had claimed. Retry, retention, cleanup, pruning and queue snapshot jobs each have one schedule, run one at a time across the cluster, and need nothing more.
-- Each schedule of a receiver or aggregation, and each **Receive now** or **Aggregate now**, is a separate Quartz job, so two runs of one subscription can overlap, on one replica or two. Both claim the subscription's database running flag first, and the second one skips.
+- Each schedule of a scheduled job or aggregation, and each **Receive now** or **Aggregate now**, is a separate Quartz job, so two runs of one can overlap, on one replica or two. Both first claim a running flag in the database, the job's or the aggregation subscription's, and the second one skips.
 - Settings and cache changes reach other replicas only through the bus broadcast.
 - Data source adapters run only on replicas with `Bitween:BusProvidersEnabled`. A delivery through a data source fails on a replica without it.

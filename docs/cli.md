@@ -73,7 +73,7 @@ marked `CLI`; signing in with `--email` or a service account's token isn't marke
 ### As a service account
 
 A job with no one to sign in, such as a pipeline or a Kubernetes CronJob, signs in as a **service account**
-instead (Team > Service accounts in Bitween). Issue the account a token there, then give the job:
+instead (Administration > Service accounts in Bitween). Issue the account a token there, then give the job:
 
 ```sh
 export BITWEEN_URL=https://bitween.example.com
@@ -205,12 +205,12 @@ adapters:
 | `subscriptionCategories` | `code` | |
 | `workGroups` | `name` | |
 | `informationTypes` | `name` | `format`, `promotedProperties` as a mapping |
-| `partners` | `name` | `properties`, `secretProperties`, `loginIdentity`, `keys` as name: value |
-| `globalValues` | `id` | `values` as a mapping |
+| `partners` | `name` | `properties`, `secretProperties`, `loginIdentity`, `syncAnswers`, `keys` as name: value |
+| `globalValues` | `id` | `name` (the id when left out), `values` as a mapping, `secretProperties` |
 | `connections` | `name` | `grant`, `authorizeUrl`, `tokenUrl`, `clientId`, `clientSecret`, `scopes`, `authorizeParameters`, `tokenAuth`, `username`, `password`; see [Connections](adapters.md#connections). An approve-once (`AuthorizationCode`) connection still has to be authorized in Bitween after apply makes it; plan says so. |
 | `notificationChannels` | `name` | `handler`, `properties` |
 | `retryPolicies` | `name` | `alertChannel`; `groups` as Bitween writes them, each with its own `alertChannel`; groups keep their ids by name |
-| `dataSources` | `name` | `adapter`, `kind`, `properties` |
+| `dataSources` | `name` | `adapter`, `kind`, `placement`, `properties`, `secretProperties` |
 | `dataSourceStatements` | `dataSource` and `name` | `sql`, `workGroup` |
 | `adapters` | the package | `package:` a zip, published unless that version already is; or `install:` a connector's id with `version:`, installed from the [marketplace](adapters.md#installing-from-the-marketplace) unless this Bitween has that version. `current: true` makes it the one that runs. |
 | `subscriptions` | `name` | `type`, `informationType`, `partner`, `receiver`/`validator`/`mapper`/`handler` blocks, `paused`, `expectTraffic` compared whole (a member left out is unset), `notifications` compared whole (a tick left out is off), `then` compared whole: each step `{ subscription, name, passOn: original, partner, matchExpression }`, all but `subscription` optional. A single plain step (it passes on the reply, with no condition and no partner) is written as `responseSubscription`; any other step is written under `then`. A file can name a plain step either way, not both. |
@@ -218,6 +218,8 @@ adapters:
 | `busGateways` | `name` | `routes`, each `{ name, subscription, partner, matchExpression }`. A route without `name` keeps the name it has. |
 | `notifiers` | `name` | legacy, kept for those still in use: `handler`, `properties`, `subscriptions` |
 
+- **Scheduled jobs** have no section of their own: a job is written only as its `Receiving` subscription, with `receiver`
+  and `schedules`. A job's further routes and its entry checks aren't exported.
 - **Names, not ids.** Items refer to each other by name, so one file works on any Bitween. A name Bitween has
   twice can't be referred to; plan says which.
 - **Only what the file says.** A field left out is left as it is. A mapping that replaces everything, such as

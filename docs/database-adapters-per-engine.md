@@ -19,6 +19,9 @@ The terse settings tables live in
 
 ## The parts that are the same everywhere
 
+**Before any of this**, the node needs `Bitween:BusProvidersEnabled` and the engine's adapter
+package ([Data sources](data-sources.md)).
+
 **A data source is a connection, held open.** The adapter is a long-lived process with an ADO.NET
 pool inside it, so a connect, a TLS handshake and an authentication round trip are paid once rather
 than per message. That is the whole reason it exists, and it is why the pool settings matter more
@@ -32,7 +35,8 @@ into them before the adapter sees them, so SQL in a subscription's properties wo
 ordinary partner data.
 
 **A statement is checked when you save it.** The engine parses and plans it - never runs it - so a
-typo is refused while you are still looking at the form. If the connection is not running at that
+typo is refused while you are still looking at the form. Oracle is the exception to "never runs
+it": parsing a DDL statement executes it. If the connection is not running at that
 moment the save says *"Saved, but not checked"* rather than pretending.
 
 **Only the engine's own answers are reported.** The capability list (`Describe`) is what *this*
@@ -227,9 +231,8 @@ worked for years starts failing the moment something is upgraded.
   it means an attacker between you and the server could present their own. Installing the
   certificate properly is better; this is the pragmatic answer.
 
-**A named instance is addressed through `Host`, not `Port`.** Write `SERVER\SQLEXPRESS` and leave
-the port alone - a named instance is resolved by the SQL Server Browser service, and supplying both
-is an error the driver reports obscurely.
+**A named instance is addressed through `Host`, not `Port`.** Write `SERVER\SQLEXPRESS`: a named
+instance is resolved by the SQL Server Browser service, and `Port` is then ignored.
 
 ### What the defaults do
 
@@ -352,7 +355,7 @@ folder holding `cwallet.sso`) for mTLS or cloud wallets.
 | `Port` | 1521 | |
 | `Schema` | the login's own | Only the schema browser's default today. It does not set `CURRENT_SCHEMA`, so qualify names in statements. |
 | `BindByName` | `true` | **Never turn this off.** With it off ODP.NET binds by *position*, so a statement using `:id` twice - or one whose parameters arrive in a different order than they appear - silently binds the wrong values. Silently. |
-| `FetchSize` | 100 | Sets the driver's fetch size for the whole adapter process. The adapter multiplies the value by 1024 before applying it. |
+| `FetchSize` | 100 | The driver's fetch buffer in KB, not a row count. It applies to the whole adapter process. |
 | `AsSysDba` | `false` | Almost never right for an integration login. |
 
 ### Writing a statement
@@ -393,7 +396,9 @@ gathered** (`DBMS_STATS.GATHER_TABLE_STATS`). Null means unknown, not empty.
 ### Procedures and functions
 
 **A procedure returns rows through an explicit `SYS_REFCURSOR` out parameter** - this is Oracle's
-answer to "a procedure that returns a result set", and the adapter binds and reads it for you:
+answer to "a procedure that returns a result set". The adapter reads it only when the call declares
+it as an `outParameters` entry with `direction: RefCursor`, which a subscription's delivery cannot
+do. For rows in a delivery, use a `select`, for example over a pipelined function:
 
 ```sql
 create or replace procedure orders_for_customer(p_code in varchar2, p_rows out sys_refcursor)

@@ -8,10 +8,10 @@ Bitween supports four ways to sign in.
 
 `POST /api/accounts/login` with `{ "Username": "...", "Password": "..." }`.
 
-- Five wrong passwords from one address lock that address out of the account for 15 minutes, and 20 from anywhere lock the account itself for 15 minutes. An administrator can unlock it early.
+- Five wrong passwords from one address lock that address out of the account for 15 minutes, and 20 from anywhere lock the account itself for 15 minutes. Both end by themselves. An administrator can lift the account's lock early with **Unlock** on the member's page under Members, which also clears the address locks on the replica that serves it (`POST /api/accounts/{id}/unlock`). A lock on one address alone doesn't show on that page.
 - Disabled accounts cannot sign in.
 - Changing your own password checks the old one, and that check is limited as sign-in is: five wrong ones from one address lock the change out for 15 minutes, so a session left open can't be used to guess the password.
-- Passwords need at least 8 characters, including an upper-case letter, a lower-case letter, a digit and a symbol. When an administrator sets someone else's password, only the 8-character minimum applies.
+- Passwords need at least 8 characters, including an upper-case letter, a lower-case letter, a digit and a symbol. A password given when adding a member follows the same rules; when an administrator sets a new password for an existing member, only the 8-character minimum applies.
 - Passwords are hashed with PBKDF2-HMAC-SHA256, 210,000 iterations and a random salt, and compared in constant time. Hashes stored before September 2026 use PBKDF2-SHA1 with 10,000 iterations. They still verify, and each is replaced with the current hash the next time that person signs in with their password.
 - With a mail server and a public address, the sign-in page offers **Forgot password?**: see [Invites and password resets](#invites-and-password-resets). Without them, an administrator sets a new password instead.
 
@@ -51,6 +51,10 @@ The sign-in page offers any OpenID Connect provider, such as Keycloak, Okta, Ent
 
 Register `https://<bitween host>/oidc-callback` as the redirect URI at the provider, or set **Redirect URI** when the public address isn't the one requests arrive on. The scopes asked are `openid email profile` unless **Scopes** says otherwise. Accounts are never created automatically.
 
+### Service accounts
+
+A program signs in as a service account (**Administration › Service accounts**) with one of its `bwt_` tokens: `POST /api/accounts/servicetoken` with `{ "token": "bwt_..." }` returns a session like a member's, without a refresh token. It holds one role, like a person. A token lasts 90 days unless issued for another length, up to 365; an account can have two active at once, so one can be replaced without an outage. It is shown only when issued, and only its hash is stored. Revoke a token you no longer use, and disable the account to stop the program at once. Wrong tokens count against the address they come from, as wrong passwords do.
+
 ### Break-glass login (removed)
 
 `POST /api/login` signed in against `Bitween:AdminCredentials` and returned a token with every
@@ -80,7 +84,7 @@ A permission is written `area.action`. Every account, person or service account,
 | Group | Area | Actions |
 |---|---|---|
 | Operate | `exchanges` | view, operate |
-| Operate | `monitoring` | view |
+| Operate | `monitoring` | view, operate |
 | Operate | `dashboard` | view |
 | Subscriptions | `subscriptions` | view, create, edit, delete, operate |
 | Subscriptions | `partners` | view, create, edit, delete |
@@ -95,6 +99,7 @@ A permission is written `area.action`. Every account, person or service account,
 | Configuration | `workgroups` | view, create, edit, delete |
 | Configuration | `retry-policies` | view, create, edit, delete |
 | Administration | `users` | view, create, edit, delete |
+| Administration | `service-accounts` | view, create, edit, delete |
 | Administration | `roles` | view, create, edit, delete |
 | Administration | `settings` | view, edit |
 | Administration | `audit` | view |
@@ -109,6 +114,7 @@ A permission is written `area.action`. Every account, person or service account,
 | Partner portal | `portal-people` | view, edit |
 
 - `exchanges.operate` covers retrying and resubmitting exchanges, including running a scheduled retry now.
+- `monitoring.operate` covers deleting leftover queues nothing reads, with what they hold, and sending dead-lettered messages back to be tried again.
 - `subscriptions.operate` covers pause, resume, receive now, roll up now and resetting a retry budget.
 - `data-sources.operate` covers testing a connection. `data-source-statements` lets people write SQL for a database without the right to change its credentials.
 - `documents` is the information types area.
@@ -160,11 +166,17 @@ A partner's own people can sign in and see their partner's data, and nothing els
 Partners authenticate with an API key, sent in the key header (`partnerkey` unless renamed in Settings or on the gateway, and `partnerkey` is always accepted too), as `Authorization: Bearer <key>`, or as Basic auth with the key's name as username and the key as password. API gateways and the legacy exchange endpoints use it. An API gateway can take tokens from a login server instead. See [Entry points](entry-points.md#authentication).
 
 - Generate a key on the partner page. It is shown once. Afterwards the API returns only its first five characters.
-- Keys must be unique and are stored in plain text.
+- Keys must be unique. Only a SHA-256 hash of each is stored, with its first five characters.
 - Removing a key revokes it immediately.
 - Basic auth's password is always the generated key, never one someone chose.
 
-The seeded **SYSTEM** partner has a key named `default` whose value is fixed in the source code. That key can post documents of any information type to `POST /api/xchanges/{informationType}`, which feeds the filter. **Replace or remove the SYSTEM partner's key on every instance.**
+The seeded **SYSTEM** partner has a key named `default`, which can post documents of any information type to `POST /api/xchanges/{informationType}`, which feeds the filter. The value the database is seeded with is published in this repository, and Bitween replaces it at startup:
+
+- A new installation, where `admin@Bitween.systems` is still the only account, gets a random key.
+- `Bitween:SystemPartnerKey` (env: `Bitween__SystemPartnerKey`), at least 32 characters and no other partner's key, replaces the published one on any installation.
+- An upgraded installation without that setting keeps the published key, so what posts with it doesn't break, and every start logs it. **Replace or remove it**, on the partner's page or with the setting.
+
+Once the key is no longer the published one, the setting does nothing: change the key on the partner's page.
 
 ## Secrets
 
@@ -214,13 +226,14 @@ Every response carries these headers.
   [connection-approval callback](connection-approval.md#security), which also send `Referrer-Policy: no-referrer`.
 - CORS is closed unless `Bitween:CorsOrigins` lists origins, which are then allowed with credentials.
 - Request bodies are limited to 50 MB.
+- Requests are rate limited: 10 sign-in requests a minute from one address, 600 other requests a minute for an account (for an address, when not signed in), and 60,000 [file links](#exchange-files) a minute from one address. Past it the answer is 429. `Bitween:RateLimits` (`SignInPerMinute`, `RequestsPerMinute`, `FileLinksPerMinute`) changes the numbers. The address is read from `X-Forwarded-For` as the nearest proxy wrote it; when clients can also reach Bitween directly, name your proxies in `Bitween:TrustedProxies`.
 - Responses are gzip-compressed, including over HTTPS.
 
 ## Audit trail
 
-Bitween records every change to configuration: subscriptions and their schedules, categories, partners and API keys, information types, gateways and routes, work groups, retry policies and alert overrides, notification channels, notifiers, global value sets, settings, accounts, roles and role assignments.
+Bitween records every change to configuration: subscriptions, scheduled jobs and their schedules, categories, partners and API keys, partners' own mappings, information types, gateways, routes and their callers, connections, data sources and their statements, service account tokens, work groups, retry policies and alert overrides, notification channels, notifiers, global value sets, settings, accounts, roles and role assignments.
 
-Each entry holds the time, the member, the entity and its key, whether it was added, modified or deleted, and the old and new value of each changed property. Entries from one save share a correlation id. Adapter properties, partner properties, global values, API key values, passwords and secret settings are redacted. Exchanges and other runtime records are not audited. Reading an adapter's source is: each file read is an `AdapterSourceAccess` entry with the adapter, version and file. So are the adapter editor's drafts, each save recorded by a hash of its files rather than the code, and every version published, made current or withdrawn from Bitween (`AdapterRelease`). Operations that change what Bitween does without changing its configuration are recorded as `OperatorAction` entries naming what was done to what: retrying an exchange, a bulk retry, exporting exchange files, running a scheduled retry now, requeueing dead letters and deleting unattended queues. A sign-in with a password, Microsoft, OpenID Connect or the CLI sets the member's `LastSignInOn`, which is in the trail as a change to the account; a session renewing itself doesn't.
+Each entry holds the time, the member, the entity and its key, whether it was added, modified or deleted, and the old and new value of each changed property. Entries from one save share a correlation id. Adapter properties, partner properties, global values, data source settings, API key values, passwords and secret settings are redacted. Exchanges and other runtime records are not audited. Reading an adapter's source is: each file read is an `AdapterSourceAccess` entry with the adapter, version and file. So are the adapter editor's drafts, each save recorded by a hash of its files rather than the code, and every version published, made current or withdrawn from Bitween (`AdapterRelease`). Operations that change what Bitween does without changing its configuration are recorded as `OperatorAction` entries naming what was done to what: retrying an exchange, a bulk retry, exporting exchange files, running a scheduled retry now, requeueing dead letters and deleting unattended queues. A sign-in with a password, Microsoft, OpenID Connect or the CLI sets the member's `LastSignInOn`, which is in the trail as a change to the account; a session renewing itself doesn't.
 
 The trail is written in the same transaction as the change, and no API edits or deletes it. Browse it on the Audit trail page or with `GET /api/audit`.
 
@@ -230,12 +243,13 @@ The trail is written in the same transaction as the change, and no API edits or 
    without it ([details](configuration.md#bitweeninitialadminpassword-on-a-new-installation)). On an
    existing one still using the published default password, set it too, or change that password
    yourself: until then, whoever signs in with it first chooses the new one.
-3. Replace or remove the SYSTEM partner's API key.
-4. Set `Token__Key` to a long random secret, and choose your own `Token__Issuer` and `Token__Audience`.
-5. Set `Bitween__SettingsEncryptionKey`, so credentials are encrypted at rest, and before saving a Rebex license key or an OpenID Connect client secret.
-6. Give the chart's Ingress a TLS entry for its host, so file links are built on an https address, and treat roll-ups and exchange results as holding the files themselves: a link opens its file without a login. Over plain http a link and its file can be read on the way.
-7. Serve Bitween over HTTPS. The refresh cookie is always marked `Secure`.
-8. Connect data sources with least-privilege logins, and never with DDL rights on Oracle.
-9. Keep the chart's read-only root file system (`securityContext.readOnlyRootFilesystem`, on by default), and connect to MySQL over TLS (required by default).
-10. Keep **Return addresses for apps** (`Bitween.ConnectionReturnUrls`) to the https pages of apps you trust, as narrow as they allow; leave it empty if no app approves connections.
-11. Review [Known limitations](caveats.md#security).
+2. On an installation upgraded from an earlier version, replace or remove the SYSTEM partner's
+   API key, or set `Bitween__SystemPartnerKey` ([details](#partners-and-api-keys)).
+3. Set `Token__Key` to a long random secret, and choose your own `Token__Issuer` and `Token__Audience`.
+4. Set `Bitween__SettingsEncryptionKey`, so credentials are encrypted at rest, and before saving a Rebex license key or an OpenID Connect client secret.
+5. Give the chart's Ingress a TLS entry for its host, so file links are built on an https address, and treat roll-ups and exchange results as holding the files themselves: a link opens its file without a login. Over plain http a link and its file can be read on the way.
+6. Serve Bitween over HTTPS. The refresh cookie is always marked `Secure`.
+7. Connect data sources with least-privilege logins, and never with DDL rights on Oracle.
+8. Keep the chart's read-only root file system (`securityContext.readOnlyRootFilesystem`, on by default), and connect to MySQL over TLS (required by default).
+9. Keep **Return addresses for apps** (`Bitween.ConnectionReturnUrls`) to the https pages of apps you trust, as narrow as they allow; leave it empty if no app approves connections.
+10. Review [Known limitations](caveats.md#security).

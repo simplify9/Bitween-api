@@ -65,7 +65,7 @@ A subscription can publish its output to a broker.
 - Publishing works from any enabled node. A node that does not hold the consuming connection opens a send-only one.
 - The response file is the broker's receipt: the message id and size for RabbitMQ, or the message id and sequence number for SQS.
 - A failed publish fails the exchange, so retry policies apply.
-- RabbitMQ publishes without publisher confirms, so a broker that drops a message after accepting it is not detected.
+- RabbitMQ publishes with publisher confirms by default (`PublisherConfirms`): a message the broker doesn't confirm is a failed delivery. A message the broker takes but routes to no queue still counts as delivered unless `Mandatory` is on.
 - The message id is the exchange id, and a retry is a new exchange, so a retried publish carries a different id.
 - A subscription binds one data source, so it cannot read from a database and publish to a broker in one step. Chain two subscriptions instead.
 
@@ -84,6 +84,13 @@ A subscription can publish its output to a broker.
 | `Prefetch` | `16` | Shared by every endpoint on the connection |
 | `Durable` | `true` | Queue durability in `create` mode, and persistent delivery when publishing |
 | `QueueType` | | `classic`, `quorum` or `stream`, in `create` mode |
+| `MaxDeliveryAttempts` | `0` | How many times a message may fail to reach Bitween before `PoisonAction` applies. 0 retries it for good. |
+| `PoisonAction` | `requeue` | `requeue` keeps trying. `reject` rejects it without requeue, so it goes to the queue's dead-letter exchange, or is dropped when the queue has none. `park` copies it to `ParkingQueue` with the error in its headers, then acknowledges it. |
+| `ParkingQueue` | | Where `park` puts messages. The queue must exist. |
+| `PublisherConfirms` | `true` | Count a publish as delivered only once the broker confirms it |
+| `Mandatory` | `false` | Fail a publish that is routed to no queue. Needs `PublisherConfirms`. |
+
+A message Bitween refuses is requeued after a wait that grows with each attempt, one second more each time, up to 10 seconds.
 
 The connection test checks the connection, authentication and each gateway queue. Discover lists only the configured queues with their depth.
 
@@ -99,7 +106,7 @@ The connection test checks the connection, authentication and each gateway queue
 | `VisibilityTimeoutSeconds` | `60` | |
 | `UnwrapSellingPartnerNotification` | `false` | For Amazon Selling Partner API notifications. Forwards only the payload, and uses the notification id as the dedupe key. |
 
-A refused message is made visible again straight away. The connection test calls `ListQueues`, so the credentials need `sqs:ListQueues`, and it warns when a queue's visibility timeout is under 30 seconds. Discover lists up to 100 queues.
+A refused message is made visible again after a wait that grows with each receive, 5 seconds a time, up to 5 minutes. Set a redrive policy on the queue to move aside a message that always fails. The connection test calls `ListQueues`, so the credentials need `sqs:ListQueues`, and it warns when a queue's visibility timeout is under 30 seconds. Discover lists up to 100 queues.
 
 ## Limits
 

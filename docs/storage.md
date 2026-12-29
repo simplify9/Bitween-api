@@ -55,6 +55,7 @@ private everywhere except an Azure container left public (see [Privacy](#privacy
 |---|---|---|---|---|
 | Exchange files (`XchangeService`) | `WriteTextAsync` | `OpenReadAsync`, read whole into a string | | `GetUrl` for the URL base only |
 | Served file links (`FileLinksController`) | | `OpenReadAsync`, streamed as `text/plain` | | |
+| Removing files (`POST xchanges/removefiles`) | | | | `DeleteAsync` per file |
 | Background requests | `WriteAsync` | `OpenReadAsync`, streamed | | `DeleteAsync` (result ignored) |
 | Archive (`ExchangeArchive`) | `WriteTextAsync` | `OpenReadAsync`, whole file, about 32 MB in flight at most (8 reads at once) | | |
 | Retention (`StorageRetention`) | | | | `ICloudFilesLifecycle.GetLifecycleAsync`, cached 5 min (1 min after a failure) |
@@ -112,7 +113,7 @@ installed outside the registry (which until this fix refused `foo` when only `fo
 ### Memory
 
 Exchange payloads are written and read as whole strings, and the archive, mirror and S3 receiver read
-whole files. The Google provider also buffers every read in memory. Very large payloads cost their
+whole files. Very large payloads cost their
 full size in memory on the node handling them.
 
 ### Calls outside the abstraction

@@ -6,8 +6,8 @@ it. It covers:
 - **Exchanges**, as the Exchanges and Scheduled retries pages do: search them, read their files,
   follow their retry chains, retry one or many, and export their files.
 - **Configuration**: partners with their settings, secrets and keys; subscriptions, switched on and
-  off and paused; API gateways and the partners attached to them; bus gateways and their routes;
-  notification channels. Information types can be read.
+  off and paused; information types (read only in JavaScript); API gateways with their partners, callers
+  and routes; bus gateways and their routes; scheduled jobs and their routes; notification channels.
 - **Connections**: read their status, and have a person of your own approve one that gets its tokens by
   approval, coming back to your app afterwards. See [Approving a connection from your own app](connection-approval.md).
 - **Sending**: `BitweenGateway` calls an API gateway as a partner, with one of the partner's keys.
@@ -24,7 +24,7 @@ call, or an earlier one.
 
 ## A service account
 
-The SDK signs in as a **service account** (Team > Service accounts in Bitween). Create one, give it a
+The SDK signs in as a **service account** (Administration > Service accounts in Bitween). Create one, give it a
 role, and issue it a token. The token, starting `bwt_`, is shown once.
 
 | To | The role needs |
@@ -33,9 +33,10 @@ role, and issue it a token. The token, starting `bwt_`, is shown once.
 | Retry, bulk retry, and run a scheduled retry now | `exchanges.operate` (without `exchanges.view` too, a retry can't answer with the new attempt's id) |
 | Partners | `partners.view`, `.create`, `.edit`, `.delete` |
 | Subscriptions | `subscriptions.view`, `.create`, `.edit`, `.delete`; `subscriptions.operate` to pause and resume |
-| Information types | `documents.view` |
-| API gateways and their partners | `api-gateways.view`, `.create`, `.edit`, `.delete` |
+| Information types | `documents.view`, `.create`, `.edit`, `.delete` |
+| API gateways, their partners, callers and routes | `api-gateways.view`, `.create`, `.edit`, `.delete`; `subscriptions.create` too when a partner or route defines a new integration |
 | Bus gateways and their routes | `bus-gateways.view`, `.create`, `.edit`, `.delete` |
+| Scheduled jobs and their routes | `subscriptions.view`, `.create`, `.edit`, `.delete`; `subscriptions.operate` to run one now |
 | Notification channels | `notifiers.view`, `.create`, `.edit`, `.delete`; `notifiers.edit` to send a test |
 | Connections: read their status | `global-values.view` |
 | Connections: have a person of yours approve one | `global-values.edit` |
@@ -132,7 +133,7 @@ path }` (or `not_exists`), or `and` / `or` with `left` and `right`.
 | `Exchanges.SearchAsync(query, page, size, count)` | `exchanges.search(query, { page, size, count })` | A page of the exchanges the query matches, newest first, and `totalCount`. Pages count from 0; 25 a page unless asked. The count stops at 10,001, meaning more than 10,000; `count: false` leaves it out, as 0, and answers sooner. |
 | `Exchanges.GetAsync(id)` | `exchanges.get(id)` | One exchange, or null |
 | `Exchanges.ReadFileAsync(key)` | `exchanges.readFile(key)` | A file's text, by the row's `inputKey`, `outputKey` or `responseKey` |
-| `Exchanges.GetRetryTreeAsync(id)` | `exchanges.retryTree(id)` | Every attempt in the retry chain, oldest first |
+| `Exchanges.GetRetryTreeAsync(id)` | `exchanges.retryTree(id)` | The retry chain: its `RootId`, and in `Nodes` every attempt, oldest first |
 | `Exchanges.RetryAsync(id, reset)` | `exchanges.retry(id, { reset })` | Runs it again from its input, and answers with the new attempt's id: null when it can't look that up, because the account may retry but not view or the lookup failed. The retry is made either way. `reset` uses the subscription's current settings. |
 | `Exchanges.PreviewBulkRetryAsync(selection)` | `exchanges.previewBulkRetry(selection)` | What a bulk retry would do, changing nothing |
 | `Exchanges.BulkRetryAsync(selection)` | `exchanges.bulkRetry(selection)` | Retries a selection, and says what it did |
@@ -151,7 +152,7 @@ keys masked, and sending those back keeps the stored values.
 
 | .NET | JavaScript | Does |
 |---|---|---|
-| `SearchAsync(query, page, size)` | `search(query, { page, size })` | A page, and `totalCount`. `NameContains` (case-sensitive on PostgreSQL) and raw `Filters`. |
+| `SearchAsync(query, page, size)` | `search(query, { page, size })` | A page, and `totalCount`. `NameContains`, ignoring case, and raw `Filters`. |
 | `GetAsync(id)` | `get(id)` | One, or null |
 | `CreateAsync(model)` | `create(body)` | Creates one and answers with its id |
 | `UpdateAsync(id, model)` | `update(id, body)` | Saves it, replacing what it had |
@@ -168,8 +169,20 @@ keys masked, and sending those back keeps the stored values.
 | `BusGateways.RemoveRouteAsync(id, routeId)` | `busGateways.removeRoute(id, routeId)` | Removes it |
 | `NotificationChannels.TestAsync(id)` | `notificationChannels.test(id)` | Sends one made-up notification and answers `{ sent, error }` |
 
-`SubscriptionQuery` adds `Type`, `InformationTypeId` and `PartnerId`. Information types
-(`InformationTypes`) are read only: `SearchAsync` and `GetAsync`.
+`SubscriptionQuery` adds `Type`, `InformationTypeId` and `PartnerId`.
+
+API gateways also take callers and routes, by the same names in both: `AddCallerAsync`,
+`UpdateCallerAsync` and `RemoveCallerAsync` for the partners that may call, and `AddRouteAsync`,
+`UpdateRouteAsync` and `RemoveRouteAsync` for where a call goes.
+
+Scheduled jobs (`ScheduledJobs`, `scheduledJobs`) have no search: `ListAsync` / `list()` answers every
+job. They have `Get`, `Create`, `Update` and `Delete` as above, `ReceiveNowAsync` / `receiveNow(id)` to
+run one outside its schedule, and `AddRouteAsync`, `UpdateRouteAsync` and `RemoveRouteAsync`.
+
+Information types (`InformationTypes`) have all five calls in .NET, and `FindByCodeAsync` and
+`FindByNameAsync`. Deleting one deletes every exchange recorded against it; `RetireAsync` (it toggles)
+takes it out of use and keeps them. In JavaScript (`informationTypes`) they are read only: `search`
+and `get`.
 
 ### Connections
 
@@ -283,7 +296,7 @@ the HTTP status, Bitween's reasons by code, and the first code alone.
 |---|---|
 | `ALREADY_RETRIED` | An exchange is retried at most once. Retry its newest attempt, which the row's `hasRetry` and the retry chain show. |
 | `AUTO_RETRY_SCHEDULED` | An automatic retry is booked for it. Run that now instead. |
-| `TOO_MANY` | An export of more than 500 |
+| `TOO_MANY` | An export, or a removal of files, naming more than 500 |
 | `DATABASE_TIMED_OUT` (504) | The query took longer than the database allows. Ask for less, such as a shorter time range. |
 | 400 at sign-in | The token is unknown, expired or revoked, or its account is disabled |
 | 403 | The account's roles don't have the permission the call needs |

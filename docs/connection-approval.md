@@ -24,7 +24,7 @@ Once per installation:
 |---|---|---|
 | The public address | `Bitween:PublicUrl` (the Helm chart sets it from its host name) | The provider is told to send people back to `{PublicUrl}/oauth-callback`. Without it, Bitween refuses to start an approval (`CONNECTION_PUBLIC_URL`), because the address a server-to-server call came in on is often an internal one. |
 | The app's return addresses | **Settings › API behavior › Return addresses for apps** (`Bitween.ConnectionReturnUrls`) | Where an app may have people sent back to. Empty by default, which means no app can start an approval. See [Return addresses](#return-addresses). |
-| A service account | **Team › Service accounts**, with a role that has `global-values.edit` (the built-in Member role has it) and `global-values.view` to read the connection's status | The app signs in with its token. Keep the token on the app's server. |
+| A service account | **Administration › Service accounts**, with a role that has `global-values.edit` (the built-in Member role has it) and `global-values.view` to read the connection's status | The app signs in with its token. Keep the token on the app's server. |
 
 Once per connection:
 

@@ -41,8 +41,8 @@ install integrations and adapters.
 
 ## 2. First checks
 
-1. **Sign in** at the address Setup showed, as `admin@Bitween.systems`, and change the password
-   when asked.
+1. **Sign in** at the address Setup showed, as `admin@Bitween.systems`, with the password you saved.
+   Change it under **Profile** if others saw it.
 2. **Check the CLI.** Open a **new** PowerShell window (close every terminal window first, so it
    sees the new `PATH`) and run:
 
@@ -52,8 +52,9 @@ install integrations and adapters.
    ```
 
    The version is Bitween's. `login` opens the browser: sign in, then confirm **Sign in the CLI**.
-3. **Other people's access:** to open Bitween from other computers, allow its port in the Windows
-   firewall. Setup doesn't open it.
+3. **Other people's access:** Bitween listens on the server itself only (`localhost`). To open it from
+   other computers, put IIS or another reverse proxy with a certificate in front of it, and allow the
+   proxy's port in the Windows firewall.
 
 ## 3. Install the integration
 
@@ -86,8 +87,8 @@ back. If you must, run it with `--dry-run` first and read what it would change.
 
 ## Upgrade
 
-Run a newer Bitween Setup. It backs up the database first (recommended), keeps every setting, key
-and password, and stops Bitween for about a minute. The CLI is upgraded with it.
+Run a newer Bitween Setup. It backs up the database first (recommended; back up a database on another
+server yourself), keeps every setting, key and password, and stops Bitween for about a minute. The CLI is upgraded with it.
 
 ## Remove
 

@@ -12,7 +12,7 @@
 
 | Status | Meaning |
 |---|---|
-| 400 | Validation failed. The body usually maps an error code to messages, such as `{ "ALREADY_RETRIED": ["..."] }`. |
+| 400 | Validation failed. The body usually maps an error code to messages, such as `{ "ALREADY_RETRIED": ["..."] }`. A text too long to store is `TOO_LONG`, naming the field and its limit. |
 | 401 | Not signed in, or the token has expired |
 | 403 | Signed in, but missing the permission |
 | 404 | Not found |
@@ -30,6 +30,8 @@ Endpoints marked *searchy* accept these parameters.
 | `lookup` | `lookup=true` | Return an id-to-name map instead of rows |
 
 They return `{ "result": [...], "totalCount": 123 }`.
+
+A `Name:4:` filter ignores case.
 
 ### Work that takes long
 
@@ -56,6 +58,8 @@ A `GET` or `POST` that sends `Prefer: respond-async` is answered as usual when i
 | `POST /api/gateway/{urlName}/sync` | Submit and wait for the result. Optional `Wait-Period` header. |
 | `POST /api/xchanges/{informationTypeIdOrName}` | Legacy API call. Optional `waitresponse` header. |
 | `GET /api/xchanges/{exchangeId}` | Legacy result lookup for the calling partner's own exchanges |
+
+A gateway call whose body fails the gateway's or the caller's checks or the answering route's validator, or is broken JSON or XML, is answered `400 { "error": "CHECKS_FAILED", "errors": [...] }`; one its information type's schema refuses is `SCHEMA_MISMATCH`.
 
 See [Entry points](entry-points.md) for status codes.
 
@@ -122,6 +126,7 @@ All need the global values permissions: `global-values.view` to read, `.create`,
 | `POST /api/xchanges/bulkretry` | `exchanges.operate` | Run a bulk retry |
 | `POST /api/xchanges/export` | `exchanges.view` | The selected exchanges' files as one zip |
 | `POST /api/xchanges/export/check` | `exchanges.view` | How many of the selected exchanges are older than storage keeps their files, asked before exporting |
+| `POST /api/xchanges/removefiles` | `exchanges.operate` | `{ ids }`, at most 500: deletes their files (input, output, response) from storage now. The exchanges stay, and can't be retried. Returns `{ removed, notFound, busy }`; one still running or waiting for a scheduled retry is left and listed in `busy`. |
 | `GET /api/bitweendocs?documentKey=` | `exchanges.view` | Read one of an exchange's files. Other keys are refused. |
 | `GET /api/files/{seal}/{key}` | none, the seal | An exchange file for a reader without a login, served as `text/plain` |
 | `GET /api/delayedretries` | `exchanges.view` or `dashboard.view` | Searchy. Waiting automatic retries. |
@@ -256,9 +261,13 @@ A value that breaks a rule is refused with a validation error whose message says
 | `POST /api/marketplace/check` | `adapter-source.operate` | Ask the registry now rather than waiting for the daily check. Answers as `updates`; a registry that can't be reached is in `error`, not a failure. |
 | `GET /api/marketplace/kit?id=&version=` | `subscriptions.view` | A kit's connectors and the parameters it asks for |
 | `POST /api/marketplace/kitplan` | `adapter-source.operate` | `{ id, version, name, parameters }`: what installing it would do, as `{ name, ready, applied, lines, problems, warnings, changes }`. Changes nothing. |
+| `POST /api/marketplace/register` | `settings.edit` | `{ code }`, a registration code from Simplify9. Needed for private or paid connectors and usage reports; needs `Bitween:SettingsEncryptionKey`. |
+| `GET /api/marketplace/licences`, `POST /api/marketplace/refreshlicences` | `subscriptions.view`, `adapter-source.operate` | The licences held, as last fetched; fetch them now |
+| `POST /api/marketplace/usage` | `settings.edit` | `{ day, send }`: what the daily usage report says for that day (`yyyy-MM-dd`, yesterday by default), and sends it when `send` is true |
 | `POST /api/marketplace/kitinstall` | `adapter-source.operate` | The same, installed: its connectors, then its configuration, as the caller |
 | `POST /api/kits/plan?name=&examples=&set=NAME=value` | `adapter-source.operate` | Plan a kit sent as its zip, the request body, as `bitween kit build` writes it, changing nothing. Answers as `kitplan`. With `examples=true`, a required parameter not given takes the kit's example, or a placeholder. The registry calls it on a reference Bitween to check each kit published. |
 | `POST /api/adapters/withdraw` | `adapter-source.operate` | Take a published version out of use: `{ adapterId, version }`. It stays listed but can't be pinned or made current. |
+| `GET /api/adapterdrafts/languages` | `adapter-source.edit` | Whether each language the editor writes can run on this server |
 | `GET /api/adapterdrafts?adapterId=` | `adapter-source.edit` | The editor's drafts, newest first, optionally for one adapter |
 | `GET /api/adapterdrafts/{id}` | `adapter-source.edit` | A draft with its files |
 | `POST /api/adapterdrafts` | `adapter-source.edit` | Start a draft: `{ name, language, kind, adapterId }`, where `language` is `python`, `node` or `typescript` and `adapterId` comes from the name when left out; or `{ fromAdapterId, fromVersion }`. Returns the draft's id. |
@@ -269,6 +278,7 @@ A value that breaks a rule is refused with a validation error whose message says
 | `POST /api/adapterdrafts/{id}/publish` | `adapter-source.operate` | Publish a version, not made current: `{ version, releaseNotes, settings }`. `version` is `major`, `minor`, `patch` (the default) or an exact version. |
 | `POST /api/mappingpreviews` | signed in, no permission checked | Preview rules-based mapping |
 | `POST /api/mappingchecks` | (`subscriptions.create` or `subscriptions.edit`) and `exchanges.view` | Run unsaved rules on up to 20 of a subscription's exchanges and compare with what each sent: `{ mappingRules, subscriptionId, xchangeIds }`. See [Check against exchanges](mapping.md#check-against-exchanges). |
+| `POST /api/entrychecks/save` | `api-gateways.edit`, `bus-gateways.edit` or `subscriptions.edit`, by kind | Save an entry point's checks on their own: `{ entryKind, entryId, checks }` |
 | `POST /api/entrychecks` | `api-gateways.view`, `bus-gateways.view` or `subscriptions.view`, by kind | Try a sample against an entry point's checks: `{ entryKind: "apiGateway" \| "busGateway" \| "scheduledJob", entryId, partnerId?, data, checks?, callerChecks? }`. `checks` and `callerChecks` test edits not yet saved. Returns `{ passed, outcomes: [{ from, check, isSchema, passed, errors }] }`. Nothing is saved. See [Checks](entry-points.md#checks). |
 | `GET /api/entrypointversions/history?entryKind=…&entryId=…` | `api-gateways.view`, `bus-gateways.view` or `subscriptions.view`, by kind | An entry point's versions, newest first: `[{ number, savedOn, savedBy, changed }]`. A version is recorded after each save that changes its settings, checks, callers or routes; 50 are kept. `changed` names the settings, `callers`, and how many routes were added, removed or changed. |
 | `GET /api/entrypointversions/revision?entryKind=…&entryId=…&number=…` | The same | `{ number, savedOn, snapshot, current, restoring }`: the version and the entry point now, each `{ settings, callers, routes }`, and what restoring would change. Secrets are `__private__`. |
@@ -342,12 +352,22 @@ See [Data sources](data-sources.md) and [Databases](databases.md).
 | `GET /api/documents`, `GET /api/documents/{id}`, `GET /api/documents/{id}/properties` | `documents.view` |
 | `POST /api/documents` | `documents.create` |
 | `POST /api/documents/{id}` | `documents.edit` |
-| `DELETE /api/documents/{id}` | `documents.delete` |
+| `DELETE /api/documents/{id}` | `documents.delete`. Deletes the type's exchanges with it. Refused while subscriptions or a bus gateway use it. |
+| `POST /api/documents/{id}/retire` | `documents.edit`. Takes the type out of use, or puts it back (it toggles), keeping its exchanges. Refused while subscriptions or a bus gateway use it. Returns `{ id, retiredOn }`. |
 | `GET /api/partners`, `GET /api/partners/{id}` | `partners.view`. Keys are masked. `{id}` also returns `keysLastUsedOn`: when a gateway last let a call through with each key, by name, to within five minutes. |
 | `POST /api/partners` | `partners.create` |
 | `POST /api/partners/{id}` | `partners.edit`. Replaces name, properties, login identity and API keys. Leaving `portalAccess` or `syncAnswers` out keeps what the partner has. |
 | `DELETE /api/partners/{id}` | `partners.delete` |
 | `GET /api/partners/generatekey` | signed in, no permission checked. Returns a random key as text; nothing is stored. |
+| `POST /api/partners/{id}/approval` | `partners.edit`. `{ changesNeedApproval }`: whether this partner's own changes wait for approval. |
+| `GET /api/partners/{id}/ownmappings` | `partners.view`. The subscriptions the partner has a mapping of their own for, or one waiting. |
+| `GET /api/subscriptions/{id}/partnermappings` | `subscriptions.view`. The partners using their own mapping of this subscription. |
+| `POST /api/subscriptions/{id}/removepartnermapping` | `subscriptions.edit`. `{ partnerId }`: they get the subscription's mapping again from their next exchange. |
+| `GET /api/partnerchanges`, `/count`, `/{id}` | `partner-changes.view`. Partners' mapping changes waiting for approval, oldest first; `?waiting=false` lists the latest decided. |
+| `GET /api/partnerchanges/history?subscriptionId=&partnerId=` | `partner-changes.view`. A partner's mapping of one subscription over time, newest first. |
+| `POST /api/partnerchanges/{id}/approve`, `/reject`, `/putback` | `partner-changes.operate`. `{ note }`. `putback` puts an earlier version back, at once. |
+| `GET /api/partnerpropertychanges/{id}` | `partner-changes.view`. One change to a partner's own properties, secrets not shown. |
+| `POST /api/partnerpropertychanges/{id}/approve`, `/reject` | `partner-changes.operate` |
 | `GET /api/globaladaptervaluessets`, `GET /api/globaladaptervaluessets/{id}` | `global-values.view` |
 | `POST /api/globaladaptervaluessets` | `global-values.create`. `{ id, name, values }` |
 | `POST /api/globaladaptervaluessets/{id}` | `global-values.edit` |
@@ -391,6 +411,8 @@ See [Data sources](data-sources.md) and [Databases](databases.md).
 | `POST /api/accounts/{id}/setPassword` | `users.edit` |
 | `POST /api/accounts/{id}/unlock` | `users.edit` |
 | `POST /api/accounts/{id}/remove` | `users.delete` |
+| `GET /api/accounts/{id}/partneraccess` | `users.view`. The other partners a partner's person also works for, with their role there. |
+| `POST /api/accounts/{id}/setpartneraccess`, `/removepartneraccess` | `users.edit`. Add one or change the role there; take one away. |
 | `GET /api/serviceaccounts`, `GET /api/serviceaccounts/{id}` | `service-accounts.view`. Each with its roles and tokens (`shown` is the first 12 characters, never the token). Service accounts aren't in `GET /api/accounts`. |
 | `POST /api/serviceaccounts` | `service-accounts.create`. `{ name, roleIds }`; only roles you hold. |
 | `POST /api/serviceaccounts/{id}` | `service-accounts.edit`. `{ name, roleIds }` |
@@ -413,7 +435,7 @@ See [Data sources](data-sources.md) and [Databases](databases.md).
 | `GET /api/retention?refresh=` | `settings.view`. What the retention settings do; `refresh=true` reads the bucket's rules again. |
 | `GET /api/retention/run` | `settings.view`. Whether the retention job is running, on any server, with when it last started and runs next. Cheap enough to ask every few seconds. |
 | `POST /api/retention/preview` | `settings.view`. The same for proposed values, without saving them. |
-| `GET /api/audit?offset=&limit=&entityName=&entityKey=&userId=&correlationId=&from=&to=` | `audit.view` |
+| `GET /api/audit?offset=&limit=&entityName=&entityKey=&userId=&correlationId=&from=&to=` | `audit.view`. Newest first, `{ result, totalCount }`; `limit` is 20 unless given, at most 200. Each row has `occurredOn`, `userId`, `userDisplayName`, `byServiceAccount`, `via`, `entityName`, `entityKey`, `state`, `changes`, and `correlationId` and `sequence`, which tie together what one save wrote. With `entityName` and `entityKey`, a record's history includes what was saved as part of it: a gateway's callers, a partner's API keys, a subscription's or job's schedules. |
 | `GET /api/mirror` | `mirror.view`. Whether this Bitween is a mirror (`target`), prod's address and how it signs in, without calling prod. |
 | `GET /api/mirror/prodkinds` | `mirror.view`. How many of prod's items there are of each kind a list page offers to bring, read from prod's lists alone: `subscriptions` by type, with `all`, `apiGateways` and `busGateways`. `error` says why prod couldn't be read. |
 | `GET /api/mirror/prod?section=&type=` | `mirror.view`. Prod's items of one kind (`subscriptions`, `apiGateways` or `busGateways`, and of subscriptions only one `type` when it is given), busiest first: each with its `traffic` over the last `days` (`total`, `failed`, `lastOn`, `daily`), a `detail`, its `state` on the staging (`inSync`, `differs`, `missing` or `waiting`) and its id on both. A prod whose release doesn't count traffic answers `days: null` with a `trafficNote`. A prod that can't be reached or is older than r10.0 answers `{ error }`. |
@@ -428,6 +450,23 @@ See [Data sources](data-sources.md) and [Databases](databases.md).
 | `POST /api/mirror/filledin` | `mirror.operate`. `{ section, key }`. Says staging's own secrets are in where a bring saved `set-me` on the item, because its adapter can't be saved without them; staging can't see a saved secret. Their to-dos (`action` `filledIn`) close and its tests can run. Answers how many it `closed`. |
 | `POST /api/mirror/teststop` | `mirror.operate`. Drops the tests waiting their turn; the one under way finishes. Answers how many were `dropped`. |
 
+## Metrics
+
+Counts kept by the hour. `days` is 1 to 90, 7 when not given.
+
+| Method and path | Permission |
+|---|---|
+| `GET /api/metrics/overview` | `dashboard.view` |
+| `GET /api/metrics/insights` | `dashboard.view`. Configuration that is switched off, unused or out of date. |
+| `GET /api/metrics/subscriptions?days=`, `GET /api/metrics/subscription?id=&days=` | `subscriptions.view` |
+| `GET /api/metrics/adapters?days=`, `GET /api/metrics/adapter?id=&days=` | `subscriptions.view` |
+| `GET /api/metrics/partners?days=` | `partners.view` |
+| `GET /api/metrics/nodes` | `settings.view` or `monitoring.view`. What each node did in the last day, and the resident adapters it runs. |
+
+## Partner portal
+
+The `/api/portal/...` endpoints are what the [partner portal](security.md#partner-portal) calls, for a partner's people with the portal permissions. They answer only about that partner.
+
 ## Monitoring
 
 | Method and path | Permission |
@@ -439,4 +478,7 @@ See [Data sources](data-sources.md) and [Databases](databases.md).
 | `GET /api/dashboard/XChangesAndSubscriptionsInfo` | `dashboard.view` |
 | `GET /api/dashboard/retrysummary` | `dashboard.view`. Retries finished in the last 7 days, and the five failing chains with the most attempts among those retried in the same 7 days. |
 | `GET /api/dashboard/failurestoacton` | `dashboard.view`. `{ total }`: failed exchanges nothing has been retried from, the count the exchange search gives for `StatusFilter:1:3` with `LatestOnly:1:true`. Capped like the search: past 10,000 it reports 10,001. |
+| `GET /api/ops/deadlettermessages?queue=&count=` | `monitoring.view` and `exchanges.view`. What sits in one dead-letter queue, named as `deadletters` names it. |
+| `POST /api/ops/requeuedeadletters` | `monitoring.operate`. `{ queue, count }`: sends them back to be tried again, oldest first; all of them when `count` is left out. |
+| `POST /api/ops/deleteunattendedqueues` | `monitoring.operate`. `{ queueNames }`: deletes queues nothing reads, with what they hold. Only names on the current unattended list. |
 | `GET /health` | none |

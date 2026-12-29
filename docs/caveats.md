@@ -1,33 +1,30 @@
 # Known limitations
 
-These behaviours were found while documenting Bitween from its source code, and re-checked against the code on 11 September 2026. Entries fixed since were removed on 12 October 2026. Some are deliberate trade-offs explained in code comments. Others look like gaps worth fixing. Each entry says where to look.
+These behaviours were found while documenting Bitween from its source code, and re-checked against the code on 11 September 2026. Entries fixed since were removed on 25 December 2026. Some are deliberate trade-offs explained in code comments. Others look like gaps worth fixing. Each entry says where to look.
 
 ## Security
 
 | Issue | Where |
 |---|---|
-| The seeded administrator's default password is published. New installations replace it from `Bitween__InitialAdminPassword`; on existing ones still using it, it grants nothing until changed, but whoever signs in first can change it. (The SYSTEM partner's published API key is replaced at startup.) | `Data/BitweenDbContext.cs`, `Services/SystemPartnerKey.cs` |
-| Creating an exchange by hand and generating a partner key check no permission. Any signed-in member can call them. | `Resources/Xchanges/Create.cs`, `Resources/Partners/GenerateKey.cs` |
+| The seeded administrator's default password is published. New installations replace it from `Bitween__InitialAdminPassword`; on existing ones still using it, it grants nothing until changed, but whoever signs in first can change it. (The SYSTEM partner's published API key is replaced at startup on new installations, or when `Bitween:SystemPartnerKey` is set; an upgraded installation keeps it and logs that at every start.) | `Data/BitweenDbContext.cs`, `Services/SystemPartnerKey.cs` |
+| Generating a partner key value checks no permission. Any signed-in member can call it; the value works only once it is saved on a partner. | `Resources/Partners/GenerateKey.cs` |
 | On Azure the container decides privacy for every file in it, and the storage library creates it open to everyone. Bitween switches its container to private at startup; when its login isn't allowed to (a managed identity without the right role), the Settings page warns and the container has to be made private in Azure. | `Services/PrivateAzureContainer.cs` |
 | Partner API keys are stored hashed. Partner, adapter and data source credentials are encrypted at rest only when `Bitween:SettingsEncryptionKey` is set; without it they stay in plain text, and startup logs a warning. | `Services/SecretColumnEncryptionPass.cs` |
 | Saving or testing an Oracle statement runs `DBMS_SQL.PARSE`, which executes DDL. | `SW.Bitween.Adapters.Db.Oracle` |
 | A subscription using a database or bus adapter without a bound data source returns its connection settings unmasked. | `Services/AdapterSecretProperties.cs` |
 | An administrator setting another member's password is only held to an 8-character minimum. | `Resources/Accounts/SetPassword.cs` |
-| The Helm chart's default token key is committed in `values.yaml`. | `charts/default/values.yaml` |
 | A connection's approval an app starts through the API isn't tied to a browser: whoever opens the provider's page within its ten minutes can approve, and the connection then signs in as their account. The app must send the page only to its own user's browser and check its own value on return ([how](connection-approval.md#security)). | `Services/Connections/ConnectionTokens.cs` |
 
 ## Pipeline and retries
 
 | Issue | Where |
 |---|---|
-| Pausing only holds messages routed by content, to internal subscriptions and bus gateway routes. Other entry points still create exchanges on a paused subscription. | `Services/XchangeService.cs` |
-| Validators only run for API gateways and the legacy API call endpoint. | `Services/XchangeService.cs` |
+| Pausing only holds messages routed by content, to internal subscriptions and bus gateway routes, and deliveries handed on by a Then step. Other entry points and retries still run on a paused subscription. | `Services/XchangeService.cs` |
 | Exchanges created by fan-out do not carry the parent's references. | `XchangeService.CreateXchangesForHits` |
 | A retry without reset keeps the response message type name of the exchange it retries. Its Then steps are the subscription's current ones. | `Domain/Xchange/Xchange.cs` |
 | Mappers other than the rules-based mapper overwrite payload keys named `__partner__` or `__globals__`. | `XchangeService.RunMapper` |
 | An API gateway route whose subscription is inactive is skipped; with no other route, the call gets the no-route answer. | `Controllers/GatewayController.cs` |
 | Bulk retry includes exchanges that have no result yet, so work still in flight can run twice. Deliberate: after a broker outage those are the exchanges a bulk retry is for. | `Resources/Xchanges/BulkRetryPlanner.cs` |
-| An exchange's delivered time is never recorded. | `Domain/XchangeDelivery.cs` |
 | Exchanges, results and notifications are kept for ever by default (`ExchangeRetentionDays` 0), while their files expire from storage. The retention panel on the Settings page warns when exchanges outlive their files. | `Services/Retention/ExchangeRetentionJob.cs` |
 | Cached configuration can stay stale on other instances for up to 10 minutes if the revoke broadcast fails. Adapter descriptions and catalog entries are cached per node; publishing, promoting or withdrawing through Bitween clears them everywhere over the bus, but a package published straight to storage is seen with its old properties for up to a minute, or five for one without a manifest, which is described by starting it. That answer is kept until the adapter's package changes, so it is started once a build rather than every five minutes. | `Services/Caching/InMemoryInfolinkCache.cs`, `Services/ServerlessAdapterDescriber.cs` |
 
@@ -35,7 +32,6 @@ These behaviours were found while documenting Bitween from its source code, and 
 
 | Issue | Where |
 |---|---|
-| The HTTP handler's property descriptions disagree with its behaviour. `Bearer` uses `LoginPassword`; `OAuth2` is the client credentials grant; `Headers` are `Name:Value` pairs separated by commas or new lines (`Name=Value` is read too, and spaces are trimmed); `CorrelationId` is sent as a header; `patch` sends a POST. | `NativeAdapters/HttpHandler` |
 | The S3 receiver's folder prefix has no trailing slash. The S3 upload handler ignores the folder when a file name is set. | `NativeS3Receiver.cs`, `NativeS3UploadHandler.cs` |
 | The S3 receiver lists its whole folder on every run (one request per 1,000 files) before taking `BatchSize` files, so a folder that isn't drained gets slower to poll. `DeleteMovesFileTo` copies through the S3 SDK directly. | `NativeS3Receiver.cs` |
 | POP3 receivers read only the first attachment, and the Rebex one uses port 995 only. | `Pop3Receiver`, `RebexPop3Receiver` |
@@ -63,7 +59,6 @@ These behaviours were found while documenting Bitween from its source code, and 
 | The lease queue name ignores `Bitween:QueuePrefix`, so deployments sharing one RabbitMQ virtual host can compete for leases. | `Services/Cluster/RabbitMqLeaderElection.cs` |
 | Test, Discover, Stats, the live panel and statement checks run on whichever node serves the request, and report *not running here* elsewhere. | `Resources/DataSources` |
 | PostgreSQL has no unique index on data source names. | `SW.Bitween.PgSql/BitweenDbContext.cs` |
-| Deleting a data source that subscriptions are bound to fails with a raw database error. | `Resources/DataSources/Delete.cs` |
 | Bitween does not check that a subscription's data source matches its adapter. | `Resources/Subscriptions/SubscriptionConfigurationApplier.cs` |
 | Health shown for a data source nobody runs is whatever was last recorded. | `BusProviderSupervisor.WriteBackHealthAsync` |
 | The Helm chart has no values for the data source settings. | `charts/default/values.yaml` |
@@ -94,7 +89,7 @@ These behaviours were found while documenting Bitween from its source code, and 
 
 | Issue | Where |
 |---|---|
-| A killed run leaves the running flag set; later runs are skipped until it goes stale after `StaleRunAfterMinutes`, or someone clears it on the subscription's page. | `Services/RunFlagUpdater.cs` |
+| A killed run leaves the running flag set; later runs are skipped until it goes stale after `StaleRunAfterMinutes`, or someone clears it on the scheduled job's page or through `clearrunning`. | `Services/RunFlagUpdater.cs` |
 | A replica that stops leaves its scheduled jobs idle for up to 30 seconds, Quartz's idle wait, before another replica picks them up. | `SW.Bitween.Web/Startup.cs` |
 | Consecutive failures pause a subscription only when its **Auto-pause** is set; it is off by default. | `Services/XchangeService.cs` |
 
@@ -105,15 +100,7 @@ These behaviours were found while documenting Bitween from its source code, and 
 | Cancelling stops the database commands a background request runs. Anything else it waits on, such as a call to another system, runs to its end, and the answer is dropped. | `Services/Background/BackgroundRequestScope.cs` |
 | The limits, 10 running and 3 of one person's, are per node, so three nodes run up to 30. A write over them - a bulk retry, an export, bringing - goes on regardless, since it can't be asked twice. | `Services/Background/BackgroundRequests.cs` |
 | A read that waits for a place starts again from the beginning when it gets one, so its first seconds of work are done twice. | `Services/Background/BackgroundRequests.cs` |
-| A bulk retry whose exchanges stop being processed - a paused subscription holds them - waits at its 1,000, and stops once 10 minutes pass without one finishing. It keeps what it did, and the audit trail has the run's start and how many it had saved when it stopped. | `Resources/Xchanges/BulkRetry.cs` |
+| A bulk retry whose exchanges stop being processed waits at its 1,000, and stops once 10 minutes pass without one finishing. It keeps what it did, and the audit trail has the run's start and how many it had saved when it stopped. | `Resources/Xchanges/BulkRetry.cs` |
 | An export's download link opens without a sign-in for 10 minutes, to whoever has it: the owner is the only one handed it. | `Services/Background/BackgroundDownloads.cs` |
 | A bulk retry stopped by a restart keeps what it saved, a hundred at a time, and the rest is not retried. The audit trail has the run's start, but no entry for how many it saved. Retrying the same selection again picks up the attempts it made too, since exchanges with no result yet are included. | `Resources/Xchanges/BulkRetry.cs` |
 | The hub signs in with the token in its address, as a browser's WebSocket requires. A proxy that logs full addresses logs the token; Bitween's own logs don't. | `SW.Bitween.Web/Startup.cs` |
-
-## Deployment and tooling
-
-| Issue | Where |
-|---|---|
-| The Helm deployment declares container port 80 while the app listens on 8080, and probes use the declared port. | `charts/default/templates/deployment.yaml` |
-| A startup migration failure is logged by parsing the connection string as PostgreSQL, which may throw for other providers and hide the original error. | `SW.Bitween.Web/Program.cs` |
-| No pipeline in this repository publishes the resident adapter packages. | `.github/workflows` |
