@@ -53,6 +53,43 @@ public class ConnectionTokens(IServiceScopeFactory scopes, SealedState sealedSta
     static readonly Regex Reference = new(@"\{\{connections\.([A-Za-z0-9_-]+)\.([A-Za-z]+)\}\}", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>
+    /// Marks a connection reference as text to pass on, not to resolve: a character from the
+    /// private-use area, between the braces and the word, that nobody types and no reference holds.
+    /// </summary>
+    const char LiteralMark = '\uE000';
+
+    static readonly Regex Opening = new(@"\{\{(?=connections\.)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    static readonly Regex MarkedOpening = new(@"\{\{\uE000(?=connections\.)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>
+    /// <paramref name="value"/> with anything that reads as a connection reference kept as the text
+    /// it is. For values that come from outside the configuration - a document's own values, a
+    /// property a partner's people may change - before they are put into a setting: a reference
+    /// written there would otherwise get a live access token, sent wherever that setting goes.
+    /// <see cref="Restore"/> gives the text back as it was written, after the real references are
+    /// resolved.
+    /// </summary>
+    public static string Literal(string value) =>
+        value == null || value.IndexOf("{{connections.", StringComparison.OrdinalIgnoreCase) < 0
+            ? value
+            : Opening.Replace(value, "{{" + LiteralMark);
+
+    /// <summary>
+    /// <paramref name="properties"/> with what <see cref="Literal"/> marked written as it first was:
+    /// the same dictionary, untouched, when nothing is marked. After <see cref="ResolveAsync"/>, so
+    /// what comes back is never resolved.
+    /// </summary>
+    public static IDictionary<string, string> Restore(IDictionary<string, string> properties)
+    {
+        if (properties == null || !properties.Values.Any(v => v != null && v.Contains(LiteralMark))) return properties;
+
+        var restored = new Dictionary<string, string>(properties.Count);
+        foreach (var (key, value) in properties)
+            restored[key] = value == null ? null : MarkedOpening.Replace(value, "{{");
+        return restored;
+    }
+
+    /// <summary>
     /// Anything written as a connection reference, <c>.accessToken2</c> and <c>.access_token</c> too: what
     /// a save checks, so a typo is refused rather than handed to the adapter as it is written.
     /// </summary>
