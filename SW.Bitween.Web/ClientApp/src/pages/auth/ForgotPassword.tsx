@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { Link, useLocation } from "react-router";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { MailCheck } from "lucide-react";
-import { api } from "../../api";
+import { api, getAppConfig } from "../../api";
+import { keys } from "../../api/queryKeys";
 import { Button, FormError } from "../../components/ui/basics";
 import { Field, TextInput } from "../../components/ui/forms";
 import { AuthLayout } from "./AuthLayout";
@@ -18,6 +19,9 @@ export function ForgotPasswordPage() {
   const [email, setEmail] = useState((location.state as { email?: string } | null)?.email ?? "");
 
   const send = useMutation({ mutationFn: () => api.forgotPassword(email.trim()) });
+  // The sign-in page hides the link here when no reset can be emailed; a typed address still arrives.
+  const appConfig = useQuery({ queryKey: keys.appConfig, queryFn: getAppConfig });
+  const unavailable = appConfig.data?.passwordResetAvailable === false;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -26,7 +30,17 @@ export function ForgotPasswordPage() {
 
   return (
     <AuthLayout>
-      {send.isSuccess ? (
+      {unavailable ? (
+        <>
+          <h1 className="text-xl font-semibold tracking-tight text-ink-900">Reset your password</h1>
+          <p className="mt-2 text-sm text-ink-600">
+            This Bitween can&apos;t email password resets. Ask your administrator to set a new password for you.
+          </p>
+          <Link to="/login" className="mt-6 inline-block text-sm font-medium link">
+            Back to sign in
+          </Link>
+        </>
+      ) : send.isSuccess ? (
         <div role="status">
           <MailCheck className="mb-3 size-8 text-ok-600" aria-hidden />
           <h1 className="text-xl font-semibold tracking-tight text-ink-900">Check your email</h1>

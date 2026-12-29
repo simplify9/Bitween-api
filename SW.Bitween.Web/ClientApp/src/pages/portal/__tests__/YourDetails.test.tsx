@@ -64,6 +64,8 @@ describe("a partner's own details, on our own Partner page", () => {
     await user.type(await screen.findByDisplayValue("https://acme/in"), "/v2");
     await user.click(screen.getByRole("button", { name: "Send for approval" }));
     expect(await screen.findByText(/waits for our approval/)).toBeVisible();
+    // What they asked for is shown beside what they have, or the change looks lost.
+    expect(screen.getByText("webhookUrl", { selector: "li code" }).closest("li")).toHaveTextContent("https://acme/in → https://acme/in/v2");
   });
 
   it("can't be changed by a role that may only look", async () => {

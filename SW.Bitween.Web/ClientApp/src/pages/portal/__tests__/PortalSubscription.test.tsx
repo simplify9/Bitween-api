@@ -74,7 +74,7 @@ describe("a partner's subscriptions, on our own subscription page's steps", () =
       handlers: handlers.filter((_, i) => i < 2),
     });
     await user.click(await screen.findByRole("button", { name: /Transformation/ }));
-    expect(await screen.findByText("Visual mapper shapes the document.")).toBeVisible();
+    expect(await screen.findByText("Shaped by: Visual mapper.")).toBeVisible();
     expect(screen.queryByText("What you receive")).not.toBeInTheDocument();
   });
 });

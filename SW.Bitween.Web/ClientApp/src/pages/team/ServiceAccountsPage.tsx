@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { RolePicker } from "./RolePicker";
-import { useNavigate, useParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, Plus } from "lucide-react";
 import { api, ApiRequestError, type ServiceAccount } from "../../api";
@@ -10,10 +10,13 @@ import { clickableRow, clickableRowClass } from "../../components/ui/clickableRo
 import { Badge, Button, EmptyState, FormError, LoadError, LoadingBlock } from "../../components/ui/basics";
 import { Field, TextInput } from "../../components/ui/forms";
 import { Dialog } from "../../components/ui/overlays";
+import { useDiscardGuard } from "../../components/layout/useDiscardGuard";
 import { timeAgo, timeUntil } from "../../lib/dates";
 import { keys } from "../../api/queryKeys";
 import { ServiceAccountDrawer } from "./ServiceAccountDrawer";
 import { usePageTitle } from "../../lib/pageTitle";
+import { SearchBox } from "../../components/ui/SearchBox";
+import { useSearchText } from "../../lib/useSearchText";
 
 export const SERVICE_ACCOUNTS_PATH = "/team/service-accounts";
 
@@ -27,6 +30,15 @@ export function ServiceAccountsPage() {
   const accounts = useQuery({ queryKey: keys.serviceAccounts.all, queryFn: () => api.listServiceAccounts() });
   // The open account's drawer has its own address, so the breadcrumb names it.
   usePageTitle(openId ? accounts.data?.find((a) => String(a.id) === openId)?.name : null);
+  const [params, setParams] = useSearchParams();
+  const q = params.get("q") ?? "";
+  const [searchText, setSearchText] = useSearchText(q, (text) => setParams(text ? { q: text } : {}, { replace: true }));
+  const needle = q.trim().toLowerCase();
+  const shown = (accounts.data ?? []).filter(
+    (a) => a.name.toLowerCase().includes(needle) || a.roles.some((r) => r.name.toLowerCase().includes(needle)),
+  );
+  // The open account's address and closing it both keep the search.
+  const search = params.size ? `?${params}` : "";
 
   return (
     <div>
@@ -38,7 +50,7 @@ export function ServiceAccountsPage() {
           body: (
             <>
               <p>
-                A service account holds <strong>roles</strong> like a member does, and can do exactly what they allow.
+                A service account holds one <strong>role</strong> like a member does, and can do exactly what it allows.
                 It can't sign in to this site.
               </p>
               <p>
@@ -62,6 +74,16 @@ export function ServiceAccountsPage() {
         }
       />
 
+      {accounts.data && accounts.data.length > 0 && (
+        <SearchBox
+          value={searchText}
+          onChange={setSearchText}
+          label="Search service accounts"
+          placeholder="Search by name or role"
+          className="mb-4 w-full max-w-xs"
+        />
+      )}
+
       {accounts.isPending ? (
         <LoadingBlock label="Loading service accounts…" />
       ) : accounts.isError ? (
@@ -80,25 +102,29 @@ export function ServiceAccountsPage() {
         >
           Make one for each program that works with Bitween on its own, so each can be given only what it needs.
         </EmptyState>
+      ) : shown.length === 0 ? (
+        <EmptyState icon={<Bot />} title="No service accounts match">
+          Try a different search.
+        </EmptyState>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-ink-200 bg-white">
           <table className="w-full min-w-160 text-sm">
             <thead>
               <tr className="border-b border-ink-100 text-left text-xs text-ink-500">
                 <th className="px-4 py-2.5 font-medium">Service account</th>
-                <th className="px-4 py-2.5 font-medium">Roles</th>
+                <th className="px-4 py-2.5 font-medium" title="What it can do">Role</th>
                 <th className="px-4 py-2.5 font-medium">Tokens</th>
                 <th className="px-4 py-2.5 font-medium">Last signed in</th>
               </tr>
             </thead>
             <tbody>
-              {accounts.data.map((account) => {
+              {shown.map((account) => {
                 const active = activeTokens(account);
                 const soonest = active.map((t) => t.expiresOn).sort()[0];
                 return (
                   <tr
                     key={account.id}
-                    {...clickableRow(() => navigate(`${SERVICE_ACCOUNTS_PATH}/${account.id}`))}
+                    {...clickableRow(() => navigate(`${SERVICE_ACCOUNTS_PATH}/${account.id}${search}`))}
                     className={`cursor-pointer border-b border-ink-100 last:border-b-0 hover:bg-ink-50 ${clickableRowClass}`}
                   >
                     <td className="px-4 py-2.5">
@@ -148,7 +174,7 @@ export function ServiceAccountsPage() {
         />
       )}
       {openId && (
-        <ServiceAccountDrawer key={openId} accountId={Number(openId)} onClose={() => navigate(SERVICE_ACCOUNTS_PATH)} />
+        <ServiceAccountDrawer key={openId} accountId={Number(openId)} onClose={() => navigate(`${SERVICE_ACCOUNTS_PATH}${search}`)} />
       )}
     </div>
   );
@@ -168,13 +194,16 @@ function NewServiceAccountDialog({ onClose, onCreated }: { onClose: () => void; 
     },
   });
 
+  const guard = useDiscardGuard(Boolean(name), onClose);
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     create.mutate();
   };
 
   return (
-    <Dialog title="New service account" onClose={onClose}>
+    <>
+    <Dialog title="New service account" onClose={guard.close}>
       <form onSubmit={submit} className="space-y-4">
         <Field
           label="Name"
@@ -209,5 +238,7 @@ function NewServiceAccountDialog({ onClose, onCreated }: { onClose: () => void; 
         </div>
       </form>
     </Dialog>
+    {guard.confirm}
+    </>
   );
 }

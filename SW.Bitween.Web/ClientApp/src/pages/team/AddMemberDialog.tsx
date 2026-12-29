@@ -8,6 +8,7 @@ import { CopyField } from "../../components/ui/CopyField";
 import { Checkbox, Field, PasswordInput, TextInput } from "../../components/ui/forms";
 import { SearchSelect } from "../../components/ui/SearchSelect";
 import { Dialog } from "../../components/ui/overlays";
+import { useDiscardGuard } from "../../components/layout/useDiscardGuard";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { PartnerPicker } from "../../components/config/pickers";
 import { formatDateTime } from "../../lib/dates";
@@ -115,6 +116,8 @@ export function AddMemberDialog({ onClose }: { onClose: () => void }) {
   });
 
 
+  const guard = useDiscardGuard(Boolean(displayName || email || password || others.length), onClose);
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!chosenRole) {
@@ -178,7 +181,8 @@ export function AddMemberDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Dialog title={source.partner ? "Invite someone" : "Add a member"} onClose={onClose} wide>
+    <>
+    <Dialog title={source.partner ? "Invite someone" : "Add a member"} onClose={guard.close} wide>
       <form onSubmit={submit} className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Name" htmlFor="member-name">
@@ -186,6 +190,7 @@ export function AddMemberDialog({ onClose }: { onClose: () => void }) {
             id="member-name"
             required
             autoFocus
+            maxLength={200}
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
             placeholder="Jane Cooper"
@@ -401,5 +406,7 @@ export function AddMemberDialog({ onClose }: { onClose: () => void }) {
         </div>
       </form>
     </Dialog>
+    {guard.confirm}
+    </>
   );
 }

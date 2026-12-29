@@ -60,8 +60,9 @@ export function ChangePasswordPage() {
     <AuthLayout>
       <h1 className="text-2xl font-semibold tracking-tight text-ink-900">Choose a password</h1>
       <p className="mt-1.5 text-sm text-ink-500">
-        This account still has the password it shipped with, which is publicly known. Pick your own
-        to carry on - nothing else is available until you do.
+        {session?.mustChangePassword
+          ? "This account still has the password it shipped with, which is publicly known. Pick your own to carry on - nothing else is available until you do."
+          : "Pick a new password for your account."}
       </p>
       {/*
         Named, because the page is reached by redirect rather than by choice: whoever lands here

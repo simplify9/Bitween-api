@@ -247,7 +247,7 @@ function SidebarContent({
   return (
     <div className="flex h-full flex-col">
       <div className={`flex items-center gap-2 pt-4 pb-2 ${railed ? "flex-col px-2" : "px-5"}`}>
-        <Link to="/dashboard" className="min-w-0 flex-1">
+        <Link to="/" className="min-w-0 flex-1">
           <img
             src={
               railed
@@ -297,12 +297,13 @@ function SidebarContent({
                   <button
                     onClick={() => toggleGroup(group.label)}
                     aria-expanded={!isCollapsed}
-                    className="flex w-full items-center justify-between rounded-md px-2.5 pt-0.5 pb-1 text-left hover:text-ink-300"
+                    disabled={containsActive}
+                    className="flex w-full items-center justify-between rounded-md px-2.5 pt-0.5 pb-1 text-left enabled:hover:text-ink-300"
                   >
                     <span className="text-[11px] leading-4 font-semibold tracking-widest text-ink-400 uppercase">
                       {group.label}
                     </span>
-                    {isCollapsed ? (
+                    {containsActive ? null : isCollapsed ? (
                       <ChevronRight className="size-3 text-ink-600" aria-hidden />
                     ) : (
                       <ChevronDown className="size-3 text-ink-600" aria-hidden />
@@ -586,7 +587,7 @@ export function AppShell() {
         >
           <MenuIcon className="size-5" />
         </button>
-        <Link to="/dashboard">
+        <Link to="/">
           <img
             // "Mobile header icon" wins here when it's been set; otherwise this keeps
             // falling back to the sidebar logo, so the default look is unchanged.

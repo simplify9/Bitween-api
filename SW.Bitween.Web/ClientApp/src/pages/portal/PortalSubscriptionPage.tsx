@@ -84,7 +84,7 @@ function says(id: StageId, s: PortalSubscriptionSteps, place: Place): string {
       if (place === "loading") return "Loading whose mapping you get…";
       if (place === "failed") return "We couldn't load whose mapping you get.";
       if (ownInUse(place)) return "Your own mapping shapes what you receive.";
-      return s.transformation ? `${s.transformation} shapes the document.` : "The document passes through unchanged.";
+      return s.transformation ? `Shaped by: ${s.transformation}.` : "The document passes through unchanged.";
     case "delivery":
       return s.delivery ? `${s.delivery} delivers it.` : "Nothing is delivered; the document is recorded.";
     case "response":

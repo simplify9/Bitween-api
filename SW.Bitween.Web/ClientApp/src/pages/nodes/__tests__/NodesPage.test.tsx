@@ -102,4 +102,33 @@ describe("the Nodes page", () => {
     expect(within(row).getByText("182 MB")).toBeVisible();
     expect(within(row).getByText("2h 0m")).toBeVisible();
   });
+
+  it("doesn't call a gone node's processes ready", async () => {
+    renderApp("/nodes", {
+      handlers: [
+        http.get(apiPath("/cluster/nodes"), () =>
+          HttpResponse.json({
+            answeredBy: "web-1:12",
+            goneAfterSeconds: 90,
+            nodes: [node({}), node({ name: "old-1:7", host: "old-1", online: false })],
+          }),
+        ),
+        http.get(apiPath("/metrics/nodes"), () =>
+          HttpResponse.json({
+            nodes: [
+              {
+                id: "old-1:7", host: "old-1", alive: false, lastSeenOn: new Date().toISOString(), exchanges: 0, failed: 0,
+                successRate: null, p95Ms: null, adapterCalls: 0, adapterFailures: 0, timeouts: 0, limitStops: 0, crashes: 0,
+                resident: [{ a: "acme.orders", s: "Ready", pid: 1, mb: 10, cpu: 0, up: 60, r: 0, q: false, f: 0, e: null }],
+              },
+            ],
+          }),
+        ),
+      ],
+    });
+
+    const row = (await screen.findByText("acme.orders", undefined, { timeout: 5000 })).closest("tr")!;
+    expect(within(row).getByText("Node gone")).toBeVisible();
+    expect(within(row).queryByText("Ready")).not.toBeInTheDocument();
+  });
 });

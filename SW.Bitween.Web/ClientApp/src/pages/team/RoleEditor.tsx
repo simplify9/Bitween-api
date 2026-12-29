@@ -29,6 +29,9 @@ import { splitErrors } from "../../lib/fieldErrors";
 import { usePageTitle } from "../../lib/pageTitle";
 import { usePhone } from "../../lib/useMediaQuery";
 
+/** The built-in Administrator, seeded with this id on every installation (BitweenDbContext.SystemRoleSeed). */
+const ADMINISTRATOR_ROLE_ID = "1";
+
 /** Live answer to "what would someone with this role actually see?" */
 function AccessPreview({
   permissions,
@@ -217,6 +220,14 @@ export function RoleEditor() {
     }
     setGranted(next);
   };
+  // "All" counts the boxes that can be ticked, or it could never tick and so never untick.
+  const allState = (areaId: string, actionIds: ActionId[]) => {
+    const tickable = editable ? actionIds.filter((a) => offered(permissionKey(areaId, a))) : actionIds;
+    return {
+      allOn: tickable.length > 0 && tickable.every((a) => granted.has(permissionKey(areaId, a))),
+      none: tickable.length === 0,
+    };
+  };
   // Shown to a partner's admin beside a box they can't tick.
   const notOffered = (key: PermissionKey) =>
     key === "portal-people.edit" ? "Only we can let someone manage your people." : "You can only give what you can do yourself.";
@@ -288,17 +299,20 @@ export function RoleEditor() {
             ? "We made this role. You can give it to your people, and Duplicate it to make your own from it."
             : forPartners
             ? "This role is built in and ready to give to a partner's people. It picks up new partner portal permissions as they arrive, and can't be edited or deleted. Create a role to choose permissions yourself."
-            : "This role is built in: it always holds every permission, so there's always someone who can manage the instance. It can't be edited or deleted."}
+            : id === ADMINISTRATOR_ROLE_ID
+            ? "This role is built in: it always holds every permission, so there's always someone who can manage the instance. It can't be edited or deleted."
+            : "This role is built in. It can't be edited or deleted; duplicate it to make your own."}
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
+      <div className="grid gap-6 xl:grid-cols-[1fr_300px]">
         <div className="min-w-0 space-y-6">
           {!isSystem && (
             <div className="grid gap-4 rounded-xl border border-ink-200 bg-white p-5 sm:grid-cols-2">
               <Field label="Name" htmlFor="role-name" error={refused.byField.name}>
                 <TextInput
                   id="role-name"
+                  maxLength={100}
                   value={name}
                   disabled={!editable}
                   onChange={(e) => setName(e.target.value)}
@@ -308,6 +322,7 @@ export function RoleEditor() {
               <Field label="Description" htmlFor="role-desc" hint="Shown wherever the role is picked.">
                 <TextInput
                   id="role-desc"
+                  maxLength={500}
                   value={description}
                   disabled={!editable}
                   onChange={(e) => setDescription(e.target.value)}
@@ -357,7 +372,7 @@ export function RoleEditor() {
                   <ul className="divide-y divide-ink-100">
                     {groupAreas.map((area) => {
                       const actionIds = area.actions.map((a) => a.id);
-                      const allOn = actionIds.every((a) => granted.has(permissionKey(area.id, a)));
+                      const { allOn, none } = allState(area.id, actionIds);
                       const box = "flex min-h-11 cursor-pointer items-center gap-2 pr-2 text-[13px] text-ink-700";
                       return (
                         <li key={area.id} className="px-4 py-3">
@@ -388,7 +403,7 @@ export function RoleEditor() {
                                 type="checkbox"
                                 aria-label={`${area.label}: everything`}
                                 checked={allOn}
-                                disabled={!editable}
+                                disabled={!editable || none}
                                 onChange={() => toggleArea(area.id, actionIds, allOn)}
                                 className="size-5 cursor-pointer rounded accent-ink-700 disabled:cursor-default"
                               />
@@ -420,7 +435,7 @@ export function RoleEditor() {
                   <tbody>
                     {groupAreas.map((area) => {
                       const actionIds = area.actions.map((a) => a.id);
-                      const allOn = actionIds.every((a) => granted.has(permissionKey(area.id, a)));
+                      const { allOn, none } = allState(area.id, actionIds);
                       return (
                         <tr key={area.id} className="border-b border-ink-100 last:border-b-0">
                           <td className="px-5 py-3">
@@ -455,7 +470,7 @@ export function RoleEditor() {
                               type="checkbox"
                               aria-label={`${area.label}: everything`}
                               checked={allOn}
-                              disabled={!editable}
+                              disabled={!editable || none}
                               onChange={() => toggleArea(area.id, actionIds, allOn)}
                               className="size-4 cursor-pointer rounded accent-ink-700 disabled:cursor-default"
                             />
@@ -470,7 +485,7 @@ export function RoleEditor() {
           })}
         </div>
 
-        <div className="space-y-4 lg:sticky lg:top-8 lg:self-start">
+        <div className="space-y-4 xl:sticky xl:top-8 xl:self-start">
           {forPartners ? (
             <div className="rounded-xl border border-ink-200 bg-white p-4 text-sm text-ink-600">
               <h2 className="mb-1 text-[15px] font-semibold text-ink-900">Partner portal</h2>
@@ -490,8 +505,8 @@ export function RoleEditor() {
 
       {editable && dirty && (
         <div className="fixed inset-x-0 bottom-0 z-30 border-t border-ink-200 bg-white/95 backdrop-blur lg:left-[var(--sidebar-w,15.5rem)]">
-          {/* right padding keeps the fixed demo pill clear of the save button */}
-          <div className="flex items-center justify-between gap-3 py-2.5 pl-4 pr-40 sm:pl-6">
+          {/* On a phone a reason takes its own line, above the buttons. */}
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5 sm:flex-nowrap sm:pr-40 sm:pl-6">
             <div className="min-w-0">
               <p className="truncate text-sm font-medium text-ink-800">
                 {isNew ? "New role" : "Unsaved changes"}
@@ -522,7 +537,8 @@ export function RoleEditor() {
           confirmLabel="Delete role"
           onConfirm={async () => {
             await team.deleteRole(id!);
-            for (const key of team.keys.all) void queryClient.invalidateQueries({ queryKey: key });
+            // Only marked stale: asked for now, the deleted role is asked for too. The list asks as it opens.
+            for (const key of team.keys.all) void queryClient.invalidateQueries({ queryKey: key, refetchType: "none" });
             leave(() => navigate(team.rolesPath, { replace: true }));
           }}
           onClose={() => setConfirmingDelete(false)}

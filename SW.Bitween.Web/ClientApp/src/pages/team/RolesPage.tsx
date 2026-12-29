@@ -1,10 +1,12 @@
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Plus, ShieldCheck } from "lucide-react";
 import { allKeysIn, areasFor, usePermissionCatalog } from "../../api/permissions";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { Badge, Button, EmptyState, LoadError, LoadingBlock } from "../../components/ui/basics";
 import { useTeamSource } from "./teamSource";
+import { SearchBox } from "../../components/ui/SearchBox";
+import { useSearchText } from "../../lib/useSearchText";
 
 /** Ours, or one of their own: a partner's admin can give ours but not change them. */
 export const READY_MADE_TITLE = "Made by us. You can give it, and duplicate it to make your own.";
@@ -19,6 +21,13 @@ export function RolesPage() {
   const sideKeys = (forPartners: boolean) => new Set(allKeysIn(areasFor(catalog, forPartners)));
   const teamKeys = sideKeys(false);
   const partnerKeys = sideKeys(true);
+  const [params, setParams] = useSearchParams();
+  const q = params.get("q") ?? "";
+  const [searchText, setSearchText] = useSearchText(q, (text) => setParams(text ? { q: text } : {}, { replace: true }));
+  const needle = q.trim().toLowerCase();
+  const shown = (roles.data ?? []).filter(
+    (r) => r.name.toLowerCase().includes(needle) || (r.description ?? "").toLowerCase().includes(needle),
+  );
 
   const header = (
     <PageHeader
@@ -33,14 +42,14 @@ export function RolesPage() {
         body: (
           <>
             <p>
-              Members are given <strong>roles</strong>, and what they can see and do comes from the
-              permissions in those roles. Each row shows how many members hold the role, and how many of
+              Each member is given one <strong>role</strong>, and what they can see and do comes from the
+              permissions in it. Each row shows how many members hold the role, and how many of
               all the permissions it grants.
             </p>
             <p>
-              A <strong>Built-in</strong> role always holds every permission, so there is always someone who
-              can manage the instance. It can't be edited or deleted, but you can{" "}
-              <strong>Duplicate</strong> it as a starting point for your own.
+              A <strong>Built-in</strong> role can't be edited or deleted, but you can{" "}
+              <strong>Duplicate</strong> it as a starting point for your own. Administrator always holds every
+              permission, so there is always someone who can manage the instance.
             </p>
           </>
         ),
@@ -75,13 +84,19 @@ export function RolesPage() {
     <div>
       {header}
 
-      {(roles.data ?? []).length === 0 ? (
+      <SearchBox value={searchText} onChange={setSearchText} label="Search roles" className="mb-4 w-full max-w-xs" />
+
+      {needle && shown.length === 0 ? (
+        <EmptyState icon={<ShieldCheck />} title="No roles match">
+          Try a different search.
+        </EmptyState>
+      ) : (roles.data ?? []).length === 0 ? (
         <EmptyState icon={<ShieldCheck />} title="No roles yet">
           Create a role to define what members can see and do.
         </EmptyState>
       ) : (
         <ul className="space-y-2">
-          {(roles.data ?? []).map((role) => (
+          {shown.map((role) => (
             <li key={role.id}>
               <Link
                 to={`${source.rolesPath}/${role.id}`}

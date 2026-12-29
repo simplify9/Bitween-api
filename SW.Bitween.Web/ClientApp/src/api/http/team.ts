@@ -166,9 +166,9 @@ export const teamMethods = {
     await post(`/accounts/${id}/removepartneraccess`, { partnerId: Number(partnerId) });
   },
 
-  async updateUserRoles(id: string, roleIds: string[]): Promise<User> {
+  // Doesn't read the member back: someone who gave up their own admin role may no longer be allowed to.
+  async updateUserRoles(id: string, roleIds: string[]): Promise<void> {
     await post(`/accounts/${id}/setRoles`, { roleIds: roleIds.map(Number) });
-    return fetchUser(id);
   },
 
   /** Clears a failed-sign-in lockout early, rather than waiting it out. */

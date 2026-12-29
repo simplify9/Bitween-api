@@ -14,9 +14,11 @@ export interface SessionContextValue {
   signInWithOidc: (code: string, state: string) => Promise<Session>;
   /** Adopt a session produced elsewhere (invite acceptance, demo switch). */
   adoptSession: (session: Session) => void;
-  /** Re-fetch the session after profile changes. */
-  refresh: () => Promise<void>;
+  /** Re-fetch the session after profile or role changes; answers with what it read. */
+  refresh: () => Promise<Session | null>;
   signOut: () => Promise<void>;
+  /** Why the session ended when nobody asked it to, for the sign-in page to say; null otherwise. */
+  ended: string | null;
   /** Changes the password and signs back in with it, so this tab carries on. */
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   /**
@@ -42,6 +44,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
    * and drops its own result if that is no longer current.
    */
   const generation = useRef(0);
+
+  const [ended, setEnded] = useState<string | null>(null);
+  // Whether anyone is signed in, for the listeners below: a late refused request after signing out
+  // is not a session ending.
+  const signedIn = useRef(false);
+  signedIn.current = !!session;
 
   const [unreachable, setUnreachable] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -75,6 +83,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // a different identity invalidates everything previously fetched
       generation.current += 1;
       queryClient.clear();
+      setEnded(null);
       setSession(next);
     },
     [queryClient],
@@ -108,6 +117,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const startedAt = generation.current;
     const next = await api.getSession();
     if (generation.current === startedAt) setSession(next);
+    return next;
   }, []);
 
   /** Ends the session locally, then tells the server. Never the other way round. */
@@ -173,13 +183,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
    * anyone out.
    */
   useEffect(() => {
-    onSessionEnded(endSession);
+    onSessionEnded(() => {
+      if (signedIn.current) setEnded("Your session ended. Sign in again to carry on.");
+      endSession();
+    });
     return () => onSessionEnded(null);
   }, [endSession]);
 
   // Finding #4 in the 9USRCraft pen test: an authenticated session stayed usable
   // indefinitely. Signs out after 30 minutes with no activity in any tab.
-  useIdleLogout(!!session, signOut);
+  const signOutIdle = useCallback(() => {
+    setEnded("You were signed out after 30 minutes without activity.");
+    return signOut();
+  }, [signOut]);
+  useIdleLogout(!!session, signOutIdle);
 
   const value = useMemo<SessionContextValue>(
     () => ({
@@ -192,6 +209,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       adoptSession,
       refresh,
       signOut,
+      ended,
       changePassword,
       unreachable,
       retry,
@@ -205,6 +223,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       adoptSession,
       refresh,
       signOut,
+      ended,
       changePassword,
       unreachable,
       retry,

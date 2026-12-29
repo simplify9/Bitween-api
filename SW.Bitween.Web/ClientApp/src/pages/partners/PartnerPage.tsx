@@ -47,6 +47,7 @@ function OurPartnerPage() {
   const partner = useQuery({
     queryKey: keys.partners.detail(partnerId),
     queryFn: () => api.getPartner(partnerId),
+    enabled: Number.isInteger(partnerId),
     retry: false,
   });
   usePageTitle(partner.data?.name);
@@ -99,17 +100,19 @@ function OurPartnerPage() {
 
   const { leave, dialog: leaveDialog } = useLeaveGuard(dirty);
 
+  const gone = (
+    <EmptyState title="This partner no longer exists">
+      <Link to="/partners" className="font-medium link">
+        Back to partners
+      </Link>
+    </EmptyState>
+  );
+  // An address like /partners/abc names nobody, which is nothing to ask the server about.
+  if (!Number.isInteger(partnerId)) return gone;
   if (partner.isPending) return <LoadingBlock label="Loading partner…" />;
   if (partner.isError && !isNotFound(partner.error))
     return <LoadError error={partner.error} what="this partner" onRetry={() => void partner.refetch()} />;
-  if (partner.isError)
-    return (
-      <EmptyState title="This partner no longer exists">
-        <Link to="/partners" className="font-medium link">
-          Back to partners
-        </Link>
-      </EmptyState>
-    );
+  if (partner.isError) return gone;
 
   const p = partner.data;
 
@@ -129,6 +132,7 @@ function OurPartnerPage() {
               onChange={(name) => setDraft((d) => (d ? { ...d, name } : d))}
               disabled={!canEdit || p.isSystem}
               placeholder="Partner name"
+              maxLength={200}
             />
             {p.isSystem && <Badge tone="ink">Built-in</Badge>}
           </h1>
@@ -299,7 +303,8 @@ function OurPartnerPage() {
           confirmLabel="Delete partner"
           onConfirm={async () => {
             await api.deletePartner(partnerId);
-            void queryClient.invalidateQueries({ queryKey: keys.partners.all });
+            // Only marked stale: asked for now, the deleted partner is asked for too. The list asks as it opens.
+            void queryClient.invalidateQueries({ queryKey: keys.partners.all, refetchType: "none" });
             leave(() => navigate("/partners", { replace: true }));
           }}
           onClose={() => setDeleting(false)}
@@ -473,10 +478,20 @@ function TheirPartnerPage() {
       <div className="max-w-3xl space-y-4">
         {d.waiting ? (
           <div className="flex flex-wrap items-center gap-2 rounded-lg bg-warn-100 px-3 py-2 text-[13px] text-ink-700">
-            <span className="min-w-0 flex-1">
-              Your change to {Object.keys(d.waiting.values).join(", ")} from {formatDateTime(d.waiting.requestedOn)} waits for our
-              approval.
-            </span>
+            <div className="min-w-0 flex-1">
+              <p>Your change from {formatDateTime(d.waiting.requestedOn)} waits for our approval.</p>
+              <ul className="mt-1 space-y-0.5 break-all">
+                {Object.entries(d.waiting.values).map(([key, asked]) => {
+                  const now = d.properties.find((p) => p.key === key);
+                  return (
+                    <li key={key}>
+                      <code className="font-mono text-xs">{key}</code>:{" "}
+                      {now?.secret ? "new secret value" : `${now?.value || "(empty)"} → ${asked || "(empty)"}`}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
             {canEdit && (
               <Button size="sm" busy={withdraw.isPending} onClick={() => withdraw.mutate()} title="Take your change back before we decide on it">
                 Take it back

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { RolePicker } from "./RolePicker";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, KeyRound, LockOpen, Send, Trash2, UserRoundCheck, UserRoundX, X } from "lucide-react";
 import { api, ApiRequestError, getAppConfig, type InviteResult, type User } from "../../api";
@@ -42,7 +42,8 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export function MemberDrawer({ userId, onClose }: { userId: string; onClose: () => void }) {
-  const { session, can } = useSession();
+  const { session, can, refresh } = useSession();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const source = useTeamSource();
   const partner = source.partner;
@@ -68,7 +69,7 @@ export function MemberDrawer({ userId, onClose }: { userId: string; onClose: () 
   const [draftRoleIds, setDraftRoleIds] = useState<string[] | null>(null);
   // The invite just made: a link to pass on is shown once, as a password just set is.
   const [issuedInvite, setIssuedInvite] = useState<InviteResult | null>(null);
-  const [confirming, setConfirming] = useState<"remove" | null>(null);
+  const [confirming, setConfirming] = useState<"remove" | "ownRole" | null>(null);
   const [newPassword, setNewPassword] = useState("");
   // The password that was just set, kept on screen deliberately. Bitween sends no
   // mail, so the admin has to pass it on themselves - clearing the field on success
@@ -92,8 +93,16 @@ export function MemberDrawer({ userId, onClose }: { userId: string; onClose: () 
     mutationFn: async (roleIds: string[]) => {
       await (partner ? api.setPortalPersonRole(accountId, Number(roleIds[0])) : api.updateUserRoles(userId, roleIds));
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       setDraftRoleIds(null);
+      // Their own role decides what they see: read again before anything is asked for with the old one.
+      if (session?.user.id === userId) {
+        const next = await refresh();
+        if (!next?.permissions.includes(partner ? "portal-people.view" : "users.view")) {
+          navigate("/", { replace: true });
+          return;
+        }
+      }
       invalidate();
     },
   });
@@ -201,7 +210,7 @@ export function MemberDrawer({ userId, onClose }: { userId: string; onClose: () 
           </Section>
         )}
 
-        <Section title={partner ? "Role" : "Roles"}>
+        <Section title="Role">
           {editable ? (
             <div className="space-y-2.5">
               {/* Each side holds its own roles only, so only those are offered. */}
@@ -214,8 +223,13 @@ export function MemberDrawer({ userId, onClose }: { userId: string; onClose: () 
               <FormError>{saveRoles.error?.message}</FormError>
               {rolesDirty && (
                 <div className="flex gap-2 pt-1">
-                  <Button size="sm" variant="primary" busy={saveRoles.isPending} onClick={() => saveRoles.mutate(draftRoleIds!)}>
-                    Save roles
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    busy={saveRoles.isPending}
+                    onClick={() => (isSelf ? setConfirming("ownRole") : saveRoles.mutate(draftRoleIds!))}
+                  >
+                    Save role
                   </Button>
                   <Button size="sm" onClick={() => setDraftRoleIds(null)}>
                     Discard
@@ -428,6 +442,27 @@ export function MemberDrawer({ userId, onClose }: { userId: string; onClose: () 
         {body()}
       </aside>
 
+      {confirming === "ownRole" && draftRoleIds && (
+        <ConfirmDialog
+          title="Change your own role?"
+          body={
+            <>
+              You will only be able to do what{" "}
+              <strong className="font-medium text-ink-800">
+                {roles.data?.find((r) => r.id === draftRoleIds[0])?.name ?? "the new role"}
+              </strong>{" "}
+              allows, straight away. If it can't manage members, only someone else who can will be able to give your
+              access back.
+            </>
+          }
+          confirmLabel="Change my role"
+          onConfirm={async () => {
+            await saveRoles.mutateAsync(draftRoleIds);
+          }}
+          onClose={() => setConfirming(null)}
+        />
+      )}
+
       {confirming === "remove" && user.data && (
         <ConfirmDialog
           title={partner ? "Remove this person?" : "Remove this member?"}
@@ -440,7 +475,10 @@ export function MemberDrawer({ userId, onClose }: { userId: string; onClose: () 
           confirmLabel="Remove member"
           onConfirm={async () => {
             await (partner ? api.removePortalPerson(accountId) : api.deleteUser(userId));
-            invalidate();
+            // Everything but their own record, which this drawer would ask for again while closing.
+            const theirs = JSON.stringify(keys.users.detail(userId));
+            for (const key of source.keys.all)
+              void queryClient.invalidateQueries({ queryKey: key, predicate: (q) => q.queryHash !== theirs });
             onClose();
           }}
           onClose={() => setConfirming(null)}

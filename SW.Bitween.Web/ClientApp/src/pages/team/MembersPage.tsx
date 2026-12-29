@@ -91,9 +91,9 @@ export function MembersPage() {
           body: (
             <>
               <p>
-                Every member holds one or more <strong>roles</strong>, and every role is a list of{" "}
+                Every member holds one <strong>role</strong>, and a role is a list of{" "}
                 <strong>permissions</strong> - page by page, action by action. A member can do
-                something if any of their roles allows it; everything else is hidden from them.
+                what their role allows; everything else is hidden from them.
               </p>
               <p>
                 To bring someone in: create or pick a role under <strong>Roles</strong>, then add
@@ -221,7 +221,7 @@ export function MembersPage() {
                   </th>
                 )}
                 <th className="px-4 py-2.5 font-medium" title="What they can see and do">
-                  {source.partner ? "Role" : "Roles"}
+                  Role
                 </th>
                 <th className="px-4 py-2.5 font-medium">Status</th>
                 <th className="px-4 py-2.5 font-medium">Last signed in</th>

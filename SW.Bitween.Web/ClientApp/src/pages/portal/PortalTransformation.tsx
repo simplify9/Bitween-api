@@ -10,6 +10,9 @@ import { MapperEditorServicesContext, type MapperEditorServices } from "../../co
 import { NATIVE_MAPPER_ID } from "../../lib/nativeMapper/types";
 import { formatDateTime } from "../../lib/dates";
 
+/** Our reason as we typed it, ended so the next sentence doesn't run into it. */
+const asSentence = (note: string) => (/[.!?]$/.test(note.trim()) ? note.trim() : `${note.trim()}.`);
+
 /**
  * The Transformation step of one of their subscriptions: ours until they save their own, which is
  * then used for their exchanges only. Opens our mapping editor against the portal's endpoints, with
@@ -142,7 +145,7 @@ export function PortalTransformation({ subscriptionId: id }: { subscriptionId: n
                 m.rejected && (
                   <p className="rounded-lg bg-ink-100 px-3 py-2 text-sm text-ink-700">
                     We didn't approve your last change ({formatDateTime(m.rejected.decidedOn)})
-                    {m.rejected.note ? `: ${m.rejected.note}` : "."} You keep getting {current}.
+                    {m.rejected.note ? `: ${asSentence(m.rejected.note)}` : "."} You keep getting {current}.
                   </p>
                 )
               )}
