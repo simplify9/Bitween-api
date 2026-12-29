@@ -110,7 +110,8 @@ public class GatewayController(
         var address = HttpContext.Connection.RemoteIpAddress?.ToString();
         if (apiGateway == null)
         {
-            activity.Refused(gatewayApiName, "unknown-gateway", 404, address);
+            // No gateway has this name: it is only what the caller wrote.
+            activity.Refused(gatewayApiName, "unknown-gateway", 404, address, known: false);
             return new CreatedCall(NotFound());
         }
 

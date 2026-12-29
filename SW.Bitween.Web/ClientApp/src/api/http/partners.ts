@@ -11,7 +11,6 @@ import {
   type SyncAnswerSettings,
   type SyncErrorDetail,
 } from "../types";
-import { exchangeMethods } from "./exchanges";
 import { gatewayMethods } from "./gateways";
 import { scheduledJobMethods } from "./scheduledJobs";
 import { matchSummary } from "../../lib/match";
@@ -171,12 +170,11 @@ export const partnerMethods = {
   async getPartner(id: number): Promise<PartnerDetail> {
     // Only the partner itself is required. The rest come from areas a role that can see partners
     // may not be allowed into, and without them the page still has everything it edits.
-    const [d, apiGateways, busGateways, jobs, recentExchanges] = await Promise.all([
+    const [d, apiGateways, busGateways, jobs] = await Promise.all([
       requireDetail(id),
       enrichment(gatewayMethods.listApiGateways(), []),
       enrichment(gatewayMethods.listBusGateways(), []),
       enrichment(scheduledJobMethods.listScheduledJobs(), []),
-      enrichment(exchangeMethods.searchExchanges({ partnerIds: [id], offset: 0, limit: 8 }), { result: [], total: 0 }),
     ]);
     return {
       id,
@@ -229,13 +227,6 @@ export const partnerMethods = {
             .map((r): PartnerRouteUse => ({ entryKind: "scheduledJob", entryId: j.id, entryName: j.name, ...routeUse(r), as: "runsAs", answers: false, off: r.inactive })),
         ),
       ],
-      recentExchanges: recentExchanges.result.map((x) => ({
-        id: x.id,
-        informationTypeCode: x.informationTypeCode,
-        status: x.status,
-        on: x.startedOn,
-        promotedProperties: x.promotedProperties,
-      })),
     };
   },
 

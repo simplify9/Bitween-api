@@ -168,7 +168,7 @@ describe("the exchanges list", () => {
       expect(await within(dialog).findByText(/^59 exchanges will run again/)).toBeVisible();
       // What it asked about is the filter itself, minus the row unticked - not 24 ids off one page.
       expect(previews).toEqual([
-        { filter: "filter=StatusFilter%3A1%3A3", excludeIds: [exchange(0).id], reason: "Bulk retry", reset: false },
+        { filters: ["StatusFilter:1:3"], excludeIds: [exchange(0).id], reason: "Bulk retry", reset: false },
       ]);
 
       // Nothing is retried from here: the retry endpoint has no handler, so asking it would fail.
@@ -288,7 +288,7 @@ describe("the exchanges list", () => {
         await user.click(within(dialog).getByRole("button", { name: "Retry" }));
         await waitFor(() => expect(retry.sent).toHaveLength(1));
         expect(retry.sent[0].prefer).toBe("respond-async, wait=3");
-        expect(retry.sent[0].body).toMatchObject({ filter: expect.any(String), reset: false });
+        expect(retry.sent[0].body).toMatchObject({ filters: ["StatusFilter:1:3"], reset: false });
 
         tell({ id: "bulk-1", status: "Running", done: 2, total: 5 });
         expect(await within(dialog).findByText(/2 of 5 done…/)).toBeVisible();
@@ -626,7 +626,7 @@ describe("the exchanges list", () => {
       await user.click(screen.getByRole("button", { name: "Export files" }));
 
       // An empty filter would read as no filter, and select nothing.
-      await vi.waitFor(() => expect(exported).toEqual([{ filter: "filter=LatestOnly%3A1%3Afalse", excludeIds: [] }]));
+      await vi.waitFor(() => expect(exported).toEqual([{ filters: ["LatestOnly:1:false"], excludeIds: [] }]));
       tell({ id: "exp-1", status: "Done" });
     });
 

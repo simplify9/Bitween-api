@@ -396,7 +396,7 @@ namespace SW.Bitween
         /// The public keys Simplify9's registry countersigns with. A new key is added here before the
         /// registry starts using it, and an old one stays while connectors it signed are still offered.
         /// </summary>
-        public const string OfficialRegistryKeys = "MCowBQYDK2VwAyEAHjZoLJQT1V4Q47w3VjK66vgg/vg0CC48XugEIHqyf8Y=";
+        public const string OfficialRegistryKeys = "MCowBQYDK2VwAyEA/ppltSPSlsr8B+o1dKPsWIFSxaVOaZ6KsM12+5lZqp8=";
 
         /// <summary>
         /// Whether the Adapters page's Marketplace tab is on. On by default: browsing reaches the

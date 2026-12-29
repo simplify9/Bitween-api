@@ -43,8 +43,9 @@ public class RetentionPlanner(BitweenDbContext dbContext, BitweenOptions options
         var archivePrefix = ExchangeArchive.PrefixFor(prefix);
         var archiveRetention = Retention(archivePrefix, rules);
 
+        // In UTC, as the scheduler runs it: left alone, the expression is read in the server's own time zone.
         var nextRun = CronExpression.IsValidExpression(cron)
-            ? new CronExpression(cron).GetNextValidTimeAfter(DateTimeOffset.UtcNow)
+            ? new CronExpression(cron) { TimeZone = TimeZoneInfo.Utc }.GetNextValidTimeAfter(DateTimeOffset.UtcNow)
             : null;
 
         int? dueNow = days > 0

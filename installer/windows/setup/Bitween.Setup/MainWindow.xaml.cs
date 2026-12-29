@@ -196,7 +196,7 @@ namespace Bitween.Setup
                 first.IsChecked = true;
             }
             DatabaseProblem.Visibility = Visibility.Collapsed;
-            SetFooter(null, Secondary("Back", (s, e) => ShowCheck()), Primary("Next", (s, e) => { if (TakeDatabase()) ShowSettings(); }));
+            SetFooter(null, Secondary("Back", (s, e) => ShowCheck()), Primary("Next", async (s, e) => { if (TakeDatabase()) await CheckDatabaseAsync(); }));
         }
 
         private void OnDatabaseChoice(object sender, RoutedEventArgs e)
@@ -213,6 +213,21 @@ namespace Bitween.Setup
             // The usual port, unless one was typed.
             if (RemotePort.Text == "1433" || RemotePort.Text == "5432" || RemotePort.Text == "3306" || RemotePort.Text == "")
                 RemotePort.Text = RemotePostgreSql.IsChecked == true ? "5432" : RemoteMySql.IsChecked == true ? "3306" : "1433";
+        }
+
+        /// <summary>Goes on if Bitween can use the chosen database, or says why not: before anything is installed.</summary>
+        private async Task CheckDatabaseAsync()
+        {
+            DatabasePage.IsEnabled = false;
+            SetFooter(null, Primary("Checking the database...", (s, e) => { }, enabled: false));
+            string problem;
+            try { problem = await ScriptRunner.DatabaseProblemAsync(options); }
+            catch (Exception e) { problem = e.Message; }
+            DatabasePage.IsEnabled = true;
+            if (problem == null) { ShowSettings(); return; }
+            ShowDatabase();
+            DatabaseProblem.Text = char.ToUpperInvariant(problem[0]) + problem.Substring(1);
+            DatabaseProblem.Visibility = Visibility.Visible;
         }
 
         /// <summary>Takes the database choice into the options, or says what's missing.</summary>
@@ -468,6 +483,7 @@ namespace Bitween.Setup
             }
             if (result != null && result.TryGetValue("notes", out var extra) && extra is object[] lines)
                 notes.AddRange(lines.Select(Convert.ToString));
+            notes.Add($"The bitween CLI is installed too: in a new terminal, run bitween login {url}");
             DoneNote.Text = string.Join(" ", notes);
 
             SetFooter(logFile != null ? new[] { Ghost("Open log", (s, e) => Open("notepad.exe", logFile)) } : null,

@@ -42,20 +42,7 @@ public class NativeHttpHandler(IDynamicHttpProxy httpProxy, DestinationCircuits?
         if (_options.PublicHttpsOnly) EnsureHttps(_options.Url);
         HttpClient client = httpProxy.GetClient(_options.Url, _options.PublicHttpsOnly);
 
-        Uri uri;
-        if (!string.IsNullOrEmpty(xchangeFile.Data) && _options.Url.Contains("{{"))
-        {
-            Template parsedTemplate = Template.Parse(_options.Url);
-            PayloadParseTally.Parsed();
-            IDictionary<string, object> obj =
-                JsonConvert.DeserializeObject<IDictionary<string, object>>(xchangeFile.Data,
-                    new DictionaryConverter()) ?? new Dictionary<string, object>();
-            Hash jsonHash = Hash.FromDictionary(obj);
-            uri = new Uri(parsedTemplate.Render(jsonHash));
-            EnsureSameOrigin(_options.Url, uri);
-        }
-        else
-            uri = new Uri(_options.Url);
+        var uri = RenderUrl(_options.Url, xchangeFile.Data);
         if (_options.PublicHttpsOnly) EnsureHttps(uri.AbsoluteUri);
 
         // Before signing in, so a destination whose circuit is open costs no login call either.
@@ -263,6 +250,22 @@ public class NativeHttpHandler(IDynamicHttpProxy httpProxy, DestinationCircuits?
     {
         if (!url.TrimStart().StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             throw new SWException("Only https addresses are allowed for this delivery.");
+    }
+
+    /// <summary>The address a message goes to: the Url setting, with its placeholders filled from the message.</summary>
+    internal static Uri RenderUrl(string url, string? data)
+    {
+        if (string.IsNullOrEmpty(data) || !url.Contains("{{")) return new Uri(url);
+
+        Template parsedTemplate = Template.Parse(url);
+        PayloadParseTally.Parsed();
+        IDictionary<string, object> obj =
+            JsonConvert.DeserializeObject<IDictionary<string, object>>(data,
+                new DictionaryConverter()) ?? new Dictionary<string, object>();
+        Hash jsonHash = Hash.FromDictionary(obj);
+        var uri = new Uri(parsedTemplate.Render(jsonHash));
+        EnsureSameOrigin(url, uri);
+        return uri;
     }
 
     /// <summary>

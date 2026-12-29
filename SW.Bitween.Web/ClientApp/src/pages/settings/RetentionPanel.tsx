@@ -1,16 +1,14 @@
-import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Info, RefreshCw, TriangleAlert } from "lucide-react";
 import { api, type RetentionNotice, type SettingRow } from "../../api";
 import { keys } from "../../api/queryKeys";
 import { Badge, Button } from "../../components/ui/basics";
+import { formatDate, formatDateTime, localTimes, timeAgo } from "../../lib/dates";
 import { useRetention } from "../../lib/retention";
 import type { SettingsDraft } from "../../lib/settingsDraft";
 
 const days = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
-
-const formatWhen = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "-";
 
 export function NoticeList({ notices }: { notices: RetentionNotice[] }) {
   return (
@@ -27,7 +25,7 @@ export function NoticeList({ notices }: { notices: RetentionNotice[] }) {
           ) : (
             <Info className="mt-0.5 size-3.5 shrink-0 text-ink-500" aria-label="Note" />
           )}
-          <span>{n.message}</span>
+          <span>{localTimes(n.message)}</span>
         </li>
       ))}
     </ul>
@@ -52,6 +50,19 @@ export function RetentionPanel({ rows, draft }: { rows: SettingRow[]; draft: Set
   const queryClient = useQueryClient();
   const { status, previewing, loading, error } = useRetention(rows, draft);
   const [refreshing, setRefreshing] = useState(false);
+  const { data: run } = useQuery({
+    queryKey: keys.settings.retentionRun,
+    queryFn: () => api.getRetentionRun(),
+    refetchInterval: 15_000,
+  });
+
+  // A run that ends leaves other figures behind it: what is due, and the oldest exchange.
+  const running = run?.runningNow ?? false;
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    if (wasRunning.current && !running) void queryClient.invalidateQueries({ queryKey: keys.settings.retention });
+    wasRunning.current = running;
+  }, [running, queryClient]);
 
   const refresh = async () => {
     setRefreshing(true);
@@ -89,12 +100,16 @@ export function RetentionPanel({ rows, draft }: { rows: SettingRow[]; draft: Set
         />
         <Figure
           label="Next run"
-          value={ex.retentionDays === 0 ? "Off" : formatWhen(ex.nextRun)}
-          title={`When the retention job next runs (${ex.cron}), in your time zone. It does nothing while exchanges are kept for ever.`}
+          value={running ? "Running now" : ex.retentionDays === 0 ? "Off" : formatDateTime(ex.nextRun ?? "")}
+          title={
+            running
+              ? `The retention job is removing old exchanges${run?.lastRanOn ? `. It started ${timeAgo(run.lastRanOn)}` : ""}.`
+              : `When the retention job next runs, in your time zone. Its schedule, in UTC: ${ex.cron}. It does nothing while exchanges are kept for ever.`
+          }
         />
         <Figure
           label="Oldest exchange"
-          value={ex.oldest ? new Date(ex.oldest).toLocaleDateString(undefined, { dateStyle: "medium" }) : "None"}
+          value={ex.oldest ? formatDate(ex.oldest) : "None"}
           title="When the oldest exchange still listed started. Exchanges older than the bucket keeps files are listed without them: they can't be opened or retried."
         />
       </dl>

@@ -69,6 +69,9 @@ param(
     # Only report what this server has and what an install would do, as JSON. Changes nothing.
     [switch]$Check,
 
+    # Only report why the chosen database can't be used, if it can't, as JSON. Changes nothing.
+    [switch]$CheckDatabase,
+
     # Also write progress as JSON records, one per line starting '##', for Bitween Setup to show.
     [switch]$ForSetupApp
 )
@@ -77,7 +80,7 @@ $ErrorActionPreference = 'Stop'
 # Here, not as the parameter's default: Windows PowerShell leaves $PSScriptRoot empty there.
 if (-not $Package) { $Package = Join-Path $PSScriptRoot 'bitween' }
 # Bitween Setup reads this output as UTF-8.
-if ($ForSetupApp -or $Check) { try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { } }
+if ($ForSetupApp -or $Check -or $CheckDatabase) { try { [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false } catch { } }
 # Bitween Setup passes secrets here rather than on the command line, which other programs can read.
 if (-not $AdminPassword -and $env:BITWEEN_ADMIN_PASSWORD) { $AdminPassword = ConvertTo-SecureString $env:BITWEEN_ADMIN_PASSWORD -AsPlainText -Force }
 if (-not $DatabaseAdminPassword -and $env:BITWEEN_DATABASE_ADMIN_PASSWORD) { $DatabaseAdminPassword = ConvertTo-SecureString $env:BITWEEN_DATABASE_ADMIN_PASSWORD -AsPlainText -Force }
@@ -190,7 +193,13 @@ function Get-Download([string]$Url, [string]$Hash, [string]$Algorithm = 'SHA256'
 
 function Install-Program([string]$File, [string[]]$Arguments, [string]$Name) {
     Write-Note "Installing $Name"
-    $process = Start-Process $File -ArgumentList $Arguments -Wait -PassThru
+    # Not -Wait: it also waits for every program the installer leaves running, and RabbitMQ's leaves
+    # one, epmd, that never closes.
+    $process = Start-Process $File -ArgumentList $Arguments -PassThru
+    [void]$process.Handle   # Without it, the exit code is lost when the installer closes.
+    if (-not $process.WaitForExit(30 * 60 * 1000)) {
+        Stop-Install "the $Name installer was still running after 30 minutes. Close it in Task Manager and try again."
+    }
     # 3010: installed, and a restart finishes it. Everything Bitween needs works before that.
     if ($process.ExitCode -ne 0 -and $process.ExitCode -ne 3010) {
         Stop-Install "the $Name installer failed with exit code $($process.ExitCode)."
@@ -245,7 +254,9 @@ function Get-ConfigValue($Config, [string]$Path) {
 # it holds a ';', comes back whole.
 function ConvertFrom-ConnectionString([string]$Value) {
     $builder = New-Object System.Data.Common.DbConnectionStringBuilder
-    $builder.ConnectionString = $Value
+    # Through the method: the builder is a dictionary, so PowerShell takes "$builder.ConnectionString ="
+    # as adding an entry of that name, and every part then reads as empty.
+    $builder.set_ConnectionString($Value)
     $parts = @{}
     foreach ($key in $builder.Keys) { $parts[$key.ToLowerInvariant()] = [string]$builder[$key] }
     $parts
@@ -446,7 +457,8 @@ function Install-AspNetCore {
     $file = $release.'aspnetcore-runtime'.files | Where-Object { $_.name -eq 'dotnet-hosting-win.exe' } | Select-Object -First 1
     if (-not $file) { Stop-Install "couldn't find the ASP.NET Core $($releases.'latest-release') hosting bundle in Microsoft's release list." }
     $installer = Get-Download $file.url $file.hash 'SHA512'
-    Install-Program $installer @('/install', '/quiet', '/norestart') "ASP.NET Core $($releases.'latest-release')"
+    # Bitween is a service of its own: without the module for IIS, the websites on this server aren't touched.
+    Install-Program $installer @('/install', '/quiet', '/norestart', 'OPT_NO_ANCM=1') "ASP.NET Core $($releases.'latest-release')"
     if (-not (Test-AspNetCore10)) { Stop-Install 'the ASP.NET Core 10 runtime still isn''t there after installing it.' }
     Write-Done "ASP.NET Core $($releases.'latest-release') installed."
 }
@@ -511,18 +523,70 @@ function Read-AdminPassword([string]$Who) {
     ConvertTo-PlainText (Read-Host "Password of $Who, to create Bitween's database and user" -AsSecureString)
 }
 
+# Runs a query that returns one value. Returns it, or why the database couldn't be opened.
+function Test-SqlServer([string]$Connection, [string]$Query) {
+    try { $sql = New-Object System.Data.SqlClient.SqlConnection $Connection }
+    catch { return $null }   # An option only Bitween's newer client knows: Bitween tries it itself.
+    try {
+        $sql.Open()
+        $command = $sql.CreateCommand(); $command.CommandText = $Query
+        [pscustomobject]@{ Value = $command.ExecuteScalar(); Error = $null }
+    }
+    catch {
+        $reason = $_.Exception
+        while ($reason.InnerException -and $reason -isnot [System.Data.SqlClient.SqlException]) { $reason = $reason.InnerException }
+        # A certificate Windows doesn't trust, or one made for another server name.
+        $text = if ($reason.Number -in -2146893019, -2146893022) {
+            "its certificate isn't one this server trusts. If it's self-signed and on a network you trust, tick 'This server uses a self-signed certificate' (TrustServerCertificate=True)."
+        }
+        else { $reason.Message }
+        [pscustomobject]@{ Value = $null; Error = $text }
+    }
+    finally { $sql.Dispose() }
+}
+
+# Why the chosen database can't be used, or $null. Asked first, so a wrong password or a missing right
+# shows before anything is installed instead of at the end.
+function Get-DatabaseProblem {
+    if ($Database -eq 'ConnectionString') {
+        if (-not $ConnectionString -or -not $DatabaseType) { return '-Database ConnectionString needs -ConnectionString and -DatabaseType.' }
+        if ($DatabaseType -eq 'MsSql') {
+            $result = Test-SqlServer $ConnectionString "SELECT HAS_PERMS_BY_NAME(DB_NAME(), 'DATABASE', 'CREATE TABLE')"
+            if ($result -and $result.Error) { return "couldn't open the database: $($result.Error)" }
+            if ($result -and $result.Value -ne 1) { return "the database opens, but this login can't create tables in it. Add it to the database's db_owner role." }
+            return $null
+        }
+        # PostgreSQL and MySQL have no client on this server yet: whether the server answers.
+        $parts = ConvertFrom-ConnectionString $ConnectionString
+        $server = if ($parts['host']) { $parts['host'] } else { $parts['server'] }
+        $number = if ($parts['port']) { [int]$parts['port'] } elseif ($DatabaseType -eq 'PgSql') { 5432 } else { 3306 }
+        if (-not $server -or $server -match '[,/]') { return $null }
+        $client = New-Object Net.Sockets.TcpClient
+        try { if (-not $client.ConnectAsync($server, $number).Wait(10000)) { throw 'No answer.' } }
+        catch { return "nothing answers at ${server}:$number. Check the server's name and port, and that its firewall lets this server in." }
+        finally { $client.Dispose() }
+        return $null
+    }
+    $found = if ($Database -in 'Auto', 'SqlServer') { Find-SqlServer } else { $null }
+    if ($found) {
+        $result = Test-SqlServer "Server=$($found.Server);Database=master;Integrated Security=True" "SELECT ISNULL(IS_SRVROLEMEMBER('sysadmin'), 0)"
+        if ($result.Error) { return "couldn't sign in to SQL Server ($($found.Server)) as $env:USERNAME. $($result.Error)" }
+        if ($result.Value -ne 1) {
+            return "the Windows user $env:USERNAME isn't a SQL Server administrator (sysadmin), so it can't create Bitween's database. Run Setup as one, or use an empty database and a login made for Bitween (Use a database on another server, or -Database ConnectionString)."
+        }
+    }
+    $null
+}
+
 # Returns the database type and connection string, and whether the database was there already.
+# Get-DatabaseProblem has checked that this user can do it.
 function Initialize-SqlServer($Found) {
     $admin = New-Object System.Data.SqlClient.SqlConnection "Server=$($Found.Server);Database=master;Integrated Security=True"
-    try { $admin.Open() }
-    catch { Stop-Install "couldn't sign in to SQL Server ($($Found.Server)) as $env:USERNAME. $($_.Exception.Message)" }
+    $admin.Open()
     try {
         $query = {
             param([string]$Sql)
             $command = $admin.CreateCommand(); $command.CommandText = $Sql; $command.ExecuteScalar()
-        }
-        if ((& $query "SELECT ISNULL(IS_SRVROLEMEMBER('sysadmin'), 0)") -ne 1) {
-            Stop-Install "$env:USERNAME isn't a SQL Server administrator, so it can't create Bitween's database. Run as one, or use -Database ConnectionString."
         }
         $existed = (& $query "SELECT CASE WHEN DB_ID('$DatabaseName') IS NULL THEN 0 ELSE 1 END") -eq 1
         if (-not $existed) { & $query "CREATE DATABASE [$DatabaseName]" | Out-Null }
@@ -606,7 +670,6 @@ function Install-PostgreSql {
 function Initialize-Database {
     switch ($Database) {
         'ConnectionString' {
-            if (-not $ConnectionString -or -not $DatabaseType) { Stop-Install '-Database ConnectionString needs -ConnectionString and -DatabaseType.' }
             return [pscustomobject]@{ Type = $DatabaseType; ConnectionString = $ConnectionString; Existed = $true }
         }
         'SqlServer' {
@@ -829,6 +892,10 @@ if ($Check) {
     ConvertTo-Json (Get-ServerReport) -Depth 5 -Compress
     exit 0
 }
+if ($CheckDatabase) {
+    ConvertTo-Json @{ problem = Get-DatabaseProblem } -Compress
+    exit 0
+}
 
 Assert-CanInstall
 New-Item -ItemType Directory $StateDir -Force | Out-Null
@@ -944,6 +1011,10 @@ try {
         elseif (-not $PSBoundParameters.ContainsKey('Port')) { while (-not (Test-PortFree $Port)) { $Port++ } }
         elseif (-not (Test-PortFree $Port)) { Stop-Install "port $Port is in use. Choose another with -Port." }
         Write-Note "Bitween will listen on port $Port."
+        if (-not $keptConfig) {
+            $problem = Get-DatabaseProblem
+            if ($problem) { Stop-Install $problem }
+        }
 
         Write-Step 'runtime' 'ASP.NET Core runtime'
         Install-AspNetCore

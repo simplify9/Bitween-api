@@ -368,7 +368,7 @@ namespace SW.Bitween
                 b.HasOne(i => i.WorkGroup).WithMany().HasForeignKey(i => i.WorkGroupId);
                 b.HasOne(i => i.RetryPolicy).WithMany().HasForeignKey(i => i.RetryPolicyId).IsRequired(false)
                     .OnDelete(DeleteBehavior.SetNull);
-                b.Property(p => p.CustomRetryPolicy).StoreAsJson();
+                b.Property(p => p.CustomRetryPolicy).HasRetryRulesConversion();
                 b.Property(p => p.ExpectTraffic).StoreAsJson();
                 b.Property(p => p.Notifications).StoreAsJson();
                 b.Property(p => p.MatchExpression).HasMatchExpressionConversion();
@@ -380,7 +380,7 @@ namespace SW.Bitween
                 b.HasKey(p => p.Id);
                 b.Property(p => p.Id).ValueGeneratedOnAdd();
                 b.Property(p => p.Name).IsRequired().HasMaxLength(200);
-                b.Property(p => p.Groups).StoreAsJson();
+                b.Property(p => p.Groups).HasRetryRulesConversion();
                 b.Property(p => p.AlertHandlerId).HasMaxLength(200).IsUnicode(false);
                 b.Property(p => p.AlertHandlerProperties).StoreAsJson().Encrypted();
             });

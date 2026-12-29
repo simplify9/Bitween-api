@@ -82,6 +82,23 @@ public sealed record SettingDefinition(
 
     /// <summary>Only editable settings get a row; the rest are read straight off the options.</summary>
     public bool Stored => Access == SettingAccess.Editable;
+
+    /// <summary>
+    /// Whether the setting decides who can sign in as whom: the single sign-on providers, whether a
+    /// password is accepted, and the mail server password links are sent through.
+    /// </summary>
+    /// <remarks>
+    /// Whoever sets these can sign in as anyone: point single sign-on at a provider of their own
+    /// that vouches for an administrator's address, or the mail server at one that reads that
+    /// administrator's password link. So changing one takes holding every permission, as an
+    /// administrator does - <c>settings.edit</c> alone, which a custom role can carry, is not
+    /// enough. By prefix, so a setting added to one of these groups is covered without being listed.
+    /// </remarks>
+    public bool ControlsSignIn =>
+        Key.StartsWith("Bitween.Msal", StringComparison.OrdinalIgnoreCase) ||
+        Key.StartsWith("Bitween.Oidc", StringComparison.OrdinalIgnoreCase) ||
+        Key.StartsWith("Bitween.MailServer.", StringComparison.OrdinalIgnoreCase) ||
+        Key.Equals("Bitween.DisableEmailPasswordLogin", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>
@@ -131,7 +148,7 @@ public static class SettingsCatalog
 
         new("Bitween.ExchangeRetentionCron", "Documents & storage",
             "Retention schedule",
-            "When the retention job runs, as a cron expression: second minute hour day-of-month month day-of-week. Once a day by default. Saving re-schedules the job straight away.",
+            "When the retention job runs, as a cron expression in UTC: second minute hour day-of-month month day-of-week. Once a day by default. Saving re-schedules the job straight away.",
             SettingKind.String, false,
             t => t.Bitween.ExchangeRetentionCron,
             (t, v) => t.Bitween.ExchangeRetentionCron = Cron(v))
@@ -516,7 +533,7 @@ public static class SettingsCatalog
 
         new("Bitween.RetryJobCron", "Reliability & jobs",
             "Retry poll schedule",
-            "How often Bitween looks for exchanges whose scheduled retry has come due, as a cron expression: second minute hour day-of-month month day-of-week. Saving re-schedules the job straight away.",
+            "How often Bitween looks for exchanges whose scheduled retry has come due, as a cron expression in UTC: second minute hour day-of-month month day-of-week. Saving re-schedules the job straight away.",
             SettingKind.String, false,
             t => t.Bitween.RetryJobCron,
             (t, v) => t.Bitween.RetryJobCron = Cron(v))

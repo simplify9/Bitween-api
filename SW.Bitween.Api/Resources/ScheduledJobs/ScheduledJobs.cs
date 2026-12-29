@@ -76,8 +76,16 @@ public class Update(BitweenDbContext dbContext, RequestContext requestContext, A
                 "A job's information type is fixed: its routes' subscriptions read it. Make a new job for another one.");
 
         var oldSchedules = job.Schedules.ToList();
+        var wasOff = job.Inactive;
         job.Name = JobWrites.Name(model.Name);
         await JobWrites.Apply(dbContext, adapterRequirements, job, model);
+        // The first route's subscription is on and off with its job, as Subscriptions' Update has it.
+        // Left off, the job would read its source, and move past what it read, with nothing to take it.
+        if (wasOff && !job.Inactive && job.Routes.MinBy(r => r.Id) is { } lead)
+        {
+            var subscription = await dbContext.FindAsync<Subscription>(lead.SubscriptionId);
+            if (subscription != null) subscription.Inactive = false;
+        }
         await dbContext.SaveChangesAsync();
         cache.Revoke();
         await cache.BroadcastRevoke();

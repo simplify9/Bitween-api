@@ -170,7 +170,7 @@ public class ExchangeExportTests(BitweenFixture fixture) : IAsyncLifetime
         await using var scope = fixture.CreateScope();
         scope.Superuser();
         var (_, zip, _) = await Export(scope,
-            new XchangeFilesExport { Filter = $"filter=DocumentId:1:{document.Id}", ExcludeIds = [unticked.Id] });
+            new XchangeFilesExport { Filters = [$"DocumentId:1:{document.Id}"], ExcludeIds = [unticked.Id] });
 
         Assert.Equal(new[] { $"{first.Id}/input.json", $"{third.Id}/input.json" }.Order(), zip.Keys.Order());
     }

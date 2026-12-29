@@ -1485,6 +1485,8 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
           onConfirm={async () => {
             await kind.setInactive(g, !g.inactive);
             await queryClient.invalidateQueries({ queryKey: kind.keys.all });
+            // Turning a job on turns on its first route's subscription too.
+            void queryClient.invalidateQueries({ queryKey: keys.subscriptions.all });
           }}
           onClose={() => setConfirmingActive(false)}
         />

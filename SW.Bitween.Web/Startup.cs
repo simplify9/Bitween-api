@@ -229,6 +229,7 @@ namespace SW.Bitween.Web
             serializer.Converters.Add(new MatcherJsonConverter());
             serializer.Converters.Add(new DelayStrategyJsonConverter());
             serializer.Converters.Add(new Newtonsoft.Json.Converters.StringEnumConverter());
+            serializer.Converters.Add(new SW.Bitween.Services.UtcDateTimeConverter());
             serializer.ContractResolver = new CamelCasePropertyNamesContractResolver
             {
                 NamingStrategy = new CamelCaseNamingStrategy
@@ -884,8 +885,11 @@ namespace SW.Bitween.Web
                     {
                         var rest = path[prefix.Length..].Trim('/');
                         var split = rest.LastIndexOf('/');
+                        // Turned away before anything looked the gateway up, so the name is the
+                        // caller's word for it.
                         context.HttpContext.RequestServices.GetRequiredService<GatewayActivity>().Refused(
-                            split > 0 ? rest[..split] : rest, "rate-limited", 429, ClientAddress(context.HttpContext));
+                            split > 0 ? rest[..split] : rest, "rate-limited", 429, ClientAddress(context.HttpContext),
+                            known: false);
                     }
                     return ValueTask.CompletedTask;
                 };
@@ -979,20 +983,12 @@ namespace SW.Bitween.Web
         /// self-service endpoints the change-password page needs, and nothing else.
         /// </summary>
         /// <remarks>
-        /// <c>POST /api/xchanges</c> is left open on purpose. Whether and how to guard it is being
-        /// studied separately, because it has been reachable this way since r6 and how deployments
-        /// use it is not yet known.
+        /// <c>POST /api/xchanges</c> was once let through here. Its handler now asks for
+        /// <c>exchanges.operate</c>, which a token that has to change its password never holds, so
+        /// the call was refused either way; it is refused here like everything else.
         /// </remarks>
-        private static bool MustChangePasswordAllows(HttpRequest request)
-        {
-            var path = request.Path.Value!.TrimEnd('/');
-
-            if (path.Equals("/api/xchanges", StringComparison.OrdinalIgnoreCase) &&
-                HttpMethods.IsPost(request.Method))
-                return true;
-
-            return MustChangePasswordPaths.Contains(path);
-        }
+        private static bool MustChangePasswordAllows(HttpRequest request) =>
+            MustChangePasswordPaths.Contains(request.Path.Value!.TrimEnd('/'));
 
         private static readonly HashSet<string> MustChangePasswordPaths = new(StringComparer.OrdinalIgnoreCase)
         {

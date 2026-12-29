@@ -121,8 +121,8 @@ public class GetScheduleHealth(
         {
             if (!groups.Contains(context.JobDetail.Key.Group)) continue;
 
-            var json = context.JobDetail.JobDataMap.GetString(JobParamsKey);
-            if (string.IsNullOrEmpty(json)) continue;
+            // Bitween's own system jobs are among these, and take no parameters.
+            if (!context.JobDetail.JobDataMap.TryGetValue(JobParamsKey, out var parameters) || parameters is not string { Length: > 0 } json) continue;
 
             using var doc = JsonDocument.Parse(json);
             if (doc.RootElement.TryGetProperty("subscriptionId", out var id) && id.TryGetInt32(out var value))

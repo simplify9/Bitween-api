@@ -35,8 +35,23 @@ namespace SW.Bitween.PgSql.Migrations
                 type: "integer",
                 nullable: true);
 
-            migrationBuilder.AlterColumn<int>(
+            // Nearly every attempt is a receiver's, and its job keeps the subscription's id: the column and
+            // its index become the job's as they are, rather than every row being rewritten under a lock.
+            // The few that aren't a receiver's go back to a new subscription_id below.
+            migrationBuilder.RenameColumn(
                 name: "subscription_id",
+                schema: "infolink",
+                table: "receive_attempt",
+                newName: "scheduled_job_id");
+
+            migrationBuilder.RenameIndex(
+                name: "ix_receive_attempt_subscription_id_started_on",
+                schema: "infolink",
+                table: "receive_attempt",
+                newName: "ix_receive_attempt_scheduled_job_id_started_on");
+
+            migrationBuilder.AlterColumn<int>(
+                name: "scheduled_job_id",
                 schema: "infolink",
                 table: "receive_attempt",
                 type: "integer",
@@ -45,7 +60,7 @@ namespace SW.Bitween.PgSql.Migrations
                 oldType: "integer");
 
             migrationBuilder.AddColumn<int>(
-                name: "scheduled_job_id",
+                name: "subscription_id",
                 schema: "infolink",
                 table: "receive_attempt",
                 type: "integer",
@@ -133,10 +148,10 @@ namespace SW.Bitween.PgSql.Migrations
                 column: "scheduled_job_id");
 
             migrationBuilder.CreateIndex(
-                name: "ix_receive_attempt_scheduled_job_id_started_on",
+                name: "ix_receive_attempt_subscription_id_started_on",
                 schema: "infolink",
                 table: "receive_attempt",
-                columns: new[] { "scheduled_job_id", "started_on" });
+                columns: new[] { "subscription_id", "started_on" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_scheduled_job_data_source_id",
@@ -188,8 +203,8 @@ INSERT INTO infolink.route (scheduled_job_id, subscription_id, partner_id, pass_
     fallback, created_on)
 SELECT id, id, partner_id, 0, false, false, false, now() FROM infolink.subscription WHERE type = 4;
 
-UPDATE infolink.receive_attempt a SET scheduled_job_id = a.subscription_id, subscription_id = NULL
-FROM infolink.subscription s WHERE s.id = a.subscription_id AND s.type = 4;
+UPDATE infolink.receive_attempt a SET subscription_id = a.scheduled_job_id, scheduled_job_id = NULL
+WHERE NOT EXISTS (SELECT 1 FROM infolink.subscription s WHERE s.id = a.scheduled_job_id AND s.type = 4);
 
 UPDATE infolink.subscription SET is_running = false, running_since = NULL WHERE type = 4;
 

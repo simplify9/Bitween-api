@@ -16,7 +16,10 @@ namespace SW.Bitween;
 /// </summary>
 /// <remarks>
 /// Refusals are kept in memory, per node, since the node started: writing each to the database
-/// would let anyone with a gateway's address make Bitween write as fast as they could call it. Key
+/// would let anyone with a gateway's address make Bitween write as fast as they could call it. What
+/// is kept is bounded too: a name taken from the caller's address alone is counted under it only
+/// while there are few of them (<see cref="MaxUnverifiedNames"/>), so made-up names can't fill
+/// the node's memory or the metrics tables. Key
 /// use is written to the database, but at most every <see cref="KeyUseResolution"/> per key and
 /// node, so a busy key costs one small write every few minutes.
 /// </remarks>
@@ -25,6 +28,13 @@ public class GatewayActivity(IServiceScopeFactory scopes, ILogger<GatewayActivit
     public static readonly TimeSpan KeyUseResolution = TimeSpan.FromMinutes(5);
     const int Kept = 500;
 
+    /// <summary>How many names nobody checked are counted each under its own.</summary>
+    public const int MaxUnverifiedNames = 1000;
+    /// <summary>Longer than any gateway's url name; a longer one in an address is not a gateway's.</summary>
+    public const int MaxNameLength = 200;
+    /// <summary>What the calls to unchecked names past <see cref="MaxUnverifiedNames"/> are counted under.</summary>
+    public const string OtherGateways = "(other)";
+
     public DateTime Since { get; } = DateTime.UtcNow;
 
     public record Refusal(DateTime On, string Gateway, string Reason, int Status, string Address);
@@ -32,17 +42,38 @@ public class GatewayActivity(IServiceScopeFactory scopes, ILogger<GatewayActivit
     readonly ConcurrentQueue<Refusal> recent = new();
     readonly ConcurrentDictionary<(string Gateway, string Reason), long> counts = new();
     readonly ConcurrentDictionary<(int PartnerId, string KeyName), DateTime> written = new();
+    readonly ConcurrentDictionary<string, byte> unverified = new();
 
-    /// <summary>A call to <paramref name="gateway"/> (its url name) turned away, and why.</summary>
-    public void Refused(string gateway, string reason, int status, string address)
+    /// <summary>
+    /// A call to <paramref name="gateway"/> (its url name) turned away, and why.
+    /// </summary>
+    /// <param name="known">
+    /// False when the name is only what the caller wrote in the address and no gateway was found by
+    /// it: a call to a gateway that doesn't exist, or one turned away before anything looked. Anyone
+    /// can make up such names without end, so only the first <see cref="MaxUnverifiedNames"/> are
+    /// counted by name and the rest together, as <see cref="OtherGateways"/>.
+    /// </param>
+    public void Refused(string gateway, string reason, int status, string address, bool known = true)
     {
-        gateway = (gateway ?? "").Trim('/').ToLowerInvariant();
+        gateway = NameOf(gateway, known);
         counts.AddOrUpdate((gateway, reason), 1, (_, n) => n + 1);
         // Kept past a restart and across nodes too, in the hourly metrics; the counts above are this
-        // node's since it started, for the gateway page's live view.
+        // node's since it started, for the gateway page's live view. Under the same name, so the
+        // metrics are bounded as the counts are.
         metrics?.Refusal(gateway, reason);
         recent.Enqueue(new Refusal(DateTime.UtcNow, gateway, reason, status, address));
         while (recent.Count > Kept && recent.TryDequeue(out _)) { }
+    }
+
+    string NameOf(string gateway, bool known)
+    {
+        gateway = (gateway ?? "").Trim('/').ToLowerInvariant();
+        if (known) return gateway;
+
+        if (gateway.Length > MaxNameLength) return OtherGateways;
+        if (unverified.ContainsKey(gateway)) return gateway;
+        // Two calls at once can each take the last place: a few names over, never without end.
+        return unverified.Count < MaxUnverifiedNames && unverified.TryAdd(gateway, 0) ? gateway : OtherGateways;
     }
 
     public (IReadOnlyDictionary<string, long> Counts, IReadOnlyList<Refusal> Recent) RefusalsOf(string gateway, int take = 25)

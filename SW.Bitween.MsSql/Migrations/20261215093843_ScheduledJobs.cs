@@ -31,8 +31,21 @@ namespace SW.Bitween.MsSql.Migrations
                 type: "int",
                 nullable: true);
 
-            migrationBuilder.AlterColumn<int>(
+            // Nearly every attempt is a receiver's, and its job keeps the subscription's id: the column and
+            // its index become the job's as they are, rather than every row being rewritten under a lock.
+            // The few that aren't a receiver's go back to a new SubscriptionId below.
+            migrationBuilder.RenameColumn(
                 name: "SubscriptionId",
+                table: "ReceiveAttempts",
+                newName: "ScheduledJobId");
+
+            migrationBuilder.RenameIndex(
+                name: "IX_ReceiveAttempts_SubscriptionId_StartedOn",
+                table: "ReceiveAttempts",
+                newName: "IX_ReceiveAttempts_ScheduledJobId_StartedOn");
+
+            migrationBuilder.AlterColumn<int>(
+                name: "ScheduledJobId",
                 table: "ReceiveAttempts",
                 type: "int",
                 nullable: true,
@@ -40,7 +53,7 @@ namespace SW.Bitween.MsSql.Migrations
                 oldType: "int");
 
             migrationBuilder.AddColumn<int>(
-                name: "ScheduledJobId",
+                name: "SubscriptionId",
                 table: "ReceiveAttempts",
                 type: "int",
                 nullable: true);
@@ -120,9 +133,9 @@ namespace SW.Bitween.MsSql.Migrations
                 column: "ScheduledJobId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_ReceiveAttempts_ScheduledJobId_StartedOn",
+                name: "IX_ReceiveAttempts_SubscriptionId_StartedOn",
                 table: "ReceiveAttempts",
-                columns: new[] { "ScheduledJobId", "StartedOn" });
+                columns: new[] { "SubscriptionId", "StartedOn" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_ScheduledJobs_DataSourceId",
@@ -171,8 +184,8 @@ DELETE ss FROM SubscriptionSchedules ss JOIN Subscriptions s ON s.Id = ss.Subscr
 INSERT INTO Routes (ScheduledJobId, SubscriptionId, PartnerId, PassOn, AnswersCaller, Inactive, Fallback, CreatedOn)
 SELECT Id, Id, PartnerId, 0, 0, 0, 0, GETUTCDATE() FROM Subscriptions WHERE Type = 4;
 
-UPDATE a SET ScheduledJobId = a.SubscriptionId, SubscriptionId = NULL
-FROM ReceiveAttempts a JOIN Subscriptions s ON s.Id = a.SubscriptionId WHERE s.Type = 4;
+UPDATE a SET SubscriptionId = a.ScheduledJobId, ScheduledJobId = NULL
+FROM ReceiveAttempts a WHERE NOT EXISTS (SELECT 1 FROM Subscriptions s WHERE s.Id = a.ScheduledJobId AND s.Type = 4);
 
 UPDATE Subscriptions SET IsRunning = 0, RunningSince = NULL WHERE Type = 4;
 

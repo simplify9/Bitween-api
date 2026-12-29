@@ -100,6 +100,51 @@ public class AccountAndRoleTests(HttpFixture fixture)
         Assert.False((await admin.GetAsync($"/api/roles/{roleId}")).IsSuccessStatusCode);
     }
 
+    /// <summary>
+    /// A role with settings.edit changes the settings, but not the ones that decide how people sign
+    /// in: whoever sets those could sign in as an administrator.
+    /// </summary>
+    [Fact]
+    public async Task Settings_that_decide_how_people_sign_in_take_an_administrator()
+    {
+        using var admin = await fixture.AdminAsync();
+        var roleId = await Api.CreateAsync(admin, "/api/roles", new
+        {
+            name = Api.Unique("Settings editor"), permissions = new[] { "settings.view", "settings.edit" }
+        });
+        var email = Email();
+        const string password = "Member-Pass-2026!";
+        await Api.CreateAsync(admin, "/api/accounts", new { name = "Settings Editor", email, password, roleIds = new[] { roleId } });
+        using var member = await SignedInAsync(email, password);
+
+        try
+        {
+            // An ordinary setting is theirs to change.
+            await Api.Json(await member.PostAsJsonAsync("/api/settings/Theme.CompanyName", new { value = "Edited by a member" }));
+
+            foreach (var (key, value) in new[]
+                     {
+                         ("Bitween.OidcAuthority", "https://id.example.test"), ("Bitween.OidcClientId", "theirs"),
+                         ("Bitween.MsalTenantId", "common"), ("Bitween.DisableEmailPasswordLogin", "true"),
+                         ("Bitween.MailServer.Host", "mail.example.test"),
+                     })
+                Assert.Contains("SETTING_NEEDS_ADMINISTRATOR",
+                    await RefusedAsync(await member.PostAsJsonAsync($"/api/settings/{key}", new { value })));
+
+            // Resetting one is changing it.
+            Assert.Contains("SETTING_NEEDS_ADMINISTRATOR",
+                await RefusedAsync(await member.DeleteAsync("/api/settings/Bitween.OidcAuthority")));
+
+            // An administrator changes them as before.
+            await Api.Json(await admin.PostAsJsonAsync("/api/settings/Bitween.OidcDisplayName", new { value = "Company SSO" }));
+        }
+        finally
+        {
+            await admin.DeleteAsync("/api/settings/Bitween.OidcDisplayName");
+            await admin.DeleteAsync("/api/settings/Theme.CompanyName");
+        }
+    }
+
     [Fact]
     public async Task A_built_in_role_cannot_be_deleted()
     {

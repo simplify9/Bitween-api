@@ -263,9 +263,7 @@ function OurPartnerPage() {
           {!p.isSystem && <OwnMappingsPanel partnerId={partnerId} />}
 
           <Can permission="exchanges.view">
-            <Panel title="Recent exchanges" description="Latest traffic involving this partner.">
-              <ExchangesList items={p.recentExchanges} hide={["partner"]} />
-            </Panel>
+            <RecentExchangesPanel partnerId={partnerId} />
           </Can>
 
           <HistoryCard entityName="Partner" entityKey={id} />
@@ -308,6 +306,43 @@ function OurPartnerPage() {
         />
       )}
     </div>
+  );
+}
+
+/**
+ * The partner's latest exchanges, read apart from the partner: on a large database the search can
+ * run out of time, and the rest of the page must open without it.
+ */
+function RecentExchangesPanel({ partnerId }: { partnerId: number }) {
+  const recent = useQuery({
+    queryKey: keys.exchanges.search(`recentPartner=${partnerId}`),
+    queryFn: () => api.searchExchanges({ partnerIds: [partnerId], offset: 0, limit: 8 }, { count: false, partnerNames: false }),
+    retry: false,
+  });
+  return (
+    <Panel title="Recent exchanges" description="Latest traffic involving this partner.">
+      {recent.isFetching && !recent.data ? (
+        <p className="text-[13px] text-ink-500">Loading recent exchanges…</p>
+      ) : !recent.data ? (
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-[13px] text-ink-500">Recent exchanges couldn&apos;t be loaded.</p>
+          <Button size="sm" onClick={() => void recent.refetch()}>
+            Try again
+          </Button>
+        </div>
+      ) : (
+        <ExchangesList
+          items={recent.data.result.map(({ id, informationTypeCode, status, startedOn, promotedProperties }) => ({
+            id,
+            informationTypeCode,
+            status,
+            on: startedOn,
+            promotedProperties,
+          }))}
+          hide={["partner"]}
+        />
+      )}
+    </Panel>
   );
 }
 

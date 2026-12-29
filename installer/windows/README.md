@@ -3,7 +3,9 @@
 **Bitween Setup** (`Bitween-Setup-<version>.exe`, on the repository's GitHub releases tagged
 `windows-v<version>`) is the way to install: a window that checks the server, asks where the data
 goes and a few settings, and installs or upgrades Bitween with everything it needs. Remove it in
-Settings › Apps. For IT tools, it runs silently:
+Settings › Apps. It also installs the `bitween` CLI at the same version, in
+`C:\Program Files\Bitween CLI` on the system `PATH` (open a new terminal to use it); upgrading
+Bitween upgrades it, and removing Bitween removes it. For IT tools, it runs silently:
 
 ```powershell
 Bitween-Setup.exe /quiet                                  # install or upgrade, choosing by itself
@@ -50,7 +52,8 @@ and `-ExecutionPolicy Bypass` lets this one run without changing the server's po
 
 It then:
 
-1. Installs the ASP.NET Core 10 runtime if it's missing.
+1. Checks that it can use the database, then installs the ASP.NET Core 10 runtime if it's missing,
+   without its module for IIS: the websites on the server aren't touched.
 2. Copies Bitween to `C:\Program Files\Bitween` and creates the `Bitween` service, running as
    `NT SERVICE\Bitween`, restarted by Windows if it fails.
 3. Creates `C:\BitweenData` for exchange files and adapter packages, open only to the service and
@@ -112,3 +115,4 @@ its `Bitween:SettingsEncryptionKey` with `-SettingsEncryptionKey`.
   `C:\ProgramData\Bitween\installer`, administrators only. Passwords aren't written to the log.
 - When it installed PostgreSQL, the `postgres` password is in `postgres-superuser.txt` there.
 - Bitween's own logs: the Application event log, source `Bitween`.
+- The `bitween` CLI: `C:\Program Files\Bitween CLI\bitween.exe`, on the system `PATH`.

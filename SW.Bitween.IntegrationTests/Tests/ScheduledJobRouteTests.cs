@@ -156,6 +156,37 @@ public class ScheduledJobRouteTests(BitweenFixture fixture)
     }
 
     [Fact]
+    public async Task Turning_a_job_on_turns_on_the_subscription_that_stands_for_it()
+    {
+        await using var scope = fixture.CreateScope();
+        scope.Superuser();
+        var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+        // Installed off, as a kit's job is: the job and its subscription both.
+        var (job, first) = await JobSetup.AddAsync(db, await NewDocument(db), nameof(NativeNamedTestReceiver), inactive: true);
+        var (_, second) = await JobSetup.AddRouteAsync(db, job);
+        first.Inactive = second.Inactive = true;
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        await ActivatorUtilities.CreateInstance<Resources.ScheduledJobs.Update>(scope.ServiceProvider).Handle(job.Id,
+            new ScheduledJobUpdate
+            {
+                Name = job.Name, DocumentId = job.DocumentId, ReceiverId = job.ReceiverId, Inactive = false,
+                Schedules = [new ScheduleView { Recurrence = Recurrence.Hourly, Minutes = 30 }],
+            });
+
+        Assert.False(await db.Set<Subscription>().AsNoTracking().Where(s => s.Id == first.Id).Select(s => s.Inactive).SingleAsync());
+        // Another route's subscription is only itself: off, it stays off.
+        Assert.True(await db.Set<Subscription>().AsNoTracking().Where(s => s.Id == second.Id).Select(s => s.Inactive).SingleAsync());
+
+        await scope.ServiceProvider.GetRequiredService<ReceivingJob>().Execute(new ReceivingJobParams(job.Id, null));
+
+        Assert.Equal(3, await db.Set<Xchange>().AsNoTracking().CountAsync(x => x.SubscriptionId == first.Id));
+        var attempt = await db.Set<ReceiveAttempt>().AsNoTracking().SingleAsync(a => a.ScheduledJobId == job.Id);
+        Assert.Empty(attempt.Unrouted);
+    }
+
+    [Fact]
     public async Task A_route_can_bring_its_own_new_subscription()
     {
         await using var scope = fixture.CreateScope();
