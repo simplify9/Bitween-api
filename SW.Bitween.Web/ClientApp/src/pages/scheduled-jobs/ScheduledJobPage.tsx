@@ -279,6 +279,7 @@ const routeInput = (draft: RouteDraft) => ({
   namePattern: draft.fallback ? null : draft.namePattern.trim() || null,
   matchExpression: draft.fallback ? null : draft.matchExpression,
   partnerId: draft.partner === "none" ? null : draft.partner,
+  partnerMatch: draft.fallback ? null : draft.partnerMatch,
   fallback: draft.fallback,
   inactive: draft.inactive,
 });
@@ -314,7 +315,15 @@ const jobKind: StudioKind<ScheduledJob, JobSettings> = {
   // Its subscription's validator runs in each delivery a route starts.
   stages: ["validation", "transformation", "delivery", "response"],
   noPartner: { field: "Runs as", label: "No partner", hint: "Runs without {{partner.…}} values", card: "No partner" },
+  matchesPartners: true,
   RouteFields: JobRouteFields,
+  routeMissing: (_job, draft) =>
+    draft.partnerMatch
+      ? [
+          ...(draft.partnerMatch.partnerProperty.trim() ? [] : ["the partner property"]),
+          ...(draft.partnerMatch.documentProperty ? [] : ["the document property"]),
+        ]
+      : [],
   routeFacts: (job, draft) => {
     const name = itemNameOf(job.receiverId, job.dataSourceId);
     return {

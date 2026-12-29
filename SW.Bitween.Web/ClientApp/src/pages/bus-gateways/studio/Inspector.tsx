@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useRef } from "react";
 import { PanelBottomClose, Plus, X, type LucideIcon } from "lucide-react";
-import { api, type BusGatewayDetail, type InformationTypeFormat, type SubscriptionDetail, type SubscriptionType } from "../../../api";
+import { api, type BusGatewayDetail, type InformationTypeFormat, type PartnerMatch, type SubscriptionDetail, type SubscriptionType } from "../../../api";
 import { useSessionCan } from "../../../auth/useSessionCan";
 import { Badge } from "../../../components/ui/basics";
 import { Checkbox, Field, TextInput } from "../../../components/ui/forms";
@@ -138,6 +138,7 @@ export function RouteBody({
   subscriptionType,
   arrivals,
   noPartner,
+  matchesPartners = false,
   disabled,
   partnerTokenSlots,
   onNewPartner,
@@ -162,6 +163,8 @@ export function RouteBody({
   arrivals: string;
   /** What running with no partner of its own means here. */
   noPartner: { field: string; label: string; hint: string };
+  /** Whether this kind's routes can find each item's partner by a value in it. */
+  matchesPartners?: boolean;
   disabled: boolean;
   /**
    * Adapter slots on the subscription this route runs whose properties contain a
@@ -217,7 +220,7 @@ export function RouteBody({
               checked={draft.fallback}
               disabled={disabled || (!draft.fallback && !!fallbackTakenBy)}
               // A fallback has no filter of its own: the server refuses one that does.
-              onChange={(e) => onChange(e.target.checked ? { fallback: true, matchExpression: null } : { fallback: false })}
+              onChange={(e) => onChange(e.target.checked ? { fallback: true, matchExpression: null, partnerMatch: null } : { fallback: false })}
             />
             {fallbackTakenBy && !draft.fallback && (
               <p className="mt-1 text-[12px] text-ink-500">"{fallbackTakenBy}" is already the fallback.</p>
@@ -317,11 +320,21 @@ export function RouteBody({
           <SearchSelect
             id="bs-partner"
             aria-label={noPartner.field}
-            value={draft.partner === "none" ? "none" : String(draft.partner)}
+            value={draft.partnerMatch ? "match" : draft.partner === "none" ? "none" : String(draft.partner)}
             disabled={disabled || partners.isPending}
-            onChange={(v) => onChange({ partner: v === "none" ? "none" : Number(v) })}
+            onChange={(v) =>
+              onChange(
+                v === "match"
+                  ? { partner: "none", partnerMatch: draft.partnerMatch ?? { partnerProperty: "", documentProperty: "" } }
+                  : { partner: v === "none" ? "none" : Number(v), partnerMatch: null },
+              )
+            }
             options={[
               { value: "none", label: noPartner.label, hint: noPartner.hint },
+              // A fallback takes everything left over, so it can't pass over an item nobody matches.
+              ...(matchesPartners && !draft.fallback
+                ? [{ value: "match", label: `The partner that matches the ${item}`, hint: `Found for each ${item} by a value in it` }]
+                : []),
               ...(partners.data ?? [])
                 .filter((p) => !p.isSystem)
                 .map((p) => ({
@@ -343,7 +356,17 @@ export function RouteBody({
             literal text "{{partner.x}}", which surfaces as "UriFormatException: Invalid
             URI" - an error naming nothing that appears on this screen.
           */}
-          {draft.partner === "none" && partnerTokenSlots.length > 0 && (
+          {draft.partnerMatch && (
+            <PartnerMatchFields
+              match={draft.partnerMatch}
+              item={item}
+              promotedProperties={promotedProperties}
+              partnerKeys={[...new Set((partners.data ?? []).filter((p) => !p.isSystem).flatMap((p) => p.propertyKeys))].sort()}
+              disabled={disabled}
+              onChange={(partnerMatch) => onChange({ partnerMatch })}
+            />
+          )}
+          {draft.partner === "none" && !draft.partnerMatch && partnerTokenSlots.length > 0 && (
             <p className="mt-1.5 rounded-lg bg-warn-100 px-2.5 py-2 text-[12px] text-warn-700">
               The {partnerTokenSlots.join(" and ")} {partnerTokenSlots.length === 1 ? "uses" : "use"}{" "}
               <code className="font-mono">{"{{partner.…}}"}</code>, which resolves to nothing without
@@ -353,6 +376,60 @@ export function RouteBody({
         </Field>
         {options}
       </PanelSection>
+    </div>
+  );
+}
+
+/** Which of a partner's properties is compared with which of the item's. */
+function PartnerMatchFields({
+  match,
+  item,
+  promotedProperties,
+  partnerKeys,
+  disabled,
+  onChange,
+}: {
+  match: PartnerMatch;
+  item: string;
+  promotedProperties: { key: string; path: string }[];
+  /** Every property some partner has, offered while typing. */
+  partnerKeys: string[];
+  disabled: boolean;
+  onChange: (match: PartnerMatch) => void;
+}) {
+  const known = promotedProperties.map((p) => p.key);
+  const options = match.documentProperty && !known.includes(match.documentProperty) ? [match.documentProperty, ...known] : known;
+  return (
+    <div className="mt-2 space-y-2 rounded-lg border border-ink-200 px-2.5 py-2.5 text-[13px]">
+      <p className="text-ink-600">Runs as the partner whose</p>
+      <TextInput
+        aria-label="Partner property"
+        title="A property on the partners' pages, such as a customer or vessel ID. Each partner has its own value."
+        list="bs-partner-keys"
+        value={match.partnerProperty}
+        disabled={disabled}
+        maxLength={200}
+        placeholder="Partner property"
+        onChange={(e) => onChange({ ...match, partnerProperty: e.target.value })}
+      />
+      <datalist id="bs-partner-keys">
+        {partnerKeys.map((k) => (
+          <option key={k} value={k} />
+        ))}
+      </datalist>
+      <p className="text-ink-600">equals the {item}'s</p>
+      <SearchSelect
+        id="bs-partner-match-document"
+        aria-label="Document property"
+        value={match.documentProperty}
+        disabled={disabled}
+        placeholder={known.length ? "Pick a promoted property…" : "This information type promotes no properties"}
+        onChange={(v) => onChange({ ...match, documentProperty: v })}
+        options={options.map((k) => ({ value: k, label: k }))}
+      />
+      <p className="text-[12px] text-ink-500">
+        No partner has it: this route doesn't take the {item}. Two partners have it: the {item} stops with an error.
+      </p>
     </div>
   );
 }

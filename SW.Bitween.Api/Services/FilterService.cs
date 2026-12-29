@@ -32,6 +32,18 @@ namespace SW.Bitween
             return reader != null && reader.CanGetValues() && condition.IsMatch(reader);
         }
 
+        /// <summary>
+        /// What a file of this information type has under a promoted property, or null when it has no
+        /// value there, can't be read for values, or the type no longer promotes it.
+        /// </summary>
+        public async Task<string> PromotedValue(int documentId, XchangeFile xchangeFile, string property)
+        {
+            var document = await _cache.DocumentByIdAsync(documentId);
+            var path = document.PromotedProperties?.FirstOrDefault(p => p.Key.Equals(property, StringComparison.OrdinalIgnoreCase)).Value;
+            var reader = path == null ? null : ReaderFor(document, xchangeFile);
+            return reader != null && reader.CanGetValues() && reader.TryGetValue(path, out var value) ? value : null;
+        }
+
         /// <param name="rehearsing">A mirror's rehearsal traffic, which also takes the routes of gateways the copy switched off.</param>
         /// <param name="brokerGatewayId">
         /// The bus gateway whose broker the message came from, or null for Bitween's internal bus. A

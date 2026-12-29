@@ -208,6 +208,24 @@ public class ConfigurationFileTests
         Assert.IsFalse(kind.Differences(ctx, Want(null), none).Contains("expectTraffic"));
     }
 
+    [TestMethod]
+    public void A_job_s_partner_match_and_a_channel_s_quiet_window_can_be_kept_in_a_file()
+    {
+        var ctx = new Context(null);
+        static JsonObject Match(string property) => new() { ["partnerProperty"] = property, ["documentProperty"] = "vesselId" };
+        var job = new Subscriptions().ToExisting(ctx, "1", new JsonObject { ["name"] = "Orders", ["type"] = "Receiving", ["partnerMatch"] = Match("Vessel ID") });
+        JsonObject Job(JsonNode match) => new() { ["name"] = "Orders", ["partnerMatch"] = match };
+        Assert.IsFalse(new Subscriptions().Differences(ctx, Job(Match("Vessel ID")), job).Contains("partnerMatch"));
+        Assert.IsTrue(new Subscriptions().Differences(ctx, Job(Match("Ship ID")), job).Contains("partnerMatch"));
+        Assert.IsTrue(new Subscriptions().Differences(ctx, Job(null), job).Contains("partnerMatch"));
+        Assert.IsTrue(new Subscriptions().Differences(ctx, Job(new JsonObject()), job).Contains("partnerMatch"));
+        Assert.IsFalse(new Subscriptions().Differences(ctx, new JsonObject { ["name"] = "Orders" }, job).Contains("partnerMatch"));
+
+        var channel = new NotificationChannels().ToExisting(ctx, "1", new JsonObject { ["name"] = "Ops email", ["handlerId"] = "NativeEmailMessageHandler", ["quietMinutes"] = 0 });
+        Assert.IsFalse(new NotificationChannels().Differences(ctx, new JsonObject { ["name"] = "Ops email", ["quietMinutes"] = 0 }, channel).Contains("quietMinutes"));
+        Assert.IsTrue(new NotificationChannels().Differences(ctx, new JsonObject { ["name"] = "Ops email", ["quietMinutes"] = 5 }, channel).Contains("quietMinutes"));
+    }
+
     /// <summary>
     /// Channels go by name in the file and by id in Bitween: a policy's alert, a group's, an inline
     /// group's, and a subscription's notification rows, which compare as a set with a tick left out off.

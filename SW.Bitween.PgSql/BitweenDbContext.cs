@@ -346,6 +346,7 @@ public class BitweenDbContext(DbContextOptions options, RequestContext requestCo
                 bgr.HasOne(p => p.ScheduledJob).WithMany(p => p.Routes).HasForeignKey(p => p.ScheduledJobId)
                     .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
                 bgr.Property(p => p.NamePattern).HasMaxLength(ScheduledJobRouteCreate.NamePatternMaxLength);
+                bgr.Property(p => p.PartnerMatch).HasPartnerMatchConversion();
                 // A subscription's Then steps. Restrict: deleting it removes them first, by hand.
                 bgr.HasOne(p => p.AfterSubscription).WithMany().HasForeignKey(p => p.AfterSubscriptionId)
                     .IsRequired(false).OnDelete(DeleteBehavior.Restrict);

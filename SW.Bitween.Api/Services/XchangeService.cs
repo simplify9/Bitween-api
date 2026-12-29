@@ -65,10 +65,10 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
     /// the information type drops, the exchange it repeats.
     /// </summary>
     public async Task<IReadOnlyList<string>> SubmitJobItem(int jobId, int documentId,
-        IReadOnlyList<(Domain.Gateway.Route Route, Subscription Subscription)> taking, XchangeFile file)
+        IReadOnlyList<(Domain.Gateway.Route Route, Subscription Subscription, Partner Partner)> taking, XchangeFile file)
     {
         // A repeat is one of the item, whichever routes take it: checked once, as the first route's partner.
-        var firstPartner = taking.Select(t => t.Route.PartnerId).FirstOrDefault(id => id != null);
+        var firstPartner = taking.Select(t => t.Partner?.Id).FirstOrDefault(id => id != null);
         var duplicate = await new DuplicateArrivals(dbContext).CheckAsync(
             await BitweenCache.DocumentByIdAsync(documentId), firstPartner, file);
         if (duplicate?.Drop == true)
@@ -81,9 +81,8 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
         var arrival = RecordArrival(ArrivalKind.ScheduledJob, jobId, documentId, firstPartner, file, correlationId);
         var references = WithDuplicateReference(null, duplicate);
         var started = new List<string>();
-        foreach (var (route, subscription) in taking)
+        foreach (var (route, subscription, partner) in taking)
         {
-            var partner = route.PartnerId is { } partnerId ? await BitweenCache.PartnerByIdAsync(partnerId) : null;
             var xchange = await CreateXchange(subscription, file, references, correlationId, partner,
                 arrivalId: arrival.Id, routeId: route.Id);
             started.Add(xchange.Id);
@@ -177,7 +176,8 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
         var globalAdapterValuesSets = await BitweenCache.ListGlobalAdapterValuesSetsAsync();
         var newXchange = new Xchange(subscription, xchange, file, partner, globalAdapterValuesSets,
             groupAttemptCounts, manualRetry,
-            partner is null ? null : await BitweenCache.PartnerMappingAsync(subscription.Id, partner.Id));
+            partner is null ? null : await BitweenCache.PartnerMappingAsync(subscription.Id, partner.Id),
+            await EveryPartnerFor(subscription));
         AddInputFile(newXchange, file);
         dbContext.Add(newXchange);
         await AddPromotedProperties(newXchange, file);
@@ -283,7 +283,8 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
 
         var xchange = new Xchange(subscription, file, references, correlationId, gatewayPartner,
             globalAdapterValuesSets, source,
-            gatewayPartner is null ? null : await BitweenCache.PartnerMappingAsync(subscription.Id, gatewayPartner.Id));
+            gatewayPartner is null ? null : await BitweenCache.PartnerMappingAsync(subscription.Id, gatewayPartner.Id),
+            await EveryPartnerFor(subscription));
         xchange.JoinArrival(arrivalId);
         xchange.FromRoute(routeId);
         AddInputFile(xchange, file);
@@ -292,6 +293,10 @@ public class XchangeService(BitweenOptions BitweenSettings, BitweenDbContext dbC
         BitweenTelemetry.ExchangesCreated.Add(1, new KeyValuePair<string, object>("kind", "subscription"));
         return xchange;
     }
+
+    /// <summary>The partners, for a handler with a <c>{{partners.KEY}}</c> in its properties; null for any other.</summary>
+    private async Task<Partner[]> EveryPartnerFor(Subscription subscription) =>
+        StartupValuesFiller.NamesEveryPartner(subscription.HandlerProperties?.ToDictionary()) ? await BitweenCache.ListPartnersAsync() : null;
 
     /// <summary>How much later a paused subscription's due retry is looked at again.</summary>
     public static readonly TimeSpan PausedRetryWait = TimeSpan.FromMinutes(5);

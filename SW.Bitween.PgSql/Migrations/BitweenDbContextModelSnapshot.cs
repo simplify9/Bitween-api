@@ -1905,6 +1905,10 @@ namespace SW.Bitween.PgSql.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("partner_id");
 
+                    b.Property<string>("PartnerMatch")
+                        .HasColumnType("text")
+                        .HasColumnName("partner_match");
+
                     b.Property<int>("PassOn")
                         .HasColumnType("integer")
                         .HasColumnName("pass_on");

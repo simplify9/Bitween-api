@@ -1556,6 +1556,9 @@ namespace SW.Bitween.MySql.Migrations
                     b.Property<int?>("PartnerId")
                         .HasColumnType("int");
 
+                    b.Property<string>("PartnerMatch")
+                        .HasColumnType("longtext");
+
                     b.Property<int>("PassOn")
                         .HasColumnType("int");
 

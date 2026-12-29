@@ -57,6 +57,7 @@ import {
   OWNER,
   busDestination,
   conditionText,
+  partnerMatchText,
   conditionLinesOf,
   nodeDirty,
   routeDirty,
@@ -466,7 +467,8 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
           routeEdit.draft.name.trim() !== routeEdit.saved.name.trim() && "name",
           JSON.stringify(routeEdit.draft.matchExpression) !==
             JSON.stringify(routeEdit.saved.matchExpression) && "filter",
-          routeEdit.draft.partner !== routeEdit.saved.partner && "partner",
+          (routeEdit.draft.partner !== routeEdit.saved.partner ||
+            JSON.stringify(routeEdit.draft.partnerMatch) !== JSON.stringify(routeEdit.saved.partnerMatch)) && "partner",
           routeEdit.draft.subscriptionId !== routeEdit.saved.subscriptionId && "subscription",
           JSON.stringify(routeEdit.draft.callers) !== JSON.stringify(routeEdit.saved.callers) && "callers",
           routeEdit.draft.answersCaller !== routeEdit.saved.answersCaller && "answers the caller",
@@ -776,10 +778,12 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
   /** The partner list's name, or the one the route came with while that list loads. */
   const partnerNameOf = (id: number | "none", fallback: string | null = null) =>
     id === "none" ? null : (partners.data?.find((p) => p.id === id)?.name ?? fallback ?? "…");
+  const runsAs = (d: RouteDraft, fallback: string | null = null) =>
+    d.partnerMatch ? partnerMatchText(d.partnerMatch) : partnerNameOf(d.partner, fallback);
   const needle = filters.query.trim().toLowerCase();
   const matches = (v: Omit<RouteView, "matches">) => {
     const row = typeof v.id === "number" ? g.routes.find((r) => r.id === v.id) : undefined;
-    if (filters.partner === "none" ? row?.partnerId != null : filters.partner && (!row || !kind.filter.has(g, row, Number(filters.partner)))) return false;
+    if (filters.partner === "none" ? row?.partnerId != null || row?.partnerMatch != null : filters.partner && (!row || !kind.filter.has(g, row, Number(filters.partner)))) return false;
     if (filters.state === "failing" && v.health !== "failing") return false;
     // A route switched off is held too, however healthy its subscription.
     if (filters.state === "held" && !v.off && v.health !== "paused" && v.health !== "disabled") return false;
@@ -797,7 +801,7 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
         condition: draft.fallback ? OTHERWISE : conditionText(draft.matchExpression, properties, every),
         when: whenOf(draft),
         fallback: draft.fallback,
-        partnerName: partnerNameOf(draft.partner, draft.partner === r.partnerId ? r.partnerName : null),
+        partnerName: runsAs(draft, draft.partner === r.partnerId ? r.partnerName : null),
         noPartner: kind.noPartner.card,
         ...kind.routeFacts?.(g, draft),
         ownMapping: r.ownMapping,
@@ -824,7 +828,7 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
             condition: routeEdit.draft.fallback ? OTHERWISE : conditionText(routeEdit.draft.matchExpression, properties, every),
             when: whenOf(routeEdit.draft),
             fallback: routeEdit.draft.fallback,
-            partnerName: partnerNameOf(routeEdit.draft.partner),
+            partnerName: runsAs(routeEdit.draft),
             noPartner: kind.noPartner.card,
             ...kind.routeFacts?.(g, routeEdit.draft),
             ownMapping: false,
@@ -982,6 +986,7 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
             subscriptionType={kind.subscriptionType}
             arrivals={kind.arrivals}
             noPartner={kind.noPartner}
+            matchesPartners={kind.matchesPartners}
             disabled={!canEdit}
             // Without a partner of its own an API gateway's route runs as the caller, so its tokens resolve.
             // Elsewhere no partner means none, and a {{partner.…}} token is never filled.
@@ -1418,7 +1423,7 @@ function Studio<G extends StudioGateway, S>({ kind, isNew }: { kind: StudioKind<
           partnerId={partnerDialog}
           onClose={() => setPartnerDialog(undefined)}
           onSaved={(partnerId) =>
-            setRouteEdit((r) => (r ? { ...r, draft: { ...r.draft, partner: partnerId } } : r))
+            setRouteEdit((r) => (r ? { ...r, draft: { ...r.draft, partner: partnerId, partnerMatch: null } } : r))
           }
         />
       )}

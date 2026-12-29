@@ -7,6 +7,7 @@ import type {
   InformationTypeRow,
   InlineSubscriptionDraft,
   MatchGroup,
+  PartnerMatch,
   PermissionKey,
   SubscriptionDetail,
   SubscriptionInfo,
@@ -25,6 +26,8 @@ export interface StudioRoute {
   /** Whose {{partner.…}} values it runs with. */
   partnerId: number | null;
   partnerName: string | null;
+  /** Scheduled job only. See `RouteDraft`. */
+  partnerMatch?: PartnerMatch | null;
   matchExpression: MatchGroup | null;
   /** Takes what no other route took. Has no condition of its own. */
   fallback: boolean;
@@ -160,6 +163,8 @@ export interface StudioKind<G extends StudioGateway, S = undefined> {
   stages: PipelineNode[];
   /** The partner field's label, and how a route with no partner of its own runs, on its card and in its picker. */
   noPartner: { field: string; label: string; hint: string; card: string };
+  /** Whether a route can find each item's partner by a value in it, instead of running as one. */
+  matchesPartners?: boolean;
   /** The route's own fields, when the kind has more than every route does. */
   RouteFields?: ComponentType<StudioRouteFieldsProps<G>>;
   /** What a route's card says beyond its name, filter and partner. */

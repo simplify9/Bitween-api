@@ -129,16 +129,19 @@ public static class PartnerMappingRules
     }
 
     private static IEnumerable<FieldRule> AllFields(MappingRules rules) =>
-        rules.Fields.Concat(rules.Lists.Concat(rules.Root is null ? [] : [rules.Root]).SelectMany(AllFields));
+        Some(rules.Fields).Concat(Some(rules.Lists).Concat(Some([rules.Root])).SelectMany(AllFields));
 
     private static IEnumerable<FieldRule> AllFields(ListRule list) =>
-        (list.Item is null ? [] : new[] { list.Item })
-        .Concat(list.Fields)
-        .Concat(list.Lists.SelectMany(AllFields))
-        .Concat(list.Fixed.Concat(list.After).SelectMany(AllFields));
+        Some([list.Item])
+        .Concat(Some(list.Fields))
+        .Concat(Some(list.Lists).SelectMany(AllFields))
+        .Concat(Some(list.Fixed).Concat(Some(list.After)).SelectMany(AllFields));
 
     private static IEnumerable<FieldRule> AllFields(ListEntry entry) =>
-        (entry.Item is null ? [] : new[] { entry.Item })
-        .Concat(entry.Fields)
-        .Concat(entry.Lists.SelectMany(AllFields));
+        Some([entry.Item])
+        .Concat(Some(entry.Fields))
+        .Concat(Some(entry.Lists).SelectMany(AllFields));
+
+    /// <summary>What is there: stored rules can have a null for a list, or in one.</summary>
+    private static IEnumerable<T> Some<T>(IEnumerable<T> list) where T : class => (list ?? []).Where(item => item is not null);
 }
