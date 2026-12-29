@@ -45,7 +45,13 @@ import {
   useMappingShortcuts,
   type MappingTarget,
 } from "./useMapping";
+import { useLeaveGuard } from "../../lib/useLeaveGuard";
 import { useMapperEditorServices } from "./editorServices";
+
+/** Its own component, because only the editor's own page has one: over a create page, that page guards. */
+function LeaveGuard({ dirty }: { dirty: boolean }) {
+  return useLeaveGuard(dirty).dialog;
+}
 
 /**
  * @param target What the editor reads and writes. Omitted, it takes the subscription in
@@ -92,7 +98,7 @@ function Editor({
   const navigate = useNavigate();
   const resolved: MappingTarget = target ?? { kind: "subscription", subscriptionId };
 
-  const { rules, sourceSample, selectedId, hoveredPath, loadError, dirty, match, testPartnerId } =
+  const { rules, sourceSample, selectedId, hoveredPath, loadError, dirty, match, testPartnerId, past, future, ruleErrors } =
     useRules();
   const dispatch = useRulesDispatch();
 
@@ -116,9 +122,12 @@ function Editor({
   // Everything that saves goes through here, so the keyboard cannot slip past the
   // question the Save button asks.
   const [confirming, setConfirming] = useState(false);
+  // What the preview could not apply fails an exchange the same way, so it is said before saving.
+  const failing = Object.entries(ruleErrors);
+  const ask = !!replacing || failing.length > 0;
   const requestSave = useCallback(
-    () => (replacing ? setConfirming(true) : void save()),
-    [replacing, save],
+    () => (ask ? setConfirming(true) : void save()),
+    [ask, save],
   );
   useMappingShortcuts(readOnly ? noop : requestSave);
 
@@ -186,14 +195,16 @@ function Editor({
 
   /** Leaving with rules that were never saved throws them away, so it is asked first. */
   const leave = () => {
+    // Its own page: LeaveGuard asks, as it does for the browser's Back, a link and a reload.
+    if (!onClose) return void navigate(`/subscriptions/${subscriptionId}`);
     if (!readOnly && dirty && !window.confirm("This mapping has changes that have not been saved. Leave anyway?"))
       return;
-    if (onClose) return onClose();
-    navigate(`/subscriptions/${subscriptionId}`);
+    onClose();
   };
 
   return (
     <SourceValuesContext.Provider value={sourceValues}>
+      {!onClose && !readOnly && <LeaveGuard dirty={dirty} />}
       <div className="fixed inset-0 z-40 flex flex-col overflow-hidden bg-white">
         {/* ── Toolbar ───────────────────────────────────────────────────────────── */}
         <div className="flex flex-shrink-0 flex-wrap items-center gap-2 border-b border-ink-200 px-3 py-2">
@@ -281,18 +292,20 @@ function Editor({
                 <button
                   type="button"
                   onClick={() => dispatch({ type: "UNDO" })}
+                  disabled={past.length === 0}
                   title="Undo"
                   aria-label="Undo"
-                  className="rounded p-1.5 text-ink-500 hover:bg-ink-50"
+                  className="rounded p-1.5 text-ink-500 hover:bg-ink-50 disabled:opacity-30"
                 >
                   <Undo2 size={14} />
                 </button>
                 <button
                   type="button"
                   onClick={() => dispatch({ type: "REDO" })}
+                  disabled={future.length === 0}
                   title="Redo"
                   aria-label="Redo"
-                  className="rounded p-1.5 text-ink-500 hover:bg-ink-50"
+                  className="rounded p-1.5 text-ink-500 hover:bg-ink-50 disabled:opacity-30"
                 >
                   <Redo2 size={14} />
                 </button>
@@ -356,7 +369,7 @@ function Editor({
               ? preview
                 ? "Paste a document on the left to see what this mapping makes of it."
                 : "Read only. Paste a document on the left to see which of its fields the rules read."
-              : sourcePaths.length === 0
+              : sourcePaths.length === 0 && sample.root?.kind !== "list"
               ? "Paste a sample document to see the fields you can map."
               : selectedId
                 ? "Drag a source field onto a rule, or click one to fill the selected rule."
@@ -364,18 +377,36 @@ function Editor({
           </p>
         </div>
 
-        {confirming && replacing && (
+        {confirming && ask && (
           <ConfirmDialog
-            title="Replace the mapping this subscription already has?"
+            title={replacing ? "Replace the mapping this subscription already has?" : "Save rules that can't be applied?"}
             body={
-              <>
-                This subscription maps with{" "}
-                <strong className="font-medium text-ink-800">{replacing}</strong>, and saving
-                here switches it to the new mapper. The mapping built in the other editor is
-                discarded, and nothing else holds a copy of it.
-              </>
+              <div className="space-y-2 wrap-anywhere">
+                {replacing && (
+                  <p>
+                    This subscription maps with{" "}
+                    <strong className="font-medium text-ink-800">{replacing}</strong>, and saving
+                    here switches it to the new mapper. The mapping built in the other editor is
+                    discarded, and nothing else holds a copy of it.
+                  </p>
+                )}
+                {failing.length > 0 && (
+                  <>
+                    <p>The preview could not apply these, and an exchange that can't apply them fails:</p>
+                    <ul className="list-disc pl-5">
+                      {failing.slice(0, 5).map(([target, reason]) => (
+                        <li key={target}>
+                          {target}: {reason}
+                        </li>
+                      ))}
+                    </ul>
+                    {failing.length > 5 && <p>And {failing.length - 5} more.</p>}
+                  </>
+                )}
+              </div>
             }
-            confirmLabel="Replace the mapping"
+            confirmLabel={replacing ? "Replace the mapping" : "Save anyway"}
+            confirmVariant={replacing ? "danger" : "primary"}
             onConfirm={async () => {
               await save();
             }}
@@ -563,19 +594,24 @@ function TestPartnerSelect({
   return (
     <label className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] text-ink-500">
       Preview as
-      <Select
-        className="h-8 w-44 text-xs"
-        aria-label="Preview as partner"
-        value={value === null ? "" : String(value)}
-        onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
-        options={[
-          { value: "", label: "no partner" },
-          ...(partners ?? []).map((p) => ({
-            value: String(p.id),
-            label: `${p.name} · ${p.propertyKeys.length} properties`,
-          })),
-        ]}
-      />
+      {/* The box gives the width: a select on its own is as wide as its longest option. */}
+      <span className="w-44">
+        <Select
+          className="h-8 text-xs"
+          aria-label="Preview as partner"
+          value={value === null ? "" : String(value)}
+          onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
+          options={[
+            { value: "", label: "no partner" },
+            ...[...(partners ?? [])]
+              .sort((a, b) => a.name.localeCompare(b.name))
+              .map((p) => ({
+                value: String(p.id),
+                label: `${p.name} · ${p.propertyKeys.length} properties`,
+              })),
+          ]}
+        />
+      </span>
     </label>
   );
 }
@@ -611,7 +647,11 @@ function CsvControls({
           aria-label={`${side} delimiter`}
           value={options.delimiter}
           onChange={(e) => onChange({ ...options, delimiter: e.target.value })}
-          options={CSV_DELIMITERS}
+          options={
+            CSV_DELIMITERS.some((d) => d.value === options.delimiter)
+              ? CSV_DELIMITERS
+              : [...CSV_DELIMITERS, { value: options.delimiter, label: options.delimiter }]
+          }
         />
       </SettingRow>
       <label

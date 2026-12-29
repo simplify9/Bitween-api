@@ -44,6 +44,7 @@ export type MappingEditorAction =
   | { type: 'SET_MANUAL_TEMPLATE'; payload: string }
   | { type: 'SYNC_MANUAL_TEMPLATE'; payload: string }
   | { type: 'CLEAR_MANUAL_DIRTY' }
+  | { type: 'MARK_SAVED' }
   | { type: 'ADD_FIELD_MAPPING'; payload: Omit<FieldMapping, 'id'> }
   | { type: 'REMOVE_FIELD_MAPPING'; payload: string }
   | { type: 'UPDATE_FIELD_MAPPING'; payload: Partial<FieldMapping> & { id: string } }
@@ -76,6 +77,7 @@ export const setOutputJson = (p: string): MappingEditorAction => ({ type: 'SET_O
 export const setMode = (p: EditorMode): MappingEditorAction => ({ type: 'SET_MODE', payload: p });
 export const setManualTemplate = (p: string): MappingEditorAction => ({ type: 'SET_MANUAL_TEMPLATE', payload: p });
 export const syncManualTemplate = (p: string): MappingEditorAction => ({ type: 'SYNC_MANUAL_TEMPLATE', payload: p });
+export const markSaved = (): MappingEditorAction => ({ type: 'MARK_SAVED' });
 export const clearManualDirty = (): MappingEditorAction => ({ type: 'CLEAR_MANUAL_DIRTY' });
 export const addFieldMapping = (p: Omit<FieldMapping, 'id'>): MappingEditorAction => ({ type: 'ADD_FIELD_MAPPING', payload: p });
 export const removeFieldMapping = (p: string): MappingEditorAction => ({ type: 'REMOVE_FIELD_MAPPING', payload: p });

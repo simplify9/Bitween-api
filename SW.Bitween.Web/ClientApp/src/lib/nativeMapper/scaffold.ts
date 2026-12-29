@@ -121,7 +121,8 @@ function fill(
   const { values, lists } = slotsOf(holder.children);
 
   for (const slot of values) {
-    if (container.fields.some((f) => join(f.target) === join(slot.segments))) continue;
+    const taken = (r: { target: string[] }) => join(r.target) === join(slot.segments);
+    if (container.fields.some(taken) || container.lists.some(taken)) continue;
 
     const rule = emptyFieldRule(slot.segments);
     const type = typeFromSample(slot.node.sample);

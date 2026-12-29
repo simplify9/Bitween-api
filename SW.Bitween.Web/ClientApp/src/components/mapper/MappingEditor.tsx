@@ -25,10 +25,11 @@ import ManualEditor from "./ManualEditor";
 import LivePreview from "./LivePreview";
 import ArrayMappingModal from "./ArrayMappingModal/ArrayMappingModal";
 import MappingEditorToolbar from "./MappingEditorToolbar";
-import { buildMappingTree, getFullTargetPrefix } from "../../lib/mapping/mappingTreeUtils";
+import { allFieldMappings, buildMappingTree, getFullTargetPrefix } from "../../lib/mapping/mappingTreeUtils";
 import { useMappingEditorLoader } from "./useMappingEditorLoader";
 import { useKeyboardShortcuts } from "./useKeyboardShortcuts";
 import { useSave } from "./useSave";
+import { useLeaveGuard } from "../../lib/useLeaveGuard";
 
 // ─── MappingEditor (provider wrapper) ────────────────────────────────────────
 
@@ -52,14 +53,18 @@ const MappingEditorInner: React.FC = () => {
     editingArrayId,
     searchInput,
     searchOutput,
+    past,
+    isManualDirty,
   } = useMappingEditorState();
   const { id } = useParams<{ id: string }>();
   const subscriptionId = Number(id);
 
   // ── Hooks ───────────────────────────────────────────────────────────────────
   useMappingEditorLoader(subscriptionId);
-  const { isSaving, saveSuccess, handleValidate, handleSave, handleModeChange } = useSave(subscriptionId);
+  const { isSaving, saveSuccess, saveError, handleValidate, handleSave, handleModeChange } = useSave(subscriptionId);
   useKeyboardShortcuts(() => void handleSave());
+  // Saving empties both.
+  const { dialog: leaveDialog } = useLeaveGuard(past.length > 0 || isManualDirty);
 
   const [jsonAreaHeight, setJsonAreaHeight] = useState(96); // px - both panels share this
   const srcTextareaRef = useRef<HTMLTextAreaElement>(null);
@@ -129,9 +134,14 @@ const MappingEditorInner: React.FC = () => {
     [sourceTree]
   );
 
+  const writtenFields = useMemo(
+    () => allFieldMappings(fieldMappings, arrayMappings),
+    [fieldMappings, arrayMappings]
+  );
+
   const assignedFieldCount = useMemo(
     () =>
-      fieldMappings.filter(
+      writtenFields.filter(
         (m) =>
           m.target &&
           (Boolean(m.source) ||
@@ -139,7 +149,7 @@ const MappingEditorInner: React.FC = () => {
             Boolean(m.partnerPropKey) ||
             Boolean(m.globalSetId && m.globalKey))
       ).length,
-    [fieldMappings]
+    [writtenFields]
   );
 
   // ── Refs for connection canvas ──────────────────────────────────────────────
@@ -166,6 +176,7 @@ const MappingEditorInner: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-[40] bg-white flex flex-col overflow-hidden">
+      {leaveDialog}
       <MappingEditorToolbar
         subscriptionId={subscriptionId}
         isSaving={isSaving}
@@ -174,6 +185,11 @@ const MappingEditorInner: React.FC = () => {
         handleValidate={handleValidate}
         handleSave={() => void handleSave()}
       />
+      {saveError && (
+        <p role="alert" className="flex-shrink-0 border-b border-danger-100 bg-danger-50 px-4 py-2 text-xs text-danger-700">
+          {saveError}
+        </p>
+      )}
 
       {/* ── Main content ─────────────────────────────────────────────────────── */}
       {isManualMode ? (
@@ -253,7 +269,7 @@ const MappingEditorInner: React.FC = () => {
                   Output Structure
                 </span>
                 <span className="text-xs text-ink-500">
-                  {fieldMappings.filter((m) => m.target).length} fields ·{' '}
+                  {writtenFields.filter((m) => m.target).length} fields ·{' '}
                   {assignedFieldCount} assigned
                 </span>
                 <button

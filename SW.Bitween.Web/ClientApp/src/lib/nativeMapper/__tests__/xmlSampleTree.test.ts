@@ -10,6 +10,7 @@ import {
   listPaths,
   parseSample,
   readablePaths,
+  singlePaths,
   type DocumentNode,
 } from "../documentTree";
 import { scaffoldFromTarget } from "../scaffold";
@@ -282,4 +283,13 @@ describe("building rules from a sample of an XML output", () => {
     expect(parsed.root).toBeNull();
     expect(parsed.error).toMatch(/not valid XML/);
   });
+});
+
+/** The mapper walks a single element as a list of one, so the editor has to offer it. */
+it("offers an element that is there once as a list, with its contents named from the entry", () => {
+  const root = tree('<Order id="1"><Lines><Line sku="A"><Qty>2</Qty></Line></Lines></Order>');
+
+  expect(listPaths(root)).toEqual([]);
+  expect(singlePaths(root)).toEqual(["Order.Lines", "Order.Lines.Line", "Order.Lines.Line.Qty"]);
+  expect(itemShapeAt(root, "Order.Lines.Line").map((n) => n.path)).toEqual(["@sku", "Qty"]);
 });

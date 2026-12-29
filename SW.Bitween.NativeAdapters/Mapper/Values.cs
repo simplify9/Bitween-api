@@ -186,8 +186,20 @@ public static class Values
     }
 
     /// <summary>The scalar at a path, or null when the path is missing or holds a list or object.</summary>
-    public static object? ResolveScalar(ValueNode? root, string? path) =>
-        Resolve(root, path) is ScalarNode scalar ? scalar.Value : null;
+    /// <remarks>
+    /// An XML element's text is under <c>#text</c> only when it has attributes, and the element itself
+    /// is the text when it has none. A rule written against the first also reads the second: whether a
+    /// partner sent an optional attribute must not decide whether the text is found.
+    /// </remarks>
+    public static object? ResolveScalar(ValueNode? root, string? path)
+    {
+        const string text = Formats.XmlFormat.TextKey;
+        var node = Resolve(root, path);
+        if (node is null && path is not null && path.EndsWith("." + text, StringComparison.Ordinal))
+            node = Resolve(root, path[..^(text.Length + 1)]);
+
+        return node is ScalarNode scalar ? scalar.Value : null;
+    }
 
     /// <summary>
     /// Puts a value at a path of segments, creating the objects along the way.

@@ -92,6 +92,34 @@ public static class PartnerMappingRules
     }
 
     /// <summary>
+    /// Everything a subscription's adapter properties name: <c>{{globals.…}}</c> and
+    /// <c>{{partner.…}}</c> placeholders, and what its mapping rules read by rule.
+    /// </summary>
+    public static Model.SubscriptionReferences ReferencesIn(params IEnumerable<KeyValuePair<string, string>>[] properties)
+    {
+        var all = properties.Where(p => p != null).SelectMany(p => p).ToList();
+        // What a rule reads is written as its placeholder, so a value named both ways is one reference.
+        var byRule = all
+            .Where(p => p.Key == RulesKey && !string.IsNullOrWhiteSpace(p.Value))
+            .SelectMany(p => ReadableSourcesIn(p.Value))
+            .Where(s => !string.IsNullOrEmpty(s.Key))
+            .Select(s => s.Kind switch
+            {
+                ValueSourceKind.Partner => $"{{{{partner.{s.Key}}}}}",
+                ValueSourceKind.Global => $"{{{{globals.{s.SetId}.{s.Key}}}}}",
+                _ => null
+            });
+        return StartupValuesFiller.ReferencesIn(all.Select(p => p.Value).Concat(byRule));
+    }
+
+    /// <summary>Unreadable rules name nothing: saving and running them is what says they are unreadable.</summary>
+    private static List<ValueSource> ReadableSourcesIn(string rulesJson)
+    {
+        try { return SourcesIn(rulesJson); }
+        catch (SWValidationException) { return []; }
+    }
+
+    /// <summary>
     /// Every value source the rules read. Collected inside the try: a second value's source is read
     /// out of the transform's arguments only as the list is walked, and can be unreadable too.
     /// </summary>

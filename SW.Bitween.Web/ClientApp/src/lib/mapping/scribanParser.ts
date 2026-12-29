@@ -192,7 +192,7 @@ function parseForBody(
       }
     }
 
-    const ifMatch = line.match(/\{\{-?\s*if\s+(\w+)\.([\w.]+)\s*([!=<>]+)\s*(.+?)\s*-?\}\}/);
+    const ifMatch = line.match(/\{\{-?\s*if\s+\(?(\w+)\.([\w.]+)(?:\s*\|\s*to_float\s*\))?\s*([!=<>]+)\s*(.+?)\s*-?\}\}/);
     if (ifMatch) {
       filter = {
         field: ifMatch[2],

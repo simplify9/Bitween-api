@@ -185,6 +185,20 @@ describe('round-trip: array mappings', () => {
     expect(arrayMappings[0].filter).toMatchObject({ field: 'Status', operator: '==', value: 'active' });
   });
 
+  it('array with a number filter', () => {
+    const am: ArrayMapping[] = [{
+      id: id(),
+      source: 'Items',
+      target: 'big',
+      alias: 'item',
+      filter: { field: 'Qty', operator: '>', value: '5' },
+      mappings: [{ id: id(), target: 'name', source: 'Name' }],
+    }];
+    expect(generateScriban([], am)).toContain('{{- if (item.Qty | to_float) > 5 -}}');
+    const { arrayMappings } = roundTrip([], am);
+    expect(arrayMappings[0].filter).toMatchObject({ field: 'Qty', operator: '>', value: '5' });
+  });
+
   it('nested array (two levels)', () => {
     const parentId = id();
     const am: ArrayMapping[] = [
