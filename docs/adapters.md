@@ -103,7 +103,7 @@ Sends the payload to an HTTP endpoint.
 | `MessageIdPath` | | With `SigningSecret`: the path in the message of its own id, sent as `webhook-id`. Empty sends the exchange's id, which a retry changes. |
 | `FailUnlessSuccess` | `False` | Any answer but a 2xx fails the exchange, so retry policies see it as an `Error` and try again. |
 | `PauseOnGone` | `False` | A 410 pauses the subscription at once. |
-| `PublicHttpsOnly` | `False` | https only, no private, loopback or link-local address, and no redirects followed. |
+| `PublicHttpsOnly` | `False` | https only, no private, loopback or link-local address, no redirects followed and no proxy used. |
 
 | `AuthType` | Behaviour |
 |---|---|
@@ -130,7 +130,7 @@ The settings for posting messages to addresses your own partners register, as a 
 - **`MessageIdPath`** names where the message carries its own id, e.g. `id`. Every attempt at that message, retries included, then sends the same `webhook-id`, and the receiver can drop a repeat. Without it the exchange's id is sent, and a retry is a new exchange with a new id.
 - **`FailUnlessSuccess`**: receivers answer 2xx once they have the message, and anything else means *try again*. Pair it with a retry policy that retries `Error`.
 - **`PauseOnGone`**: a receiver answers 410 when it wants nothing more. The subscription pauses at once, without waiting for **Auto-pause**, and the auto-pause alert is sent. What arrives meanwhile waits on hold, and retries already scheduled wait too, until the subscription is resumed. See [Auto-pause alerts](retries-and-alerts.md#auto-pause-alerts).
-- **`PublicHttpsOnly`**: for an address someone outside gave you. The URL must start with `https://`, both as written and after its placeholders are filled, the connection is refused if the host resolves to a private, loopback, link-local or other non-public address, whatever `Bitween:BlockPrivateNetworkAddresses` says, and a redirect fails the exchange instead of being followed. The address is checked when the connection is made, so a name that resolves to an internal address later is refused too.
+- **`PublicHttpsOnly`**: for an address someone outside gave you. The URL must start with `https://`, both as written and after its placeholders are filled, the connection is refused if the host resolves to a private, loopback, link-local or other non-public address, whatever `Bitween:BlockPrivateNetworkAddresses` says, and a redirect fails the exchange instead of being followed. The address is checked when the connection is made, so a name that resolves to an internal address later is refused too. It is made directly, never through the proxy set for the machine (`HTTPS_PROXY`), as only the proxy's address could be checked then: Bitween needs to reach the internet itself for these deliveries.
 
 #### Login settings
 

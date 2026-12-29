@@ -74,13 +74,15 @@ public static class ServiceCollectionExtensions
                 ConnectCallback = OutboundAddressGuard.ConnectCallback(blockPrivateNetworks?.Invoke(sp) ?? false)
             });
         // For addresses somebody else gave (HttpHandlerInput.PublicHttpsOnly): private ranges refused
-        // whatever the installation allows, and no redirect followed, as one could point anywhere.
+        // whatever the installation allows, and no redirect followed, as one could point anywhere. No
+        // proxy either: through one, the address the guard sees is the proxy's, not the destination's.
         serviceCollection.AddHttpClient(DynamicHttpProxy.PublicClientName)
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
             {
                 PooledConnectionLifetime = TimeSpan.FromMinutes(2),
                 MaxConnectionsPerServer = 100,
                 AllowAutoRedirect = false,
+                UseProxy = false,
                 ConnectCallback = OutboundAddressGuard.ConnectCallback(blockPrivate: true)
             });
         serviceCollection.AddSingleton<DynamicHttpProxy>();

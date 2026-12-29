@@ -56,6 +56,16 @@ public class ExchangeCurlTests
     }
 
     [TestMethod]
+    public void A_signed_delivery_says_its_signature_has_to_be_worked_out()
+    {
+        var curl = Sent("{}", new() { ["Url"] = "https://x.example", ["SigningSecret"] = "whsec_czNjcmV0" });
+        StringAssert.Contains(curl.Command, "--header 'webhook-id: YOUR_WEBHOOK_ID' \\\n  " +
+            "--header 'webhook-timestamp: YOUR_WEBHOOK_TIMESTAMP' \\\n  --header 'webhook-signature: YOUR_WEBHOOK_SIGNATURE'");
+        StringAssert.Contains(curl.Notes.Single(), "Standard Webhooks");
+        Assert.IsFalse((curl.Command + curl.Notes.Single()).Contains("czNjcmV0"));
+    }
+
+    [TestMethod]
     public void A_secret_value_filled_into_the_address_or_the_document_is_taken_out()
     {
         var curl = Sent("""<login><pass>hunter2-long</pass></login>""", new()

@@ -75,6 +75,13 @@ public static class ExchangeCurl
                 break;
         }
 
+        if (!string.IsNullOrWhiteSpace(options.SigningSecret))
+        {
+            foreach (var header in new[] { StandardWebhooks.IdHeader, StandardWebhooks.TimestampHeader, StandardWebhooks.SignatureHeader })
+                curl.Header(header, Placeholder(header));
+            curl.Notes.Add("Bitween signs this request as Standard Webhooks do. The signature is made over the id, the time and the exact body with the receiver's secret, so the three webhook- headers have to be worked out for it, with the time it is sent.");
+        }
+
         foreach (var (header, value) in HeaderList.Parse(options.Headers))
             curl.Header(header, OpenHeaders.Contains(header.ToLowerInvariant()) ? value : Placeholder(header));
         if (!string.IsNullOrEmpty(options.CorrelationId))

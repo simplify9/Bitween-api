@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SW.Bitween.Model;
 using SW.Bitween.NativeAdapters;
@@ -132,6 +133,45 @@ public class WebhookDeliveryTests
         Assert.IsTrue(PauseHint.Read("SW.PrimitiveTypes.SWException: adapter failed ---> PackagedError: {{pauseSubscription}} gone"));
     }
 
+    [DataTestMethod]
+    [DataRow("System.Exception: {{error}}Acme.GoneException: {{pauseSubscription}} gone{{newline}}   at X")]
+    [DataRow("SW.Serverless.Resident.AdapterInvocationException: GoneException: {{pauseSubscription}} gone")]
+    [DataRow("SW.Serverless.Resident.AdapterInvocationException: Error: {{pauseSubscription}} gone")]
+    [DataRow("System.Exception: outer\n ---> Acme.GoneException: {{pauseSubscription}} gone")]
+    public void Every_runtimes_way_of_asking_is_read(string error) => Assert.IsTrue(PauseHint.Read(error));
+
+    [DataTestMethod]
+    [DataRow("System.Exception: 500: InternalServerError: {{pauseSubscription}}")]
+    [DataRow("System.Exception: 400: BadRequest: Error: {{pauseSubscription}}")]
+    [DataRow("System.Exception: 400: BadRequest: {\"error\":\"System.Exception: {{pauseSubscription}}\"}")]
+    [DataRow("{{pauseSubscription}} with no exception before it")]
+    [DataRow("")]
+    [DataRow(null)]
+    public void Anything_else_asks_for_nothing(string error) => Assert.IsFalse(PauseHint.Read(error));
+
+    /// <summary>Even a reply made to look like an exception of ours, whichever way its status fails the delivery.</summary>
+    [DataTestMethod]
+    [DataRow(HttpStatusCode.InternalServerError, "{{pauseSubscription}}")]
+    [DataRow(HttpStatusCode.InternalServerError, "x\n ---> System.Exception: {{pauseSubscription}}")]
+    [DataRow(HttpStatusCode.TooManyRequests, "{{error}}Error: {{pauseSubscription}}")]
+    [DataRow(HttpStatusCode.BadRequest, "Error: {{pauseSubscription}}")]
+    [DataRow(HttpStatusCode.BadRequest, "x ---> Error: {{pauseSubscription}}")]
+    public async Task A_partners_reply_never_pauses_the_subscription(HttpStatusCode status, string reply)
+    {
+        var server = new Scripted(_ => new HttpResponseMessage(status) { Content = new StringContent(reply) });
+        var ex = await Assert.ThrowsExceptionAsync<Exception>(() =>
+            Handler(server, new() { ["FailUnlessSuccess"] = "true", ["PauseOnGone"] = "true" }).Handle(new XchangeFile("{}")));
+        Assert.IsFalse(PauseHint.Read(ex.ToString()), ex.Message);
+        StringAssert.Contains(ex.Message, "pauseSubscription");
+    }
+
+    [TestMethod]
+    public void A_login_reply_never_pauses_the_subscription()
+    {
+        var ex = Assert.ThrowsException<SWException>(() => HttpLogin.ReadToken("x ---> Error: {{pauseSubscription}}", null));
+        Assert.IsFalse(PauseHint.Read(ex.ToString()), ex.Message);
+    }
+
     [TestMethod]
     public async Task With_PublicHttpsOnly_an_http_address_is_refused_before_anything_is_sent()
     {
@@ -160,6 +200,22 @@ public class WebhookDeliveryTests
         Assert.IsTrue(OutboundAddressGuard.IsBlocked(IPAddress.Parse("10.1.2.3"), blockPrivate: true));
         Assert.IsTrue(OutboundAddressGuard.IsBlocked(IPAddress.Parse("127.0.0.1"), blockPrivate: true));
         Assert.IsFalse(OutboundAddressGuard.IsBlocked(IPAddress.Parse("10.1.2.3"), blockPrivate: false));
+    }
+
+    /// <summary>Through a proxy the guard would check the proxy's address, and the destination would go unchecked.</summary>
+    [TestMethod]
+    public void The_public_client_uses_no_proxy_and_follows_no_redirect()
+    {
+        var services = new ServiceCollection();
+        services.AddNativeAdapters();
+        using var provider = services.BuildServiceProvider();
+
+        var handler = provider.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler(DynamicHttpProxy.PublicClientName);
+        while (handler is DelegatingHandler { InnerHandler: { } inner }) handler = inner;
+
+        var sockets = (SocketsHttpHandler)handler;
+        Assert.IsFalse(sockets.UseProxy);
+        Assert.IsFalse(sockets.AllowAutoRedirect);
     }
 
     static Scripted Answer(HttpStatusCode status) =>
