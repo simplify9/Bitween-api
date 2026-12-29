@@ -885,8 +885,11 @@ namespace SW.Bitween.Web
                     {
                         var rest = path[prefix.Length..].Trim('/');
                         var split = rest.LastIndexOf('/');
+                        // Turned away before anything looked the gateway up, so the name is the
+                        // caller's word for it.
                         context.HttpContext.RequestServices.GetRequiredService<GatewayActivity>().Refused(
-                            split > 0 ? rest[..split] : rest, "rate-limited", 429, ClientAddress(context.HttpContext));
+                            split > 0 ? rest[..split] : rest, "rate-limited", 429, ClientAddress(context.HttpContext),
+                            known: false);
                     }
                     return ValueTask.CompletedTask;
                 };
