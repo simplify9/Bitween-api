@@ -51,8 +51,13 @@ published in this repository. On startup, while that account still has the defau
   password policy and cannot be the default itself.
 - **It is not set and the account is the only one:** the service **refuses to start**. This is a
   new installation, and whoever signed in first could otherwise choose the password.
-- **It is not set and other accounts exist:** nothing changes. Signing in with the default
-  password still leads only to the password change.
+- **It is not set and another administrator can sign in:** the account is **disabled**, its
+  sessions end, and the log says so at critical level. Nobody chose a password for it, so nobody
+  was using it. To use it again, set `Bitween:InitialAdminPassword` and restart, then enable it
+  from **Members**.
+- **It is not set and no other administrator can sign in:** nothing changes, so the installation
+  can still be administered: signing in with the default password leads only to the password
+  change. Every start logs this at critical level until the password is changed.
 
 Once the password is anything else the value is ignored, so it can stay in place or be removed.
 
