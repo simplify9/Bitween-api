@@ -61,7 +61,7 @@ namespace SW.Bitween.Resources.BusGateways
             _dbContext.Add(route);
             await _dbContext.SaveChangesAsync();
             await cache.BroadcastRevoke();
-            await (revisions?.RecordAsync(EntryPointKind.BusGateway, gatewayId) ?? System.Threading.Tasks.Task.CompletedTask);
+            await (revisions?.RecordAsync(EntryPointKind.BusGateway, gatewayId, model.NewIntegration != null ? route.Subscription : null) ?? System.Threading.Tasks.Task.CompletedTask);
             return route.Id;
         }
 

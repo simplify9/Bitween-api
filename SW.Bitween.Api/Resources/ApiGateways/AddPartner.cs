@@ -65,7 +65,7 @@ namespace SW.Bitween.Resources.ApiGateways
             dbContext.Add(route);
 
             await dbContext.SaveChangesAsync();
-            await (revisions?.RecordAsync(EntryPointKind.ApiGateway, gatewayId) ?? System.Threading.Tasks.Task.CompletedTask);
+            await (revisions?.RecordAsync(EntryPointKind.ApiGateway, gatewayId, model.NewIntegration != null ? route.Subscription : null) ?? System.Threading.Tasks.Task.CompletedTask);
             return null;
         }
     }

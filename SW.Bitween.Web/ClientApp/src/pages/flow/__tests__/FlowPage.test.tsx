@@ -48,6 +48,21 @@ describe("the flow page", () => {
     expect(screen.queryByRole("link", { name: /Returns in/ })).toBeNull();
   });
 
+  it("keeps the search and the kind filter in the address, and counts the matches", async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp("/flow?q=returns&kind=apiGateway", { handlers });
+
+    const box = await screen.findByRole("textbox", { name: "Search the map" });
+    expect(box).toHaveValue("returns");
+    expect(screen.getByRole("button", { name: "API gateways" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("1 match")).toBeVisible();
+
+    await user.clear(box);
+    await user.type(box, "zzzz");
+    expect(await screen.findByText("No match")).toBeVisible();
+    await vi.waitFor(() => expect(router.state.location.search).toContain("q=zzzz"));
+  });
+
   it("starts a new focus at its beginning, even when its map is the same size", async () => {
     const scrolled = vi.spyOn(Element.prototype, "scrollTo");
     const { router } = renderApp("/flow?focus=apigw:1", { handlers });

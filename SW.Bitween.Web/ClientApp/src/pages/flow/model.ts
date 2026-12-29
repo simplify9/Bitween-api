@@ -34,6 +34,8 @@ export interface FlowNode {
    * one of these is a configuration that looks finished and moves nothing.
    */
   warning?: string;
+  /** Switched off: drawn, since it is still there to find, but it runs nothing. */
+  off?: boolean;
   /** Its last 24 hours: what it ran, and how much of it failed. A gateway's or job's is its routes'. */
   stats?: { total: number; failed: number };
 }
@@ -112,6 +114,7 @@ export function buildFlowGraph({
       title: g.name,
       detail: `${callerWord(g.callers.length)} · ${routeWord(g.routes.length)}`,
       code: g.urlName,
+      off: g.inactive,
       href: `/api-gateways/${g.id}`,
       ...(g.callers.length === 0
         ? { warning: "No partner may call it, so nothing can post to it." }
@@ -131,6 +134,7 @@ export function buildFlowGraph({
       title: j.name,
       detail: `${receiverLabel(j.receiverId, j.dataSourceId)} · ${routeWord(j.routes.length)}`,
       code: type?.code || type?.name,
+      off: j.inactive,
       href: `/scheduled-jobs/${j.id}`,
       ...(j.routes.length === 0 ? { warning: "It has no routes, so nothing it picks up goes anywhere." } : {}),
     });
@@ -148,6 +152,7 @@ export function buildFlowGraph({
       // list endpoint sends `documentName`, so that field holds the name, and the
       // gateway cards would have shown a name where every other card shows a code.
       code: type?.code || g.informationTypeCode,
+      off: g.inactive,
       href: `/bus-gateways/${g.id}`,
       ...(g.dataSourceId != null ? { detail: `${routeWord(g.routes.length)} · from ${g.dataSourceName ?? "a data source"}` } : {}),
       ...(g.routes.length === 0 ? { warning: "It has no routes, so every message it receives is dropped." } : {}),
@@ -240,10 +245,13 @@ export function buildFlowGraph({
 
   // A message nothing picks up. Distinct from one nothing publishes, which is
   // normal - plenty of traffic originates outside Bitween.
-  const hasListener = new Set(edges.filter((e) => e.kind === "listens").map((e) => e.from));
+  const listening = edges.filter((e) => e.kind === "listens");
+  const hasListener = new Set(listening.filter((e) => !nodes.get(e.to)?.off).map((e) => e.from));
   for (const node of nodes.values())
     if (node.kind === "message" && !hasListener.has(node.id))
-      node.warning = "No gateway listens for this, so anything published under it is dropped.";
+      node.warning = listening.some((e) => e.from === node.id)
+        ? "Every gateway that listens for this is switched off, so anything published under it is dropped."
+        : "No gateway listens for this, so anything published under it is dropped.";
 
   // The live numbers: a gateway's or job's are its routes' subscriptions', a subscription's its own.
   if (stats) {

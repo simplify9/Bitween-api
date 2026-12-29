@@ -11,6 +11,7 @@ export const matchSummary = (expr: MatchGroup | null): string => {
 };
 
 const nodeSummary = (node: MatchNode, topLevel = false): string => {
+  if ("children" in node && node.children.length === 0) return "(anything)";
   if ("path" in node) {
     if (node.op === "exists") return `${node.path} has a value`;
     if (node.op === "notExists") return `${node.path} has no value`;

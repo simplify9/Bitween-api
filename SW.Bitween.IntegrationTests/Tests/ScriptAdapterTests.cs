@@ -270,8 +270,9 @@ public class ScriptAdapterTests(BitweenFixture fixture)
         await PublishAsync();
         var (urlName, key, subscriptionId) = await ValidatedGateway();
 
-        var refused = await Assert.ThrowsAsync<SWValidationException>(() => Call(urlName, key, "{\"lines\":1}"));
-        Assert.Equal("An order needs an id.", refused.Validations.Single(v => v.Key == "orderId").Value);
+        var refused = Assert.IsAssignableFrom<ObjectResult>(await Call(urlName, key, "{\"lines\":1}"));
+        Assert.Equal(400, refused.StatusCode);
+        Assert.Contains("An order needs an id.", JsonConvert.SerializeObject(refused.Value));
 
         Assert.IsType<AcceptedResult>(await Call(urlName, key, "{\"orderId\":\"SO-8\"}"));
         await using var scope = fixture.CreateScope();

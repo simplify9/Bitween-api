@@ -46,7 +46,7 @@ export function ApiRouteFields({ gateway: g, routeId, draft, onChange, disabled,
                   {draft.takeAnswer ? (
                     <>
                       On save, "{routeLabel(c.route)}" stops answering {andList(c.shared)}
-                      {c.alsoLoses.length > 0 && <>, and {andList(c.alsoLoses)} too, so they get the gateway's no-route answer</>}.
+                      {c.alsoLoses.length > 0 && <>, and {andList(c.alsoLoses)} too, so they get the gateway's answer for when no route answers the caller</>}.
                     </>
                   ) : (
                     <>

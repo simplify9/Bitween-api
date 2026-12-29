@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Newtonsoft.Json.Linq;
 using SW.Bitween.Domain;
+using SW.Bitween.Domain.Gateway;
 using SW.Bitween.IntegrationTests.Fixtures;
 using SW.Bitween.Model;
 using SW.Bitween.Resources.Subscriptions;
@@ -55,6 +56,30 @@ public class SubscriptionHistoryTests(BitweenFixture fixture)
         var read = (SubscriptionGet)await ActivatorUtilities.CreateInstance<Get>(scope.ServiceProvider).Handle(id);
         change(read);
         await ActivatorUtilities.CreateInstance<Update>(scope.ServiceProvider).Handle(id, read);
+    }
+
+    /// <summary>Two that hand to each other, saved before circles were refused and before versions were kept.</summary>
+    [Fact(Timeout = 30000)]
+    public async Task Saving_one_of_an_old_circle_of_steps_records_each_once()
+    {
+        var (first, second) = (await CreateWithHandler("Circle 1"), await CreateWithHandler("Circle 2"));
+        await using (var scope = fixture.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+            db.Add(new Route { AfterSubscriptionId = first, SubscriptionId = second });
+            db.Add(new Route { AfterSubscriptionId = second, SubscriptionId = first });
+            await db.SaveChangesAsync();
+            await db.Set<SubscriptionRevision>().Where(r => r.SubscriptionId == first || r.SubscriptionId == second).ExecuteDeleteAsync();
+        }
+
+        await using (var scope = fixture.CreateScope())
+        {
+            scope.Superuser();
+            await ActivatorUtilities.CreateInstance<SubscriptionRevisions>(scope.ServiceProvider).RecordAsync(first);
+        }
+
+        Assert.Single(await History(first));
+        Assert.Single(await History(second));
     }
 
     private async Task<List<SubscriptionRevisionRow>> History(int id)

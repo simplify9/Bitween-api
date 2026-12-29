@@ -80,6 +80,19 @@ describe("the flow map's model", () => {
     expect(graph.nodes.find((n) => n.id === "busgw:2")?.detail).toBe("0 routes · from Aramex broker");
   });
 
+  it("marks a switched-off gateway, and doesn't count it as listening", () => {
+    const listener = (id: number, inactive: boolean) =>
+      ({ id, name: `Listener ${id}`, informationTypeId: 1, inactive, dataSourceId: null, routes: [{ subscriptionId: 10 }] }) as unknown as BusGatewayRow;
+    const type = { id: 1, name: "Order", code: "ORDER", busEnabled: true, busMessageTypeName: "order.made" } as unknown as InformationTypeRow;
+    const map = (...busGateways: BusGatewayRow[]) =>
+      buildFlowGraph({ apiGateways: [], busGateways, informationTypes: [type], subscriptions: [subscription(10, "Save")] }).nodes;
+
+    const off = map(listener(1, true));
+    expect(off.find((n) => n.id === "busgw:1")).toMatchObject({ off: true });
+    expect(off.find((n) => n.id === "msg:1")?.warning).toMatch(/switched off/);
+    expect(map(listener(1, true), listener(2, false)).find((n) => n.id === "msg:1")?.warning).toBeUndefined();
+  });
+
   it("adds up a job's routes for its last 24 hours, and marks the path into a failing one", () => {
     const job = {
       id: 4,
