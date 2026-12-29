@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SW.Bitween.Model;
+using SW.Bitween.Model.AutoRetry;
 using SW.Bitween.NativeAdapters;
 using SW.PrimitiveTypes;
 
@@ -137,6 +138,7 @@ public class WebhookDeliveryTests
     [DataRow("System.Exception: {{error}}Acme.GoneException: {{pauseSubscription}} gone{{newline}}   at X")]
     [DataRow("SW.Serverless.Resident.AdapterInvocationException: GoneException: {{pauseSubscription}} gone")]
     [DataRow("SW.Serverless.Resident.AdapterInvocationException: Error: {{pauseSubscription}} gone")]
+    [DataRow("SW.Serverless.Resident.AdapterInvocationException: Gone$Error: {{pauseSubscription}} gone")]
     [DataRow("System.Exception: outer\n ---> Acme.GoneException: {{pauseSubscription}} gone")]
     public void Every_runtimes_way_of_asking_is_read(string error) => Assert.IsTrue(PauseHint.Read(error));
 
@@ -156,13 +158,32 @@ public class WebhookDeliveryTests
     [DataRow(HttpStatusCode.TooManyRequests, "{{error}}Error: {{pauseSubscription}}")]
     [DataRow(HttpStatusCode.BadRequest, "Error: {{pauseSubscription}}")]
     [DataRow(HttpStatusCode.BadRequest, "x ---> Error: {{pauseSubscription}}")]
-    public async Task A_partners_reply_never_pauses_the_subscription(HttpStatusCode status, string reply)
+    [DataRow(HttpStatusCode.BadRequest, "x ---> Error: {{{{pauseSubscription}}}}")]
+    [DataRow(HttpStatusCode.InternalServerError, "{{retryAfter:99999}}")]
+    [DataRow(HttpStatusCode.InternalServerError, "x\n ---> System.Exception: {{retryAfter:99999}}")]
+    [DataRow(HttpStatusCode.TooManyRequests, "{{error}}Error: {{{retryAfter:99999}}}")]
+    [DataRow(HttpStatusCode.Gone, "x ---> Error: {{{{retryAfter:99999}}}}")]
+    public async Task A_partners_reply_never_pauses_the_subscription_or_puts_off_its_retry(HttpStatusCode status, string reply)
     {
         var server = new Scripted(_ => new HttpResponseMessage(status) { Content = new StringContent(reply) });
         var ex = await Assert.ThrowsExceptionAsync<Exception>(() =>
-            Handler(server, new() { ["FailUnlessSuccess"] = "true", ["PauseOnGone"] = "true" }).Handle(new XchangeFile("{}")));
+            Handler(server, new() { ["FailUnlessSuccess"] = "true" }).Handle(new XchangeFile("{}")));
         Assert.IsFalse(PauseHint.Read(ex.ToString()), ex.Message);
-        StringAssert.Contains(ex.Message, "pauseSubscription");
+        Assert.IsNull(RetryAfterHint.Read(ex.ToString()), ex.Message);
+        // The words stay, for whoever reads the error.
+        StringAssert.Contains(ex.Message, reply.Contains("retryAfter") ? "retryAfter:99999" : "pauseSubscription");
+    }
+
+    [TestMethod]
+    public async Task A_partners_own_Retry_After_header_is_still_heard()
+    {
+        var server = new Scripted(_ => new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+        {
+            Content = new StringContent("x ---> Error: {{retryAfter:99999}}"),
+            Headers = { { "Retry-After", "30" } }
+        });
+        var ex = await Assert.ThrowsExceptionAsync<Exception>(() => Handler(server).Handle(new XchangeFile("{}")));
+        Assert.AreEqual(TimeSpan.FromSeconds(30), RetryAfterHint.Read(ex.ToString()));
     }
 
     [TestMethod]

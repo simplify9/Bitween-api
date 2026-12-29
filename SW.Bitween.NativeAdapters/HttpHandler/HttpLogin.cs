@@ -230,7 +230,7 @@ internal static class HttpLogin
         }
         catch (JsonReaderException)
         {
-            throw new SWException($"The login response is not JSON: {PauseSubscriptionException.Quoted(responseBody)}");
+            throw new SWException($"The login response is not JSON: {PartnerReply.Quoted(responseBody)}");
         }
 
         if (string.IsNullOrWhiteSpace(tokenPath))

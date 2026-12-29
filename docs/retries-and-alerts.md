@@ -93,6 +93,7 @@ It changes only when a retry runs, never whether one does:
 
 - the policy decides as before: the group, the block, both budgets;
 - a retry it allows runs no sooner than the wait asked for, and up to a tenth later, so a crowd told the same thing doesn't come back at once; a shorter wait than the policy's delay changes nothing;
+- the marker counts only at the start of the exception's message, never quoted in a partner's reply;
 - the wait is cut to **Longest wait an adapter can ask for** (`Bitween:MaxRetryAfterSeconds`, six hours by default), so no partner can park retries for days; 0 ignores what adapters ask.
 
 Only the start of an exception's message is read, right after its type name, so a partner's answer quoted later in an error asks for nothing.

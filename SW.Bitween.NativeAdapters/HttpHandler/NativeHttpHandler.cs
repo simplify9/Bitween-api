@@ -183,7 +183,7 @@ public class NativeHttpHandler(IDynamicHttpProxy httpProxy, DestinationCircuits?
 
         // The receiver asked for nothing more. Before the other checks, so it is never retried as a 4xx.
         if (_options.PauseOnGone && response.StatusCode == HttpStatusCode.Gone)
-            throw new PauseSubscriptionException($"{(int)response.StatusCode}: {response.StatusCode}: {resp}");
+            throw new PauseSubscriptionException($"{(int)response.StatusCode}: {response.StatusCode}: {PartnerReply.Quoted(resp)}");
 
         // 408 and 429 mean "not now", not "this message is wrong": they fail the delivery, so a retry
         // policy can try again, instead of being recorded as a bad response nobody retries.
@@ -195,7 +195,7 @@ public class NativeHttpHandler(IDynamicHttpProxy httpProxy, DestinationCircuits?
                 : "";
             // The number first, as retry policies match it ("503:"), then the name it always carried
             // ("ServiceUnavailable:"), so matchers written against either keep working.
-            var message = $"{(int)response.StatusCode}: {response.StatusCode}: {PauseSubscriptionException.Quoted(resp)}{retryAfter}";
+            var message = $"{(int)response.StatusCode}: {response.StatusCode}: {PartnerReply.Quoted(resp)}{retryAfter}";
             // A partner that said when to come back is told when Bitween's retry runs: carried inside,
             // so the text above, which retry policies match, is the same as it always was.
             if (RetryLaterException.From(response.Headers.RetryAfter, DateTimeOffset.UtcNow) is { } wait)
@@ -218,7 +218,7 @@ public class NativeHttpHandler(IDynamicHttpProxy httpProxy, DestinationCircuits?
 
         // A receiver that didn't take the message is tried again, as webhook senders do; off, a 4xx is a bad response.
         if (_options.FailUnlessSuccess && (int)response.StatusCode is < 200 or >= 300)
-            throw new Exception($"{(int)response.StatusCode}: {response.StatusCode}: {PauseSubscriptionException.Quoted(resp)}");
+            throw new Exception($"{(int)response.StatusCode}: {response.StatusCode}: {PartnerReply.Quoted(resp)}");
 
         XchangeFile xchangeFile1 =response.StatusCode < HttpStatusCode.BadRequest && ReplySaysItWorked(resp)
             ? new XchangeFile(resp)

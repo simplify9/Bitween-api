@@ -15,12 +15,17 @@ public class RetryAfterHintTests
     [DataRow("System.Exception: {{retryAfter:30}} slow down", 30)]
     [DataRow("ValueError: {{retryAfter:5}} x", 5)]
     [DataRow("System.Exception: outer\n ---> Acme.RetryLaterException: {{retryAfter:45}} inner", 45)]
+    [DataRow("System.Exception: {{error}}SW.Serverless.Sdk.RetryLaterException: {{retryAfter:90}} wait{{newline}}   at X", 90)]
+    [DataRow("SW.Serverless.Resident.AdapterInvocationException: RetryLaterException: {{retryAfter:90}} wait", 90)]
+    [DataRow("SW.Serverless.Resident.AdapterInvocationException: Quota$Error: {{retryAfter:90}} wait", 90)]
     public void The_wait_is_read_at_the_start_of_an_exception_s_message(string error, int seconds) =>
         Assert.AreEqual(TimeSpan.FromSeconds(seconds), RetryAfterHint.Read(error));
 
     /// <summary>Quoted later in a message - a partner's body echoed into an error - it asks for nothing.</summary>
     [DataTestMethod]
     [DataRow("System.Exception: 400: BadRequest: {\"note\":\"{{retryAfter:99999}}\"}")]
+    [DataRow("System.Exception: 500: InternalServerError: {{retryAfter:99999}}")]
+    [DataRow("System.Exception: 400: BadRequest: Error: {{retryAfter:99999}}")]
     [DataRow("{{retryAfter:30}} with no exception before it")]
     [DataRow("System.Exception: {{retryAfter:-5}} negative")]
     [DataRow("System.Exception: {{retryAfter:1234567890}} too many digits")]
