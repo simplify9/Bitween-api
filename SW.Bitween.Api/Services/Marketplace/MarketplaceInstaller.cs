@@ -68,7 +68,7 @@ public class MarketplaceInstaller(
         if (NativeAdapterDiscoveryService.IsNative(packageId))
             throw new SWValidationException("Package", "Built-in adapters aren't installed from the registry.");
 
-        var trusted = TrustedKeys();
+        var trusted = await new RegistryTrust(options, registry).KeysAsync();
         var detail = await registry.VersionAsync(packageId, version);
         await CheckInstallableAsync(trusted, detail, refuseKits, await registry.RevocationsAsync(), () => EnsureLicensed(packageId));
 
@@ -81,12 +81,13 @@ public class MarketplaceInstaller(
     /// Installs what a bundle holds: the packages a registry wrote into one zip with both signatures,
     /// its revocation list and the licences, for a Bitween that can't reach it. Each package goes
     /// through every check an online install does, against the keys in Settings, never the bundle's
-    /// own; each is installed or refused on its own, and the answer says which. Kits are not
+    /// own, unless a root key is pinned, when the bundle's keys count exactly as far as the root
+    /// signed them; each is installed or refused on its own, and the answer says which. Kits are not
     /// installed from a bundle: they need their parameters.
     /// </summary>
     public async Task<BundleInstall> InstallBundleAsync(Stream zip, bool current, string installedBy)
     {
-        var trusted = TrustedKeys();
+        var trust = new RegistryTrust(options, registry);
         using var buffer = new MemoryStream();
         await zip.CopyToAsync(buffer);
         buffer.Position = 0;
@@ -101,12 +102,13 @@ public class MarketplaceInstaller(
                      ?? throw new SWValidationException("BUNDLE_INVALID", "The zip has no bundle.json, so it isn't a bundle the registry wrote.");
             if (bundle.Packages == null || bundle.Packages.Count == 0)
                 throw new SWValidationException("BUNDLE_INVALID", "The bundle names no packages.");
+            var trusted = trust.KeysForBundle(trust.Pinned ? await ReadJsonAsync<RegistryKeyset>(archive, "keys.json") : null);
             var revocations = await ReadJsonAsync<RegistrySignedDocument>(archive, "revocations.json")
                               ?? throw new SWValidationException("BUNDLE_INVALID", "The bundle has no revocation list.");
 
             // Its licences first, so a paid package in it finds its licence; each is checked as a fetched one is.
             if (licences != null && await ReadJsonAsync<List<RegistrySignedDocument>>(archive, "licences.json") is { Count: > 0 } tokens)
-                await licences.ImportAsync(tokens);
+                await licences.ImportAsync(tokens, trusted);
 
             var items = new List<BundleItem>();
             foreach (var entry in bundle.Packages)
@@ -144,19 +146,6 @@ public class MarketplaceInstaller(
             }
             return new BundleInstall(bundle.Registry, bundle.MadeOn, items);
         }
-    }
-
-    /// <summary>The keys in Settings, which every signature from a registry or a bundle must verify with.</summary>
-    System.Collections.Generic.IReadOnlyList<Ed25519PublicKeyParameters> TrustedKeys()
-    {
-        var (trusted, unreadable) = RegistrySignatures.TrustedKeys(options.RegistryTrustedKeys);
-        if (unreadable.Count > 0)
-            throw new SWValidationException("REGISTRY_KEYS",
-                $"Some registry signing keys in Settings can't be read: {string.Join(", ", unreadable)}.");
-        if (trusted.Count == 0)
-            throw new SWValidationException("REGISTRY_KEYS",
-                "No registry signing keys are set, so nothing from the registry can be verified. Add them under Settings, Marketplace.");
-        return trusted;
     }
 
     /// <summary>

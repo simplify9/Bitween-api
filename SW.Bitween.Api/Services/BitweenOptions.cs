@@ -415,6 +415,16 @@ namespace SW.Bitween
         /// </summary>
         public string RegistryTrustedKeys { get; set; } = OfficialRegistryKeys;
 
+        /// <summary>
+        /// The registry's offline root public key, base64 or PEM. Empty by default, and then the keys
+        /// in <see cref="RegistryTrustedKeys"/> are what is trusted. Once set, they no longer are:
+        /// the registry's signing keys are taken from its keyset (<c>/v1/keys</c>, or a bundle's
+        /// <c>keys.json</c>), and only when this key signed that keyset. The root never touches the
+        /// registry's server, so someone who takes the server can't mint keys this Bitween accepts,
+        /// and the registry can change its signing keys without every Bitween's settings changing.
+        /// </summary>
+        public string RegistryRootKey { get; set; }
+
         /// <summary>Whether connectors from Community publishers, which Simplify9 hasn't vetted, may be installed.</summary>
         public bool RegistryAllowCommunity { get; set; }
 
