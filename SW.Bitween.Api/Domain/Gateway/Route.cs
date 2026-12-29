@@ -73,6 +73,12 @@ public class Route : BaseEntity, IAudited
     public Partner Partner { get; set; }
     public int? PartnerId { get; set; }
 
+    /// <summary>
+    /// Scheduled job only: finds the partner for each item by a value in it, instead of
+    /// <see cref="PartnerId"/>. An item whose value no partner has isn't taken.
+    /// </summary>
+    public PartnerMatch PartnerMatch { get; set; }
+
     // Filter over the document's promoted properties: the message's on a gateway route, the file
     // passed on on a Then step. Matching runs the assigned subscription; none matches everything.
     public IPropertyMatchSpecification MatchExpression { get; set; }

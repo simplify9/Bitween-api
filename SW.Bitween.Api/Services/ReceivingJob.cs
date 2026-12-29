@@ -89,7 +89,9 @@ public class ReceivingJob(
         try
         {
             var globals = await dbContext.Set<GlobalAdapterValuesSet>().ToArrayAsync();
-            var startupParameters = job.ReceiverProperties.ToDictionary().Fill(null, globals)
+            var receiverProperties = job.ReceiverProperties.ToDictionary();
+            var everyPartner = StartupValuesFiller.NamesEveryPartner(receiverProperties) ? await cache.ListPartnersAsync() : null;
+            var startupParameters = receiverProperties.Fill(null, globals, everyPartner)
                 .WithDataSource(job.DataSourceId)
                 // The receiver's cursor is namespaced by this. Without it, two jobs polling one
                 // data source share a cursor and split the rows between them. The job's id is the
@@ -147,25 +149,36 @@ public class ReceivingJob(
     }
 
     /// <summary>
-    /// The routes that take an item: every one whose name pattern and condition it meets, or, when
-    /// none does, the fallback. A condition that can't be read from the item throws, and the item is
-    /// left at the source as one that could not be received.
+    /// The routes that take an item, each with the partner it runs as: every one whose name pattern
+    /// and condition it meets, and that finds its partner when it looks for one by a value in the
+    /// item; or, when none does, the fallback. A condition that can't be read from the item throws, as
+    /// two partners with its value do, and the item is left at the source as one that could not be received.
     /// </summary>
-    private async Task<List<(Domain.Gateway.Route, Subscription)>> TakersOf(ScheduledJob job,
+    private async Task<List<(Domain.Gateway.Route, Subscription, Partner)>> TakersOf(ScheduledJob job,
         IReadOnlyList<Taker> takers, XchangeFile item)
     {
-        var taking = new List<(Domain.Gateway.Route, Subscription)>();
+        var taking = new List<(Domain.Gateway.Route, Subscription, Partner)>();
         foreach (var taker in takers.Where(t => !t.Route.Fallback))
         {
             if (!NamePatterns.Matches(taker.Route.NamePattern, item.Filename)) continue;
             if (taker.Route.MatchExpression != null
                 && !await filterService.Matches(job.DocumentId, item, taker.Route.MatchExpression)) continue;
-            taking.Add((taker.Route, taker.Subscription));
+            var partner = await PartnerOf(taker.Route);
+            if (taker.Route.PartnerMatch is { } match)
+            {
+                var value = await filterService.PromotedValue(job.DocumentId, item, match.DocumentProperty);
+                partner = Services.PartnerMatching.Find(await cache.ListPartnersAsync(), match, value);
+                if (partner == null) continue;
+            }
+            taking.Add((taker.Route, taker.Subscription, partner));
         }
 
         if (taking.Count == 0 && takers.FirstOrDefault(t => t.Route.Fallback) is { } fallback)
-            taking.Add((fallback.Route, fallback.Subscription));
+            taking.Add((fallback.Route, fallback.Subscription, await PartnerOf(fallback.Route)));
         return taking;
+
+        async Task<Partner> PartnerOf(Domain.Gateway.Route route) =>
+            route.PartnerId is { } id ? await cache.PartnerByIdAsync(id) : null;
     }
 
     private async Task RunReceiver(

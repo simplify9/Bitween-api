@@ -123,7 +123,8 @@ public class WorkGroupRoutingTests(BitweenFixture fixture)
 
         scope.Superuser();
         await new Create(scope.ServiceProvider.GetRequiredService<XchangeService>(), runDb,
-            scope.ServiceProvider.GetRequiredService<RequestContext>()).Handle(new CreateXchange
+            scope.ServiceProvider.GetRequiredService<RequestContext>(), scope.ServiceProvider.GetRequiredService<FilterService>(),
+            scope.ServiceProvider.GetRequiredService<IInfolinkCache>()).Handle(new CreateXchange
         {
             Option = CreateXchangeOption.SubscriberId,
             SubscriberId = subscriptionId,

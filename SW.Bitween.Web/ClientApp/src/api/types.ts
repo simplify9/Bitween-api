@@ -240,6 +240,8 @@ export interface SubscriptionInfo {
    * need the full picture.
    */
   partnerIds: number[];
+  /** The partners its scheduled job's routes run it as, matched by a value in the item included. */
+  jobPartnerIds: number[];
   informationTypeId: number;
   workGroupId: number | null;
   /** A label an operator files it under; null for none. */
@@ -1107,6 +1109,12 @@ export interface ReceiveAttemptRow {
 /** What a scheduled job does with an item no route takes, when it has no fallback route. */
 export type NoRouteAction = "Leave" | "Drop" | "Fail";
 
+/** How a job's route finds an item's partner: the one whose property equals the item's promoted property. */
+export interface PartnerMatch {
+  partnerProperty: string;
+  documentProperty: string;
+}
+
 /** A scheduled job's route: which items it takes, and the subscription it runs them through. */
 export interface ScheduledJobRoute {
   id: number;
@@ -1118,6 +1126,8 @@ export interface ScheduledJobRoute {
   matchExpression: MatchGroup | null;
   partnerId: number | null;
   partnerName: string | null;
+  /** Instead of a partner: each item runs as the one that has its value. */
+  partnerMatch: PartnerMatch | null;
   fallback: boolean;
   /** Kept, but takes nothing. */
   inactive: boolean;
@@ -1166,6 +1176,7 @@ export interface ScheduledJobRouteInput {
   namePattern: string | null;
   matchExpression: MatchGroup | null;
   partnerId: number | null;
+  partnerMatch: PartnerMatch | null;
   fallback: boolean;
   inactive: boolean;
 }

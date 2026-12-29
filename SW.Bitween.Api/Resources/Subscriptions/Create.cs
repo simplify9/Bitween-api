@@ -68,7 +68,11 @@ namespace SW.Bitween.Resources.Subscriptions
             if (model.Type == SubscriptionType.Receiving)
             {
                 job = new Domain.ScheduledJobs.ScheduledJob(model.Name, model.DocumentId);
-                job.Routes.Add(new Domain.Gateway.Route { Subscription = entity, PartnerId = model.PartnerId });
+                job.Routes.Add(new Domain.Gateway.Route
+                {
+                    Subscription = entity, PartnerId = model.PartnerId,
+                    PartnerMatch = await Services.PartnerMatching.Check(_dbContext, model.PartnerMatch, model.PartnerId, model.DocumentId),
+                });
                 _dbContext.Add(job);
             }
 

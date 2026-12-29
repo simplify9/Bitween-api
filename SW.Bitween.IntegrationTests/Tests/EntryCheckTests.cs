@@ -356,7 +356,7 @@ public class EntryCheckTests(BitweenFixture fixture)
             await using var scope = fixture.CreateScope();
             scope.ServiceProvider.GetRequiredService<IInfolinkCache>().Revoke();
             var started = await scope.ServiceProvider.GetRequiredService<XchangeService>()
-                .SubmitJobItem(jobId, docId, [(route, sub)], new XchangeFile(payload, "row.json"));
+                .SubmitJobItem(jobId, docId, [(route, sub, null)], new XchangeFile(payload, "row.json"));
             return await Run(Assert.Single(started));
         }
 

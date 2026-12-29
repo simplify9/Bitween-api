@@ -5,6 +5,7 @@ import type {
   SubscriptionRow,
   MatchGroup,
   MatchNode,
+  PartnerMatch,
 } from "../../../api";
 import { conditionLines, matchSummary } from "../../../lib/match";
 import { STAGES, type StageId } from "../../subscriptions/studio/stages";
@@ -104,6 +105,8 @@ export interface RouteDraft {
   name: string;
   matchExpression: MatchGroup | null;
   partner: number | "none";
+  /** Scheduled job only, instead of a partner: each item runs as the one that has its value. */
+  partnerMatch: PartnerMatch | null;
   subscriptionId: number | null;
   /** API gateway only: the partners it is for; empty is every caller. */
   callers: number[];
@@ -125,6 +128,7 @@ export const routeDraftOf = (r: StudioRoute): RouteDraft => ({
   name: r.name ?? "",
   matchExpression: structuredClone(r.matchExpression),
   partner: r.partnerId ?? "none",
+  partnerMatch: r.partnerMatch ? { ...r.partnerMatch } : null,
   subscriptionId: r.subscriptionId,
   callers: [...(r.callers ?? [])],
   answersCaller: r.answersCaller ?? false,
@@ -143,6 +147,7 @@ export const NEW_ROUTE: RouteDraft = {
   name: "",
   matchExpression: null,
   partner: "none",
+  partnerMatch: null,
   subscriptionId: null,
   callers: [],
   answersCaller: false,
@@ -151,6 +156,10 @@ export const NEW_ROUTE: RouteDraft = {
   fallback: false,
   namePattern: "",
 };
+
+/** The partner a route finds by a value, in a few words: "the partner with its vesselId". */
+export const partnerMatchText = (match: PartnerMatch): string =>
+  match.documentProperty ? `the partner with its ${match.documentProperty}` : "the partner with a value of the item";
 
 export const routeDirty = (draft: RouteDraft, saved: RouteDraft): boolean =>
   JSON.stringify(draft) !== JSON.stringify(saved);

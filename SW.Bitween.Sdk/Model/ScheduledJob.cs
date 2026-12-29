@@ -65,6 +65,21 @@ namespace SW.Bitween.Model
         public ICollection<ScheduledJobRouteDto> Routes { get; set; } = [];
     }
 
+    /// <summary>
+    /// How a scheduled job's route finds the partner an item runs as: the one whose
+    /// <see cref="PartnerProperty"/> equals the item's <see cref="DocumentProperty"/>, case ignored.
+    /// </summary>
+    public class PartnerMatch
+    {
+        public const int NameMaxLength = 200;
+
+        /// <summary>The key of a partner's property, e.g. <c>VesselId</c>.</summary>
+        public string? PartnerProperty { get; set; }
+
+        /// <summary>The name of a promoted property of the job's information type, e.g. <c>vesselId</c>.</summary>
+        public string? DocumentProperty { get; set; }
+    }
+
     /// <summary>A scheduled job's route: which items it takes, and the subscription it runs them through.</summary>
     public class ScheduledJobRouteCreate
     {
@@ -90,6 +105,12 @@ namespace SW.Bitween.Model
 
         /// <summary>Whose {{partner.…}} values it runs with; null runs with none.</summary>
         public int? PartnerId { get; set; }
+
+        /// <summary>
+        /// Instead of <see cref="PartnerId"/>: the partner is found for each item, by a value in it.
+        /// An item whose value no partner has isn't taken.
+        /// </summary>
+        public PartnerMatch? PartnerMatch { get; set; }
 
         /// <summary>Runs only when no other route took the item. One per job; no conditions of its own.</summary>
         public bool Fallback { get; set; }

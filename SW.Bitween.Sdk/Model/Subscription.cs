@@ -301,6 +301,12 @@ namespace SW.Bitween.Model
         /// </summary>
         public int? DataSourceId { get; set; }
 
+        /// <summary>
+        /// Receiving only: its job's first route finds the partner of each item by a value in it,
+        /// instead of running as one partner. Left out, it is kept; one with nothing in it clears it.
+        /// </summary>
+        public PartnerMatch? PartnerMatch { get; set; }
+
         public int? CategoryId { get; set; }
         public int? WorkGroupId { get; set; }
 
@@ -435,15 +441,21 @@ namespace SW.Bitween.Model
         /// of the list tells which subscriptions use a value set or a partner property.
         /// </summary>
         public SubscriptionReferences References { get; set; } = new();
+
+        /// <summary>
+        /// The partners its scheduled job's routes run it as: the one a route names, or every partner that has the
+        /// value a route finds the partner by. Empty for any other subscription.
+        /// </summary>
+        public List<int> JobPartnerIds { get; set; } = new();
     }
 
     /// <summary>What a subscription's adapter properties reference, by name only.</summary>
     public class SubscriptionReferences
     {
-        /// <summary>Each value set named in a <c>{{globals.SET.KEY}}</c> token, with the keys used from it.</summary>
+        /// <summary>Each value set named in a <c>{{globals.SET.KEY}}</c> token or read by its mapping rules, with the keys used from it.</summary>
         public List<GlobalValuesReference> Globals { get; set; } = new();
 
-        /// <summary>The keys named in <c>{{partner.KEY}}</c> tokens.</summary>
+        /// <summary>The keys named in <c>{{partner.KEY}}</c> and <c>{{partners.KEY}}</c> tokens, read by its mapping rules, or that its job finds the partner by.</summary>
         public List<string> PartnerProperties { get; set; } = new();
     }
 

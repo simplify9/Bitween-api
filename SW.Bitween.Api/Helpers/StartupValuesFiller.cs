@@ -90,11 +90,11 @@ public static class StartupValuesFiller
     // As permissive as the resolver below: it splits a globals token on the first dot only and
     // restricts neither half.
     private static readonly Regex GlobalToken = new(@"\{\{globals\.([^.}]+)\.([^}]+)\}\}", RegexOptions.IgnoreCase);
-    private static readonly Regex PartnerToken = new(@"\{\{partner\.([^}]+)\}\}", RegexOptions.IgnoreCase);
+    private static readonly Regex PartnerToken = new(@"\{\{partners?\.([^}]+)\}\}", RegexOptions.IgnoreCase);
 
     /// <summary>
     /// The global values and partner properties <paramref name="values"/> name, by
-    /// <c>{{globals.SET.KEY}}</c> and <c>{{partner.KEY}}</c>. Names only, never what they resolve
+    /// <c>{{globals.SET.KEY}}</c>, <c>{{partner.KEY}}</c> and <c>{{partners.KEY}}</c>. Names only, never what they resolve
     /// to, so this can go where the values themselves can't.
     /// </summary>
     /// <remarks>
@@ -123,12 +123,29 @@ public static class StartupValuesFiller
         return new Model.SubscriptionReferences { Globals = globals, PartnerProperties = partnerProperties };
     }
 
+    /// <summary>The token prefix for a value of every partner: <c>{{partners.KEY}}</c>.</summary>
+    public const string PartnersVariableNamePrefix = "partners";
+
+    /// <summary>Whether any of these properties names a value of every partner, so that the partners are needed.</summary>
+    public static bool NamesEveryPartner(IDictionary<string, string> properties) =>
+        properties?.Values.Any(v => v?.Contains($"{{{{{PartnersVariableNamePrefix}.", StringComparison.OrdinalIgnoreCase) == true) == true;
+
+    /// <param name="everyPartner">
+    /// Fills <c>{{partners.KEY}}</c> with what each of them has under KEY, as a JSON list. Left out, the
+    /// tokens stay as they are. A mapper's and a validator's properties never get it: a partner's own
+    /// mapping is written by its people, who would read the other partners' values.
+    /// </param>
     public static Dictionary<string, string> Fill(this IDictionary<string, string> inputTemplated,
-        Partner partner, GlobalAdapterValuesSet[] globals)
+        Partner partner, GlobalAdapterValuesSet[] globals, IReadOnlyCollection<Partner> everyPartner = null)
     {
         if (inputTemplated == null) return new Dictionary<string, string>();
 
-        // First fill globals templates
+        // Before the others, so that this token is one only in the property itself: written in a
+        // partner's value, by its people in the portal, it stays text.
+        if (everyPartner != null)
+            inputTemplated = FillTemplates(inputTemplated, $"{{{{{PartnersVariableNamePrefix}.", key => ValuesOf(everyPartner, key));
+
+        // Then fill globals templates
         var afterGlobals = inputTemplated?.Fill(globals ?? []) ?? new Dictionary<string, string>();
         
         // Then fill partner templates using AdapterProperties
@@ -145,6 +162,22 @@ public static class StartupValuesFiller
 
         return result;
     }
+
+    /// <summary>
+    /// What the partners have under a key, one each and in their order: <c>["A","B"]</c>, or
+    /// <c>[]</c> when none has it. A secret one is left out: the list reaches exchanges of others.
+    /// </summary>
+    private static string ValuesOf(IReadOnlyCollection<Partner> partners, string key)
+    {
+        var values = partners.OrderBy(p => p.Id)
+            .Where(p => p.SecretProperties?.Contains(key, StringComparer.OrdinalIgnoreCase) != true)
+            .Select(p => Services.PartnerMatching.Value(p, key)?.Trim())
+            .Where(v => !string.IsNullOrEmpty(v));
+        // A partner's person can write one of these in the portal. Without its braces it is never a
+        // token, for the fills still to come, and reads the same to whoever parses the list.
+        return Newtonsoft.Json.JsonConvert.SerializeObject(values).Replace("{", "\\u007b");
+    }
+
     //{{partner.XY}} => input["XY"]
     private static Dictionary<string, string> Fill(this IDictionary<string, string> inputTemplated,
         Dictionary<string, string> input, string variableNamePrefix)

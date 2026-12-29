@@ -310,7 +310,7 @@ Publishing a package, promoting, withdrawing, and publishing from a draft are re
 | `POST /api/scheduledjobs/{id}` | `subscriptions.edit`. Same body; `documentId` can't change. Both take `checks` as an API gateway does; left out, they are kept. |
 | `DELETE /api/scheduledjobs/{id}` | `subscriptions.delete`. The job and its routes; their subscriptions stay. |
 | `POST /api/scheduledjobs/{id}/receivenow`, `/clearrunning` | `subscriptions.operate` |
-| `POST /api/scheduledjobs/{id}/addroute` | `subscriptions.edit`. `{ name?, subscriptionId or newIntegration, namePattern, matchExpression, partnerId, fallback, inactive }`. The subscription is a `Receiving` one of the job's information type. A `fallback` route has no conditions, and a job has at most one. Returns its id. |
+| `POST /api/scheduledjobs/{id}/addroute` | `subscriptions.edit`. `{ name?, subscriptionId or newIntegration, namePattern, matchExpression, partnerId, partnerMatch, fallback, inactive }`. The subscription is a `Receiving` one of the job's information type. `partnerMatch` is `{ partnerProperty, documentProperty }`, instead of `partnerId`: each item [runs as the partner](entry-points.md#scheduled-jobs) with its value. A `fallback` route has no conditions and no `partnerMatch`, and a job has at most one. Returns its id. |
 | `POST /api/scheduledjobs/{id}/updateroute` | `subscriptions.edit`. The same, with `routeId`. A `null` name keeps the current one. |
 | `POST /api/scheduledjobs/{id}/removeroute` | `subscriptions.edit`. `{ routeId }` |
 

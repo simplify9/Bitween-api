@@ -51,7 +51,7 @@ namespace SW.Bitween.Domain
 
         public Xchange(Subscription subscription, XchangeFile file, string[] references = null,
             string correlationId = null, Partner gatewayPartner = null, GlobalAdapterValuesSet[] globalAdapterValuesSets = null,
-            XchangeSource source = null, PartnerMapping partnerMapping = null) :
+            XchangeSource source = null, PartnerMapping partnerMapping = null, IReadOnlyCollection<Partner> everyPartner = null) :
             this(subscription.DocumentId, subscription.WorkGroup, file, references, subscription.Type)
         {
             SubscriptionId = subscription.Id;
@@ -63,7 +63,7 @@ namespace SW.Bitween.Domain
             MapperProperties = MapperPropertiesFor(subscription, partnerMapping)
                 .Fill(gatewayPartner, globalAdapterValuesSets).WithDataSource(subscription.DataSourceId);
             HandlerProperties = (subscription.HandlerProperties ?? new Dictionary<string, string>()).ToDictionary()
-                .Fill(gatewayPartner, globalAdapterValuesSets).FillSource(source?.Values)
+                .Fill(gatewayPartner, globalAdapterValuesSets, everyPartner).FillSource(source?.Values)
                 .WithDataSource(subscription.DataSourceId);
             SourceXchangeId = source?.XchangeId;
             SourceValues = source?.Values;
@@ -104,7 +104,7 @@ namespace SW.Bitween.Domain
         //retry with reset subscription properties
         public Xchange(Subscription subscription, Xchange xchange, XchangeFile file, Partner gatewayPartner = null,
             GlobalAdapterValuesSet[] globalAdapterValuesSets = null, IReadOnlyDictionary<string, int> groupAttemptCounts = null,
-            bool manualRetry = false, PartnerMapping partnerMapping = null) :
+            bool manualRetry = false, PartnerMapping partnerMapping = null, IReadOnlyCollection<Partner> everyPartner = null) :
             this(xchange.DocumentId, subscription.WorkGroup, file, xchange.References)
         {
             ManualRetry = manualRetry;
@@ -116,7 +116,7 @@ namespace SW.Bitween.Domain
             MapperProperties = MapperPropertiesFor(subscription, partnerMapping)
                 .Fill(gatewayPartner, globalAdapterValuesSets).WithDataSource(subscription.DataSourceId);
             HandlerProperties = (subscription.HandlerProperties ?? new Dictionary<string, string>()).ToDictionary()
-                .Fill(gatewayPartner, globalAdapterValuesSets).FillSource(xchange.SourceValues)
+                .Fill(gatewayPartner, globalAdapterValuesSets, everyPartner).FillSource(xchange.SourceValues)
                 .WithDataSource(subscription.DataSourceId);
             SourceXchangeId = xchange.SourceXchangeId;
             SourceValues = xchange.SourceValues;

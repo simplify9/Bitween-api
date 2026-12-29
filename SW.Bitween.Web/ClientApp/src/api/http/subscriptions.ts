@@ -96,6 +96,8 @@ interface RawSubscription {
   validatorProperties: RawKeyAndValue[] | null;
   /** List rows only: what the withheld adapter properties reference. */
   references?: RawReferences | null;
+  /** List rows only: the partners its scheduled job runs it as. */
+  jobPartnerIds?: number[] | null;
   documentFilter: RawKeyAndValue[] | null;
   matchExpression: RawMatchSpec | null;
   workGroupId: number | null;
@@ -388,6 +390,7 @@ export const subscriptionMethods = {
       name: raw.name,
       type: toSubscriptionType(raw.type),
       partnerIds: raw.partnerId !== null ? [raw.partnerId] : [],
+      jobPartnerIds: raw.jobPartnerIds ?? [],
       informationTypeId: raw.documentId,
       workGroupId: raw.workGroupId ?? null,
       categoryId: raw.categoryId ?? null,

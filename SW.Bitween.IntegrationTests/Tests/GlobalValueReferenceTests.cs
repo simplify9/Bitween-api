@@ -58,6 +58,47 @@ public class GlobalValueReferenceTests(BitweenFixture fixture)
         Assert.Empty(row.References.PartnerProperties);
     }
 
+    /// <summary>What a mapping's rule reads has no token, and still isn't safe to remove.</summary>
+    [Fact]
+    public async Task The_list_names_what_a_mapping_reads_by_rule()
+    {
+        var subscriptionId = await CreateSubscriptionAsync(mapper: new()
+        {
+            ["MappingRules"] = """{"version":1,"fields":[{"target":["Tax"],"from":{"kind":"partner","key":"Tax group"}},{"target":["Stock"],"from":{"kind":"global","setId":"rules","key":"Stock items"}}]}""",
+        });
+
+        var row = await ListRowAsync(subscriptionId);
+
+        Assert.Equal(new[] { "Tax group" }, row.References.PartnerProperties);
+        var set = Assert.Single(row.References.Globals);
+        Assert.Equal(("rules", "Stock items"), (set.SetId, Assert.Single(set.Keys)));
+    }
+
+    /// <summary>A job that finds the partner by a value in the item runs as every partner that has one.</summary>
+    [Fact]
+    public async Task The_list_names_the_partners_a_job_finds_by_a_value()
+    {
+        var property = $"Vessel{Guid.NewGuid():N}";
+        var subscriptionId = await CreateSubscriptionAsync(receiver: new() { ["Vessels"] = "{{partners.Code}}" });
+        int[] having;
+        await using (var scope = fixture.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BitweenDbContext>();
+            Partner With(string value) => new($"P {Guid.NewGuid():N}") { AdapterProperties = new Dictionary<string, string> { [property] = value } };
+            var partners = new[] { With("1"), With("2"), With(" ") };
+            db.AddRange(partners);
+            (await db.Set<Domain.Gateway.Route>().SingleAsync(r => r.SubscriptionId == subscriptionId)).PartnerMatch =
+                new PartnerMatch { PartnerProperty = property, DocumentProperty = "vessel" };
+            await db.SaveChangesAsync();
+            having = [partners[0].Id, partners[1].Id];
+        }
+
+        var row = await ListRowAsync(subscriptionId);
+
+        Assert.Equal(having, row.JobPartnerIds);
+        Assert.Equal(new[] { "Code", property }, row.References.PartnerProperties.Order());
+    }
+
     [Fact]
     public async Task A_set_a_subscription_references_is_not_deleted()
     {

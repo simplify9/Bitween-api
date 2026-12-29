@@ -278,6 +278,7 @@ namespace SW.Bitween
                 bgr.HasOne(p => p.Partner).WithMany().HasForeignKey(p => p.PartnerId)
                     .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
                 bgr.Property(p => p.MatchExpression).HasMatchExpressionConversion();
+                bgr.Property(p => p.PartnerMatch).HasPartnerMatchConversion();
             });
 
             modelBuilder.Entity<GlobalAdapterValuesSet>(gav =>

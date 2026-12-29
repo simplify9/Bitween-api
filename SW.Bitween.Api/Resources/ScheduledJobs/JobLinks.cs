@@ -26,6 +26,11 @@ internal static class JobLinks
             .Where(r => r.ScheduledJobId == jobId).OrderBy(r => r.Id)
             .Select(r => r.SubscriptionId).FirstOrDefaultAsync() == subscriptionId;
 
+    /// <summary>How the job's first route finds its partner, when it runs this subscription: the one saved the old way.</summary>
+    public static async Task<Model.PartnerMatch> PartnerMatchOf(BitweenDbContext dbContext, int jobId, int subscriptionId) =>
+        await dbContext.Set<Route>().AsNoTracking().Where(r => r.ScheduledJobId == jobId).OrderBy(r => r.Id).FirstOrDefaultAsync()
+            is { } first && first.SubscriptionId == subscriptionId ? first.PartnerMatch : null;
+
     public static async Task<ScheduledJob> JobOf(BitweenDbContext dbContext, int subscriptionId)
     {
         var id = await JobIdOf(dbContext, subscriptionId);
