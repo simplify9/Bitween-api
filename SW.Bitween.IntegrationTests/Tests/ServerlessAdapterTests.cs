@@ -83,4 +83,36 @@ public class ServerlessAdapterTests(BitweenFixture fixture)
         Assert.True(sw.ElapsedMilliseconds >= 300,
             $"Expected at least 300ms delay, actual: {sw.ElapsedMilliseconds}ms");
     }
+
+    [Fact]
+    public async Task A_package_that_is_not_the_one_its_metadata_describes_is_not_run()
+    {
+        await using var scope = fixture.CreateScope();
+        var cloudFiles = scope.ServiceProvider.GetRequiredService<ICloudFilesService>();
+        var serverless = scope.ServiceProvider.GetRequiredService<IServerlessService>();
+        var id = "sw.bitween.swapped" + Guid.NewGuid().ToString("N")[..8];
+
+        // The digest recorded when a package was published, and other bytes now under its key:
+        // what replacing the object in the bucket leaves behind.
+        await Fixtures.AdapterInstaller.InstallAsync(cloudFiles, "SW.Bitween.SampleHandler", id, "SW.Bitween.SampleHandler.dll",
+            new Dictionary<string, string> { ["Sha256"] = new string('a', 64) });
+
+        var refused = await Assert.ThrowsAnyAsync<Exception>(async () =>
+        {
+            await serverless.StartAsync(id, Guid.NewGuid().ToString(), new Dictionary<string, string> { ["ContentType"] = "text/plain" });
+            await serverless.InvokeAsync<XchangeFile>("Handle", new XchangeFile("never handled"));
+        });
+        Assert.Contains("is not the one its metadata describes", refused.ToString());
+
+        // And a digest that isn't one is refused too, rather than read as "no digest to check".
+        var unreadable = id + "x";
+        await Fixtures.AdapterInstaller.InstallAsync(cloudFiles, "SW.Bitween.SampleHandler", unreadable, "SW.Bitween.SampleHandler.dll",
+            new Dictionary<string, string> { ["Sha256"] = "none" });
+        var alsoRefused = await Assert.ThrowsAnyAsync<Exception>(async () =>
+        {
+            await serverless.StartAsync(unreadable, Guid.NewGuid().ToString(), new Dictionary<string, string> { ["ContentType"] = "text/plain" });
+            await serverless.InvokeAsync<XchangeFile>("Handle", new XchangeFile("never handled"));
+        });
+        Assert.Contains("not a SHA-256 digest", alsoRefused.ToString());
+    }
 }
