@@ -73,6 +73,26 @@ namespace SW.Bitween
         public string AdapterCachePath { get; set; }
 
         /// <summary>
+        /// What a custom adapter's process is given of this server's environment: <c>Inherit</c>,
+        /// all of it, or <c>Minimal</c>, only what a process needs to run plus the names in
+        /// <see cref="AdapterEnvironmentAllow"/>. An adapter gets its values through its startup
+        /// values, so the server's own - connection strings, the signing key, storage and broker
+        /// credentials - are nothing it needs.
+        /// </summary>
+        /// <remarks>
+        /// <c>Inherit</c> unless set, because an adapter already installed may read a variable of
+        /// the server's (cloud credentials from the pod's identity, for one). The server says so in
+        /// its log at every start until this is <c>Minimal</c>.
+        /// </remarks>
+        public string AdapterEnvironment { get; set; } = "Inherit";
+
+        /// <summary>
+        /// More variables to give adapters under <c>Minimal</c>, by name; a name ending in
+        /// <c>*</c> passes a family, such as <c>AWS_*</c>.
+        /// </summary>
+        public string[] AdapterEnvironmentAllow { get; set; } = Array.Empty<string>();
+
+        /// <summary>
         /// Serves the API description and the Swagger interface. Off unless switched on.
         /// </summary>
         /// <remarks>

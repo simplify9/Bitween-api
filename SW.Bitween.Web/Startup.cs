@@ -298,6 +298,9 @@ namespace SW.Bitween.Web
             if (AdapterCache.Problem(adapterCache) is { } adapterCacheProblem) problems.Add(adapterCacheProblem);
             else if (WindowsHost.IsService && OperatingSystem.IsWindows() && AdapterCache.Secure(adapterCache) is { } unsecured)
                 problems.Add(unsecured);
+            // Before AddServerless and AddResidentAdapters, which otherwise register the defaults.
+            if (AdapterIsolation.Problem(bitweenOptions) is { } adapterEnvironmentProblem) problems.Add(adapterEnvironmentProblem);
+            services.AddAdapterRuntimes(runtimes => AdapterIsolation.Apply(bitweenOptions, runtimes));
             services.AddServerless(configure =>
             {
                 configure.CommandTimeout = bitweenOptions.ServerlessCommandTimeout;
