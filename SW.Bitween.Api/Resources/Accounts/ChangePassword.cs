@@ -33,8 +33,9 @@ public class ChangePassword(BitweenDbContext dbContext, RequestContext requestCo
                 $"Too many wrong passwords. Try again in {minutes} minute{(minutes == 1 ? "" : "s")}.");
         }
 
-        // A service account has no password to change, and isn't found here.
-        if (account is null || string.IsNullOrEmpty(account.Password) ||
+        // A service account has no password to change, and isn't found here. A disabled one can still
+        // hold a session for a while: it must not choose the password it would be enabled again with.
+        if (account is null || account.Disabled || string.IsNullOrEmpty(account.Password) ||
             !SecurePasswordHasher.Verify(request.OldPassword, account.Password))
         {
             throttle.RegisterFailure(accountId, address, nowUtc);

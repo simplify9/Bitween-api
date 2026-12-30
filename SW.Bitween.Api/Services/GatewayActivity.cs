@@ -73,7 +73,10 @@ public class GatewayActivity(IServiceScopeFactory scopes, ILogger<GatewayActivit
         if (gateway.Length > MaxNameLength) return OtherGateways;
         if (unverified.ContainsKey(gateway)) return gateway;
         // Two calls at once can each take the last place: a few names over, never without end.
-        return unverified.Count < MaxUnverifiedNames && unverified.TryAdd(gateway, 0) ? gateway : OtherGateways;
+        if (unverified.Count >= MaxUnverifiedNames) return OtherGateways;
+        // Not added means another call for the same name just did: it counts under it all the same.
+        unverified.TryAdd(gateway, 0);
+        return gateway;
     }
 
     public (IReadOnlyDictionary<string, long> Counts, IReadOnlyList<Refusal> Recent) RefusalsOf(string gateway, int take = 25)

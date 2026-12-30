@@ -1,4 +1,6 @@
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace SW.Bitween.UnitTests;
@@ -36,6 +38,26 @@ public class GatewayActivityBoundsTests
         activity.Refused("Orders/", "rate-limited", 429, "10.0.0.1", known: false);
 
         Assert.AreEqual(2L, activity.RefusalsOf("orders").Counts["rate-limited"]);
+    }
+
+    [TestMethod]
+    public async Task First_calls_for_a_name_at_the_same_moment_are_all_counted_under_it()
+    {
+        var activity = New();
+        const int callers = 4, names = 500;
+        using var together = new Barrier(callers);
+
+        await Task.WhenAll(Enumerable.Range(0, callers).Select(_ => Task.Factory.StartNew(() =>
+        {
+            for (var i = 0; i < names; i++)
+            {
+                together.SignalAndWait();
+                activity.Refused($"orders-{i}", "unknown-gateway", 404, "10.0.0.1", known: false);
+            }
+        }, TaskCreationOptions.LongRunning)));
+
+        Assert.AreEqual(0, activity.RefusalsOf(GatewayActivity.OtherGateways).Counts.Count);
+        Assert.AreEqual((long)callers, activity.RefusalsOf("orders-0").Counts["unknown-gateway"]);
     }
 
     [TestMethod]

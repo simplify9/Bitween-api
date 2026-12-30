@@ -5,6 +5,7 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 using SW.Bitween.Domain.Gateway;
 using SW.Bitween.Model;
 using SW.Bitween.Services;
+using SW.Bitween.Services.Connections;
 
 namespace SW.Bitween.UnitTests;
 
@@ -74,6 +75,17 @@ public class ExchangeCurlTests
         }, ("Path Key", "hunter2"), ("password", "hunter2-long"), ("flag", "in"));
         StringAssert.Contains(curl.Command, "https://erp.example.com/YOUR_PATH_KEY/in/YOUR_SHOP_ACCESSTOKEN");
         StringAssert.Contains(curl.Command, "<pass>YOUR_PASSWORD</pass>");
+    }
+
+    [TestMethod]
+    public void A_connection_reference_the_partner_wrote_shows_as_the_text_that_was_sent()
+    {
+        var curl = Sent("{}", new()
+        {
+            ["Url"] = "https://erp.example.com/in",
+            ["Headers"] = "User-Agent:" + ConnectionTokens.Literal("{{connections.shop.accessToken}}")
+        });
+        StringAssert.Contains(curl.Command, "--header 'User-Agent: {{connections.shop.accessToken}}'");
     }
 
     [TestMethod]
